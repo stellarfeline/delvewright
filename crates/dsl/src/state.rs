@@ -244,7 +244,7 @@ impl CompareOp {
 
 /// What one of the DSL v0.10 state verbs does to a datum — the value half of
 /// [`QuestEffect::writes_state`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StateWrite {
     /// `set-state`: the datum becomes this value.
     Set(i32),

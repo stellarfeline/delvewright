@@ -119,7 +119,7 @@ delvewright_dsl::dw_code! {
 
 /// One body, as this proof reads it: who it is, where it was declared, and the
 /// cell it is summoned onto.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 struct Placed<'a> {
     /// The body itself — the class is a compile error away from being forgotten.
     body: BodyRef<'a>,

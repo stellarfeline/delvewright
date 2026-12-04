@@ -53,7 +53,7 @@ pub struct ConditionDecl {
 
 /// One clause of a condition, as the compiler's command walk read it
 /// (spec-0145 §4.1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum ClauseAtom {
     /// A flag or a datum of the story, read by its score: `var` is the
     /// `flag/…` or `state/…` id, `unless` the clause's polarity and the range
@@ -112,7 +112,7 @@ impl ClauseAtom {
 /// assembled, and whether nothing else may write it, is the build's to judge
 /// (the compiler's `entry` module); the reading here is the clause's and the
 /// table's.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct EntryAtom {
     /// The point the clause names (`{{pos:<anchor>}}`), by its anchor.
     pub anchor: String,
@@ -148,7 +148,7 @@ impl EntryAtom {
 /// The first three are the condition's own: what its clauses let the engine
 /// read ([`ConditionRead::standing`]). The fourth is the campaign's: an opaque
 /// condition a play's `then` names is **stated** ([`Conditions::standing`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Standing {
     /// Every atom is a `story` atom that lowers to the gate's terms.
     StoryOnly,
@@ -199,7 +199,7 @@ pub fn stated_condition(term: &str) -> Option<&str> {
 const STATED_PREFIX: &str = "stated:";
 
 /// The gate terms a story-only condition lowers to.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Terms {
     /// Flags that must be set.
     pub requires_flags: Vec<FlagId>,
@@ -275,7 +275,7 @@ pub fn lower_story(
 }
 
 /// One condition, as the proofs read it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ConditionRead {
     /// Its id.
     pub id: ConditionId,
@@ -471,7 +471,7 @@ impl ConditionRead {
 /// campaign ([`Campaign::condition_reading`]); read back by [`Conditions::of`],
 /// which refuses a table read from other declarations than the campaign now
 /// holds, so a stale reading cannot stand in for the current one.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Conditions {
     source: Vec<ConditionDecl>,
     read: BTreeMap<ConditionId, ConditionRead>,

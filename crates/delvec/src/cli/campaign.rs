@@ -1087,6 +1087,7 @@ pub(crate) fn run_build(
     perturb: &[Knob],
     perturb_place: Option<&str>,
     look: bool,
+    cold: bool,
     prefabs_dir: &Path,
     lang: &str,
     json: bool,
@@ -1103,7 +1104,18 @@ pub(crate) fn run_build(
             return ExitCode::from(1);
         }
     };
-    build_as(campaign_dir, kind, prefabs_dir, lang, json)
+    // A proven build keeps its proofs and the reach bank beside the campaign
+    // (spec-0151 §10.9); `--cold` reads neither and overwrites both. A look
+    // and a perturbed build read and write no store.
+    let store = matches!(kind, BuildKind::Ship(_, emit::Mode::Proven))
+        .then(|| delvec::compiler::check::Store::of_campaign(campaign_dir, cold));
+    if store.is_some() {
+        delvec::compiler::nav::default_reach_cache(campaign_dir.join(crate::detail::REACH_BANK));
+        if cold {
+            delvec::compiler::nav::reach_cache_cold();
+        }
+    }
+    build_with_store(campaign_dir, kind, prefabs_dir, lang, json, store.as_ref())
 }
 
 /// `delvec written-world <campaign> -o <dir>`: the build, in memory, of which
@@ -1115,21 +1127,23 @@ pub(crate) fn run_written_world(
     prefabs_dir: &Path,
     json: bool,
 ) -> ExitCode {
-    build_as(
+    build_with_store(
         campaign_dir,
         BuildKind::LoadWorld(out),
         prefabs_dir,
         delvewright_dsl::CANONICAL_LANG,
         json,
+        None,
     )
 }
 
-fn build_as(
+fn build_with_store(
     campaign_dir: &Path,
     kind: BuildKind<'_>,
     prefabs_dir: &Path,
     lang: &str,
     json: bool,
+    store: Option<&delvec::compiler::check::Store>,
 ) -> ExitCode {
     let v = match validate_stage(campaign_dir, prefabs_dir, json) {
         Ok(v) => v,
@@ -1303,7 +1317,7 @@ fn build_as(
         BuildKind::Ship(_, m) => *m,
         _ => emit::Mode::Proven,
     };
-    let output = match emit::build_as(
+    let output = match emit::build_stored(
         &plan,
         &loaded.inputs,
         &structures,
@@ -1313,6 +1327,7 @@ fn build_as(
         &skins,
         mode,
         reports,
+        store,
     ) {
         Ok((o, warnings)) => {
             delvec::compiler::notes::mark("emit returned");
@@ -1334,6 +1349,9 @@ fn build_as(
             for e in errors.iter().take(20) {
                 eprintln!("  {}: {}", e.reason, e.line);
             }
+            if let Some(store) = store {
+                write_proof_ledger(campaign_dir, store, None);
+            }
             return ExitCode::from(3);
         }
         Err(emit::BuildFailure::Diagnostic { code, message }) => {
@@ -1343,6 +1361,9 @@ fn build_as(
             // re-derived here from the code's spelling, in a copy of the same
             // expression this verb, `edit` and `edit --check` each kept.
             print_build_error(code, &message, json);
+            if let Some(store) = store {
+                write_proof_ledger(campaign_dir, store, None);
+            }
             if let BuildKind::Demonstrate(knob, _) = &kind {
                 let got = code.to_string();
                 eprintln!(
@@ -1414,7 +1435,41 @@ fn build_as(
             return ExitCode::from(EXIT_INTERNAL);
         }
     }
+    if let Some(store) = store {
+        write_proof_ledger(campaign_dir, store, Some(&output));
+    }
     ExitCode::SUCCESS
+}
+
+/// The proof ledger (spec-0151 §10.9), `<campaign>/.out/proof-ledger.json`,
+/// and the build's `proofs:` line, its last — for a refused build too, which
+/// has no manifest and whose last check is the one that refused.
+fn write_proof_ledger(
+    campaign_dir: &Path,
+    store: &delvec::compiler::check::Store,
+    output: Option<&emit::BuildOutput>,
+) {
+    use sha2::{Digest, Sha256};
+    let manifest = output.and_then(|o| o.get("manifest.json")).map(|b| {
+        Sha256::digest(b)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect::<String>()
+    });
+    let path = campaign_dir.join(".out").join("proof-ledger.json");
+    let mut bytes =
+        serde_json::to_vec_pretty(&store.ledger(manifest.as_deref())).expect("json serializes");
+    bytes.push(b'\n');
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Err(e) = std::fs::write(&path, bytes) {
+        eprintln!(
+            "note: the proof ledger was not written to {}: {e}",
+            path.display()
+        );
+    }
+    eprintln!("{}", store.line());
 }
 
 /// Write the load world of a build's output under `dir`: every file under

@@ -192,7 +192,7 @@ pub const TEMPLATE_DECODE_BYTES: usize = 16 << 20;
 /// Why a build failed. Either emitted vanilla commands failed the command-tree
 /// validator, or a geometry/navigation check raised a `DW03xx` diagnostic
 /// (`DW0307` unroutable `move-npc`, `DW0308` cutscene camera clipping a solid).
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub enum BuildFailure {
     /// One or more emitted `.mcfunction` commands failed validation.
     Validation(Vec<CommandError>),
@@ -367,6 +367,36 @@ pub fn build_as(
     mode: Mode,
     prior: crate::compiler::craft::Craft,
 ) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
+    build_stored(
+        plan,
+        input_bytes,
+        structures,
+        tree,
+        prefabs,
+        language,
+        skins,
+        mode,
+        prior,
+        None,
+    )
+}
+
+/// [`build_as`] keeping its proofs in `store` (spec-0151 §10): a check whose
+/// trace verifies is kept, its yield replayed; a check that runs and passes
+/// leaves its trace. A look build reads and writes no store.
+#[allow(clippy::too_many_arguments)]
+pub fn build_stored(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    structures: &BTreeMap<String, Vec<u8>>,
+    tree: &CommandTree,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &BTreeMap<String, Vec<u8>>,
+    mode: Mode,
+    prior: crate::compiler::craft::Craft,
+    store: Option<&crate::compiler::check::Store>,
+) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
     emit_all(
         plan,
         input_bytes,
@@ -378,6 +408,7 @@ pub fn build_as(
         Review::Written,
         mode,
         prior,
+        store,
     )
     .map(|(out, warnings, _)| (out, warnings))
 }
@@ -405,6 +436,7 @@ pub fn build_look(
         Review::Written,
         Mode::Look,
         crate::compiler::craft::Craft::new(),
+        None,
     )
     .map(|(out, _, line)| (out, line.expect("a look build states its line")))
 }
@@ -436,12 +468,13 @@ pub fn verdict_with_warnings(
         Review::Skipped,
         Mode::Proven,
         crate::compiler::craft::Craft::new(),
+        None,
     )
     .map(|(_, warnings, _)| warnings)
 }
 
 /// Whether [`emit_all`] encodes the review worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) enum Review {
     Written,
     Skipped,
@@ -459,6 +492,7 @@ fn emit_all(
     review: Review,
     mode: Mode,
     prior: crate::compiler::craft::Craft,
+    store: Option<&crate::compiler::check::Store>,
 ) -> Result<
     (
         BuildOutput,
@@ -469,8 +503,15 @@ fn emit_all(
 > {
     use checks::*;
     use facts::*;
-    let mut bench =
-        Checks::new(mode, bench::REGISTRY).under(plan.campaign.world.content.declared_intents());
+    let mut bench = Checks::new(mode, bench::REGISTRY)
+        .with_store(store)
+        .under(plan.campaign.world.content.declared_intents());
+    if store.is_some() {
+        bench.plan_basis(crate::compiler::check::fingerprint::of(&(
+            input_bytes,
+            language,
+        )));
+    }
     // What the plan could not derive (spec-0151 §3): refused first, as the
     // plan's own refusals are; a look build counts them.
     let plan_short = plan_shortfalls(&plan.shortfalls);
@@ -549,6 +590,7 @@ fn emit_all(
         }
     };
 
+    bench.plan_stage("plan@authored");
     // Stage-7 edit-script replay (spec-0017): the replay lays each batch, and
     // the bench judges each as it is laid (gravity, relight, walkability,
     // boundary safety — each failure names its batch). `None` for a campaign
@@ -583,6 +625,7 @@ fn emit_all(
         }
         None => plan,
     };
+    bench.plan_stage("plan@edited");
     // The one assembled world every pass below reads.
     let assembled: &crate::compiler::assembled::Assembled = match &edit_replay {
         Some(er) => &er.assembled,
@@ -622,6 +665,7 @@ fn emit_all(
         }
     };
     crate::compiler::notes::mark("closure: done");
+    bench.plan_stage("plan@framed");
 
     // spec-0111 §3.1: the holder entities the placed pieces carry, in world
     // space — read once off the template bytes and handed to every reader.
@@ -709,13 +753,17 @@ fn emit_all(
         plan.clone().with_stances(stances, clicks)
     };
     let plan = &stanced_plan;
+    bench.plan_stage("plan@stanced");
     // spec-0119: a harmless body says what it is (`DW1055`).
-    bench.run(&E_BODY_ANSWERS, Reads::of(plan).with(WORLD, &world))?;
+    bench.run(
+        &E_BODY_ANSWERS,
+        Reads::of(plan).with(WORLD_UNSEATED, &world),
+    )?;
     // What the camera reads in each carried place (spec-0080 §2.2).
     bench.run(
         &E_ATMOSPHERE_REACH,
         Reads::of(plan)
-            .with(WORLD, &world)
+            .with(WORLD_UNSEATED, &world)
             .with(BIOME_MAP, &biome_map),
     )?;
 
@@ -742,6 +790,7 @@ fn emit_all(
         }
     };
 
+    bench.plan_stage("plan@bodied");
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     crate::compiler::notes::mark("links taken: start");
     let (relinked, links_short) = Derived::or(
@@ -751,6 +800,7 @@ fn emit_all(
     .split();
     bench.refuse_short(&E_LINKS, Reads::of(plan), &links_short)?;
     let plan: &Plan = relinked.as_ref().unwrap_or(plan);
+    bench.plan_stage("plan@relinked");
     // The respawn seats, derived over the final world for the plan every
     // proof below reads; a checkpoint with no safe cell beside it is a
     // shortfall (`DW0316`).
@@ -791,6 +841,7 @@ fn emit_all(
         }
     };
     let plan = &seated_plan;
+    bench.plan_stage("plan@seated");
 
     // ---- spec-0082: the assemblies (`DW0936`–`DW0938`) ----
     crate::compiler::notes::mark("seats fixed; walked population: start");
@@ -1026,6 +1077,7 @@ fn underivable(f: crate::compiler::failure::Failure) -> BuildFailure {
 }
 
 /// The pinned registries the document checks read, as one fact.
+#[derive(serde::Serialize)]
 pub struct DocRegistries {
     /// Every item of the pinned game.
     pub items: crate::compiler::registry::FullItemRegistry,

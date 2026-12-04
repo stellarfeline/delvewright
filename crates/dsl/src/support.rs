@@ -43,7 +43,7 @@ const FACES: [Face; 6] = [
 ];
 
 /// A base set of neighbours, as the game names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Base {
     /// No neighbour: only the rule's added states hold.
     None,
@@ -108,7 +108,7 @@ impl Base {
 
 /// One neighbour that keeps a block: the neighbour across `cell` is in `base`,
 /// or is one of `added`, and is not one of `removed`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Rule {
     /// The direction from the block to the neighbour this rule reads.
     pub cell: Face,

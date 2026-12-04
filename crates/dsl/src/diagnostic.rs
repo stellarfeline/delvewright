@@ -38,7 +38,7 @@
 //! primary present, one line; primary absent, the secondary fires per item as
 //! before.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// **Which exit status a hard failure carrying this code ends the run with.**
 ///
@@ -143,6 +143,17 @@ impl Serialize for DwCode {
     }
 }
 
+impl<'de> Deserialize<'de> for DwCode {
+    /// The code string [`Serialize`] writes, read back as the declaration
+    /// that spells it (its tier and kind are that declaration's).
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(d)?;
+        code_of(&id).ok_or_else(|| {
+            serde::de::Error::custom(format!("`{id}` is not a declared code with a tier"))
+        })
+    }
+}
+
 impl std::fmt::Display for DwCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.id)
@@ -188,7 +199,7 @@ impl PartialEq<&str> for DwCode {
 /// What a finding does to the run: computed from its code's [`Kind`] and the
 /// intents the campaign declares, never chosen where the finding is raised
 /// (spec-0151 §7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     /// It refuses: the run exits non-zero.
@@ -302,6 +313,33 @@ impl Serialize for Diagnostic {
         m.serialize_entry("path", &self.path)?;
         m.serialize_entry("message", &self.message)?;
         m.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Diagnostic {
+    /// The shape [`Serialize`] writes: the kind is read back from the
+    /// registry by the code, and the severity as written (spec-0151 §7).
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire {
+            code: String,
+            severity: Severity,
+            stage: String,
+            path: String,
+            message: String,
+        }
+        let w = Wire::deserialize(d)?;
+        let kind = kind_of(&w.code).ok_or_else(|| {
+            serde::de::Error::custom(format!("`{}` is not a declared code", w.code))
+        })?;
+        Ok(Diagnostic {
+            code: w.code,
+            severity: w.severity,
+            kind,
+            stage: w.stage,
+            path: w.path,
+            message: w.message,
+        })
     }
 }
 
@@ -465,7 +503,7 @@ impl Serialize for Kind {
 /// **The claim a `Claim` code rests on**: one of ADR-0041 §1's ten, or
 /// `Declared` for an intent a field of a document states (a `lighting`
 /// declaration, `"watch": "none"`, `learned: hidden`, a declared count).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Claim {
     /// A place the story needs can be reached.
     Reachable,

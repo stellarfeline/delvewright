@@ -118,6 +118,7 @@ impl ApproachBinding {
 }
 
 /// One yaw a body can hold at a talk beat, and where it came from.
+#[derive(serde::Serialize)]
 struct Stance {
     feet: [f64; 3],
     cell: [i32; 3],

@@ -28,7 +28,7 @@ use delvewright_dsl::blockshape::{Collision, collision_class};
 use std::collections::BTreeMap;
 
 /// A build's computed cost; see the module docs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ResourceCost {
     /// The site plan's region, inclusive corners, when one is declared.
     pub region: Option<([i64; 3], [i64; 3])>,
@@ -100,7 +100,7 @@ pub struct ResourceCost {
 /// candidates in the strips across the faces it can reach, which is where a
 /// crossing edge lands — it bounds the portal edges one closure joins, a water
 /// cell on the face line crossing it at most once.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct RestCensus {
     /// Columns of the window.
     pub columns: usize,
@@ -124,7 +124,7 @@ pub struct RestCensus {
 }
 
 /// What a block does for the census.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum Rest {
     /// A body stands on it: the cell over it is a standing candidate.
     Support,

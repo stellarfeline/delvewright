@@ -182,7 +182,7 @@ pub(crate) fn run_frames_campaign(
             delvec::compiler::view::beat::AT_LOAD,
             &written,
             &world_dir.display().to_string(),
-            0
+            Some(0)
         )
     );
     let jar = match delvec::compiler::view::cli::resolve_textures(args.draw.textures.as_deref()) {

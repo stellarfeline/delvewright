@@ -139,7 +139,7 @@ pub mod palette {
 /// module: the battery reads the declaration and the bytes, and if it read a
 /// declaration this module had computed for itself it would be judging the
 /// derivation against the derivation's own opinion.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct Blockout {
     /// The synthesized spatial vocabulary, by anchor name — see
     /// [`Blockout::anchors`].
@@ -164,7 +164,7 @@ pub struct Blockout {
 /// **One stair run as the derivation laid it** (spec-0120 §1.3): which seam it
 /// climbs, which place hosts it, the axis it walks and the one across it,
 /// where each course stands and the cell a body stands in over each tread.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LaidStair {
     /// The connection the run climbs.
     pub edge: delvewright_dsl::ids::EdgeId,
@@ -196,7 +196,7 @@ pub struct LaidStair {
 /// cell. The derivation produces its anchors before there is a plan to put them
 /// in, so it carries the *description* and [`Blockout::anchors`] is where each
 /// becomes exactly one resolved anchor.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 enum AnchorSpec {
     /// A place to stand.
     Point([i32; 3]),
@@ -287,7 +287,7 @@ impl Blockout {
 /// What a run's derivation bound to — stated on every build, per the standing
 /// rule that a count only means something when the run that found nothing prints
 /// it too.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Places the plan resolved — the denominator, not the number massed.
     ///
@@ -4663,7 +4663,7 @@ fn pacing(
 /// parser refuses `--out` beside `--perturb` — so the demonstration cannot
 /// produce a tree, cannot produce a `manifest.json`, and therefore cannot be
 /// bound to a staging admission token, whatever the observer says.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Perturb {
     /// Cut every seam's opening this many cells along its face's first in-plane
     /// axis, without telling the plan. Reddens `DW0836` from both directions at

@@ -42,7 +42,7 @@ use crate::envelope::Campaign;
 use crate::{QuestEffect, Verb};
 
 /// A moment the order is asked about.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub enum Beat<'a> {
     /// World init: before every effect.
     Setup,
@@ -58,7 +58,7 @@ pub enum Beat<'a> {
 }
 
 /// Where an effect's root list hangs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 enum Root {
     /// `on_objective_complete[objective]` of `quest`.
     Objective { quest: String, objective: String },
@@ -69,7 +69,7 @@ enum Root {
 }
 
 /// One step down from a list into an effect.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 struct Link {
     /// Index within the list.
     index: usize,

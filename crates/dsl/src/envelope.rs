@@ -128,7 +128,7 @@ pub struct Envelope<T> {
 
 /// The parsed stage documents that make up one campaign: the six required
 /// stages plus the optional stage-7 edit script (spec-0017).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Campaign {
     /// Stage 1.
     pub world: Envelope<WorldContent>,
@@ -196,7 +196,7 @@ pub struct Campaign {
 
 /// **An undated line's story effect** (spec-0148 §8.3): the effect the line
 /// is read as, and the line.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct BoundedEffect {
     /// The effect, as the story's own verb.
     pub effect: crate::QuestEffect,
@@ -206,7 +206,7 @@ pub struct BoundedEffect {
 
 /// **A body an authored `summon` makes** (spec-0148 §8.3 `make`): its type,
 /// the place it is made at, and the line that makes it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct MadeBody {
     /// The entity type, namespaced.
     pub entity: String,

@@ -93,7 +93,7 @@ pub fn check_vocabulary(c: &Campaign, tree: &CommandTree) -> Vec<Diagnostic> {
 }
 
 /// One declared bar, with everything its emission needs.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Bar<'a> {
     /// The fight the bar is over.
     pub fight: Fight<'a>,

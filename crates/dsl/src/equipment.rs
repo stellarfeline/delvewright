@@ -33,7 +33,7 @@ use crate::{BodyRef, EquipSlot, MobEquipment};
 /// The kind of piece an item is, derived from its `equippable` component and
 /// the equipment asset it draws through (spec-0067 §4.1). The kind decides
 /// which of a body's shown slots can draw it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PieceKind {
     /// An asset and a `head` / `chest` / `legs` / `feet` slot: drawn by
@@ -62,7 +62,7 @@ impl PieceKind {
 }
 
 /// An item's `minecraft:equippable` facts in the pinned item data.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Equippable {
     /// The slot the item declares, in the game's spelling (`body`, `offhand`).

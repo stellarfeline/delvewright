@@ -167,7 +167,7 @@ pub fn level_camera(eye: [f64; 3], step: [i32; 3]) -> Camera {
 }
 
 /// What one frame's sampled rays met.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Sight {
     /// Rays cast — the denominator.
     pub rays: u32,
@@ -200,7 +200,7 @@ impl Sight {
 }
 
 /// Why [`stand_back`] went no further.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Stop {
     /// The next column back has no cell a body can stand in within one course —
     /// a wall, a drop, or the edge of the piece.
@@ -238,7 +238,7 @@ impl Stop {
 }
 
 /// Where a room camera stands for one anchor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Stand {
     /// The cell a body on the anchor stands in: the anchor's own, or the one
     /// course above or below it where the anchor cell is the floor itself.

@@ -500,7 +500,7 @@ pub fn passable_clearance_cells() -> u32 {
 /// while the runtime selected on hitbox intersection, so the engine routed a
 /// player along a cell whose occupant the volume kills, chose that same cell as
 /// the "safe" lip a stake stands on, and reported both green.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Body {
     /// Collision-box width and depth, in blocks.
     pub width: f64,
@@ -808,7 +808,7 @@ impl BuildingEntry {
 /// Deterministic (ADR-0006): a `BTreeSet` of `&'static str`, so the order a
 /// `DW0813` line names them in is the table's own order and not the order the
 /// checks happened to run in.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Reads {
     read: BTreeSet<&'static str>,
     provisional: BTreeSet<&'static str>,
@@ -929,7 +929,7 @@ pub struct Metrics {
 }
 
 /// Kinds of building entry a document can name, for [`Metrics::resolve`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum MetricKind {
     /// A seam opening (`opening.<name>`).
     Opening,

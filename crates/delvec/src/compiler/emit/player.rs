@@ -148,6 +148,7 @@ pub const TRACE: &[(&str, &str, &str)] = &[
 
 /// The resource pack's derived contents (spec-0009, spec-0029, spec-0084):
 /// the art font, the language files and the replaced vanilla textures.
+#[derive(serde::Serialize)]
 pub(super) struct Resource {
     pub(super) art: bool,
     pub(super) extra_assets: BTreeMap<String, Vec<u8>>,
@@ -188,6 +189,7 @@ pub(super) fn resource(
 /// What emission tells the checks about what it wrote: the function list as
 /// written, the placements ledger its lines were written back from, and the
 /// resource pack's identity.
+#[derive(serde::Serialize)]
 pub(super) struct Emitted {
     /// Every function of the delve's datapack, `(name, body)`, in emission
     /// order.

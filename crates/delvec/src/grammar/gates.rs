@@ -999,6 +999,7 @@ pub fn judge(expansion: &Expansion, options: Options) -> Report {
 }
 
 /// One way in or out of a piece, as the traversability walk sees it.
+#[derive(serde::Serialize)]
 struct Way {
     /// How the report names it — `north walk` for a declared edge, `north side
     /// (3 cell(s))` for a side derived from the blocks. The label carries which

@@ -89,7 +89,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// One approved image found under `design/`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct DesignImage {
     /// The name a row would use: `concept/shore-far` — the directory and the
     /// file's stem, with no extension.
@@ -109,7 +109,7 @@ pub struct DesignImage {
 /// It also carries the bytes of `design/cameras.json`, the showcase camera
 /// record (`compiler::view::camera`), when the campaign has one: the build proves
 /// every camera in it against the assembled world (`DW0724`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DesignFiles {
     /// Every image file under `design/concept/` and `design/reference/`, sorted
     /// by `file` (ADR-0006 — the order is the record's, never the filesystem's).

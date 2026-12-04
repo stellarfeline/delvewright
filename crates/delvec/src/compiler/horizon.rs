@@ -182,7 +182,7 @@ pub const OCEAN_BIOME_PATH: &str = "ocean";
 
 /// The biome every column a surround does not paint stands in: the one the
 /// `generator-settings` lays, and so the one the play area stands in.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct GroundBiome {
     /// The namespaced biome id `generator-settings` names.
     pub id: String,
@@ -306,7 +306,7 @@ pub(crate) fn void_biome_definition() -> serde_json::Value {
 // ---------------------------------------------------------------------------
 
 /// What laid a paint in the [`BiomeMap`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum PaintSource {
     /// A valley surround's band (spec-0026), outside the map by construction.
     Band,
@@ -321,7 +321,7 @@ pub enum PaintSource {
 }
 
 /// One paint over the ground biome.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Paint {
     /// The block box the bootstrap `fillbiome` names.
     pub fill: ([i32; 3], [i32; 3]),
@@ -350,7 +350,7 @@ impl Paint {
 /// (`BiomeManager.getBiome`) jitters the sample point, so a block within two of
 /// a 4-cell face may read its neighbour; a block whose coordinates are all 2
 /// mod 4 always reads its own cell, which is where the runtime proofs sample.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct BiomeMap {
     /// The paints, in bootstrap order.
     pub paints: Vec<Paint>,

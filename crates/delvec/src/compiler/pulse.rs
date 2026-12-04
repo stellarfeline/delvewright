@@ -49,7 +49,7 @@ pub const BASE_RANGE: f64 = 16.0;
 
 /// A resolved pulse (spec-0102): the declaration with its source and its box
 /// placed in the world.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PulsePlan {
     /// The authored id (`pulse/<kebab>`).
     pub id: String,
@@ -137,7 +137,7 @@ pub fn derived_range(far: f64, floor: f64) -> (f64, f64) {
 }
 
 /// A cell of the forced route where the bot stands to listen.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Station {
     /// The cell the body stands in.
     pub cell: [i32; 3],
@@ -149,7 +149,7 @@ pub struct Station {
 }
 
 /// One pulse, measured.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PulseRow {
     /// The resolved pulse.
     pub plan: PulsePlan,
@@ -174,7 +174,7 @@ pub struct PulseRow {
 }
 
 /// What the pulse proofs examined (spec-0102 §5.1).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct PulseGate {
     /// Pulses declared.
     pub declared: usize,

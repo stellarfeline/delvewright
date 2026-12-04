@@ -77,7 +77,7 @@ pub struct DrawArgs {
 /// name. These two are every verb that path traces; `frames` draws the mode its
 /// plan states, quick for every review kind
 /// ([`crate::compiler::render_plan::review_mode`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Pass {
     /// The vanilla client's look, in seconds: the default.
     Quick,
@@ -1199,7 +1199,7 @@ pub fn write_world(
             key,
             &written,
             &abs,
-            started.elapsed().as_millis(),
+            Some(started.elapsed().as_millis()),
         ),
         path: abs,
         omitted: crate::compiler::view::world::block_entities_omitted(blocks, &bes),

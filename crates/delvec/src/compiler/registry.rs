@@ -47,7 +47,7 @@ delvewright_dsl::dw_code! {
 
 /// The complete 1.21.11 item registry (1505 ids) plus each item's
 /// `minecraft:max_stack_size`, vendored under `data/`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct FullItemRegistry {
     ids: BTreeSet<String>,
     /// Item id → default `minecraft:max_stack_size` (1, 16 or 64 in 1.21.11).
@@ -162,7 +162,7 @@ pub fn block_entity_type(block: &str) -> Option<&'static str> {
 /// The complete 1.21.11 entity-type registry (157 ids), vendored under `data/`
 /// from the same `misode/mcmeta` summary as the item registry (see
 /// `data/PROVENANCE.md`). Validates v0.3 wave mobs (`DW0173`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct FullEntityRegistry {
     ids: BTreeSet<String>,
 }
@@ -368,7 +368,7 @@ pub use delvewright_dsl::prefab::{ContractFace as ContractFaceMeta, Region as Fa
 /// (`entry`, `connector`, `room`, `terminal`) steer the solver — `entry` seeds
 /// the layout, `connector` fills the spine, `room`/`terminal` carry anchors and
 /// are placed only when a campaign-referenced anchor requires them.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PoolMember {
     /// The member prefab id (`prefab/<name>`).
@@ -423,7 +423,7 @@ pub fn is_prefab_document(path: &Path) -> bool {
 
 /// Loads and caches prefab metadata from a `prefabs/` directory, and answers
 /// anchor / pool / lighting queries for DSL validation and analysis.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PrefabRegistry {
     by_id: BTreeMap<String, PrefabMeta>,
     anchor_names: BTreeMap<String, BTreeSet<String>>,

@@ -52,7 +52,7 @@ pub fn custom_data_key_is_engines(key: &str) -> bool {
 
 /// A kind of name the engine holds: a store, or a team (which content never
 /// writes, and the engine keeps one of).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Held {
     /// A store of a `store` row's kind.
     Store(StoreKind),

@@ -47,7 +47,7 @@ use crate::compiler::nav::{BodyBox, World};
 /// The input a click is: a use (right-click) or a blow (left-click). Both are
 /// picked by the same rays ([`meets`]); the input is carried so an answer says
 /// what was made.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Input {
     /// A right-click: `use_item_on` on a block, `interact` on an entity.
     Use,
@@ -66,7 +66,7 @@ impl Input {
 }
 
 /// Where the eye a click is made from stands.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub enum Eye {
     /// A body standing in this feet cell: the eye
     /// [`delvewright_dsl::metrics::PLAYER_EYE_HEIGHT`] over the floor the model
@@ -101,7 +101,7 @@ impl Eye {
 }
 
 /// What owns a box the engine stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum BoxOwner {
     /// An NPC's dialogue hitbox, enclosing its body.
     Dialogue,
@@ -127,7 +127,7 @@ impl BoxOwner {
 }
 
 /// A thing a click can meet.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Thing {
     /// The block in a cell.
     Block([i32; 3]),
@@ -164,7 +164,7 @@ impl Thing {
 }
 
 /// What a click is aimed at: the thing, and the box the pick enters it by.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Target {
     /// The thing.
     pub thing: Thing,
@@ -183,7 +183,7 @@ pub struct Target {
 /// 0.8124 of its height). A click aimed at a [`Target`] that carries one is
 /// aimed at a face the use takes effect on, at a point of the outline the
 /// ray meets first.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Pressed {
     /// The block state, as the world holds it.
     pub state: String,
@@ -267,7 +267,7 @@ impl Target {
 /// stand in it — the bodies and the engine's own boxes — each with its box.
 /// A box set aside (an answer box while its window is open,
 /// [`crate::compiler::bodies::windows_for`]) is not in it.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct Scene<'w> {
     world: &'w World,
     things: Vec<Target>,
@@ -306,7 +306,7 @@ impl<'w> Scene<'w> {
 }
 
 /// What a click from one eye at one target comes to.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Verdict {
     /// It meets the target first, aimed at `aim`.
     Meets {

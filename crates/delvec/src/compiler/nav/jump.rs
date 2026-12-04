@@ -17,7 +17,7 @@ use delvewright_dsl::metrics::body::Rules;
 
 /// One declared jump the build proved makeable: what the route takes and the
 /// waypoints carry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProvenJump {
     /// The authored id.
     pub id: String,

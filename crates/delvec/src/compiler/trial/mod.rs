@@ -70,7 +70,7 @@ const STAGE: &str = "quests";
 /// **The instrument a trial runs on** (spec-0149 §2, §8): the pinned game
 /// and the pinned tooling, by content. Held to `versions.toml` by a test and
 /// by `validation/check-versions.sh`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Instrument {
     /// `[minecraft] version`.
     pub minecraft: &'static str,
@@ -105,7 +105,7 @@ impl Instrument {
 /// **How one step is made on the pinned server** (spec-0149 §4): a
 /// performed step by the command form its kind takes, a granted one by the
 /// result it applies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Form {
     /// `go` on foot: a teleport of the body to the stance.
     Teleport,

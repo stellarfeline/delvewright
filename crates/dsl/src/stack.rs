@@ -247,7 +247,7 @@ impl GiveSource {
 }
 
 /// Which kind of site a stack stands at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum StackSiteKind {
     /// A class kit entry.
     Kit,

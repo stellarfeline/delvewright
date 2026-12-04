@@ -36,7 +36,7 @@ use crate::diagnostic::Diagnostic;
 use super::*;
 
 /// How an unwalled side of a ground place meets the ground beyond it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Meets {
     /// Stepped to it (a side absent or `open`, on an open fill whose terrain
     /// resolved).
@@ -58,7 +58,7 @@ impl Meets {
 
 /// One unwalled side of a ground place, as the grade met it: a row of the
 /// ledger (`validation/grade.json`) and of the handout's `sides`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GradeSide {
     /// The place.
     pub node: NodeId,
@@ -84,7 +84,7 @@ pub struct GradeSide {
 }
 
 /// One column the grade moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Regraded {
     /// World `x`.
     pub x: i64,
@@ -107,7 +107,7 @@ pub struct Regraded {
 }
 
 /// Which claim of `DW1108`'s first shape a column breaks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Meeting {
     /// A whole column where one place's bank must stand higher than another's
     /// may reach (`lo > hi`).
@@ -119,7 +119,7 @@ pub enum Meeting {
 }
 
 /// One column where two settings meet (`DW1108`, first shape).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Clash {
     /// The place whose bank reaches the column (a box index).
     pub bank: usize,
@@ -141,7 +141,7 @@ pub struct Clash {
 
 /// The grade of one site: what [`Ground::of`] resolved, and everything the
 /// ledger, the line and `DW1108` read of it.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize)]
 pub struct Grade {
     /// True on an `open` fill whose terrain resolved: the only site that
     /// grades.

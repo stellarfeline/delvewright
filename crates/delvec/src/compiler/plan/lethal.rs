@@ -10,7 +10,7 @@ use super::*;
 /// volume cannot drift into its own geometry rule. A volume whose anchor no placed
 /// piece provides is simply absent from this list (validation reports it as
 /// `DW0142`), never a blank box at the world origin.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct LethalVolumePlan {
     /// The authored id (`lethal/<kebab>`).
     pub id: String,
@@ -41,7 +41,7 @@ pub struct LethalVolumePlan {
 /// condition it leans on (spec-0145 §5.1); a condition it does not lean on is
 /// in `unleaned`, read shut by a proof that needs the volume live and absent
 /// by one that needs it not to be ([`crate::compiler::nav::liveness_of`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct StagedGate {
     /// Flags that must all be set for the volume to kill.
     pub requires_flags: Vec<String>,
