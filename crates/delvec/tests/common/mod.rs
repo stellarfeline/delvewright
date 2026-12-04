@@ -283,6 +283,28 @@ pub fn compiler_fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
+/// Copy a campaign's sources from `src` into `dst`, every file and directory of
+/// it but `.out/`: what a build keeps beside the campaign it built — the store
+/// of proofs, the proof ledger and the reach bank (spec-0151 §10.9) — is the
+/// engine's cache, not the campaign, and a committed fixture that another test
+/// built in place carries one.
+pub fn copy_campaign(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if name == ".out" {
+            continue;
+        }
+        let to = dst.join(name);
+        if path.is_dir() {
+            copy_dir_all(&path, &to);
+        } else {
+            std::fs::copy(&path, &to).unwrap();
+        }
+    }
+}
+
 /// Recursively copy a directory tree (used to make a private, mutable copy of
 /// `prefabs_dir()` for tests that corrupt prefab metadata/structures — the
 /// pinned library is one materialised copy shared by every test, and
