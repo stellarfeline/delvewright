@@ -407,8 +407,8 @@ pub struct GatheredUse {
     pub tool: &'static str,
     /// Its step on the critical path, where that path walks it.
     pub step: Option<usize>,
-    /// The collect's own cell (its anchor), or the body's feet cell where no
-    /// step of the critical path places it.
+    /// The collect's own cell: its critical-path step's, else its anchor's,
+    /// else the body's feet cell.
     pub near: [i32; 3],
     /// The body the use is made on, as the click question aims at it.
     pub target: crate::compiler::click::Target,
@@ -434,8 +434,19 @@ pub fn gathered_uses(plan: &Plan) -> Vec<GatheredUse> {
             matches!(s, Step::Collect { objective_id, gathered: true, dropped: None, .. }
                 if objective_id == u.objective)
         });
+        // The collect's own cell: its step's on the critical path, else its
+        // anchor's, else (an anchor nothing resolves) the body's feet cell.
+        let anchored = crate::compiler::plan::objective_quest(plan.campaign, u.objective).and_then(
+            |(_, o)| match o {
+                delvewright_dsl::Objective::Collect { anchor, .. } => {
+                    plan.point_any(anchor.as_str())
+                }
+                _ => None,
+            },
+        );
         let near = step
             .and_then(|i| plan.critical_path[i].pos())
+            .or(anchored)
             .unwrap_or_else(|| target.bx.lo.map(|v| v.floor() as i32));
         out.push(GatheredUse {
             objective: u.objective.to_string(),
