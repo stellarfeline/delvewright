@@ -495,3 +495,33 @@ fn a_quest_cue_plays_at_each_member_of_the_party() {
         );
     }
 }
+
+/// **`build/links-taken` lists what its derivation raises** (spec-0151 §5):
+/// the relinked plan's own shortfall, under a code of the plan's shortfall
+/// check (`PlanShort::new` holds that), and the second walk with links over
+/// the relinked path, under [`crate::compiler::nav::LINK_ROUTE_CODES`] (held
+/// at `route_with_links`' raise site) — every code of the two, and no other.
+#[test]
+fn the_links_taken_list_what_the_plan_and_the_walk_with_links_raise() {
+    use std::collections::BTreeSet;
+    let want: BTreeSet<&str> = checks::P_PLAN_SHORT
+        .codes
+        .iter()
+        .chain(crate::compiler::nav::LINK_ROUTE_CODES)
+        .copied()
+        .collect();
+    let listed: BTreeSet<&str> = checks::E_LINKS.codes.iter().copied().collect();
+    assert_eq!(
+        listed.len(),
+        checks::E_LINKS.codes.len(),
+        "a code listed twice"
+    );
+    assert_eq!(
+        listed, want,
+        "`build/links-taken` lists other codes than the plan's shortfalls and the walk with links raise"
+    );
+    // Its non-vacuity: both halves contribute a code the other lacks.
+    assert!(checks::P_PLAN_SHORT.codes.contains(&"DW1119"));
+    assert!(!crate::compiler::nav::LINK_ROUTE_CODES.contains(&"DW1119"));
+    assert!(!checks::P_PLAN_SHORT.codes.contains(&"DW0991"));
+}
