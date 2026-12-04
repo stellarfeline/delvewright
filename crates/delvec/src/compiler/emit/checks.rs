@@ -165,10 +165,10 @@ check!(
     []
 );
 check!(E_SOLID_BODIES, "build/solid-bodies", e_solid_bodies, []);
-/// The links the route proof takes (spec-0083 §3.4): a relinked plan's own
-/// shortfall ([`P_PLAN_SHORT`]'s codes) or the second walk over it
-/// ([`crate::compiler::nav::LINK_ROUTE_CODES`]), every code of the two and no
-/// other (`the_links_taken_list_what_the_plan_and_the_walk_with_links_raise`).
+// The links the route proof takes (spec-0083 §3.4): a relinked plan's own
+// shortfall (`P_PLAN_SHORT`'s codes) or the second walk over it
+// (`nav::LINK_ROUTE_CODES`), every code of the two and no other
+// (`the_links_taken_list_what_the_plan_and_the_walk_with_links_raise`).
 check!(
     E_LINKS,
     "build/links-taken",
