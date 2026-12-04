@@ -16,8 +16,8 @@ use delvec::compiler::check::{Check, UNDERIVABLE};
 use delvec::compiler::emit::bench::REGISTRY;
 
 /// **Codes raised where no bench runs**, `(code, who raises it)`: a verb with
-/// no build (`delvec fmt`, `delvec metrics calibrate`, `delvec gym`,
-/// `delvec detail`, `delvec sculpt`, the view verbs) and the stages before the
+/// no build (the format verb, the calibration verb, the gym verb, the detail
+/// verb, the sculpt verb, the view verbs) and the stages before the
 /// bench (loading a campaign directory, reading the prefab library, claiming
 /// an output directory). Each is a code of a verb's own exit table that no
 /// build's checks can raise.
