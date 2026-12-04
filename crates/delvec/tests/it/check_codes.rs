@@ -37,7 +37,6 @@ const NO_BENCH: &[(&str, &str)] = &[
     ("DW0952", "delvec sculpt"),
     ("DW0955", "the view verbs"),
     ("DW0967", "claiming an output directory"),
-    ("DW1010", "the view verbs"),
     ("DW1039", "the view verbs"),
     ("DW1040", "the view verbs"),
     ("DW1062", "reading the prefab library"),
@@ -63,6 +62,46 @@ const DEBT: &[(&str, &str)] = &[(
 /// holds this table to the overlap, code and checks, in both directions.
 const TWO_TIERS: &[(&str, &[&str], &str, &str)] = &[
     (
+        "DW0300",
+        &[
+            "tree/branch-artifacts",
+            "tree/branch-paths",
+            "tree/plays",
+            "world/exported-paths",
+        ],
+        "the plan's derivations (`plan::DW_BUILD`, an internal invariant)",
+        "the engine's own invariant, stated where it is broken: a derivation that cannot go \
+         on, and a check that finds the tree it judges missing what an emitter owed",
+    ),
+    (
+        "DW0859",
+        &["world/exported-paths"],
+        "plan::path (`PlanError::new`: an anchor two places name)",
+        "the exported path stops where it meets the ambiguity; a story world's path is built \
+         by the check that judges it, and meets the same input there",
+    ),
+    (
+        "DW0872",
+        &["world/exported-paths"],
+        "plan::path (`PlanError::new`: a crossing with no entry)",
+        "the exported path stops where it meets the crossing; a story world's path is built \
+         by the check that judges it, and meets the same input there",
+    ),
+    (
+        "DW0873",
+        &["world/exported-paths"],
+        "plan::path (`PlanError::new`: the spawn leg crosses)",
+        "the exported path stops where it meets the leg; a story world's path is built by the \
+         check that judges it, and meets the same input there",
+    ),
+    (
+        "DW1142",
+        &["world/exported-paths"],
+        "plan::path (`PlanError::new`: a party carry crossed)",
+        "the exported path stops where it meets the carry; a story world's path is built by \
+         the check that judges it, and meets the same input there",
+    ),
+    (
         "DW0853",
         &["document/validate"],
         "plan::surround::build_surround (`PlanError::new`)",
@@ -79,7 +118,12 @@ const TWO_TIERS: &[(&str, &[&str], &str, &str)] = &[
     ),
     (
         "DW1146",
-        &["document/conditions", "document/content", "tree/content"],
+        &[
+            "document/conditions",
+            "document/content",
+            "tree/content",
+            "world/exported-paths",
+        ],
         "plan::path (`PlanError::new`: a place or a block a wait names resolves nowhere)",
         "a name the content writes is judged against the documents and against the built tree; \
          the path stops at a name that resolves to no box or point, where it cannot place the \

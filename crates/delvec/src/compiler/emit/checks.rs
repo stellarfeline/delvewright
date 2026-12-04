@@ -121,10 +121,10 @@ check!(
     "build/edit-batch",
     e_edit_batch,
     [
-        "DW0210", "DW0311", "DW0313", "DW0315", "DW0316", "DW0317", "DW0318", "DW0322", "DW0352",
-        "DW0353", "DW0354", "DW0510", "DW0546", "DW0864", "DW0891", "DW0932", "DW0943", "DW0945",
-        "DW0946", "DW0947", "DW0948", "DW0991", "DW1041", "DW1042", "DW1097", "DW1099", "DW1180",
-        "DW1191"
+        "DW0210", "DW0211", "DW0311", "DW0313", "DW0315", "DW0316", "DW0317", "DW0318", "DW0322",
+        "DW0352", "DW0353", "DW0354", "DW0510", "DW0546", "DW0864", "DW0891", "DW0932", "DW0943",
+        "DW0945", "DW0946", "DW0947", "DW0948", "DW0991", "DW1041", "DW1042", "DW1097", "DW1098",
+        "DW1099", "DW1180", "DW1191"
     ]
 );
 check!(E_RESOURCE_COST, "build/resource-cost", e_resource_cost, []);
@@ -216,8 +216,8 @@ check!(
     "build/declarations",
     e_declarations,
     [
-        "DW0359", "DW0360", "DW0362", "DW0422", "DW0425", "DW0489", "DW0542", "DW0878", "DW0896",
-        "DW0897", "DW1110", "DW1181", "DW1182"
+        "DW0325", "DW0359", "DW0360", "DW0362", "DW0422", "DW0425", "DW0489", "DW0542", "DW0878",
+        "DW0896", "DW0897", "DW1110", "DW1181", "DW1182"
     ]
 );
 check!(E_WATCHERS, "build/watchers", e_watchers, ["DW0997"]);
@@ -265,7 +265,7 @@ check!(
     E_PULSES_UNHEARD,
     "build/pulses-unheard",
     e_pulses_unheard,
-    []
+    ["DW0994"]
 );
 check!(E_MUSIC, "build/music", e_music, ["DW0929", "DW1032"]);
 check!(
@@ -303,7 +303,7 @@ check!(
     E_RENDER_PLAN,
     "tree/render-plan",
     e_render_plan,
-    ["DW0721", "DW0724"]
+    ["DW0721", "DW0724", "DW1010"]
 );
 check!(E_SOLO, "tree/packtest-solo", e_solo, []);
 check!(E_HANDBACK, "tree/packtest-handback", e_handback, []);
@@ -315,8 +315,8 @@ check!(
     "tree/content",
     e_content,
     [
-        "DW1146", "DW1148", "DW1150", "DW1168", "DW1169", "DW1170", "DW1174", "DW1175", "DW1177",
-        "DW1178"
+        "DW0929", "DW1145", "DW1146", "DW1147", "DW1148", "DW1150", "DW1168", "DW1169", "DW1170",
+        "DW1174", "DW1175", "DW1177", "DW1178"
     ]
 );
 check!(E_CONDITIONS, "tree/conditions", e_conditions, []);
@@ -341,13 +341,13 @@ check!(
     E_BRANCH_ARTIFACTS,
     "tree/branch-artifacts",
     e_branch_artifacts,
-    []
+    ["DW0300"]
 );
 check!(
     E_BRANCH_PATHS,
     "tree/branch-paths",
     e_branch_paths,
-    ["DW1084"]
+    ["DW0300", "DW1084"]
 );
 check!(E_LEDGERS, "tree/ledgers", e_ledgers, []);
 check!(
@@ -362,7 +362,7 @@ check!(
     e_world_writes,
     ["DW1089"]
 );
-check!(E_PLAYS, "tree/plays", e_plays, []);
+check!(E_PLAYS, "tree/plays", e_plays, ["DW0300"]);
 check!(
     E_UNTRANSLATED,
     "tree/untranslated",

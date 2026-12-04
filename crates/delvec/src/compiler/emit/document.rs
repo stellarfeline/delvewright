@@ -115,7 +115,12 @@ check!(
     d_option_labels,
     ["DW0331"]
 );
-check!(D_BOOK_PAGES, "document/book-pages", d_book_pages, []);
+check!(
+    D_BOOK_PAGES,
+    "document/book-pages",
+    d_book_pages,
+    ["DW0330"]
+);
 check!(D_QUESTIONS, "document/questions", d_questions, ["DW0981"]);
 check!(D_NAME_TAGS, "document/name-tags", d_name_tags, ["DW0983"]);
 check!(

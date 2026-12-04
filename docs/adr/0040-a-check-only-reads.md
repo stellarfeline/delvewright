@@ -1,6 +1,6 @@
 # ADR-0040: A check only reads — emission never takes a check's result, one entry point answers where a body can be, and a look build runs no check
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-11-17
 - **Source**: a reading of `compiler::emit` (`emit_all`, `prove_world`, the proof helpers) against three lines of the constitution — *one question, one implementation*; *a check confirms intent, it never restricts*; *a round rebuilds and re-tests only what it changed* — on `main` at `c1791207c`, and a first build of the separation on a tree of mid-November, whose measurements spec-0151 §14 records.
 - **Supersedes**: nothing.
@@ -67,6 +67,17 @@ What a click meets first (`compiler::click`) is a second question, with its own 
 
 - **A choice option's `happening` is a dated line of the chronicle**, whether or not the option completes an objective.
 - **The exported path performs the act of every ambient producer it owes a flag to** — a purchase, a disarm, a trap's payload — as it performs a trigger it owes one to. A producer is credited by a path only from the step that performs it.
+
+## As built
+
+spec-0151 builds this record; each section stands as written, and these are where it lives.
+
+- §1 and §3: `compiler::check` owns `Derived<T>`, `Shortfalls`, `Underivable` (which takes a validity code only), `Check`, `Reads`, `Sink` and the bench, `Checks`; the registry, in the order the checks run, is `compiler::emit::bench::REGISTRY`, and each check lists the codes it raises, a raise it does not list stopping a build of the test profile. The plan's own refusals are shortfalls it derives past, refused by one check (`plan/shortfalls`).
+- §2: `compiler::check::tree_of` is the one table; `PlayerTree::put` refuses a proving path and `Sink::put` a player path.
+- §3's one test is `tests/it/look.rs`, over every fixture campaign and the gallery primary.
+- §4: `delvec build --look`; `tools/creator/staging-gate.py` and `validation/Dockerfile.delve` refuse a look tree, and `tools/creator/playtest-server.sh --stage-anyway` builds one.
+- §5: the predicates of the rest relation are private to `nav::world`; the agreement tests are `nav/world/reach/agreement.rs` and `tests/it/click_agreement.rs`, over one generator of courses.
+- §6: `flow::JournalStep` and the chronicle's dated choice lines; one debt walk over every producer, `flow::Flow::act_debts`, which `plan/path/triggers.rs` pays.
 
 ## Consequences
 

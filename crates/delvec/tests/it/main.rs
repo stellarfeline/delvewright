@@ -58,6 +58,7 @@ mod census;
 mod chain_limit;
 mod chart_routes;
 mod check_codes;
+mod check_raises;
 mod clear_width;
 mod clearance;
 mod cli;

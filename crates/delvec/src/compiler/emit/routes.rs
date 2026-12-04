@@ -326,7 +326,12 @@ world_check!(
 world_check!(W_SCULK, "world/sculk", w_sculk, ["DW0999", "DW1001"]);
 world_check!(W_DOORS, "world/doors-by-hand", w_doors, []);
 world_check!(W_GRADE, "world/grade-ledger", w_grade, []);
-world_check!(W_WIDTH, "world/clear-width", w_width, ["DW1057", "DW1065"]);
+world_check!(
+    W_WIDTH,
+    "world/clear-width",
+    w_width,
+    ["DW1057", "DW1065", "DW1074"]
+);
 world_check!(
     W_MOVES_SHORT,
     "world/npc-walks",
@@ -365,14 +370,14 @@ world_check!(
     w_loop,
     ["DW0945", "DW0946", "DW0947", "DW0948"]
 );
-world_check!(W_JUMPS, "world/declared-jumps", w_jumps, []);
+world_check!(W_JUMPS, "world/declared-jumps", w_jumps, ["DW1041"]);
 world_check!(
     W_ROUTE,
     "world/critical-path",
     w_route,
     [
-        "DW0311", "DW0317", "DW0426", "DW0510", "DW0544", "DW0546", "DW0850", "DW0932", "DW1089",
-        "DW1090", "DW1091", "DW1096", "DW1097", "DW1098", "DW1099", "DW1157"
+        "DW0311", "DW0317", "DW0426", "DW0510", "DW0544", "DW0546", "DW0850", "DW0932", "DW0991",
+        "DW1089", "DW1090", "DW1091", "DW1096", "DW1097", "DW1098", "DW1099", "DW1157"
     ]
 );
 world_check!(
@@ -391,14 +396,19 @@ world_check!(
     W_LEAVE,
     "world/bodies-can-leave",
     w_leave,
-    ["DW0921", "DW1043", "DW1066"]
+    ["DW0921", "DW1042", "DW1043", "DW1066"]
 );
-world_check!(W_SEPARATE, "world/gates-separate", w_separate, ["DW1011"]);
+world_check!(
+    W_SEPARATE,
+    "world/gates-separate",
+    w_separate,
+    ["DW1011", "DW1042"]
+);
 world_check!(
     W_SHUT_WAYS,
     "world/shut-ways-learned",
     w_shut_ways,
-    ["DW1053", "DW1054", "DW1193"]
+    ["DW1042", "DW1053", "DW1054", "DW1193"]
 );
 world_check!(W_STRAND, "world/strand", w_strand, ["DW0924"]);
 world_check!(W_LETHAL_GATE, "world/lethal-gate", w_lethal_gate, []);
@@ -475,8 +485,9 @@ world_check!(
     "world/exported-paths",
     w_export,
     [
-        "DW0311", "DW0314", "DW0317", "DW0510", "DW0813", "DW1089", "DW1090", "DW1091", "DW1140",
-        "DW1143", "DW1162"
+        "DW0300", "DW0311", "DW0314", "DW0317", "DW0461", "DW0510", "DW0813", "DW0850", "DW0859",
+        "DW0872", "DW0873", "DW0932", "DW0985", "DW0991", "DW1080", "DW1089", "DW1090", "DW1091",
+        "DW1099", "DW1140", "DW1142", "DW1143", "DW1146", "DW1162"
     ]
 );
 world_check!(W_APPROACH, "world/approach", w_approach, ["DW1025"]);
