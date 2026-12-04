@@ -77,6 +77,12 @@ A *yield* or *outcome* red on a tried premise means the play held for the trial'
 
 **`refimg: no delvewright.local.toml` (exit 2).** Init I7, path B — and it is the state **every** fresh engine checkout is in, not a file that went missing. The name is gitignored in the engine, so nothing ever shipped one and nobody deleted it: writing it is the step, and it is owed again for every new checkout. The file belongs at `"$DELVEWRIGHT_ENGINE/delvewright.local.toml"`, not here — the tool resolves it against its own checkout and takes no `--config`. It names the file, the section, and where the template is. If the campaign already has an approved `design/` directory you are on path A and do not need this at all.
 
+**A build prints rows in `validation/craft-report.json` and exits 0.** Not a red. A finding under a `report` code is a property no document declared; the build goes on beside it and no step stops for it (*Reference: steps 6-8*, *What the build reports*). Read the rows; repair one in the documents where the design agrees with it. It refuses only under an intent the campaign declares, and then it is a claim the campaign made: repair the document, never the declaration.
+
+**The staging gate refuses "is a look build".** The tree came from a `--look` build, which runs no check. Build it again without `--look` (step 8) and stage that. A look is served only by `playtest-server.sh … --stage-anyway`, labelled unproven.
+
+**The staging gate refuses with `cold:`.** `--cold` is the ship question. *the proof ledger shows N of M check(s) kept* or *is absent* or *is the ledger of another manifest*: the tree was not built with `--cold` after the last change (*Reference: steps 6-8*, *The build that ships*); build it so, then run step 10 on that tree. *its green row was measured on manifest …*: the premise was tried on another build; run `delvec trial <campaign-dir> --build "$DELVE_OUTPUT" --all`. A playtest round's staging does not pass `--cold`.
+
 **The staging gate refuses with a long UNBOUND list.** Not a defect count — see step 13. Read it item by item into the round summary; override deliberately if the session needs a red build.
 
 **`delvec metrics` "prints 223 lines of JSON, not a table".** It prints the table as JSON on stdout and its human summary and binding counts on stderr. Redirect them separately: `delvec metrics > table.json`.

@@ -17,7 +17,7 @@
 EULA=TRUE delvec trial <campaign-dir> --build "$DELVE_OUTPUT" --engine "$DELVEWRIGHT_ENGINE"
 ```
 
-Only due trials run; a play whose verdict still matches is kept. Before a release, `--all` runs every one again, cold.
+Only due trials run; a play whose verdict still matches is kept. On the build that ships, built `--cold` (*Reference: steps 6-8*, *The build that ships*), run `delvec trial … --all`: every play is tried again on that exact build, so every green row is measured on its manifest, which the staging gate's `--cold` asks of each premise.
 
 | Exit | Means | Do |
 |---|---|---|
@@ -40,7 +40,7 @@ EULA=TRUE "$DELVEWRIGHT_ENGINE/validation/packtest-run.sh" --project dw-<campaig
 EULA=TRUE "$DELVEWRIGHT_ENGINE/validation/bot-run.sh" --project dw-<campaign>-r1 --output "$DELVE_OUTPUT"
 ```
 
-Both must exit 0. Then read `$DELVEWRIGHT_ENGINE/validation/run-out/<id>/run-report.json` — it is project-scoped, so two ladders can never overwrite each other's. Keep its path: the staging gate in step 13 admits only on it (`--run-report`), and only while its `build.manifest_sha256` is the build being staged.
+Both must exit 0, on the tree built `--cold` when it is the build that ships. Then read `$DELVEWRIGHT_ENGINE/validation/run-out/<id>/run-report.json` — it is project-scoped, so two ladders can never overwrite each other's. Keep its path: the staging gate in step 13 admits only on it (`--run-report`), and only while its `build.manifest_sha256` is the build being staged.
 
 ## The written world
 

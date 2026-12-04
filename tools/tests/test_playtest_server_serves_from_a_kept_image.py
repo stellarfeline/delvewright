@@ -605,3 +605,28 @@ def test_status_lists_the_kept_images_with_manifest_and_size(served):
 def test_prune_belongs_to_down(served):
     r = served("status", "--prune")
     assert r.returncode != 0 and "--prune belongs to down" in r.stderr
+
+
+def test_stage_anyway_builds_with_look_and_a_plain_up_does_not(served):
+    """`--stage-anyway` builds with `delvec build --look`: no check runs, and the
+    manifest says so. The fake delvec refuses to build, so its argv is what
+    `up` handed it."""
+    r = served("up", str(served.camp), "--delvec", str(served.delvec),
+               "--stage-anyway", "a deliberate look at one beat, not a QC round")
+    assert re.search(r"^delvec build \S+ --out \S+ .*--look$", r.stdout, re.MULTILINE), r.stdout
+    assert "--look" in r.stderr, r.stderr
+    plain = served("up", str(served.camp), "--delvec", str(served.delvec))
+    assert re.search(r"^delvec build ", plain.stdout, re.MULTILINE), plain.stdout
+    assert "--look" not in plain.stdout, plain.stdout
+
+
+def test_a_kept_proven_image_is_not_served_for_a_look(served):
+    """The kept-image key names the kind of build: the image a proven build of
+    these inputs left is another tree than the look `--stage-anyway` would
+    make, so it is not found for it."""
+    served.keep_image(served.key())
+    r = served("up", str(served.camp), "--delvec", str(served.delvec),
+               "--stage-anyway", "a deliberate look at one beat, not a QC round")
+    assert "kept image: none for these inputs" in r.stdout, r.stdout
+    assert "a reopen must not build" in r.stderr, "the look must build, not reuse the proven image"
+    assert not any(c[:1] == ["run"] for c in served.state["calls"]), "a proven image was served for a look"
