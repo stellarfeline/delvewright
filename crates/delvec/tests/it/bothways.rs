@@ -391,24 +391,217 @@ fn dw0860_a_clock_nothing_explained_both_ways() {
     });
 }
 
-/// `DW0861` (`tasks-findable`): a `collect` that adopts the keeper's stand as
-/// its container, with neither a title nor an item name to tell it apart.
+/// `DW0861` (`tasks-findable`): a `collect` that adopts a barrel a stage-7
+/// batch stands at the exit, with neither a title nor an item name to tell
+/// it apart.
 #[test]
 fn dw0861_an_adopted_container_unmarked_both_ways() {
     proven(&hello(), "dw0861", "tasks-findable", "DW0861", |d| {
         edit(d, "quests.json", |q| {
-            let qu = quest(q);
-            let exit = qu["objectives"][1].clone();
-            let mut exit = exit;
-            exit["after"] = json!(["obj/cheese"]);
-            qu["objectives"] = json!([
-                qu["objectives"][0].clone(),
-                { "type": "collect", "id": "obj/cheese", "item": "minecraft:pumpkin_pie",
-                  "count": 1, "anchor": "anchor/exit", "holder": "anchor/keeper-stand",
-                  "after": ["obj/talk"],
-                  "happening": { "text": "the party takes the pie", "verb": "gains" } },
-                exit
-            ]);
+            quest(q)["objectives"][1] = json!({
+                "type": "collect", "id": "obj/exit", "item": "minecraft:bread", "count": 1,
+                "anchor": "anchor/exit", "holder": "anchor/exit", "after": ["obj/talk"],
+                "happening": { "text": "the party takes the bread", "verb": "gains" }
+            });
         });
+        let edits = json!({
+            "dsl_version": delvewright_dsl::DSL_VERSION,
+            "campaign_id": "hello-world",
+            "stage": "world-edits",
+            "content": { "batches": [ {
+                "id": "batch/barrel", "area": "area/keep",
+                "note": "a barrel at the exit for the collect to adopt",
+                "edits": [
+                    { "verb": "select", "name": "region/barrel",
+                      "shape": { "kind": "box", "min": [0, 0, 0], "max": [0, 0, 0],
+                                 "frame": { "kind": "anchor-relative", "anchor": "anchor/exit" } } },
+                    { "verb": "fill", "region": "region/barrel",
+                      "recipe": { "blocks": [ { "block": "minecraft:barrel", "weight": 1.0 } ] } }
+                ]
+            } ] }
+        });
+        std::fs::write(
+            d.join("world-edits.json"),
+            serde_json::to_string_pretty(&edits).unwrap(),
+        )
+        .unwrap();
+    });
+}
+
+/// Push `effect` onto the bonfire fixture's `obj/talk` bundle.
+fn on_talk(d: &Path, effect: Value) {
+    edit(d, "quests.json", |q| {
+        quest(q)["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(effect);
+    });
+}
+
+/// `DW1113` (`bodies-true`): the keeper walked to the gate at a block a tick,
+/// faster than twice a sprint.
+#[test]
+fn dw1113_a_body_walked_too_fast_both_ways() {
+    proven(
+        &fixture("souls-bonfire"),
+        "dw1113",
+        "bodies-true",
+        "DW1113",
+        |d| {
+            on_talk(
+                d,
+                json!({"type": "move-npc", "npc": "npc/keeper",
+                       "to": {"anchor": "anchor/gate"}, "speed": 1.0}),
+            );
+        },
+    );
+}
+
+/// `DW1103` (`bodies-true`): the keeper's jump in a hall three blocks high
+/// carries his head into the ceiling.
+#[test]
+fn dw1103_a_hop_through_the_ceiling_both_ways() {
+    proven(
+        &fixture("souls-bonfire"),
+        "dw1103",
+        "bodies-true",
+        "DW1103",
+        |d| {
+            on_talk(d, json!({"type": "hop", "audience": {"npc": "npc/keeper"}}));
+        },
+    );
+}
+
+/// Rewrite the bonfire fixture's keeper skin with `paint` applied to it.
+fn repaint(d: &Path, paint: impl FnOnce(&mut image::RgbaImage)) {
+    let path = d.join("skins/keeper.png");
+    let mut img = image::open(&path).expect("the keeper's skin").to_rgba8();
+    paint(&mut img);
+    img.save(&path).expect("the skin is written");
+}
+
+/// `DW0978` (`skins-show`): one opaque pixel in the head's unwrap corner, on
+/// no face the wide model samples.
+#[test]
+fn dw0978_paint_on_no_face_both_ways() {
+    proven(
+        &fixture("souls-bonfire"),
+        "dw0978",
+        "skins-show",
+        "DW0978",
+        |d| {
+            repaint(d, |img| img.put_pixel(0, 0, image::Rgba([1, 2, 3, 255])));
+        },
+    );
+}
+
+/// `DW0979` (`skins-show`): a sheet whose only paint is the top of the head,
+/// a face no body standing level with the keeper sees.
+#[test]
+fn dw0979_paint_nobody_sees_both_ways() {
+    proven(
+        &fixture("souls-bonfire"),
+        "dw0979",
+        "skins-show",
+        "DW0979",
+        |d| {
+            repaint(d, |img| {
+                for p in img.pixels_mut() {
+                    *p = image::Rgba([0, 0, 0, 0]);
+                }
+                for x in 8..16 {
+                    for y in 0..8 {
+                        img.put_pixel(x, y, image::Rgba([90, 60, 40, 255]));
+                    }
+                }
+            });
+        },
+    );
+}
+
+/// hello-world with `wave/crowd` — three zombies, every one tagged `The
+/// Watch` — seated at the exit, spawned when the keeper is spoken to if
+/// `spawned`.
+fn crowd(d: &Path, spawned: bool) {
+    edit(d, "quests.json", |q| {
+        q["content"]["waves"] = json!([{
+            "id": "wave/crowd", "anchor": "anchor/exit",
+            "mobs": [ { "entity": "minecraft:zombie", "count": 3, "name": "The Watch" } ]
+        }]);
+        if spawned {
+            quest(q)["on_objective_complete"]["obj/talk"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({
+                    "type": "spawn-wave", "wave": "wave/crowd",
+                    "happening": { "text": "the watch arrives", "verb": "arrives" }
+                }));
+        }
+    });
+}
+
+/// `DW0983` (`names-introduced`): one name tag on a crowd of three.
+#[test]
+fn dw0983_a_name_tag_on_a_crowd_both_ways() {
+    proven(&hello(), "dw0983", "names-introduced", "DW0983", |d| {
+        crowd(d, true)
+    });
+}
+
+/// `DW0376` (`fights-have-retreat`): an ambush at the exit whose two husks
+/// stand in the keep's two-wide doorway — the only way from the exit's
+/// pocket back to the spawn.
+#[test]
+fn dw0376_an_ambush_that_corks_the_door_both_ways() {
+    proven(&hello(), "dw0376", "fights-have-retreat", "DW0376", |d| {
+        edit(d, "world.json", |w| {
+            w["content"]["difficulty"] = json!("normal");
+        });
+        edit(d, "quests.json", |q| {
+            q["content"]["actors"] = json!([
+                { "id": "actor/lurker-west", "entity": "minecraft:husk",
+                  "anchor": "anchor/door-leaf" },
+                { "id": "actor/lurker-east", "entity": "minecraft:husk",
+                  "anchor": "anchor/door-leaf-east" }
+            ]);
+            q["content"]["ambushes"] = json!([{
+                "id": "ambush/door-turn", "at": "anchor/exit",
+                "actors": ["actor/lurker-west", "actor/lurker-east"],
+                "trigger": { "on": "approach", "range": 1 }
+            }]);
+        });
+    });
+}
+
+/// `DW0430` (`stairs-climb`): a row of stairs laid across the keep between
+/// the spawn and the keeper, every tread facing back toward the spawn — the
+/// climb the route makes meets each tread's flat face.
+#[test]
+fn dw0430_a_stair_facing_away_from_its_climb_both_ways() {
+    proven(&hello(), "dw0430", "stairs-climb", "DW0430", |d| {
+        let edits = json!({
+            "dsl_version": delvewright_dsl::DSL_VERSION,
+            "campaign_id": "hello-world",
+            "stage": "world-edits",
+            "content": { "batches": [ {
+                "id": "batch/the-step", "area": "area/keep",
+                "note": "a step across the keep, its treads laid facing the spawn",
+                "edits": [
+                    { "verb": "select", "name": "region/step",
+                      "shape": { "kind": "box", "min": [1, 1, 3], "max": [9, 1, 3],
+                                 "frame": { "kind": "piece-local", "piece": 0,
+                                            "prefab": "prefab/hello-room" } } },
+                    { "verb": "fill", "region": "region/step",
+                      "recipe": { "blocks": [ { "block":
+                          "minecraft:stone_stairs[facing=north,half=bottom,shape=straight]",
+                          "weight": 1.0 } ] } }
+                ]
+            } ] }
+        });
+        std::fs::write(
+            d.join("world-edits.json"),
+            serde_json::to_string_pretty(&edits).unwrap(),
+        )
+        .unwrap();
     });
 }

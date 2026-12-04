@@ -210,6 +210,42 @@ fn a_wave_that_reaches_a_volume_through_a_gate_the_party_opens_is_dw0923() {
     );
 }
 
+/// **Criterion 10 for `DW0922` and `DW0923`** (`fights-land`, spec-0151 §7):
+/// the keep with `middle` in the line, written as a campaign and built by
+/// `delvec build` — refused naming `code` with the intent declared, a row of
+/// the craft report without it, the player trees equal.
+fn both_ways(tag: &str, middle: &str, code: &str) {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("outcome-{tag}"));
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("campaign");
+    common::copy_campaign(&common::hello_world_dir(), &dir);
+    std::fs::write(dir.join("quests.json"), quests(true)).unwrap();
+    std::fs::write(dir.join("world-edits.json"), edits(middle)).unwrap();
+    common::redeclare_plan(&dir);
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &common::prefabs_dir(),
+        "fights-land",
+        code,
+        &root.join("builds"),
+    );
+    println!("{code} outcome: {n} player file(s) compared");
+}
+
+#[test]
+fn dw0922_a_gap_in_the_line_both_ways() {
+    both_ways("dw0922", "minecraft:air", "DW0922");
+}
+
+#[test]
+fn dw0923_a_gate_the_party_opens_both_ways() {
+    both_ways(
+        "dw0923",
+        "minecraft:oak_fence_gate[facing=north,open=false]",
+        "DW0923",
+    );
+}
+
 /// The same gate authored open is no barrier at all: the reach is as built.
 #[test]
 fn a_gate_authored_open_is_the_as_built_reach() {
