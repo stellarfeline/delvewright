@@ -6,34 +6,30 @@
       "op": "add",
       "path": "/content/batches/-",
       "value": {
-        "id": "batch/the-closet",
         "area": "area/hall",
-        "note": "a stone closet round the barrier pocket, its one mouth two high and one wide on its west side",
         "edits": [
           {
-            "verb": "select",
             "name": "region/closet",
             "shape": {
-              "kind": "box",
               "frame": {
-                "kind": "anchor-relative",
-                "anchor": "anchor/pocket"
+                "anchor": "anchor/pocket",
+                "kind": "anchor-relative"
               },
-              "min": [
-                -1,
-                0,
-                -1
-              ],
+              "kind": "box",
               "max": [
                 1,
                 2,
                 1
+              ],
+              "min": [
+                -1,
+                0,
+                -1
               ]
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "replace",
-            "region": "region/closet",
             "matching": [
               "minecraft:air"
             ],
@@ -44,59 +40,63 @@
                   "weight": 1.0
                 }
               ]
-            }
+            },
+            "region": "region/closet",
+            "verb": "replace"
           },
           {
-            "verb": "select",
             "name": "region/closet-inside",
             "shape": {
-              "kind": "box",
               "frame": {
-                "kind": "anchor-relative",
-                "anchor": "anchor/pocket"
+                "anchor": "anchor/pocket",
+                "kind": "anchor-relative"
               },
-              "min": [
-                0,
-                0,
-                0
-              ],
+              "kind": "box",
               "max": [
                 0,
                 1,
                 0
+              ],
+              "min": [
+                0,
+                0,
+                0
               ]
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "carve",
-            "region": "region/closet-inside"
+            "region": "region/closet-inside",
+            "verb": "carve"
           },
           {
-            "verb": "select",
             "name": "region/closet-mouth",
             "shape": {
-              "kind": "box",
               "frame": {
-                "kind": "anchor-relative",
-                "anchor": "anchor/pocket"
+                "anchor": "anchor/pocket",
+                "kind": "anchor-relative"
               },
-              "min": [
-                -1,
-                0,
-                0
-              ],
+              "kind": "box",
               "max": [
                 -1,
                 1,
                 0
+              ],
+              "min": [
+                -1,
+                0,
+                0
               ]
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "carve",
-            "region": "region/closet-mouth"
+            "region": "region/closet-mouth",
+            "verb": "carve"
           }
-        ]
+        ],
+        "id": "batch/the-closet",
+        "note": "a stone closet round the barrier pocket, its one mouth two high and one wide on its west side"
       }
     },
     {
@@ -104,15 +104,15 @@
       "op": "add",
       "path": "/content/actors/-",
       "value": {
-        "id": "actor/closet-spider",
-        "entity": "minecraft:cave_spider",
         "anchor": "anchor/pocket",
-        "vulnerable": true,
+        "entity": "minecraft:cave_spider",
+        "id": "actor/closet-spider",
         "offset": [
           -1,
           0,
           0
-        ]
+        ],
+        "vulnerable": true
       }
     },
     {
@@ -120,19 +120,19 @@
       "op": "add",
       "path": "/content/ambushes/-",
       "value": {
-        "id": "ambush/the-closet",
-        "at": "anchor/pocket",
         "actors": [
           "actor/closet-spider"
         ],
-        "trigger": {
-          "on": "approach",
-          "range": 1
-        },
+        "at": "anchor/pocket",
         "happening": {
           "subject": "actor/closet-spider",
           "text": "A spider drops into the closet's mouth.",
           "verb": "arrives"
+        },
+        "id": "ambush/the-closet",
+        "trigger": {
+          "on": "approach",
+          "range": 1
         }
       }
     }
