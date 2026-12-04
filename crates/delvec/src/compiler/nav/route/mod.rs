@@ -722,6 +722,18 @@ pub fn check_critical_path_bound(
     (b, r.map(|_| ()))
 }
 
+/// **The codes the walk proof with links refuses under** (`route_with_links`):
+/// a leg no walk and no carry crosses (`DW0311`), one only a fluid fill, a
+/// killing volume or an unforced footing closes (`DW0544`, `DW0510`,
+/// `DW0546`), a gate nothing opens (`DW0317`), a climb the world does not keep
+/// (`DW0991`), and a carry whose geometry does not hold (`DW0932`). Held at
+/// the raise site in every build with debug assertions; with the plan's
+/// shortfalls, what the links the route proof takes (`build/links-taken`) can
+/// refuse.
+pub const LINK_ROUTE_CODES: &[&str] = &[
+    "DW0311", "DW0317", "DW0510", "DW0544", "DW0546", "DW0932", "DW0991",
+];
+
 /// **Which links the default path takes** (spec-0083 §3.4): the walk proof run
 /// over the plan's path, handing back each leg a walk could not cross and the
 /// links that carry it, keyed by the plan's own step indices — what
