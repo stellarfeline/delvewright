@@ -327,7 +327,7 @@ pub(super) fn emit_packtest(
     // the proofs read as their reach (`nav::follow`). Emits nothing for a campaign with
     // no hostile wave; the binding is printed either way.
     {
-        let b = engage::emit_engagement_packtests(plan, out);
+        let b = engage::emit_engagement_packtests(plan, out, waves.placements);
         crate::note!("{}", b.line());
     }
 

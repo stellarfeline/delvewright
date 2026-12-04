@@ -309,8 +309,6 @@ pub struct Binding {
     pub by_model: BTreeMap<String, usize>,
     /// Sheets refused with `DW0978` or `DW0979`.
     pub refused: usize,
-    /// The first skin refusal, for a build that reaches the bake unvalidated.
-    pub first_refusal: Option<(DwCode, String)>,
 }
 
 impl Binding {
@@ -387,17 +385,6 @@ pub fn check_skins(
         *binding.by_model.entry(key.to_string()).or_default() += 1;
         if let Err(r) = judge(key, model, &img.to_rgba8()) {
             binding.refused += 1;
-            if binding.first_refusal.is_none() {
-                binding.first_refusal = Some((
-                    r.code,
-                    format!(
-                        "skin `{}` on `{}`: {}",
-                        site.skin.texture_id,
-                        site.body.id(),
-                        r.reason
-                    ),
-                ));
-            }
             out.push(delvewright_dsl::Diagnostic::new(
                 r.code,
                 site.body.stage(),

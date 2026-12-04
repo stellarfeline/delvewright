@@ -479,6 +479,20 @@ fn dw1103_a_hop_through_the_ceiling_both_ways() {
     );
 }
 
+/// The rows of `code` in the reporting build's craft report of the proof
+/// tagged `tag`.
+fn report_rows(tag: &str, code: &str) -> usize {
+    let path = scratch(tag).join("builds/out-reporting/validation/craft-report.json");
+    let report: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("the craft report")).unwrap();
+    report["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["code"] == code)
+        .count()
+}
+
 /// Rewrite the bonfire fixture's keeper skin with `paint` applied to it.
 fn repaint(d: &Path, paint: impl FnOnce(&mut image::RgbaImage)) {
     let path = d.join("skins/keeper.png");
@@ -490,7 +504,6 @@ fn repaint(d: &Path, paint: impl FnOnce(&mut image::RgbaImage)) {
 /// `DW0978` (`skins-show`): one opaque pixel in the head's unwrap corner, on
 /// no face the wide model samples.
 #[test]
-#[ignore = "the bench check `tree/sheets` raises DW0978/DW0979 and lists neither in its `codes`; a debug build stops there (spec-0151 section 5). Green with the listing added."]
 fn dw0978_paint_on_no_face_both_ways() {
     proven(
         &fixture("souls-bonfire"),
@@ -501,12 +514,14 @@ fn dw0978_paint_on_no_face_both_ways() {
             repaint(d, |img| img.put_pixel(0, 0, image::Rgba([1, 2, 3, 255])));
         },
     );
+    // One sheet, one finding: the sheet is judged once in a build, by the
+    // document check, and the tree's sheet ledger raises nothing again.
+    assert_eq!(report_rows("dw0978", "DW0978"), 1);
 }
 
 /// `DW0979` (`skins-show`): a sheet whose only paint is the top of the head,
 /// a face no body standing level with the keeper sees.
 #[test]
-#[ignore = "the bench check `tree/sheets` raises DW0978/DW0979 and lists neither in its `codes`; a debug build stops there (spec-0151 section 5). Green with the listing added."]
 fn dw0979_paint_nobody_sees_both_ways() {
     proven(
         &fixture("souls-bonfire"),
@@ -526,6 +541,7 @@ fn dw0979_paint_nobody_sees_both_ways() {
             });
         },
     );
+    assert_eq!(report_rows("dw0979", "DW0979"), 1);
 }
 
 /// hello-world with `wave/crowd` — three zombies, every one tagged `The
@@ -555,6 +571,57 @@ fn dw0983_a_name_tag_on_a_crowd_both_ways() {
     proven(&hello(), "dw0983", "names-introduced", "DW0983", |d| {
         crowd(d, true)
     });
+}
+
+/// **A wave nothing seats is given no engagement template.** hello-world
+/// with the crowd declared and spawned by nothing builds: the datapack holds
+/// no `spawn_<wave>` for it, so the PackTest pack holds no `engage_<wave>`
+/// calling one (which `DW0497` would refuse), and the binding line counts it.
+#[test]
+fn a_wave_nothing_seats_is_given_no_engagement_template() {
+    let root = scratch("unseated");
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("campaign");
+    common::copy_campaign(&hello(), &dir);
+    crowd(&dir, false);
+    common::redeclare_plan(&dir);
+    let out = root.join("out");
+    let (status, log) = common::outcome::build(&dir, &common::prefabs_dir(), &out, false);
+    assert_eq!(status, 0, "{log}");
+    assert!(
+        !log.contains("DW0497"),
+        "a template calls a function nothing emits:\n{log}"
+    );
+    let tests = out.join("packtest-datapack/data");
+    let names = walk_names(&tests);
+    assert!(!names.is_empty(), "the PackTest pack holds no file");
+    let engaged: Vec<&String> = names.iter().filter(|n| n.starts_with("engage_")).collect();
+    assert!(engaged.is_empty(), "{engaged:?}");
+    assert!(
+        log.contains("0 hostile wave(s) of 1 declared")
+            && log.contains("1 hostile wave(s) nothing seats, given no template"),
+        "the engagement binding counts the unseated wave:\n{log}"
+    );
+}
+
+/// The file names under `dir`, recursively.
+fn walk_names(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    out
 }
 
 /// A stage-7 batch of `edits` (each `(name, min, max, block)` in the

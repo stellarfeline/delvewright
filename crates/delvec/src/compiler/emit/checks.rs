@@ -121,9 +121,10 @@ check!(
     "build/edit-batch",
     e_edit_batch,
     [
-        "DW0210", "DW0311", "DW0313", "DW0316", "DW0317", "DW0318", "DW0322", "DW0352", "DW0353",
-        "DW0354", "DW0510", "DW0546", "DW0864", "DW0891", "DW0932", "DW0943", "DW0945", "DW0946",
-        "DW0947", "DW0948", "DW0991", "DW1041", "DW1042", "DW1097", "DW1099", "DW1180", "DW1191"
+        "DW0210", "DW0311", "DW0313", "DW0315", "DW0316", "DW0317", "DW0318", "DW0322", "DW0352",
+        "DW0353", "DW0354", "DW0510", "DW0546", "DW0864", "DW0891", "DW0932", "DW0943", "DW0945",
+        "DW0946", "DW0947", "DW0948", "DW0991", "DW1041", "DW1042", "DW1097", "DW1099", "DW1180",
+        "DW1191"
     ]
 );
 check!(E_RESOURCE_COST, "build/resource-cost", e_resource_cost, []);
@@ -1277,8 +1278,12 @@ fn e_finished_tree(r: &Reads, s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// spec-0097: the sheets a model's boxes judged, over the bytes the pack
-/// bakes.
+/// spec-0097: the ledger of the sheets a model's boxes judged, over the bytes
+/// the pack bakes. It judges nothing: the one judgement of a sheet is
+/// `document/skins` and `document/textures`, which every build runs before
+/// emission over the same bytes (`delvec build`'s validation stage), so a
+/// refusal raised here as well would be the same finding twice — two rows of
+/// the craft report for one sheet.
 fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
     let plan = r.plan();
     let mut sheets = crate::compiler::skinparts::Binding::default();
@@ -1297,9 +1302,6 @@ fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::skinparts::DW_SKIN_UNSEEN,
         sheets.skins_judged,
     );
-    if let Some((code, message)) = sheets.first_refusal.clone() {
-        s.raise(crate::compiler::failure::Failure::new(code, message));
-    }
     s.put_json("validation/sheet-gate.json", &sheets.to_json());
     Ok(())
 }
