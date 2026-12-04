@@ -143,6 +143,19 @@ fn party_reach(r: &crate::compiler::check::Reads<'_, '_>) -> BTreeSet<[i32; 3]> 
         .body_region_rooted(&crate::compiler::edit::anchor_starts(r.plan_erased()))
 }
 
+/// **The sections of the world** a check can read (spec-0151 §13): every
+/// world fact, the walked population, and the party's reach closure.
+pub(super) static WORLD_SECTIONS: &[&str] = &[
+    PRISTINE.id(),
+    EDIT_WORLD.id(),
+    ASSEMBLED.id(),
+    WHOLE.id(),
+    WORLD_UNSEATED.id(),
+    WORLD.id(),
+    POPULATION.id(),
+    "demand:party-reach",
+];
+
 /// The derivations' shortfalls a check refuses.
 pub(super) use crate::compiler::check::SHORTFALLS;
 

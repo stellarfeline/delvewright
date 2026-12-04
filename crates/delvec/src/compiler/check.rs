@@ -1109,6 +1109,7 @@ pub struct Checks<'s> {
     plan_id: &'static str,
     plan_basis: Option<Print>,
     erased_basis: Option<Print>,
+    world_ids: &'static [&'static str],
     memos: RefCell<Vec<Memo>>,
     file_prints: BTreeMap<String, Print>,
 }
@@ -1142,6 +1143,7 @@ impl Checks<'static> {
             plan_id: PLAN,
             plan_basis: None,
             erased_basis: None,
+            world_ids: &[],
             memos: RefCell::new(Vec::new()),
             file_prints: BTreeMap::new(),
         }
@@ -1264,6 +1266,7 @@ impl<'s> Checks<'s> {
             match self.first_moved(&trace.reads, &reads) {
                 None => {
                     let whole_plan = trace.reads.iter().any(|r| r.id.starts_with(PLAN));
+                    let world = self.reads_world(&trace.reads);
                     let key = store::key(check.id, store.engine(), &trace.reads);
                     drop(reads);
                     self.replay(trace.yields);
@@ -1274,6 +1277,7 @@ impl<'s> Checks<'s> {
                         key: Some(key),
                         outcome: Outcome::Kept,
                         whole_plan,
+                        world,
                     });
                     return Ok(());
                 }
@@ -1301,6 +1305,7 @@ impl<'s> Checks<'s> {
         drop(reads);
         if let Some(store) = store {
             let whole_plan = asked.iter().any(|r| r.id.starts_with(PLAN));
+            let world = self.reads_world(&asked);
             let key = verdict
                 .is_ok()
                 .then(|| store::key(check.id, store.engine(), &asked));
@@ -1335,6 +1340,7 @@ impl<'s> Checks<'s> {
                 key,
                 outcome: Outcome::Ran(moved),
                 whole_plan,
+                world,
             });
         }
         for (id, v) in kept {
@@ -1348,6 +1354,20 @@ impl<'s> Checks<'s> {
             started.elapsed().as_millis()
         ));
         verdict
+    }
+
+    /// **The facts that are sections of the world** (spec-0151 §13): a check
+    /// that reads one of them reads a world section, and the proof ledger
+    /// says so of it. Each id names a fact or, `demand:`-prefixed, a demanded
+    /// fact.
+    pub fn world_facts(&mut self, ids: &'static [&'static str]) {
+        self.world_ids = ids;
+    }
+
+    fn reads_world(&self, reads: &[Read]) -> bool {
+        reads
+            .iter()
+            .any(|r| self.world_ids.contains(&r.id.as_str()))
     }
 
     /// The first fact of a trace whose fingerprint is not what it was, in the

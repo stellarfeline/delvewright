@@ -118,6 +118,8 @@ pub struct Row {
     pub outcome: Outcome,
     /// Whether it read the whole plan.
     pub whole_plan: bool,
+    /// Whether it read a section of the world ([`crate::compiler::check::Checks::world_facts`]).
+    pub world: bool,
 }
 
 /// **The store of one campaign's proofs**: where it lives, which engine reads
@@ -320,9 +322,14 @@ impl Store {
             .count();
         let kept = rows.len() - ran;
         let whole = rows.iter().filter(|r| r.whole_plan).count();
+        let world = rows.iter().filter(|r| r.world).count();
+        let world_ran = rows
+            .iter()
+            .filter(|r| r.world && matches!(r.outcome, Outcome::Ran(_)))
+            .count();
         format!(
-            "proofs: {} check(s) — {ran} ran, {kept} kept; {whole} read the whole plan; store {} \
-             bytes",
+            "proofs: {} check(s) — {ran} ran, {kept} kept; {whole} read the whole plan; {world} \
+             read a world section, {world_ran} of them ran; store {} bytes",
             rows.len(),
             self.bytes()
         )
@@ -345,11 +352,13 @@ impl Store {
             "ran": ran,
             "kept": rows.len() - ran,
             "whole_plan": rows.iter().filter(|r| r.whole_plan).count(),
+            "world": rows.iter().filter(|r| r.world).count(),
             "rows": rows.iter().map(|r| {
                 let mut o = serde_json::json!({
                     "check": r.check,
                     "ordinal": r.ordinal,
                     "key": r.key.as_ref().map(fingerprint::hex),
+                    "world": r.world,
                 });
                 match &r.outcome {
                     Outcome::Kept => { o["outcome"] = "kept".into(); }

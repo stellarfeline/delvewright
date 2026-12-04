@@ -496,6 +496,7 @@ fn emit_all(
     use checks::*;
     use facts::*;
     let mut bench = Checks::new(mode, bench::REGISTRY).with_store(store);
+    bench.world_facts(WORLD_SECTIONS);
     bench.plan_basis(crate::compiler::check::campaign_basis(
         plan.campaign,
         language,
