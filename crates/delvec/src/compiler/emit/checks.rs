@@ -383,7 +383,7 @@ fn e_template_extents(r: &Reads, s: &mut Sink) -> Verdict {
 /// unsupported over the void would despawn at placement.
 fn e_gravity(r: &Reads, _s: &mut Sink) -> Verdict {
     if let Some(message) =
-        crate::compiler::assembled::gravity_despawn_error_of(r.plan(), r.get(PRISTINE))
+        crate::compiler::assembled::gravity_despawn_error_of(r.plan_erased(), r.get(PRISTINE))
     {
         return Err(BuildFailure::Diagnostic {
             code: crate::compiler::assembled::DW_GRAVITY_DESPAWN,
@@ -397,7 +397,7 @@ fn e_gravity(r: &Reads, _s: &mut Sink) -> Verdict {
 fn e_edit_batch(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
     crate::compiler::edit::judge_batch(
-        r.plan(),
+        r.plan_erased(),
         r.get(EDIT_WORLD),
         r.get(EDIT_LAID),
         &mut warnings,
@@ -416,7 +416,8 @@ fn e_resource_cost(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0021 container proof (`DW0431`), the `collect` adoption (`DW0438`) and
 /// the trap and step triggers' hardware (`DW0917`), off the judged world.
 fn e_containers(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, assembled, entity_holders) = (r.plan(), r.get(ASSEMBLED), r.get(ENTITY_HOLDERS));
+    let (plan, assembled, entity_holders) =
+        (r.plan_erased(), r.get(ASSEMBLED), r.get(ENTITY_HOLDERS));
     let has_steps = plan
         .campaign
         .quests
@@ -482,23 +483,12 @@ fn e_containers(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0128 §8 (`DW1075`): every sign text names a sign the world has, and
 /// every line fits its board in every language.
 fn e_signs(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, inputs) = (r.plan(), r.get(INPUTS));
-    let sidecars: BTreeMap<String, delvewright_dsl::L10nDoc> = plan
-        .campaign
-        .world
-        .content
-        .languages
-        .iter()
-        .filter_map(|lang| {
-            let raw = inputs.get(&format!("l10n/{lang}.json"))?;
-            Some((lang.clone(), serde_json::from_slice(raw).ok()?))
-        })
-        .collect();
+    let plan = r.plan();
     let (binding, proof) = crate::compiler::sign::check_signs(
-        &r.get(ASSEMBLED).blocks,
+        r.get(SIGN_BLOCKS),
         plan.blockout.as_ref(),
         &plan.signs,
-        &sidecars,
+        r.get(SIDECARS),
     );
     s.line(binding.line());
     proof?;
@@ -509,7 +499,7 @@ fn e_signs(r: &Reads, s: &mut Sink) -> Verdict {
 /// lit, its shortfalls (`DW0211`, `DW1042`) among the refusals.
 fn e_relight(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, diagnostics) =
-        crate::compiler::light::judge_final_darkness(r.plan(), r.get(ASSEMBLED), r.get(LIT));
+        crate::compiler::light::judge_final_darkness(r.plan_erased(), r.get(ASSEMBLED), r.get(LIT));
     s.line(binding.line());
     s.line(binding.cost.line());
     s.judged(crate::compiler::light::DW_DARK_UNMITIGATED, binding.judged);
@@ -529,7 +519,7 @@ fn e_dispense(r: &Reads, s: &mut Sink) -> Verdict {
 /// runtime edit that reaches a holder (`DW1038`). Keeps the census.
 fn e_holder_census(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, assembled, entity_holders, owned) = (
-        r.plan(),
+        r.plan_erased(),
         r.get(ASSEMBLED),
         r.get(ENTITY_HOLDERS),
         r.get(HOLDERS),
@@ -572,7 +562,7 @@ fn e_holder_census(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0119: a harmless body says what it is (`DW1055`).
 fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let (binding, verdict) = crate::compiler::bodies::check(plan, r.get(WORLD_UNSEATED));
     s.line(binding.line());
     s.line(crate::compiler::bodies::owed_use_line(plan.campaign));
@@ -585,7 +575,7 @@ fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0080 §2.2: how much of each carried place's paint a standing eye
 /// reads whole.
 fn e_atmosphere_reach(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, biome_map) = (r.plan(), r.get(WORLD_UNSEATED), r.get(BIOME_MAP));
+    let (plan, world, biome_map) = (r.plan_erased(), r.get(WORLD_UNSEATED), r.get(BIOME_MAP));
     if biome_map.places().next().is_some() {
         let walk = world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan));
         for p in biome_map.places() {
@@ -620,7 +610,7 @@ fn e_solid_bodies(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0082: the assemblies (`DW0936`–`DW0938`). Keeps the binding.
 fn e_assemblies(r: &Reads, s: &mut Sink) -> Verdict {
-    let binding = prove_assemblies(r.plan(), r.get(WORLD), r.get(POPULATION))?;
+    let binding = prove_assemblies(r.plan_erased(), r.get(WORLD), r.get(POPULATION))?;
     s.keep(ASSEMBLY_BINDING, binding);
     Ok(())
 }
@@ -628,7 +618,7 @@ fn e_assemblies(r: &Reads, s: &mut Sink) -> Verdict {
 /// The stage-5 blockout battery (spec-0049 §5.3).
 fn e_blockout(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
-    prove_blockout(r.plan(), r.get(ASSEMBLED), &mut warnings)?;
+    prove_blockout(r.plan_erased(), r.get(ASSEMBLED), &mut warnings)?;
     s.warn_all(warnings);
     Ok(())
 }
@@ -644,7 +634,7 @@ fn e_declarations(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0101: the watchers (`DW0997`). Keeps the binding.
 fn e_watchers(r: &Reads, s: &mut Sink) -> Verdict {
-    let binding = prove_watchers(r.plan(), r.get(POPULATION))?;
+    let binding = prove_watchers(r.plan_erased(), r.get(POPULATION))?;
     s.keep(WATCH_BINDING, binding);
     Ok(())
 }
@@ -654,7 +644,7 @@ fn e_watchers(r: &Reads, s: &mut Sink) -> Verdict {
 fn e_frame_worlds(r: &Reads, s: &mut Sink) -> Verdict {
     s.keep(
         FRAME_WORLDS,
-        crate::compiler::view::review::frame_worlds(r.plan(), r.get(WORLD)),
+        crate::compiler::view::review::frame_worlds(r.plan_erased(), r.get(WORLD)),
     );
     Ok(())
 }
@@ -679,7 +669,7 @@ fn e_layout(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW1047` (spec-0146): no signal changes a block; the ledger is written
 /// beside the line.
 fn e_signal(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, assembled) = (r.plan(), r.get(ASSEMBLED));
+    let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
     let extra = signal_writes(r.get(PAYLOADS), plan, assembled);
     if assembles_world(plan) {
         let (binding, refused) =
@@ -696,7 +686,7 @@ fn e_signal(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW1025`: a body that holds its facing faces every approach.
 fn e_held_facing(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
-        crate::compiler::approach::check_held(r.plan(), r.get(POPULATION), r.get(MOVES));
+        crate::compiler::approach::check_held(r.plan_erased(), r.get(POPULATION), r.get(MOVES));
     s.line(binding.line());
     s.judged(
         crate::compiler::approach::DW_BACK_TO_THE_PARTY,
@@ -727,7 +717,7 @@ fn e_shot_subjects(r: &Reads, s: &mut Sink) -> Verdict {
 /// is announced or in sight, and each clue a main-line act states is
 /// presented before the act.
 fn e_acts_found(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let none = BTreeMap::new();
     let takes = if r.has_kept(BRANCH_TAKES) {
         r.kept(BRANCH_TAKES)
@@ -749,8 +739,11 @@ fn e_acts_found(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0117 §6: the press proof the placed world decides.
 fn e_press(r: &Reads, s: &mut Sink) -> Verdict {
     let assembled = r.get(ASSEMBLED);
-    let (proof, verdict) =
-        crate::compiler::pressable::check(r.plan(), &assembled.blocks, &assembled.gate_seals);
+    let (proof, verdict) = crate::compiler::pressable::check(
+        r.plan_erased(),
+        &assembled.blocks,
+        &assembled.gate_seals,
+    );
     s.line(proof.line());
     s.put_json("validation/press-proof.json", &proof.to_json());
     verdict?;
@@ -760,7 +753,7 @@ fn e_press(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW1002` over the load world, its refusal kept for the write arms; and
 /// `DW1076`, every block of it reads as resting on what holds it, reported.
 fn e_attached_load(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, assembled) = (r.plan(), r.get(WORLD), r.get(ASSEMBLED));
+    let (plan, world, assembled) = (r.plan_erased(), r.get(WORLD), r.get(ASSEMBLED));
     let picture = crate::compiler::view::beat::picture_base(plan, assembled, r.get(PLACEMENTS));
     let load = crate::compiler::view::beat::load_blocks(plan, world, &picture);
     let attached = crate::compiler::attached::judge_over(plan, &load);
@@ -945,14 +938,14 @@ fn e_click_agreement(r: &Reads, s: &mut Sink) -> Verdict {
     } else {
         &empty
     };
-    s.line(crate::compiler::click::agreement(r.plan(), r.get(WORLD), path_legs).line());
+    s.line(crate::compiler::click::agreement(r.plan_erased(), r.get(WORLD), path_legs).line());
     Ok(())
 }
 
 /// The critical path (`critical-path.json`), the assemblies' and watchers'
 /// records and the body answers.
 fn e_critical_path(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, assembled) = (r.plan(), r.get(WORLD), r.get(ASSEMBLED));
+    let (plan, world, assembled) = (r.plan_erased(), r.get(WORLD), r.get(ASSEMBLED));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
     let empty = Vec::new();
     let path_legs = if r.has_kept(PATH_LEGS) {
@@ -1026,12 +1019,22 @@ fn e_critical_path(r: &Reads, s: &mut Sink) -> Verdict {
 fn e_render_plan(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, world, assembled, whole) = (r.plan(), r.get(WORLD), r.get(ASSEMBLED), r.get(WHOLE));
     let placements = r.get(PLACEMENTS);
-    let empty = Vec::new();
-    let pov_shots = if r.has_kept(POV_SHOTS) {
-        r.kept(POV_SHOTS)
+    // The shots were made over the plan with its words erased; their
+    // descriptions are worded here, over the critical path's routes.
+    let mut pov_shots = if r.has_kept(POV_SHOTS) {
+        r.kept(POV_SHOTS).clone()
     } else {
-        &empty
+        Vec::new()
     };
+    if !pov_shots.is_empty() {
+        let routes = r
+            .kept(PATH_LEGS)
+            .iter()
+            .find(|(slug, _, _)| slug == "critical-path")
+            .map_or(&[][..], |(_, _, routes)| routes.as_slice());
+        crate::compiler::render_plan::word_pov_shots(plan, routes, &mut pov_shots);
+    }
+    let pov_shots = &pov_shots;
     let no_proof = crate::compiler::nav::CutsceneProof::default();
     let cutscene_proof = if r.has_kept(CUTSCENE_PROOF) {
         r.kept(CUTSCENE_PROOF)
@@ -1132,9 +1135,11 @@ fn e_handback(r: &Reads, s: &mut Sink) -> Verdict {
 /// A template lays the world containers it reads
 /// (`crate::compiler::owncells`).
 fn e_own_cells(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, assembled) = (r.plan(), r.get(ASSEMBLED));
-    let own_cells = s.whole(r.player(), |out| {
-        crate::compiler::owncells::lay_containers(&plan.namespace, &assembled.blocks, out)
+    // The templates' own cells are read off the proving tree alone, and of
+    // the world only its containers (spec-0151 §10.8).
+    let (ns, containers) = (&r.plan_erased().namespace, r.get(CONTAINER_BLOCKS));
+    let own_cells = s.whole(&BuildOutput::new(), |out| {
+        crate::compiler::owncells::lay_containers(ns, containers, out)
     });
     s.line(own_cells.line());
     s.put_json("validation/packtest-own-cells.json", &own_cells.to_json());
@@ -1440,7 +1445,17 @@ fn e_ledgers(r: &Reads, s: &mut Sink) -> Verdict {
             plan.campaign.site_plan.is_some(),
         ),
     );
-    s.put_json("validation/holders.json", &r.kept(CENSUS).to_json());
+    // The census was taken over the plan with its words erased; the words of
+    // its notice are the campaign's.
+    let mut census = r.kept(CENSUS).clone();
+    census.notice = plan
+        .campaign
+        .quests
+        .content
+        .containers
+        .as_ref()
+        .and_then(|k| k.decoration_notice.clone());
+    s.put_json("validation/holders.json", &census.to_json());
     if let Some(b) = &plan.blockout {
         s.put_json(
             "validation/blockout.json",

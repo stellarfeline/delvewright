@@ -520,6 +520,12 @@ pub struct Demand<T> {
 
 /// The plan, a fact every check may read.
 pub const PLAN: &str = "plan";
+/// **The plan with its words erased** (spec-0151 §10.8): the plan of the
+/// build's current stage over the campaign with every string of the l10n
+/// inventory erased, the prefix of its id (`erased-plan@<stage>`). A check
+/// that judges no word reads it, and an edit to a line of dialogue does not
+/// move it.
+pub const ERASED_PLAN: &str = "erased-plan";
 /// The player tree, a fact a check that reads the emitted bytes reads.
 pub const PLAYER: &str = "player-tree";
 /// The proving tree as the checks before this one wrote it, a fact a check
@@ -555,6 +561,7 @@ struct Lent<'b> {
     prints: &'b RefCell<HashMap<&'static str, Print>>,
     plan_id: &'static str,
     plan_basis: Option<Print>,
+    erased_basis: Option<Print>,
     kept: &'b Kept,
     memos: &'b RefCell<Vec<Memo>>,
     store: Option<&'b Store>,
@@ -566,6 +573,7 @@ struct Lent<'b> {
 /// asked ([`Reads::asked`]).
 pub struct Reads<'f, 'c> {
     plan: Option<&'f Plan<'c>>,
+    erased: Option<&'f Plan<'c>>,
     facts: Vec<(&'static str, bool, &'f dyn FactValue)>,
     player: Option<&'f BuildOutput>,
     lent: Option<Lent<'f>>,
@@ -585,6 +593,7 @@ impl<'f, 'c> Reads<'f, 'c> {
     pub fn new() -> Self {
         Reads {
             plan: None,
+            erased: None,
             facts: Vec::new(),
             player: None,
             lent: None,
@@ -599,6 +608,14 @@ impl<'f, 'c> Reads<'f, 'c> {
         self
     }
 
+    /// Hand the check the plan with its words erased ([`ERASED_PLAN`]): the
+    /// plan of the same stage over the campaign [`erase_words`] made.
+    #[must_use]
+    pub fn with_erased(mut self, erased: Option<&'f Plan<'c>>) -> Self {
+        self.erased = erased;
+        self
+    }
+
     /// Hand the check the player tree.
     #[must_use]
     pub fn with_player(mut self, tree: &'f BuildOutput) -> Self {
@@ -610,6 +627,7 @@ impl<'f, 'c> Reads<'f, 'c> {
     fn fresh(&self) -> Reads<'f, 'c> {
         Reads {
             plan: self.plan,
+            erased: self.erased,
             facts: self.facts.clone(),
             player: self.player,
             lent: self.lent.as_ref().map(|l| Lent {
@@ -617,6 +635,7 @@ impl<'f, 'c> Reads<'f, 'c> {
                 prints: l.prints,
                 plan_id: l.plan_id,
                 plan_basis: l.plan_basis,
+                erased_basis: l.erased_basis,
                 kept: l.kept,
                 memos: l.memos,
                 store: l.store,
@@ -666,6 +685,19 @@ impl<'f, 'c> Reads<'f, 'c> {
         self.print_by(self.plan_id(), false, || fingerprint::of(&(basis, plan)))
     }
 
+    /// The id the erased plan is read under: `erased-plan@<stage>`.
+    fn erased_id(&self) -> &'static str {
+        let stage = self.plan_id().strip_prefix(PLAN).unwrap_or_default();
+        leak_id(&format!("{ERASED_PLAN}{stage}"))
+    }
+
+    fn erased_print(&self, erased: &Plan<'c>) -> Print {
+        let basis = self.lent.as_ref().and_then(|l| l.erased_basis);
+        self.print_by(self.erased_id(), false, || {
+            fingerprint::of(&(basis, erased))
+        })
+    }
+
     fn note(&self, id: &str, print: impl FnOnce() -> Option<Print>) {
         let mut asked = self.asked.borrow_mut();
         if asked.iter().any(|r| r.id == id) {
@@ -688,6 +720,21 @@ impl<'f, 'c> Reads<'f, 'c> {
             .expect("a check asked for the plan, which the bench was not handed");
         self.note(self.plan_id(), || Some(self.plan_print(plan)));
         plan
+    }
+
+    /// **The plan with its words erased** ([`ERASED_PLAN`]): every field the
+    /// plan has, over the campaign with every string of the l10n inventory
+    /// erased. A check that judges no word reads this, and is kept across an
+    /// edit to one.
+    ///
+    /// # Panics
+    /// When the bench was not handed it.
+    pub fn plan_erased(&self) -> &'f Plan<'c> {
+        let erased = self
+            .erased
+            .expect("a check asked for the erased plan, which the bench was not handed");
+        self.note(self.erased_id(), || Some(self.erased_print(erased)));
+        erased
     }
 
     /// The fact `id`.
@@ -808,6 +855,9 @@ impl<'f, 'c> Reads<'f, 'c> {
     fn current(&self, id: &str) -> Option<Option<Print>> {
         if id == self.plan_id() {
             return self.plan.map(|p| Some(self.plan_print(p)));
+        }
+        if id.starts_with(ERASED_PLAN) && id == self.erased_id() {
+            return self.erased.map(|p| Some(self.erased_print(p)));
         }
         if id == PLAYER {
             return self.player.map(|p| Some(self.print_of(PLAYER, false, p)));
@@ -1135,6 +1185,8 @@ pub struct Checks<'s> {
     prints: RefCell<HashMap<&'static str, Print>>,
     plan_id: &'static str,
     plan_basis: Option<Print>,
+    erased_basis: Option<Print>,
+    world_ids: &'static [&'static str],
     memos: RefCell<Vec<Memo>>,
     file_prints: BTreeMap<String, Print>,
 }
@@ -1171,6 +1223,8 @@ impl Checks<'static> {
             prints: RefCell::new(HashMap::new()),
             plan_id: PLAN,
             plan_basis: None,
+            erased_basis: None,
+            world_ids: &[],
             memos: RefCell::new(Vec::new()),
             file_prints: BTreeMap::new(),
         }
@@ -1194,15 +1248,19 @@ impl<'s> Checks<'s> {
         }
     }
 
-    /// **What the plan is derived from, beside itself**: the fingerprint of
-    /// the input documents and the build language, which the plan's
-    /// fingerprint carries with its own. The campaign the plan holds is
-    /// parsed from those documents, and a field of the campaign the
-    /// document's own `Serialize` leaves out (a field written by the
-    /// compiler, an authored list kept only for attribution) still moves the
-    /// plan's fingerprint through them (spec-0151 §15.2).
+    /// **What the plan is derived from, beside itself**: the fingerprint
+    /// [`campaign_basis`] takes of the campaign the plan holds — the fields
+    /// of it the campaign's own `Serialize` leaves out (a field written by
+    /// the compiler, an authored list kept only for attribution) and the
+    /// build language (spec-0151 §15.2).
     pub fn plan_basis(&mut self, basis: Print) {
         self.plan_basis = Some(basis);
+    }
+
+    /// **What the erased plan is derived from, beside itself**: the
+    /// fingerprint [`campaign_basis`] takes of the erased campaign.
+    pub fn erased_basis(&mut self, basis: Print) {
+        self.erased_basis = Some(basis);
     }
 
     /// **The plan of a new stage**: from here on the checks read the plan
@@ -1290,6 +1348,7 @@ impl<'s> Checks<'s> {
                 prints: &self.prints,
                 plan_id: self.plan_id,
                 plan_basis: self.plan_basis,
+                erased_basis: self.erased_basis,
                 kept: &self.kept,
                 memos: &self.memos,
                 store,
@@ -1314,6 +1373,7 @@ impl<'s> Checks<'s> {
                 None if refuses_now => moved = "the declared intents".to_string(),
                 None => {
                     let whole_plan = trace.reads.iter().any(|r| r.id.starts_with(PLAN));
+                    let world = self.reads_world(&trace.reads);
                     let key = store::key(check.id, store.engine(), &trace.reads);
                     drop(reads);
                     self.replay(trace.yields);
@@ -1324,6 +1384,7 @@ impl<'s> Checks<'s> {
                         key: Some(key),
                         outcome: Outcome::Kept,
                         whole_plan,
+                        world,
                     });
                     return Ok(());
                 }
@@ -1359,6 +1420,7 @@ impl<'s> Checks<'s> {
         let verdict = self.outcome(check, verdict, findings_at, late_at);
         if let Some(store) = store {
             let whole_plan = asked.iter().any(|r| r.id.starts_with(PLAN));
+            let world = self.reads_world(&asked);
             let key = verdict
                 .is_ok()
                 .then(|| store::key(check.id, store.engine(), &asked));
@@ -1397,6 +1459,7 @@ impl<'s> Checks<'s> {
                 key,
                 outcome: Outcome::Ran(moved),
                 whole_plan,
+                world,
             });
         }
         for (id, v) in kept {
@@ -1476,6 +1539,20 @@ impl<'s> Checks<'s> {
     /// The intents the bench judges under.
     pub fn intents(&self) -> &Intents {
         &self.intents
+    }
+
+    /// **The facts that are sections of the world** (spec-0151 §13): a check
+    /// that reads one of them reads a world section, and the proof ledger
+    /// says so of it. Each id names a fact or, `demand:`-prefixed, a demanded
+    /// fact.
+    pub fn world_facts(&mut self, ids: &'static [&'static str]) {
+        self.world_ids = ids;
+    }
+
+    fn reads_world(&self, reads: &[Read]) -> bool {
+        reads
+            .iter()
+            .any(|r| self.world_ids.contains(&r.id.as_str()))
     }
 
     /// The lines the checks stated they examined, in the order stated.
@@ -1695,6 +1772,108 @@ pub mod statics {
     ) -> Result<Option<([i64; 3], Name)>, D::Error> {
         Ok(Option::<([i64; 3], String)>::deserialize(d)?.map(|(c, s)| (c, super::leak_id(&s))))
     }
+}
+
+/// **The campaign with its words erased** (spec-0151 §10.8): a copy of `c`
+/// with every string of the l10n inventory ([`delvewright_dsl::each_string`])
+/// erased — a translation tag keeps its key and loses its English, any other
+/// string becomes empty. What the plan a check reads through
+/// [`Reads::plan_erased`] holds, so a check that reads it cannot see a word.
+pub fn erase_words(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Campaign {
+    let mut e = c.clone();
+    delvewright_dsl::each_string(&mut e, &mut |_, s| erase_one(s));
+    e
+}
+
+fn erase_one(s: &mut String) {
+    *s = match delvewright_dsl::untag(s) {
+        Some((key, _)) => delvewright_dsl::tag(key, ""),
+        None => String::new(),
+    };
+}
+
+/// **A plan's own copies of the campaign's words, erased**: the bundles the
+/// plan holds beside the campaign — a checkpoint's `on_respawn`, a dialogue
+/// option's checkpoint bundles, a shortcut's `on_unlock`, a trap's payload
+/// effects, a stealth beat's `on_caught` — and the words it copies out of it
+/// — a dialogue option's label and tooltip, a lethal volume's message, a
+/// sign's lines, a fill's item names, a press answer's text — erased as
+/// [`erase_words`] erases the campaign's, so a plan with its words erased
+/// matches its bundles to its campaign's as the plan does, and an edit to
+/// one of these words does not move it. A copy left here is not a hole: the
+/// erased plan's fingerprint carries it, and an edit to it moves the plan.
+pub fn erase_plan_words(plan: &mut Plan<'_>) {
+    let erase = |list: &mut Vec<delvewright_dsl::QuestEffect>| {
+        for e in list.iter_mut() {
+            delvewright_dsl::each_effect_string(e, &mut |_, s| erase_one(s));
+        }
+    };
+    for c in &mut plan.checkpoints {
+        erase(&mut c.on_respawn);
+    }
+    for n in &mut plan.npcs {
+        for o in &mut n.options {
+            erase_one(&mut o.label);
+            if let Some(t) = &mut o.tooltip {
+                erase_one(t);
+            }
+            for (_, list) in &mut o.sets_checkpoints {
+                erase(list);
+            }
+        }
+    }
+    for s in &mut plan.shortcuts {
+        erase(&mut s.on_unlock);
+    }
+    for t in &mut plan.traps {
+        erase(&mut t.payload_effects);
+    }
+    for b in &mut plan.stealth_beats {
+        erase(&mut b.on_caught);
+    }
+    for v in &mut plan.lethal_volumes {
+        erase_one(&mut v.message);
+    }
+    for sign in &mut plan.signs {
+        sign.front
+            .iter_mut()
+            .chain(sign.back.iter_mut())
+            .for_each(erase_one);
+    }
+    for loot in &mut plan.loot {
+        for item in &mut loot.items {
+            if let Some(n) = &mut item.stack.name {
+                erase_one(n);
+            }
+        }
+    }
+    for a in &mut plan.answer_plans {
+        erase_one(&mut a.text);
+    }
+}
+
+/// **What a plan's fingerprint carries beside the plan** (spec-0151 §15.2):
+/// the fields of the campaign it holds that the campaign's own `Serialize`
+/// leaves out — the authored ambushes, whether they were expanded, and the
+/// story effects each `run` is read as — and the build language. The plan
+/// holds every other field of its campaign, so the plan and this are what it
+/// is derived from; the input bytes are not, and an edit to a byte no field
+/// of the campaign reads (a line of a function that writes nothing the
+/// campaign reads it as) moves neither.
+pub fn campaign_basis(c: &delvewright_dsl::Campaign, language: Option<&str>) -> Print {
+    let mut runs: Vec<(&str, &[delvewright_dsl::QuestEffect])> = Vec::new();
+    delvewright_dsl::for_each_effect_root(c, &mut |_, list| {
+        for e in list {
+            e.visit_deep(&mut |e| {
+                if let delvewright_dsl::Verb::Run { function, .. } = &e.verb {
+                    let read = e.nested_effect_lists();
+                    runs.push((function.as_str(), read.first().copied().unwrap_or(&[])));
+                }
+            });
+        }
+    });
+    let q = &c.quests.content;
+    fingerprint::of(&(&q.ambushes, q.ambushes_expanded, runs, language))
 }
 
 /// The shortfalls of one derivation, the fact [`refuse_shortfalls`] reads.

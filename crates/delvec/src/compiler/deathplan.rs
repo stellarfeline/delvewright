@@ -258,6 +258,29 @@ fn worded(s: &str) -> (Option<&str>, std::borrow::Cow<'_, str>) {
     }
 }
 
+/// **A death plan's words** (spec-0151 §10.8): every field [`build`] writes
+/// from a word of the campaign — each lethal volume's message, each stake's
+/// collected message and its currency's name — written again from `plan`. A
+/// death plan [`build`] made over the plan with its words erased, worded by
+/// the plan of the same stage, is the one [`build`] makes over that plan.
+pub fn word(dp: &mut Value, plan: &Plan) {
+    if let Some(vs) = dp.get_mut("lethal_volumes").and_then(Value::as_array_mut) {
+        for (v, vol) in vs.iter_mut().zip(&plan.lethal_volumes) {
+            let (key, english) = worded(&vol.message);
+            v["message"] = json!(english);
+            v["message_key"] = json!(key);
+        }
+    }
+    if let Some(ss) = dp.get_mut("stakes").and_then(Value::as_array_mut) {
+        for (j, st) in ss.iter_mut().zip(&plan.campaign.quests.content.stakes) {
+            let (key, msg) = worded(&st.collected_message);
+            j["collected_message"] = json!(msg);
+            j["collected_message_key"] = json!(key);
+            j["currency"] = currency(plan.campaign, st.state.as_str());
+        }
+    }
+}
+
 /// A `[lo, hi]` inclusive box, as the harness reads it.
 fn boxed(lo: [i32; 3], hi: [i32; 3]) -> Value {
     json!({ "lo": lo, "hi": hi })

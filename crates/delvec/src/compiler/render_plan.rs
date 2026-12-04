@@ -265,6 +265,9 @@ pub struct PovShot {
     pub(crate) expect_line: String,
     /// Structural expect checks appended after the description.
     pub(crate) extra_expect: Vec<String>,
+    /// What the aim came out as: the third input of the description, beside
+    /// the leg's context and the compass ([`word_pov_shots`]).
+    pub(crate) arriving: Arrival,
 }
 
 impl PovShot {
@@ -382,10 +385,28 @@ pub(crate) fn pov_shots(
                         .to_string(),
                     "the way ahead is open — no wall or block clipping the near camera".to_string(),
                 ],
+                arriving,
             });
         }
     }
     shots
+}
+
+/// **The POV shots' descriptions, worded by `plan`** (spec-0151 §10.8): each
+/// shot's `expect_line` composed again from its leg's context in `plan` —
+/// over `routes`, the routes [`pov_shots`] was handed — its compass and its
+/// arrival. Shots [`pov_shots`] made over the plan with its words erased,
+/// worded by the plan of the same stage, are the shots it makes over that
+/// plan.
+pub(crate) fn word_pov_shots(plan: &Plan, routes: &[LegRoute], shots: &mut [PovShot]) {
+    for shot in shots {
+        let Some(route) = routes.get(shot.leg) else {
+            continue;
+        };
+        let ctx = leg_context(plan, route, shot.objective.as_deref());
+        shot.expect_line =
+            compose_pov_expect(&ctx, compass_toward(shot.eye, shot.look_at), shot.arriving);
+    }
 }
 
 /// Where a walking frame looks: the next waypoint's eye (past a climb's
@@ -461,7 +482,7 @@ fn walking_aim(
 /// claim. **A shot's `expect` is a claim the emitter has to be able to keep**,
 /// so the two are decided together and there is no way to compose the sentence
 /// without saying which of these the aim came out as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Arrival {
     /// Mid-leg: the camera looks along the walk at the next waypoint.
     Walking,
@@ -2305,6 +2326,7 @@ mod pov_tests {
             look_at: [5.5, 66.62, 8.5],
             expect_line: "x".into(),
             extra_expect: vec![],
+            arriving: Arrival::Walking,
         };
         // Eye at y=66.62 sits in block Y=66 — the head cell above the standing cell,
         // which standability already proves clear (so DW0724 cannot fire here).
