@@ -442,7 +442,7 @@ fn prepare(
         && canonical != text
     {
         let shown = program_path.display().to_string();
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             delvewright_dsl::fmt::DW_FMT_UNFORMATTED,
             STAGE,
             shown.clone(),
@@ -479,7 +479,7 @@ fn prepare(
         .collect();
     for name in &declared {
         let Some(value) = handed.get(name) else {
-            let d = Diagnostic::error(
+            let d = Diagnostic::new(
                 DW_NOT_HANDED,
                 STAGE,
                 program_path.display().to_string(),
@@ -884,7 +884,7 @@ fn judge_run(
     let (diags, binding) = engine::check(&judged, &registry);
     let errors: Vec<&Diagnostic> = diags
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     if errors.is_empty() {
         return Ok(binding.line());

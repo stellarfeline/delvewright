@@ -943,8 +943,7 @@ def codes_that_prescribe_a_move() -> dict[str, set[str]]:
                     if hit != -1:
                         cut = min(cut, hit)
                 for boundary in (
-                    "Diagnostic::error(",
-                    "Diagnostic::warning(",
+                    "Diagnostic::new(",
                     "PlanError::new(",
                     "Failure {",
                 ):

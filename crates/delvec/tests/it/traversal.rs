@@ -318,7 +318,7 @@ fn a_walk_over_a_full_cube_course_of_a_wall_is_dw0453() {
         .iter()
         .find(|d| d.code == DW_BARRIER_SURMOUNTED)
         .unwrap_or_else(|| panic!("expected a DW0453 warning, got {warnings:#?}"));
-    assert_eq!(w.severity, Severity::Warning);
+    assert_eq!(w.severity(), Severity::Warning);
     assert!(
         w.message.contains("npc/keeper") && w.message.contains("OVER a barrier line"),
         "the message must name the body and what it crossed: {}",

@@ -525,7 +525,7 @@ pub(crate) fn play_checks(
     for (i, p) in q.plays.iter().enumerate() {
         let at = format!("/content/plays/{i}");
         if !p.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAY_DECL,
                 "quests",
                 format!("{at}/id"),
@@ -538,7 +538,7 @@ pub(crate) fn play_checks(
             ));
         } else if let Some(first) = declared.insert(p.id.as_str(), i) {
             declared.insert(p.id.as_str(), first);
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAY_DECL,
                 "quests",
                 format!("{at}/id"),
@@ -551,7 +551,7 @@ pub(crate) fn play_checks(
             ));
         }
         if p.steps.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAY_DECL,
                 "quests",
                 format!("{at}/steps"),
@@ -564,7 +564,7 @@ pub(crate) fn play_checks(
             ));
         }
         if p.within < 1 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAY_DECL,
                 "quests",
                 format!("{at}/within"),
@@ -577,7 +577,7 @@ pub(crate) fn play_checks(
             ));
         }
         if !q.conditions.iter().any(|cd| cd.id == p.then.condition) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("{at}/then/condition"),
@@ -590,7 +590,7 @@ pub(crate) fn play_checks(
         } else if let Some(r) = crate::Conditions::of(c).get(&p.then.condition)
             && let Some(how) = derived_how(r)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAY_THEN_DERIVED,
                 "quests",
                 format!("{at}/then/condition"),
@@ -660,7 +660,7 @@ fn step_checks(
         let path = format!("{at}/steps/{j}");
         let tag = s.kind.tag();
         let mut refuse = |why: String| {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAY_STEP,
                 "quests",
                 path.clone(),
@@ -769,7 +769,7 @@ fn step_checks(
                     }
                     _ => "a place: `anchor/<id>`, `area/<id>` or `node/<id>`",
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     format!("{path}/{field}"),
@@ -783,7 +783,7 @@ fn step_checks(
         if let Some(v) = &s.vehicle
             && !c.quests.content.vehicles.iter().any(|x| x.id == *v)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("{path}/vehicle"),
@@ -796,7 +796,7 @@ fn step_checks(
         }
         for (field, item) in s.items() {
             if !items.contains(item) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ITEM_UNKNOWN,
                     "quests",
                     format!("{path}/{field}"),
@@ -811,7 +811,7 @@ fn step_checks(
         }
     }
     if let Some((m, v)) = riding {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             PLAY_STEP,
             "quests",
             format!("{at}/steps/{m}"),

@@ -467,7 +467,7 @@ pub(crate) fn stack_checks(
         let s = &*at.stack;
         let what = format!("{} `{}`", at.kind.word(), s.item);
         if !items.contains(&s.item) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ITEM_UNKNOWN,
                 at.stage,
                 at.item_path(),
@@ -490,7 +490,7 @@ pub(crate) fn stack_checks(
         crate::class::check_potion_contents(s, &what, at.stage, &at.path, effects, d);
         if let Some(fw) = &s.fireworks {
             if !crate::firework::is_rocket(&s.item) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::loot::STACK_FIREWORKS_NOT_ROCKET,
                     at.stage,
                     format!("{}/fireworks", at.path),
@@ -513,7 +513,7 @@ pub(crate) fn stack_checks(
         }
     });
     for (path, stage, message) in bounds {
-        d.push(Diagnostic::error(codes::SCHEMA, stage, path, message));
+        d.push(Diagnostic::new(codes::SCHEMA, stage, path, message));
     }
 }
 
@@ -549,7 +549,7 @@ pub(crate) fn give_from_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     });
     for (stage, path, from) in taken {
         let Some(a) = c.quests.content.actors.iter().find(|a| a.id == from.actor) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 stage,
                 format!("{path}/from/actor"),
@@ -563,7 +563,7 @@ pub(crate) fn give_from_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         };
         if let Some(fills) = crate::wave::slot_unfilled(a.equipment.as_ref(), from.slot) {
             let field = from.slot.field();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::wave::DROP_SLOT_UNFILLED,
                 stage,
                 format!("{path}/from/slot"),

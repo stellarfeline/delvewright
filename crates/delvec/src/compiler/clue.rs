@@ -192,7 +192,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, StatedBinding) {
             };
             if let Some(why) = why {
                 b.refused += 1;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLUE_NAMES_NOTHING,
                     "quests",
                     format!("{}/{i}", s.path),

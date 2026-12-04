@@ -136,7 +136,7 @@ fn try_build(
     let diags = validate_campaign_with(&campaign, &items, &prefabs, &entities);
     if let Some(d) = diags
         .iter()
-        .find(|d| d.severity == delvewright_dsl::Severity::Error)
+        .find(|d| d.severity() == delvewright_dsl::Severity::Error)
     {
         return Err((d.code.to_string(), d.message.clone()));
     }

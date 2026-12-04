@@ -566,7 +566,7 @@ fn dw0822_projects_the_route_and_refuses_nothing() {
         .into_iter()
         .find(|d| d.code == "DW0822")
         .expect("the projection is printed on every graph");
-    assert_eq!(d.severity, delvewright_dsl::Severity::Warning);
+    assert_eq!(d.severity(), delvewright_dsl::Severity::Warning);
     assert!(d.message.contains("0 place(s)"), "{}", d.message);
     assert!(d.message.contains("2 step(s)"));
     assert!(d.message.contains("3 leg(s) UNPROJECTED"), "{}", d.message);
@@ -584,7 +584,7 @@ fn dw0822_projects_the_route_and_refuses_nothing() {
     assert!(
         !check_campaign(&raw)
             .iter()
-            .any(|d| d.severity == delvewright_dsl::Severity::Error)
+            .any(|d| d.severity() == delvewright_dsl::Severity::Error)
     );
 }
 

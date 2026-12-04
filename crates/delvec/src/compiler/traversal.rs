@@ -936,7 +936,7 @@ fn surmount_advisory(
          the route to really make the move, and refuses a declaration that buys nothing \
          ({DW_TRAVERSAL_DECLARATION_INERT})."
     );
-    Diagnostic::warning(DW_BARRIER_SURMOUNTED, leg.stage, leg.path.clone(), text)
+    Diagnostic::new(DW_BARRIER_SURMOUNTED, leg.stage, leg.path.clone(), text)
 }
 
 /// Whether the campaign plans any walked leg at all — the cheap gate that keeps a

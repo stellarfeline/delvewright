@@ -221,7 +221,7 @@ impl PulseGate {
             .iter()
             .filter_map(|r| {
                 let why = r.unheard.as_ref()?;
-                Some(Diagnostic::warning(
+                Some(Diagnostic::new(
                     DW_PULSE_NOT_ON_ROUTE,
                     "build",
                     "pulse binding",

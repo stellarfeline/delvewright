@@ -107,7 +107,7 @@ fn validation_errors(c: &Campaign) -> Vec<delvewright_dsl::Diagnostic> {
         &FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|d| d.severity == Severity::Error)
+    .filter(|d| d.severity() == Severity::Error)
     .collect()
 }
 
@@ -312,6 +312,10 @@ fn the_wither_twin_charges_up() {
         let case = dir.join(format!("case-{n}"));
         let _ = std::fs::remove_dir_all(&case);
         common::copy_dir_all(&campaign, &case);
+        // The case judges the twin's charge, not the gallery's craft: the
+        // intents the gallery declares are left out (spec-0151 §8), so a
+        // property a staged wither does not hold is a row and not a refusal.
+        common::outcome::declare_intents(&case, &[]);
         common::patch_file(&case.join("quests.json"), |v| {
             let mut a = json!({
                 "id": "actor/the-withered",
@@ -868,7 +872,7 @@ fn every_branch_world_path_names_the_bodies_it_is_walked_beside() {
         &FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|d| d.severity == Severity::Error)
+    .filter(|d| d.severity() == Severity::Error)
     .collect();
     assert!(errors.is_empty(), "validation: {errors:#?}");
     let plan = Plan::build(&c, &prefabs).unwrap_or_else(|e| panic!("{}", e.failure.message));

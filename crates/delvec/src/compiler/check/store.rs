@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 use super::fingerprint::{self, Print};
 
-const MAGIC: &[u8; 8] = b"DWPROOF1";
+const MAGIC: &[u8; 8] = b"DWPROOF2";
 
 /// One fact a check read, and its fingerprint when it was read: `None` for a
 /// kept value no earlier check kept.
@@ -69,6 +69,8 @@ pub struct Yield {
     pub files: Vec<FileOp>,
     /// The values it kept.
     pub kept: Vec<KeptRecord>,
+    /// How many objects it stated each report code judged (spec-0151 §9).
+    pub judged: Vec<(String, usize)>,
 }
 
 /// **One check's trace** (spec-0151 §10.4).
@@ -429,8 +431,12 @@ impl Dec<'_> {
         Some(self.take(1)?[0])
     }
     fn len(&mut self) -> Option<usize> {
-        let n = usize::try_from(u64::from_le_bytes(self.take(8)?.try_into().ok()?)).ok()?;
+        let n = self.count()?;
         (n <= self.b.len() - self.at).then_some(n)
+    }
+    /// A number that is not a length: nothing bounds it by what is left.
+    fn count(&mut self) -> Option<usize> {
+        usize::try_from(u64::from_le_bytes(self.take(8)?.try_into().ok()?)).ok()
     }
     fn bytes(&mut self) -> Option<Vec<u8>> {
         let n = self.len()?;
@@ -496,6 +502,11 @@ fn encode_traces(check: &str, traces: &[Trace]) -> Vec<u8> {
             e.print(&k.print);
             e.text(&k.encoded);
         }
+        e.len(y.judged.len());
+        for (code, n) in &y.judged {
+            e.text(code);
+            e.len(*n);
+        }
     }
     e.0
 }
@@ -530,6 +541,9 @@ fn decode_traces(b: &[u8], check: &str) -> Option<Vec<Trace>> {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
+        let judged = (0..d.len()?)
+            .map(|_| Some((d.text()?, d.count()?)))
+            .collect::<Option<Vec<_>>>()?;
         out.push(Trace {
             reads,
             yields: Yield {
@@ -538,6 +552,7 @@ fn decode_traces(b: &[u8], check: &str) -> Option<Vec<Trace>> {
                 late,
                 files,
                 kept,
+                judged,
             },
         });
     }
@@ -591,13 +606,12 @@ mod tests {
             ],
             yields: Yield {
                 lines: vec!["a line".into()],
-                findings: vec![Diagnostic {
-                    code: "DW0210".into(),
-                    severity: delvewright_dsl::Severity::Warning,
-                    stage: "world".into(),
-                    path: "/a".into(),
-                    message: "m".into(),
-                }],
+                findings: vec![Diagnostic::new(
+                    crate::compiler::light::DW_DARK_UNMITIGATED,
+                    "world",
+                    "/a",
+                    "m",
+                )],
                 late: Vec::new(),
                 files: vec![
                     FileOp::Put("validation/a.json".into(), b"{}\n".to_vec()),
@@ -608,6 +622,7 @@ mod tests {
                     print: [2; 32],
                     encoded: "(1)".into(),
                 }],
+                judged: vec![("DW0210".into(), 7)],
             },
         }
     }

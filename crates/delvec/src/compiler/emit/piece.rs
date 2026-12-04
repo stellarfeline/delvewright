@@ -137,7 +137,7 @@ impl TemplateExtentBinding {
     /// stopped binding to anything.
     pub fn finding(&self) -> Option<delvewright_dsl::Diagnostic> {
         (self.placed > 0 && self.checked == 0).then(|| {
-            delvewright_dsl::Diagnostic::warning(
+            delvewright_dsl::Diagnostic::new(
                 DW_TEMPLATE_EXTENT_UNBOUND,
                 "build",
                 "template-extent binding",
@@ -254,7 +254,7 @@ mod extent_binding_tests {
         .finding()
         .expect("none of three decoded");
         assert_eq!(f.code, "DW1194");
-        assert_eq!(f.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(f.severity(), delvewright_dsl::Severity::Warning);
         assert!(f.message.contains("0 of 3"), "{}", f.message);
         assert!(
             TemplateExtentBinding {

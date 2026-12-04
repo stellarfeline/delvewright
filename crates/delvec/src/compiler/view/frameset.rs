@@ -152,7 +152,7 @@ pub fn build_world(build_dir: &Path, key: &str) -> Result<PathBuf, Diagnostic> {
     if dir.join("level.dat").is_file() {
         return Ok(dir);
     }
-    Err(Diagnostic::error(
+    Err(Diagnostic::new(
         DW_INPUT,
         format!(
             "{} holds no world `{key}` ({} is not there): a frame stands in the world the build \
@@ -190,7 +190,7 @@ fn draw_frame_in(
                 .num_threads(n.max(1))
                 .build()
                 .map_err(|e| {
-                    Diagnostic::error(
+                    Diagnostic::new(
                         crate::compiler::view::diag::DW_RENDER,
                         format!("a pool of {n} thread(s): {e}"),
                     )
@@ -225,13 +225,12 @@ fn write_rgba(path: &Path, w: u32, h: u32, rgba: &[u8]) -> Result<(), Diagnostic
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        std::fs::create_dir_all(parent).map_err(|e| {
-            Diagnostic::error(DW_OUTPUT, format!("mkdir {}: {e}", parent.display()))
-        })?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| Diagnostic::new(DW_OUTPUT, format!("mkdir {}: {e}", parent.display())))?;
     }
     let png = crate::compiler::png::encode_rgba(w, h, rgba);
     std::fs::write(path, png)
-        .map_err(|e| Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", path.display())))
+        .map_err(|e| Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", path.display())))
 }
 
 /// This process's peak resident memory in bytes, where the platform reports
@@ -427,7 +426,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
     let started = std::time::Instant::now();
     let read = |p: PathBuf| {
         std::fs::read(&p)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", p.display())))
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", p.display())))
     };
     let plan_bytes = match read(build_dir.join("render-plan.json")) {
         Ok(b) => b,
@@ -440,7 +439,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
     let record: Value = match read(build_dir.join("validation").join("review-frames.json"))
         .and_then(|b| {
             serde_json::from_slice(&b).map_err(|e| {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!("parse validation/review-frames.json: {e}"),
                 )
@@ -463,7 +462,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
             let mut ids: Vec<&str> = shots.iter().map(|s| s.id.as_str()).collect();
             ids.sort_unstable();
             return fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "--shot `{want}` is not in this build's render plan. Shots: {}{}",
@@ -517,7 +516,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
     }
     if let Err(e) = std::fs::create_dir_all(&opts.out) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("mkdir {}: {e}", opts.out.display())),
+            Diagnostic::new(DW_OUTPUT, format!("mkdir {}: {e}", opts.out.display())),
             json,
             exit::OUTPUT,
         );
@@ -589,7 +588,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
                     )
                 })
                 .collect();
-            crate::compiler::view::diag::Diagnostic::warning(
+            crate::compiler::view::diag::Diagnostic::new(
                 DW_FRAME_UNDRAWN.id(),
                 format!(
                     "shot `{}`: {} body(ies) in frame the renderer did not draw: {}",
@@ -657,7 +656,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
         let mpath = opts.out.join(format!("{stem}.manifest.json"));
         if let Err(e) = std::fs::write(&mpath, mbytes) {
             return fail(
-                Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", mpath.display())),
+                Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", mpath.display())),
                 json,
                 exit::OUTPUT,
             );
@@ -685,7 +684,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
     let idx_path = opts.out.join(INDEX_FILE);
     if let Err(e) = std::fs::write(&idx_path, index::index_bytes(&campaign_id, &entries)) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", idx_path.display())),
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", idx_path.display())),
             json,
             exit::OUTPUT,
         );

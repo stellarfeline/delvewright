@@ -334,7 +334,7 @@ pub fn variant_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                             .join(", ")
                     )
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     VARIANT_PROPERTY_UNKNOWN,
                     s.stage,
                     at,
@@ -347,7 +347,7 @@ pub fn variant_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             };
             let domain = t.domains.get(&p.domain).map(Vec::as_slice).unwrap_or(&[]);
             if !domain.iter().any(|x| &x.name == value) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     VARIANT_VALUE_UNKNOWN,
                     s.stage,
                     at,

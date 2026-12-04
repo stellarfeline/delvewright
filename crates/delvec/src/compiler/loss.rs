@@ -100,7 +100,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, LossBinding) {
                         "a root no walk fires at a step (a death, a respawn, a loop's crossing, \
                          a strike's landing)"
                     };
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_FAILURE_UNDATED,
                         site.stage,
                         site.path.clone(),

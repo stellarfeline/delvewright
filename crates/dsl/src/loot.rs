@@ -183,7 +183,7 @@ fn check_fill_slots(
 ) {
     let named = stacks.iter().filter(|it| it.slot.is_some()).count();
     if named > 0 && named < stacks.len() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_HOLDER_SLOT,
             "quests",
             format!("{path}/items"),
@@ -206,7 +206,7 @@ fn check_fill_slots(
             continue;
         }
         if let Some(prev) = seen.insert(slot, k) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_HOLDER_SLOT,
                 "quests",
                 at,
@@ -237,7 +237,7 @@ fn check_stack_slot(
     d: &mut Vec<Diagnostic>,
 ) -> bool {
     if !crate::holders::in_some_vocabulary(slot) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_HOLDER_SLOT,
             "quests",
             at.to_string(),
@@ -261,7 +261,7 @@ fn check_stack_slot(
             }
         };
         if !fits {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_HOLDER_SLOT,
                 "quests",
                 at.to_string(),
@@ -309,7 +309,7 @@ pub(crate) fn collect_slot_checks(c: &Campaign, items: &dyn ItemRegistry, d: &mu
                     "it conjures the compiler's own chest at `anchor`, whose one slot the \
                      compiler fills"
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_HOLDER_SLOT,
                     "quests",
                     at,
@@ -343,7 +343,7 @@ pub(crate) fn container_declaration_checks(c: &Campaign, d: &mut Vec<Diagnostic>
     let quests = &c.quests.content;
     for (i, l) in quests.loot.iter().enumerate() {
         if l.items.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONTAINER_HOLDS_NOTHING,
                 "quests",
                 format!("/content/loot/{i}/items"),
@@ -359,7 +359,7 @@ pub(crate) fn container_declaration_checks(c: &Campaign, d: &mut Vec<Diagnostic>
         }
     }
     if quests.containers.as_ref().is_some_and(Containers::is_empty) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             CONTAINER_HOLDS_NOTHING,
             "quests",
             "/content/containers".to_string(),
@@ -393,7 +393,7 @@ pub(crate) fn container_declaration_checks(c: &Campaign, d: &mut Vec<Diagnostic>
                 if crate::blocks::container_kind(block).is_none() {
                     return;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     CONTAINER_HOLDS_NOTHING,
                     site.stage,
                     format!("{path}/block"),
@@ -467,7 +467,7 @@ pub(crate) fn collect_gathered_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 if !set {
                     continue;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GATHERED_PLACED,
                     "quests",
                     format!("/content/quests/{i}/objectives/{j}/{field}"),
@@ -513,7 +513,7 @@ pub(crate) fn collect_container_claim_checks(c: &Campaign, d: &mut Vec<Diagnosti
             };
             let mine = format!("collect objective `{}`", o.id());
             if let Some(prev) = claimed.get(cont.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LOOT_DUPLICATE_ANCHOR,
                     "quests",
                     format!("/content/quests/{i}/objectives/{j}/holder"),
@@ -563,7 +563,7 @@ pub(crate) fn check_stack_count(
     if count <= cap {
         return;
     }
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         ITEM_COUNT_OVER_STACK,
         "quests",
         path,
@@ -601,7 +601,7 @@ pub(crate) fn loot_checks(
     let mut seen_anchor: BTreeMap<&str, usize> = BTreeMap::new();
     for (i, l) in quests.loot.iter().enumerate() {
         if !l.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("/content/loot/{i}/id"),
@@ -613,7 +613,7 @@ pub(crate) fn loot_checks(
             ));
         }
         if !seen_id.insert(l.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("/content/loot/{i}/id"),
@@ -631,7 +631,7 @@ pub(crate) fn loot_checks(
             d.push(f);
         }
         if !providers.resolvable(l.anchor.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("/content/loot/{i}/anchor"),
@@ -648,7 +648,7 @@ pub(crate) fn loot_checks(
         // Two fills on one container: the second `item replace block` overwrites
         // the first slot-for-slot, so one declaration silently loses.
         if let Some(prev) = seen_anchor.insert(l.anchor.as_str(), i) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LOOT_DUPLICATE_ANCHOR,
                 "quests",
                 format!("/content/loot/{i}/anchor"),
@@ -662,7 +662,7 @@ pub(crate) fn loot_checks(
             ));
         }
         if l.items.len() > MAX_CONTAINER_SLOTS {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::LOOT_TOO_MANY_ITEMS,
                 "quests",
                 format!("/content/loot/{i}/items"),
@@ -728,13 +728,13 @@ pub(crate) fn loot_fill_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         };
         fired.insert(id.as_str().to_string());
         match loot.iter().find(|l| l.id == *id) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 stage,
                 format!("{path}/loot"),
                 format!("`fill-loot` names `{id}`, which no `loot[]` entry declares."),
             )),
-            Some(l) if l.filled == LootFilled::AtLoad => d.push(Diagnostic::error(
+            Some(l) if l.filled == LootFilled::AtLoad => d.push(Diagnostic::new(
                 LOOT_FILL_UNFIRED,
                 stage,
                 format!("{path}/loot"),
@@ -750,7 +750,7 @@ pub(crate) fn loot_fill_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     });
     for (i, l) in loot.iter().enumerate() {
         if l.filled == LootFilled::ByEffect && !fired.contains(l.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LOOT_FILL_UNFIRED,
                 "quests",
                 format!("/content/loot/{i}/filled"),

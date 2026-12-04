@@ -150,7 +150,7 @@ impl BatchStateBinding {
     /// `DW1195` warning rather than passed over in silence.
     pub fn finding(&self) -> Option<delvewright_dsl::Diagnostic> {
         (self.driving > 0 && self.judged == 0).then(|| {
-            delvewright_dsl::Diagnostic::warning(
+            delvewright_dsl::Diagnostic::new(
                 DW_PACKTEST_BATCH_UNBOUND,
                 "build",
                 "packtest batch-state binding",
@@ -1210,7 +1210,7 @@ mod batch_binding_tests {
         .finding()
         .expect("four drive and none judged");
         assert_eq!(f.code, "DW1195");
-        assert_eq!(f.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(f.severity(), delvewright_dsl::Severity::Warning);
         assert!(f.message.contains("0 of 4"), "{}", f.message);
         for (driving, judged) in [(4, 1), (0, 0)] {
             assert!(

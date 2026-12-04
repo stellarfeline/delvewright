@@ -164,8 +164,13 @@ fn gallery() -> (&'static str, serde_json::Value) {
     ("anchor/gallery", serde_json::json!({ "pos": [5, 2, 2] }))
 }
 
+/// The kill zone's centre: the spawn side's east corner, so its 3x3 patch
+/// `[7..9] x [1..3]` can be watched before it is crossed — the west side of
+/// the same room stands five blocks clear of it with an open line of sight,
+/// which the hazard observability proof (`DW0388`, protection) asks of every
+/// volley.
 fn killzone() -> (&'static str, serde_json::Value) {
-    ("anchor/killzone", serde_json::json!({ "pos": [5, 1, 4] }))
+    ("anchor/killzone", serde_json::json!({ "pos": [8, 1, 2] }))
 }
 
 /// The kill zone as authored: the 3x3 floor patch centred on `anchor/killzone`.
@@ -236,7 +241,7 @@ fn volley_saturates_every_standable_kill_zone_cell() {
     )
     .expect("builds");
 
-    // The kill zone is the 3x3 floor patch [4..6] x [3..5] at y=65; every cell
+    // The kill zone is the 3x3 floor patch [7..9] x [1..3] at y=65; every cell
     // of it is standable in the open room, so every cell must be covered.
     let salvo = fn_names(&out)
         .into_iter()
@@ -244,8 +249,8 @@ fn volley_saturates_every_standable_kill_zone_cell() {
         .expect("a first-salvo function exists");
     let body = fn_body(&out, &salvo);
     let mut covered = 0;
-    for x in 4..=6 {
-        for z in 3..=5 {
+    for x in 7..=9 {
+        for z in 1..=3 {
             covered += 1;
             assert!(
                 body.contains(&format!("x={x},dx=0,y=65,dy=0,z={z},dz=0")),

@@ -1,8 +1,8 @@
 //! `delvec schem` — Sponge schematic (`.schem`) -> vanilla structure `.nbt`,
 //! mounted by the `delvec` binary (ADR-0023 §3).
 //!
-//! Exit codes: `0` ok · `2` input error (unreadable/unparseable schematic or bad
-//! usage) · `3` output error (cannot write) · `≥10` internal error.
+//! Exit codes: `0` ok · `2` input error (unreadable/unparseable schematic, a
+//! forbidden block or entity it carries (`DW0700`), or bad usage) · `3` output error (cannot write) · `≥10` internal error.
 //!
 //! Diagnostics (strips, split notices, warnings) go to stderr; `--json` renders
 //! them one JSON object per line. `--palette-report` prints the input palette to
@@ -63,8 +63,7 @@ fn run_convert(input: &Path, out: &Path, split: i32, palette_report: bool, json:
     let bytes = match std::fs::read(input) {
         Ok(b) => b,
         Err(e) => {
-            Diagnostic::error(DW_INPUT, format!("cannot read {}: {e}", input.display()))
-                .print(json);
+            Diagnostic::new(DW_INPUT, format!("cannot read {}: {e}", input.display())).print(json);
             return ExitCode::from(EXIT_INPUT);
         }
     };
@@ -79,8 +78,7 @@ fn run_convert(input: &Path, out: &Path, split: i32, palette_report: bool, json:
     let result = match convert(&bytes, &base, split) {
         Ok(r) => r,
         Err(e) => {
-            Diagnostic::error(DW_INPUT, format!("cannot parse {}: {e}", input.display()))
-                .print(json);
+            Diagnostic::new(DW_INPUT, format!("cannot parse {}: {e}", input.display())).print(json);
             return ExitCode::from(EXIT_INPUT);
         }
     };
@@ -105,7 +103,7 @@ fn run_convert(input: &Path, out: &Path, split: i32, palette_report: bool, json:
         match crate::admit::structure::Structure::read(data) {
             Ok(s) => structures.push((offset, s)),
             Err(e) => {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!("cannot read the converted structure: {e}"),
                 )
@@ -124,6 +122,19 @@ fn run_convert(input: &Path, out: &Path, split: i32, palette_report: bool, json:
         return ExitCode::from(EXIT_INPUT);
     }
 
+    // A finding's outcome is its code's kind's (spec-0151 §7): a stripped
+    // block or entity (`DW0700`, danger) refuses the conversion, and nothing
+    // is written.
+    if result
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == crate::schem::diag::Severity::Error)
+    {
+        for d in &result.diagnostics {
+            d.print(json);
+        }
+        return ExitCode::from(EXIT_INPUT);
+    }
     let parent = out.parent().unwrap_or_else(|| Path::new("."));
     let write_result = match &result.output {
         ConvertOutput::Single(data) => write_file(out, data),
@@ -134,7 +145,7 @@ fn run_convert(input: &Path, out: &Path, split: i32, palette_report: bool, json:
         } => write_split(parent, parts, manifest_name, manifest_json),
     };
     if let Err(e) = write_result {
-        Diagnostic::error(DW_INPUT, format!("cannot write output: {e}")).print(json);
+        Diagnostic::new(DW_INPUT, format!("cannot write output: {e}")).print(json);
         return ExitCode::from(EXIT_OUTPUT);
     }
 

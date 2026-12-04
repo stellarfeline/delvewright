@@ -647,7 +647,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
     for (i, cd) in decls.iter().enumerate() {
         let at = format!("/content/conditions/{i}");
         if !cd.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONDITION_DECL,
                 "quests",
                 format!("{at}/id"),
@@ -659,7 +659,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
                 ),
             ));
         } else if declared.insert(cd.id.as_str(), cd).is_some() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONDITION_DECL,
                 "quests",
                 format!("{at}/id"),
@@ -671,7 +671,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             ));
         }
         if cd.test.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONDITION_DECL,
                 "quests",
                 format!("{at}/test"),
@@ -690,7 +690,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             let path = format!("{}/requires_conditions/{k}", site.path);
             let stage = site.consumer.stage();
             let Some(decl) = declared.get(id.as_str()) else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::diagnostic::codes::DANGLING_REF,
                     stage,
                     path,
@@ -715,7 +715,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
                         site.consumer.label()
                     )
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::state::STATE_SCOPE_UNREACHABLE,
                     stage,
                     path,
@@ -768,7 +768,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
         hands.sort_unstable();
         hands.dedup();
         if hands.len() > 1 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::state::GATE_NEVER_OPENS,
                 "quests",
                 format!("/content/conditions/{i}/test"),
@@ -787,7 +787,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             ));
         }
         if let Some(contra) = g.written().contradiction() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::state::GATE_NEVER_OPENS,
                 "quests",
                 format!("/content/conditions/{i}/test"),

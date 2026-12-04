@@ -138,8 +138,10 @@ fn kinds() -> std::collections::BTreeMap<&'static str, delvewright_dsl::Kind> {
 /// **The kinds spec-0151 §7 fixes.** The twelve protection codes are
 /// `protection`; the three families ADR-0041 §4.8 moves back are `claim`: a
 /// shut way got round (`Shut`), the click-target half of bodies
-/// (`Performable`, and `Present` for `DW0896`), and declared-and-inert (its
-/// thirteen members are `claim`, `declared`). Changing any one kind reds this.
+/// (`Performable`, and `Present` for `DW0896`), and declared-and-inert (twelve of
+/// its thirteen members are `claim`, `declared`; `DW0527` reports, its kind
+/// naming no intent, because a bundle of exclusive transitions trips it with
+/// no hazard). Changing any one kind reds this.
 #[test]
 fn the_protection_codes_and_the_three_claim_families_hold_their_kind() {
     use delvewright_dsl::{Claim, Kind};
@@ -160,8 +162,8 @@ fn the_protection_codes_and_the_three_claim_families_hold_their_kind() {
         (&["DW0896"], Claim::Present),
         (
             &[
-                "DW0454", "DW0501", "DW0502", "DW0522", "DW0523", "DW0527", "DW0540", "DW0901",
-                "DW0949", "DW0986", "DW0992", "DW0994", "DW0997",
+                "DW0454", "DW0501", "DW0502", "DW0522", "DW0523", "DW0540", "DW0901", "DW0949",
+                "DW0986", "DW0992", "DW0994", "DW0997",
             ],
             Claim::Declared,
         ),

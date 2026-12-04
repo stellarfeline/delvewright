@@ -605,7 +605,7 @@ pub fn validate_inline_styles(
     let mut d = Vec::new();
     let inv = inventory(c);
     let malformed = |stage: &str, path: String, key: &str, text: &str, e: MarkupError| {
-        Diagnostic::error(
+        Diagnostic::new(
             INLINE_STYLE_MALFORMED,
             stage,
             path,
@@ -643,7 +643,7 @@ pub fn validate_inline_styles(
                 continue;
             }
             if let Err(why) = lower_aligned(en, text) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     INLINE_STYLE_UNMATCHED,
                     "l10n",
                     path,

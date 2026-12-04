@@ -179,7 +179,7 @@ check!(
     D_SEATING,
     "document/seating",
     d_seating,
-    ["DW0344", "DW0886", "DW0887", "DW0888"]
+    ["DW0344", "DW0885", "DW0886", "DW0887", "DW0888"]
 );
 check!(
     D_GUARANTEE,
@@ -259,7 +259,7 @@ fn parse_sidecars(
             Ok(doc) => {
                 out.insert(code.clone(), doc);
             }
-            Err(e) => findings.push(delvewright_dsl::Diagnostic::error(
+            Err(e) => findings.push(delvewright_dsl::Diagnostic::new(
                 delvewright_dsl::codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{code}.json"),

@@ -26,6 +26,38 @@
       "ratio": 2.5,
       "rim_height": 48
     },
+    "intents": [
+      "play-in-light",
+      "shots-read",
+      "skins-show",
+      "tasks-findable",
+      "rules-explained",
+      "presses-answer",
+      "names-introduced",
+      "no-compass-words",
+      "dialogue-answers",
+      "harmless-bodies-speak",
+      "bosses-billed",
+      "timing-not-luck",
+      "short-retry",
+      "fights-have-retreat",
+      "fights-land",
+      "flask-with-bonfire",
+      "no-grind",
+      "prizes-after-fights",
+      "bosses-stay-dead",
+      "quests-converge",
+      "cast-accounted",
+      "branches-declared",
+      "happenings-written",
+      "story-consistent",
+      "cast-faces-party",
+      "stairs-climb",
+      "world-seamless",
+      "ways-full-width",
+      "blocks-rest",
+      "bodies-apart"
+    ],
     "languages": [
       "zh-cn"
     ],
@@ -39,6 +71,6 @@
     "title": "The Gallery, Derived",
     "weather": "clear"
   },
-  "dsl_version": "0.93.0",
+  "dsl_version": "0.94.0",
   "stage": "world"
 }

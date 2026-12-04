@@ -424,7 +424,7 @@ pub fn fit_checks(c: &Campaign, items: &dyn ItemRegistry, d: &mut Vec<Diagnostic
                 .equippable(item)
                 .kind()
                 .expect("judged, so the kind is known");
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::EQUIPMENT_UNSHOWN,
                 "quests",
                 format!("{}/{}", b.path, slot.field()),

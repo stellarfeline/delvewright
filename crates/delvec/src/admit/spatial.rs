@@ -357,10 +357,10 @@ impl Door {
                     .enumeration
                     .iter()
                     .chain(report.findings.iter())
-                    .map(|line| Diagnostic::warning(DW_CONTRACT_NOTE, format!("contract: {line}")))
+                    .map(|line| Diagnostic::new(DW_CONTRACT_NOTE, format!("contract: {line}")))
                     .collect();
                 for gate in report.gates.iter().filter(|g| !g.passed()) {
-                    out.push(Diagnostic::error(
+                    out.push(Diagnostic::new(
                         DW_CONTRACT,
                         format!(
                             "{} FAILED (examined {} object(s)): {}",
@@ -368,7 +368,7 @@ impl Door {
                         ),
                     ));
                 }
-                out.push(Diagnostic::warning(
+                out.push(Diagnostic::new(
                     DW_CONTRACT_NOTE,
                     format!(
                         "contract: judged {} declared object(s) — {} space(s), {} out-of-walk \
@@ -387,7 +387,7 @@ impl Door {
                 ));
                 out
             }
-            Door::Undeclared { .. } => vec![Diagnostic::warning(
+            Door::Undeclared { .. } => vec![Diagnostic::new(
                 DW_UNJUDGED_NOTE,
                 format!(
                     "the spatial contract's second door examined NOTHING here: the declaration \
@@ -400,7 +400,7 @@ impl Door {
                     b.cells, b.files, b.resolved_anchors, b.anchors,
                 ),
             )],
-            Door::NoDocument { .. } => vec![Diagnostic::warning(
+            Door::NoDocument { .. } => vec![Diagnostic::new(
                 DW_UNJUDGED_NOTE,
                 format!(
                     "the spatial contract's second door examined NOTHING here: there is no \
@@ -411,7 +411,7 @@ impl Door {
                     b.cells, b.files,
                 ),
             )],
-            Door::Refused { reason, .. } => vec![Diagnostic::error(
+            Door::Refused { reason, .. } => vec![Diagnostic::new(
                 DW_UNJUDGED,
                 format!(
                     "the spatial contract's second door COULD NOT judge these bytes, and will not \

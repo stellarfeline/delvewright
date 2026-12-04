@@ -115,7 +115,7 @@ pub(crate) fn shortcut_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (i, sc) in quests.shortcuts.iter().enumerate() {
         if !sc.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 SHORTCUT_INVALID,
                 "quests",
                 format!("/content/shortcuts/{i}/id"),
@@ -127,7 +127,7 @@ pub(crate) fn shortcut_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
             ));
         }
         if !seen.insert(sc.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 SHORTCUT_INVALID,
                 "quests",
                 format!("/content/shortcuts/{i}/id"),
@@ -157,7 +157,7 @@ pub(crate) fn shortcut_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
                 continue;
             }
             if !providers.resolvable(anchor.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     SHORTCUT_INVALID,
                     "quests",
                     format!("/content/shortcuts/{i}/{field}"),
@@ -173,7 +173,7 @@ pub(crate) fn shortcut_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
             }
         }
         if sc.gate == sc.unlock {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 SHORTCUT_INVALID,
                 "quests",
                 format!("/content/shortcuts/{i}/unlock"),
@@ -190,7 +190,7 @@ pub(crate) fn shortcut_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
     // `close-gate` may never target a shortcut gate: permanence is structural.
     let owned: BTreeSet<&str> = quests.shortcuts.iter().map(|s| s.gate.as_str()).collect();
     let report = |path: String, anchor: &str, d: &mut Vec<Diagnostic>| {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             SHORTCUT_RESEALED,
             "quests",
             path,

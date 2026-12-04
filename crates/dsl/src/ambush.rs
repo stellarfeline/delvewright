@@ -184,7 +184,7 @@ pub(crate) fn ambush_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (i, a) in c.quests.content.ambushes.iter().enumerate() {
         if !a.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 AMBUSH_INVALID,
                 "quests",
                 format!("/content/ambushes/{i}/id"),
@@ -196,7 +196,7 @@ pub(crate) fn ambush_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !seen.insert(a.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 AMBUSH_INVALID,
                 "quests",
                 format!("/content/ambushes/{i}/id"),
@@ -208,7 +208,7 @@ pub(crate) fn ambush_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if a.actors.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 AMBUSH_INVALID,
                 "quests",
                 format!("/content/ambushes/{i}/actors"),
@@ -223,7 +223,7 @@ pub(crate) fn ambush_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let mut dup: BTreeSet<&str> = BTreeSet::new();
         for (j, actor) in a.actors.iter().enumerate() {
             if !dup.insert(actor.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     AMBUSH_INVALID,
                     "quests",
                     format!("/content/ambushes/{i}/actors/{j}"),

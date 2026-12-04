@@ -76,7 +76,7 @@ fn build(who: &str) -> BuildOutput {
     assert!(
         !diags
             .iter()
-            .any(|d| d.severity == delvewright_dsl::Severity::Error),
+            .any(|d| d.severity() == delvewright_dsl::Severity::Error),
         "the fixture must validate clean: {diags:?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("the lift-stake plan builds");

@@ -787,7 +787,7 @@ pub(crate) fn body_traversal_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         }
         let (stage, path, id) = (site.body.stage(), &site.path, site.body.id());
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             TRAVERSAL_UNPROVABLE,
             stage,
             format!("{path}/locomotion"),
@@ -848,7 +848,7 @@ pub(crate) fn body_watch_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 declared.iter().copied().collect::<Vec<_>>().join("`, `")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             WATCH_CLASS_UNDECLARED,
             stage,
             format!("{path}/who/class"),
@@ -915,7 +915,7 @@ pub(crate) fn body_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 None
             };
             if let Some(why) = why {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     BODY_ANSWER_UNSHOWABLE,
                     stage,
                     path,

@@ -98,8 +98,19 @@ fn campaign_at(offset: [i32; 3], npcs: impl FnOnce(&mut Value)) -> Campaign {
     parse_campaign(&raw).expect("campaign parses")
 }
 
-/// The build's verdict: `Ok` or the refusing code and message.
+/// The build's verdict with `cast-faces-party` declared (spec-0151 §8, the
+/// intent `DW1025` reports under): `Ok` or the refusing code and message.
 fn build(c: &Campaign, facing: &str) -> Result<(), (String, String)> {
+    let c = &common::outcome::with_intents(c.clone(), &[delvewright_dsl::Intent::CastFacesParty]);
+    build_as(c, facing).map(|_| ())
+}
+
+/// The build's verdict over `c` as declared: its findings, or the refusing
+/// code and message.
+fn build_as(
+    c: &Campaign,
+    facing: &str,
+) -> Result<Vec<delvewright_dsl::Diagnostic>, (String, String)> {
     let dir = prefabs(facing);
     let reg = PrefabRegistry::load_dir(&dir).expect("prefabs load");
     let plan = Plan::build(c, &reg).expect("plan builds");
@@ -114,7 +125,7 @@ fn build(c: &Campaign, facing: &str) -> Result<(), (String, String)> {
             }
         }
     }
-    match emit::build(
+    match emit::build_with_warnings(
         &plan,
         &BTreeMap::new(),
         &structures,
@@ -123,7 +134,7 @@ fn build(c: &Campaign, facing: &str) -> Result<(), (String, String)> {
         None,
         &BTreeMap::new(),
     ) {
-        Ok(_) => Ok(()),
+        Ok((_, findings)) => Ok(findings),
         Err(BuildFailure::Diagnostic { code, message }) => Err((code.to_string(), message)),
         Err(other) => panic!("the build failed outside a diagnostic: {other:?}"),
     }
@@ -176,6 +187,26 @@ fn a_class_watched_keeper_with_its_back_to_the_approach_is_refused() {
     ] {
         assert!(message.contains(needle), "missing {needle}: {message}");
     }
+}
+
+/// Undeclared, the back-turned keeper is a report (spec-0151 §7): the build
+/// goes on and the finding is `DW1025`'s.
+#[test]
+fn an_undeclared_cast_faces_party_reports_the_back_turned_keeper() {
+    let n = common::outcome::outcome_of(
+        &campaign(class_watch()),
+        &prefabs("east"),
+        "cast-faces-party",
+        "DW1025",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw1025"),
+    );
+    println!("DW1025 outcome: {n} player file(s) compared");
+    let findings = build_as(&campaign(class_watch()), "east").expect("the build goes on");
+    let f = findings
+        .iter()
+        .find(|d| d.code == "DW1025")
+        .unwrap_or_else(|| panic!("no DW1025 report: {findings:?}"));
+    assert!(!f.refuses(), "{f:?}");
 }
 
 #[test]

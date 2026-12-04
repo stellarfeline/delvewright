@@ -945,7 +945,7 @@ pub(super) fn check(c: &Campaign, plan: &SitePlanContent, d: &mut Vec<Diagnostic
                 z = first.column[1],
             ),
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_GRADE_NO_ROOM,
             "site-plan",
             format!("/content/boxes/{}", first.bank),
@@ -1013,7 +1013,7 @@ pub(super) fn check(c: &Campaign, plan: &SitePlanContent, d: &mut Vec<Diagnostic
             .take(6)
             .map(|(c, _)| format!("[{}, {}, {}]", c[0], c[1], c[2]))
             .collect();
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_GRADE_NO_ROOM,
             "site-plan",
             format!("/content/volumes/{k}"),

@@ -216,7 +216,7 @@ impl Binding {
                     "\nStand it on a full-height top (a bottom slab one course up, a full block, \
                      a post), set it against what holds it, or choose a block that fills the gap.",
                 );
-                Diagnostic::warning(DW_READS_FLOATING, "build", piece, msg)
+                Diagnostic::new(DW_READS_FLOATING, "build", piece, msg)
             })
             .collect()
     }

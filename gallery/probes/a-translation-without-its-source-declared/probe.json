@@ -1,0 +1,15 @@
+{
+  "code": "DW0188",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "translations-traced"
+    }
+  ],
+  "units": [
+    "Intent::translations-traced"
+  ],
+  "why": "The primary with `translations-traced` added to `world.intents`, and nothing else changed. The primary reports the zh-cn sidecar's rows that record no English they were made from under `DW0188`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0188`. It declares `Intent::translations-traced`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

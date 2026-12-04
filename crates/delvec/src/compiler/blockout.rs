@@ -2092,7 +2092,7 @@ impl Battery {
     pub fn refusals(&self) -> impl Iterator<Item = &(DwCode, Diagnostic)> {
         self.findings
             .iter()
-            .filter(|(_, d)| d.severity == delvewright_dsl::Severity::Error)
+            .filter(|(_, d)| d.severity() == delvewright_dsl::Severity::Error)
     }
 
     /// The advisories, for the build's own warning list.
@@ -2100,7 +2100,7 @@ impl Battery {
     pub fn advisories(&self) -> Vec<Diagnostic> {
         self.findings
             .iter()
-            .filter(|(_, d)| d.severity != delvewright_dsl::Severity::Error)
+            .filter(|(_, d)| d.severity() != delvewright_dsl::Severity::Error)
             .map(|(_, d)| d.clone())
             .collect()
     }
@@ -2283,7 +2283,7 @@ fn hatch_refusals(
     findings: &mut Vec<(DwCode, Diagnostic)>,
 ) {
     let refusing = |f: &(DwCode, Diagnostic)| {
-        f.1.severity == delvewright_dsl::Severity::Error && STOPPED.contains(&f.0.id())
+        f.1.severity() == delvewright_dsl::Severity::Error && STOPPED.contains(&f.0.id())
     };
     if !open.has_leaves() || !findings.iter().any(refusing) {
         return;
@@ -2321,7 +2321,7 @@ fn hatch_refusals(
         0,
         (
             code,
-            Diagnostic::error(
+            Diagnostic::new(
                 code,
                 "build",
                 "/content/seams".to_string(),
@@ -2575,7 +2575,7 @@ fn seams_built(
                 raise(
                     d,
                     DW_CONTACT_UNCROSSABLE,
-                    Diagnostic::error(
+                    Diagnostic::new(
                         DW_CONTACT_UNCROSSABLE,
                         "site-plan",
                         format!("/content/seams[{}]", s.edge),
@@ -2628,7 +2628,7 @@ fn seams_built(
             raise(
                 d,
                 DW_SEAM_BUILT,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_SEAM_BUILT,
                     "site-plan",
                     format!("/content/seams[{}]", s.edge),
@@ -2678,7 +2678,7 @@ fn seams_built(
             raise(
                 d,
                 DW_SEAM_BUILT,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_SEAM_BUILT,
                     "site-plan",
                     format!("/content/seams[{}]", s.edge),
@@ -2720,7 +2720,7 @@ fn seams_built(
         raise(
             d,
             DW_SEAM_BUILT,
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_SEAM_BUILT,
                 "site-plan",
                 "/content/seams",
@@ -2848,7 +2848,7 @@ fn portal_crossing(
     raise(
         d,
         DW_PORTAL_UNCROSSABLE,
-        Diagnostic::error(
+        Diagnostic::new(
             DW_PORTAL_UNCROSSABLE,
             "site-plan",
             format!("/content/seams[{}]", s.edge),
@@ -3192,7 +3192,7 @@ fn nodes_reached(
             raise(
                 d,
                 DW_NODE_UNREACHED,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_NODE_UNREACHED,
                     "site-plan",
                     format!("/content/boxes[{}]", x.node),
@@ -3221,7 +3221,7 @@ fn nodes_reached(
         raise(
             d,
             DW_NODE_UNREACHED,
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_NODE_UNREACHED,
                 "site-plan",
                 format!("/content/boxes[{}]", x.node),
@@ -3865,7 +3865,7 @@ fn crossings(
             raise(
                 d,
                 DW_CROSSING_UNALLOCATED,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_CROSSING_UNALLOCATED,
                     "site-plan",
                     "/content/boxes",
@@ -3897,7 +3897,7 @@ fn crossings(
                 raise(
                     d,
                     DW_CROSSING_UNALLOCATED,
-                    Diagnostic::error(
+                    Diagnostic::new(
                         DW_CROSSING_UNALLOCATED,
                         "site-plan",
                         "/content/seams",
@@ -4051,7 +4051,7 @@ fn stitches(
         raise(
             d,
             DW_PLOT_UNSTITCHED,
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_PLOT_UNSTITCHED,
                 "site-plan",
                 format!("/content/boxes[{}]", p.node),
@@ -4162,21 +4162,15 @@ fn sightlines(
              refusal the moment `details[]` binds every node, which is a fact computed from the \
              campaign rather than a severity anyone selects."
         };
-        let (code, make) = if owed {
-            (
-                DW_SIGHTLINE_BLOCKED,
-                Diagnostic::error as fn(_, _, _, _) -> _,
-            )
+        let code = if owed {
+            DW_SIGHTLINE_BLOCKED
         } else {
-            (
-                DW_SIGHTLINE_MASSING,
-                Diagnostic::warning as fn(_, _, _, _) -> _,
-            )
+            DW_SIGHTLINE_MASSING
         };
         raise(
             d,
             code,
-            make(
+            Diagnostic::new(
                 code,
                 "site-plan",
                 format!("/content/sightlines[{}]", s.edge),
@@ -4312,7 +4306,7 @@ fn identities(
         raise(
             d,
             delvewright_dsl::siteplan::DW_IDENTITY_FALSE,
-            Diagnostic::error(
+            Diagnostic::new(
                 delvewright_dsl::siteplan::DW_IDENTITY_FALSE,
                 "site-plan",
                 format!("/content/identities[{}]", id.fact),
@@ -4595,7 +4589,7 @@ fn pacing(
     raise(
         d,
         delvewright_dsl::layout::DW_PACING,
-        Diagnostic::warning(
+        Diagnostic::new(
             delvewright_dsl::layout::DW_PACING,
             "site-plan",
             "/content/boxes",
@@ -5036,7 +5030,7 @@ mod hatch_refusal_tests {
     }
 
     fn refusal(code: DwCode, path: &str) -> (DwCode, Diagnostic) {
-        (code, Diagnostic::error(code, "build", path, "refused"))
+        (code, Diagnostic::new(code, "build", path, "refused"))
     }
 
     /// **The battery's `DW1066` arm**: a refusal the lifted world does not

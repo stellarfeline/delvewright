@@ -111,7 +111,17 @@ fn pal_entry(name: &str) -> fastnbt::Value {
 
 /// Build hello-world's plan but feed a **synthetic** structure (dark box) in place
 /// of the real prefab bytes, so the assembled-light gate sees a dark interior.
+/// A build with `play-in-light` declared, the intent `DW0210` reports under
+/// (spec-0151 §8).
 fn build_with_structure(campaign: &Campaign, nbt: Vec<u8>) -> Result<BuildOutput, BuildFailure> {
+    build_declaring(
+        &common::outcome::with_intents(campaign.clone(), &[delvewright_dsl::Intent::PlayInLight]),
+        nbt,
+    )
+}
+
+/// A build of `campaign` as declared.
+fn build_declaring(campaign: &Campaign, nbt: Vec<u8>) -> Result<BuildOutput, BuildFailure> {
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(campaign, &prefabs).expect("plan builds");
     let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -145,7 +155,8 @@ fn build_localized(
     lang: &str,
     translations: &BTreeMap<String, String>,
 ) -> Result<BuildOutput, BuildFailure> {
-    let mut c = campaign_en.clone();
+    let mut c =
+        common::outcome::with_intents(campaign_en.clone(), &[delvewright_dsl::Intent::PlayInLight]);
     delvewright_dsl::localize(&mut c, translations);
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&c, &prefabs).expect("plan builds");
@@ -274,6 +285,17 @@ fn relight_and_timeweather_emit_byte_identically() {
 fn undeclared_lit_area_builds_clean() {
     let c = hello_world(); // v0.2 baseline, lit prefab
     assert!(build(&c).is_ok(), "the lit hello-room must build clean");
+}
+
+/// Undeclared, the same dark area is a report (spec-0151 §7): the build goes
+/// on, and the tree ships.
+#[test]
+fn a_dark_area_with_play_in_light_undeclared_builds() {
+    let c = hello_world();
+    assert!(
+        build_declaring(&c, dark_box_nbt([11, 6, 11], &[])).is_ok(),
+        "undeclared, darkness is a row of the craft report"
+    );
 }
 
 /// Criterion 6 (end-to-end, exit 2): a dark reachable area with no `lighting`

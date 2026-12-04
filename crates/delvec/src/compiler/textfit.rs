@@ -379,7 +379,7 @@ fn over_budget(stage: &str, path: String, style: NarrateStyle, text: &str) -> Op
     }
     let scale = style_scale(style);
     let token = style.token();
-    Some(Diagnostic::warning(
+    Some(Diagnostic::new(
         DW_TEXT_OVERRUNS_SCREEN,
         stage,
         path,
@@ -456,7 +456,7 @@ fn label_over_budget(stage: &str, path: String, text: &str) -> Option<Diagnostic
     if width <= BUTTON_LABEL_BUDGET {
         return None;
     }
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_OPTION_LABEL_SCROLLS,
         stage,
         path,
@@ -717,7 +717,7 @@ pub fn check_book_pages(
         }
         for (page, n) in pages {
             if n > BOOK_LINES {
-                d.push(Diagnostic::warning(
+                d.push(Diagnostic::new(
                     DW_TEXT_OVERRUNS_SCREEN,
                     if doc.is_some() { "l10n" } else { "quests" },
                     format!("{lang}: {page}"),

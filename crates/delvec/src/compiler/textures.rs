@@ -163,7 +163,7 @@ impl Finding {
 
     /// The validation-tier diagnostic for this finding.
     pub fn diagnostic(&self) -> Diagnostic {
-        Diagnostic::error(self.code, "world", self.path.clone(), self.message.clone())
+        Diagnostic::new(self.code, "world", self.path.clone(), self.message.clone())
     }
 }
 

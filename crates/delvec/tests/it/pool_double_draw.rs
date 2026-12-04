@@ -174,7 +174,7 @@ fn double_drawn_anchored_prefab_is_dw0498() {
     let d = hits[0];
     assert_eq!(d.code, DW_POOL_DOUBLE_DRAW);
     assert_eq!(
-        d.severity,
+        d.severity(),
         Severity::Warning,
         "a double draw with no ambiguous-anchor USE is legal today — advisory only"
     );

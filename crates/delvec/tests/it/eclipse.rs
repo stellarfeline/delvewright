@@ -207,7 +207,7 @@ fn a_body_within_a_block_of_the_affordance_warns() {
         .iter()
         .find(|d| d.code == "DW1181")
         .unwrap_or_else(|| panic!("expected a DW1181 warning, got {warnings:#?}"));
-    assert_eq!(w.severity, Severity::Warning);
+    assert_eq!(w.severity(), Severity::Warning);
     assert!(
         // The torch's box is fitted to its outline (spec-0117 §3a): 0.27 wide at
         // the cell centre, so the ravager's 1.95-wide body ends 0.89 short of it.

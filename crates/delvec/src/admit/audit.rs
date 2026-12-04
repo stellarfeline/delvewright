@@ -377,7 +377,7 @@ fn signal_in(
     let (binding, refused) = crate::compiler::signal::at_door(grid);
     report.signal = binding.line();
     if let Some(f) = refused {
-        diags.push(Diagnostic::error(f.code.id(), f.message));
+        diags.push(Diagnostic::new(f.code.id(), f.message));
     }
 }
 
@@ -428,7 +428,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
             forbid_block_reported[b.state as usize] = true;
             forbidden += 1;
             diags.push(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_FORBIDDEN,
                     format!(
                         "forbidden block `{}` — a code-injection vector (command/structure/jigsaw \
@@ -448,7 +448,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
         {
             forbidden += 1;
             diags.push(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_FORBIDDEN,
                     format!(
                         "forbidden block entity: {reason} — a code-injection vector (NBT-bearing \
@@ -477,7 +477,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
                     unknown_reported[b.state as usize] = true;
                     unknown_blocks += 1;
                     diags.push(
-                        Diagnostic::error(
+                        Diagnostic::new(
                             DW_UNKNOWN_BLOCK,
                             format!(
                                 "{e} — the template claims DataVersion {}, so no datafix \
@@ -499,7 +499,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
                     unknown_reported[b.state as usize] = true;
                     unknown_blocks += 1;
                     diags.push(
-                        Diagnostic::error(
+                        Diagnostic::new(
                             DW_UNKNOWN_BLOCK,
                             format!(
                                 "{e} — the template's DataVersion {} pre-dates the pin, but no \
@@ -525,7 +525,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
                         LoadedId::AsWritten | LoadedId::Unresolved => String::new(),
                     };
                     diags.push(
-                        Diagnostic::warning(
+                        Diagnostic::new(
                             DW_STATE_PRE_PIN,
                             format!(
                                 "{e}; the template's DataVersion {} pre-dates the pin \
@@ -556,7 +556,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
                 shape_reported[b.state as usize] = true;
                 underspecified += 1;
                 diags.push(
-                    Diagnostic::error(
+                    Diagnostic::new(
                         DW_SHAPE_OMITTED,
                         format!(
                             "`{}` omits its shape-carrying propert{} {} — these assemble \
@@ -587,7 +587,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
                     if !by_nbt {
                         sculk_reported[b.state as usize] = true;
                     }
-                    diags.push(Diagnostic::error(fault.code().id(), fault.to_string()).at(b.pos));
+                    diags.push(Diagnostic::new(fault.code().id(), fault.to_string()).at(b.pos));
                 }
             }
         }
@@ -693,7 +693,7 @@ pub fn audit_tile_set(
     // seam is a pair in the piece.
     let (signal, refused) = crate::compiler::signal::at_door(&zone);
     if let Some(f) = refused {
-        all_diags.push(Diagnostic::error(f.code.id(), f.message));
+        all_diags.push(Diagnostic::new(f.code.id(), f.message));
     }
 
     let verdict = if all_diags.iter().any(|d| d.is_error()) {

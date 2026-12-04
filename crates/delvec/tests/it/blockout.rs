@@ -67,7 +67,7 @@ fn battery_under(perturb: Perturb) -> (blockout::Battery, Vec<String>) {
 fn errors(b: &blockout::Battery) -> Vec<String> {
     b.findings
         .iter()
-        .filter(|(_, d)| d.severity == Severity::Error)
+        .filter(|(_, d)| d.severity() == Severity::Error)
         .map(|(_, d)| d.code.clone())
         .collect()
 }
@@ -691,7 +691,7 @@ fn dw1189_warns_and_names_every_blocking_cell() {
         .find(|(_, d)| d.code == "DW1189")
         .expect("the fixture's sightline crosses a shell");
     assert_eq!(
-        d.severity,
+        d.severity(),
         Severity::Warning,
         "an error here would force hand-shaped massing ahead of the walk evidence \
          spec-0049 §5.1 reserves it for"
@@ -716,7 +716,7 @@ fn dw0822_measures_the_built_route_at_the_second_call_site() {
         .find(|(_, d)| d.code == "DW0822")
         .expect("a critical path with legs is measured");
     assert_eq!(
-        d.severity,
+        d.severity(),
         Severity::Warning,
         "the figure carries no threshold"
     );
@@ -2120,7 +2120,7 @@ fn a_climb_is_laddered_at_stage_five_and_a_deep_walk_is_refused() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     assert!(
         !d.iter()
-            .any(|x| x.severity == delvewright_dsl::Severity::Error),
+            .any(|x| x.severity() == delvewright_dsl::Severity::Error),
         "{:?}",
         d.iter().map(|x| x.code.clone()).collect::<Vec<_>>()
     );
@@ -2136,7 +2136,7 @@ fn a_climb_is_laddered_at_stage_five_and_a_deep_walk_is_refused() {
     let errs: Vec<String> = b
         .findings
         .iter()
-        .filter(|(_, x)| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|(_, x)| x.severity() == delvewright_dsl::Severity::Error)
         .map(|(_, x)| x.code.clone())
         .collect();
     assert!(errs.is_empty(), "{errs:?}");
@@ -2238,7 +2238,7 @@ fn scenery_is_proven_not_reached_and_reachable_scenery_is_refused() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errs: Vec<String> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .map(|x| x.code.clone())
         .collect();
     assert!(errs.is_empty(), "{errs:?}");
@@ -2487,7 +2487,7 @@ fn a_declared_opening_between_a_hung_place_and_a_ground_place_is_built_to_its_si
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errs: Vec<&Diagnostic> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errs.is_empty(), "{errs:#?}");
 
@@ -2701,7 +2701,7 @@ fn an_interior_overview_stands_over_a_hung_place_over_its_eye() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errs: Vec<&Diagnostic> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errs.is_empty(), "{errs:#?}");
     let (ad, ab) = delvec::compiler::detail::check_aloft(&c);

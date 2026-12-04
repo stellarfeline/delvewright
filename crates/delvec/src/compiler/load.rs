@@ -322,7 +322,7 @@ pub fn missing_stage_documents_diagnostic(dir: &Path) -> Option<Diagnostic> {
     if missing.is_empty() {
         return None;
     }
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_STAGE_DOCUMENT_MISSING,
         "campaign",
         dir.display().to_string(),

@@ -344,7 +344,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (GuaranteeBinding, Vec<D
         binding.guaranteed += area.guaranteed.len();
         binding.outside += area.outside.len();
         for anchor in &area.outside {
-            diags.push(Diagnostic::warning(
+            diags.push(Diagnostic::new(
                 DW_UNGUARANTEED_ANCHOR,
                 "world",
                 format!("/content/areas/{}", area.area),

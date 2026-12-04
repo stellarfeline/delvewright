@@ -1555,7 +1555,7 @@ impl<'a> Plan<'a> {
                 .iter()
                 .position(|d| d.id.as_str() == l.id)
                 .unwrap_or(0);
-            warnings.push(Diagnostic::warning(
+            warnings.push(Diagnostic::new(
                 crate::compiler::r#loop::DW_LOOP_UNMET,
                 "quests",
                 format!("/content/loops/{index}"),

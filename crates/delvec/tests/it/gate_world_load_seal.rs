@@ -460,7 +460,7 @@ fn validated_admitting_warnings(quests: &str, prefabs: &PrefabRegistry) -> Campa
     let entities = FullEntityRegistry::v1_21_11();
     let errors: Vec<_> = validate_campaign_with(&c, &items, prefabs, &entities)
         .into_iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(
         errors.is_empty(),

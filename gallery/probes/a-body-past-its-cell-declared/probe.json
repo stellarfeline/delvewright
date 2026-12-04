@@ -1,0 +1,15 @@
+{
+  "code": "DW0451",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "bodies-true"
+    }
+  ],
+  "units": [
+    "Intent::bodies-true"
+  ],
+  "why": "The primary with `bodies-true` added to `world.intents`, and nothing else changed. The primary reports the actors whose rendered model reaches past their clearance under `DW0451`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0451`. It declares `Intent::bodies-true`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

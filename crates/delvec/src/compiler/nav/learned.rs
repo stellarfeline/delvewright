@@ -442,7 +442,7 @@ impl ShutWayBinding {
         self.inert_ways
             .iter()
             .map(|edge| {
-                delvewright_dsl::Diagnostic::warning(
+                delvewright_dsl::Diagnostic::new(
                     DW_SHUT_WAY_UNMET,
                     "build",
                     "shut-way binding",
@@ -3560,7 +3560,7 @@ mod unmet_word_tests {
         assert!(f.iter().all(|d| d.code == "DW1193"));
         assert!(
             f.iter()
-                .all(|d| d.severity == delvewright_dsl::Severity::Warning)
+                .all(|d| d.severity() == delvewright_dsl::Severity::Warning)
         );
         assert!(f[0].message.contains("edge/a"), "{}", f[0].message);
         assert_eq!(DW_SHUT_WAY_UNCONFIRMED.id(), "DW1054");

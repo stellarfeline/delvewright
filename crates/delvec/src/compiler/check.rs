@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use delvewright_dsl::{Diagnostic, DwCode, Kind};
+use delvewright_dsl::{Diagnostic, DwCode, Intents, Kind, Severity};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -910,6 +910,7 @@ pub struct Sink<'s> {
     late: &'s mut Vec<Diagnostic>,
     examined: &'s mut Vec<String>,
     kept: Vec<(&'static str, KeptValue)>,
+    judged: Vec<(DwCode, usize)>,
     /// Where the bench keeps proofs: the reads this check made, which a read
     /// of the proving tree joins, and its changes to the proving tree.
     record: Option<(&'s RefCell<Vec<Read>>, Vec<FileOp>)>,
@@ -984,18 +985,48 @@ impl Sink<'_> {
         crate::compiler::notes::say(line.to_string());
     }
 
+    /// State that the checks of `code` judged `n` objects (spec-0151 §9): the
+    /// count the craft report gives its intent, a zero included.
+    pub fn judged(&mut self, code: DwCode, n: usize) {
+        self.judged.push((code, n));
+    }
+
     /// State what the check examined, held back until the build's own
     /// findings are out: a count, zeroes included.
     pub fn examined(&mut self, line: impl Into<String>) {
         self.examined.push(line.into());
     }
 
-    /// Raise a finding that does not stop the build.
+    /// Raise a finding. Whether it stops the build is its code's kind's
+    /// (spec-0151 §7), computed by the bench.
     pub fn warn(&mut self, d: Diagnostic) {
         self.findings.push(d);
     }
 
-    /// Raise findings that do not stop the build.
+    /// **Raise a judgement's refusal as a finding**, and go on: whether it
+    /// stops the build is its code's kind's, computed by the bench after the
+    /// check returns (spec-0151 §7). A check that keeps a value raises
+    /// through here, so a refusal that only reports keeps what it judged.
+    pub fn raise(&mut self, f: Failure) {
+        self.findings
+            .push(Diagnostic::new(f.code, "build", "", f.message));
+    }
+
+    /// [`Sink::raise`] for every refusal of `fs`, in order.
+    pub fn raise_all<'a>(&mut self, fs: impl IntoIterator<Item = &'a Failure>) {
+        for f in fs {
+            self.raise(f.clone());
+        }
+    }
+
+    /// [`Sink::raise`] for a judgement that passed or refused.
+    pub fn raise_err(&mut self, v: Result<(), Failure>) {
+        if let Err(f) = v {
+            self.raise(f);
+        }
+    }
+
+    /// Raise findings. Whether each stops the build is its code's kind's.
     pub fn warn_all(&mut self, ds: impl IntoIterator<Item = Diagnostic>) {
         self.findings.extend(ds);
     }
@@ -1142,6 +1173,9 @@ pub struct Checks<'s> {
     late: Vec<Diagnostic>,
     examined: Vec<String>,
     kept: Kept,
+    intents: Intents,
+    returning: bool,
+    craft: crate::compiler::craft::Craft,
     ran: usize,
     passed_over: usize,
     short_unrefused: usize,
@@ -1177,6 +1211,9 @@ impl Checks<'static> {
             late: Vec::new(),
             examined: Vec::new(),
             kept: BTreeMap::new(),
+            intents: Intents::none(),
+            returning: false,
+            craft: crate::compiler::craft::Craft::new(),
             ran: 0,
             passed_over: 0,
             short_unrefused: 0,
@@ -1243,6 +1280,22 @@ impl<'s> Checks<'s> {
         self.plan_id = id;
     }
 
+    /// The bench under the intents the campaign declares (spec-0151 §8): a
+    /// finding of a `Report` code whose intent is declared refuses.
+    #[must_use]
+    pub fn under(mut self, intents: Intents) -> Self {
+        self.intents = intents;
+        self
+    }
+
+    /// A bench whose caller reads the findings back and prints them itself
+    /// (`delvec validate`, `analyze`): a further refusal is not printed here.
+    #[must_use]
+    pub fn returning(mut self) -> Self {
+        self.returning = true;
+        self
+    }
+
     /// Which build this bench serves.
     pub fn mode(&self) -> Mode {
         self.mode
@@ -1307,7 +1360,17 @@ impl<'s> Checks<'s> {
         if let Some(store) = store
             && let Some(trace) = store.trace(check.id, ordinal)
         {
+            // A trace whose findings refuse under the intents this build
+            // declares is not replayed: a refusal is raised by a check that
+            // runs (spec-0151 §10.6), and the intents are the bench's.
+            let refuses_now = trace
+                .yields
+                .findings
+                .iter()
+                .chain(trace.yields.late.iter())
+                .any(|d| d.clone().under(&self.intents).refuses());
             match self.first_moved(&trace.reads, &reads) {
+                None if refuses_now => moved = "the declared intents".to_string(),
                 None => {
                     let whole_plan = trace.reads.iter().any(|r| r.id.starts_with(PLAN));
                     let world = self.reads_world(&trace.reads);
@@ -1341,13 +1404,20 @@ impl<'s> Checks<'s> {
             record: store.map(|_| (&reads.asked, Vec::new())),
             file_prints: store.map(|_| &mut self.file_prints),
             before: None,
+            judged: Vec::new(),
         };
         let verdict = (check.run)(&reads, &mut sink);
         let lines = tap.map(crate::compiler::notes::Tap::take);
         let kept = std::mem::take(&mut sink.kept);
+        let judged = std::mem::take(&mut sink.judged);
         let ops = sink.record.take().map(|(_, ops)| ops);
+        drop(sink);
         let asked = reads.asked.take();
         drop(reads);
+        for (code, n) in &judged {
+            self.craft.judged(*code, *n);
+        }
+        let verdict = self.outcome(check, verdict, findings_at, late_at);
         if let Some(store) = store {
             let whole_plan = asked.iter().any(|r| r.id.starts_with(PLAN));
             let world = self.reads_world(&asked);
@@ -1368,6 +1438,10 @@ impl<'s> Checks<'s> {
                             print: v.print,
                             encoded: v.encoded.clone().expect("a kept value is encoded"),
                         })
+                        .collect(),
+                    judged: judged
+                        .iter()
+                        .map(|(c, n)| (c.id().to_string(), *n))
                         .collect(),
                 };
                 store.put(
@@ -1412,6 +1486,61 @@ impl<'s> Checks<'s> {
         verdict
     }
 
+    /// **The outcome of one check, computed from the kinds of what it raised**
+    /// (spec-0151 §7): a refusal under a `Report` code whose intent the
+    /// campaign does not declare is a row of the report, and the build goes
+    /// on; a finding that refuses under the declared intents is the build's
+    /// refusal. Nothing else decides whether a check stops the build.
+    fn outcome(&mut self, check: &Check, verdict: Verdict, was: usize, was_late: usize) -> Verdict {
+        let verdict = match verdict {
+            Err(BuildFailure::Diagnostic { code, message })
+                if self.intents.severity(code.kind()) == Severity::Warning =>
+            {
+                self.findings
+                    .push(Diagnostic::new(code, "build", check.id, message));
+                Ok(())
+            }
+            v => v,
+        };
+        let intents = &self.intents;
+        for d in self.findings[was..]
+            .iter_mut()
+            .chain(self.late[was_late..].iter_mut())
+        {
+            *d = d.clone().under(intents);
+        }
+        verdict?;
+        let refused: Vec<&Diagnostic> = self.findings[was..]
+            .iter()
+            .chain(self.late[was_late..].iter())
+            .filter(|d| d.refuses())
+            .collect();
+        for extra in refused.iter().skip(1).filter(|_| !self.returning) {
+            eprintln!("{} [error] build: {}", extra.code, extra.message);
+        }
+        match refused.first() {
+            Some(d) => {
+                let code = delvewright_dsl::diagnostic::code_on_bench(&d.code)
+                    .unwrap_or_else(|| panic!("`{}` is not a declared code", d.code));
+                Err(BuildFailure::Diagnostic {
+                    code,
+                    message: d.message.clone(),
+                })
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The counts the checks stated (spec-0151 §9).
+    pub fn craft(&self) -> &crate::compiler::craft::Craft {
+        &self.craft
+    }
+
+    /// The intents the bench judges under.
+    pub fn intents(&self) -> &Intents {
+        &self.intents
+    }
+
     /// **The facts that are sections of the world** (spec-0151 §13): a check
     /// that reads one of them reads a world section, and the proof ledger
     /// says so of it. Each id names a fact or, `demand:`-prefixed, a demanded
@@ -1452,6 +1581,11 @@ impl<'s> Checks<'s> {
     fn replay(&mut self, y: Yield) {
         for line in y.lines {
             crate::compiler::notes::say(line);
+        }
+        for (code, n) in y.judged {
+            let code = delvewright_dsl::diagnostic::code_on_bench(&code)
+                .unwrap_or_else(|| panic!("a kept count names `{code}`, no declared code"));
+            self.craft.judged(code, n);
         }
         self.findings.extend(y.findings);
         self.late.extend(y.late);
@@ -1805,7 +1939,7 @@ mod tests {
         })
     }
     fn raises_an_unlisted_finding(_: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
-        s.warn(Diagnostic::error(
+        s.warn(Diagnostic::new(
             crate::compiler::plan::DW_BUILD,
             "x",
             "",
@@ -2037,6 +2171,7 @@ mod tests {
             record: None,
             file_prints: None,
             before: None,
+            judged: Vec::new(),
         };
         let mut player = BuildOutput::new();
         player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());

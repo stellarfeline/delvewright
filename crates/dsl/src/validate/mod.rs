@@ -313,6 +313,8 @@ pub fn validate_campaign_with_enchantments(
     // spec-0109: every biome a camera can stand in states its music (`DW1031`).
     crate::music::check(c, &mut d);
 
+    // spec-0151 §8: a report whose intent the campaign declares refuses.
+    crate::diagnostic::under_intents(&mut d, &c.world.content.declared_intents());
     d
 }
 
@@ -541,7 +543,7 @@ pub(crate) fn station_kind_diag(
     // drawn and for the gallery content an earlier, stricter draft refused.
     let demands = demands.into()?;
     let declared = providers.wrong_kind(name, demands)?;
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         crate::layout::DW_STATION_KIND,
         stage,
         path,
@@ -741,7 +743,7 @@ pub(crate) fn split_blockstate(block: &str) -> Result<&str, String> {
 /// again with the same function, for the pieces no document typed.
 pub(crate) fn check_sculk_rest(block: &str, stage: &str, path: String, d: &mut Vec<Diagnostic>) {
     if let Err(fault) = crate::blocks::sculk_rest(block, None) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             fault.code(),
             stage,
             path.clone(),
@@ -765,7 +767,7 @@ pub(crate) fn check_block_field(
     match split_blockstate(block) {
         Ok(base) => {
             if !blocks.contains(base) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::BLOCK_UNKNOWN,
                     "quests",
                     path.clone(),
@@ -778,7 +780,7 @@ pub(crate) fn check_block_field(
             check_sculk_rest(block, "quests", path, d);
         }
         Err(reason) => {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::BLOCK_UNKNOWN,
                 "quests",
                 path,

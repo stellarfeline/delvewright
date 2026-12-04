@@ -167,16 +167,16 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
     let unparsed = registry
         .load_diagnostics()
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.code == crate::compiler::registry::DW_PREFAB_META_INVALID)
         .count();
     for d in registry.load_diagnostics() {
-        if d.severity == delvewright_dsl::Severity::Error {
+        if d.severity() == delvewright_dsl::Severity::Error {
             eprintln!("{} [error] {}", d.code, d.message);
         }
     }
     let library = crate::compiler::seating::Library::read(&registry, dir);
     for line in &library.unreadable {
-        Diagnostic::error(DW_INPUT, line.clone()).print(json);
+        Diagnostic::new(DW_INPUT, line.clone()).print(json);
     }
 
     let pools = registry.pool_ids();
@@ -301,7 +301,7 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
     // here over the whole library rather than over the pool members alone — a
     // fiction in a piece no pool happens to hold is still a fiction.
     for c in &library.denied_claims {
-        Diagnostic::error(
+        Diagnostic::new(
             crate::compiler::claims::DW_CLAIM_DENIED.id(),
             c.full.clone(),
         )
@@ -356,7 +356,7 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
     // a run that examined no pool has judged nothing, and one that read fewer
     // `.nbt` than it read documents has judged a library it could not open.
     if pools.is_empty() {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_UNBOUND,
             format!(
                 "the seating verdict examined ZERO pools in {} — a green verdict over an empty \
@@ -369,7 +369,7 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
         return ExitCode::from(EXIT_FAIL);
     }
     if library.nbt_opened < library.documents || !library.unreadable.is_empty() || unparsed > 0 {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_UNBOUND,
             format!(
                 "{} document(s) read ({unparsed} unparseable) but only {} `.nbt` opened: this \
@@ -415,10 +415,10 @@ fn run_anchors(pool: Option<&str>, dir: &Path, json: bool) -> ExitCode {
     let unparsed = registry
         .load_diagnostics()
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.code == crate::compiler::registry::DW_PREFAB_META_INVALID)
         .count();
     for d in registry.load_diagnostics() {
-        if d.severity == delvewright_dsl::Severity::Error {
+        if d.severity() == delvewright_dsl::Severity::Error {
             eprintln!("{} [error] {}", d.code, d.message);
         }
     }
@@ -500,7 +500,7 @@ fn run_anchors(pool: Option<&str>, dir: &Path, json: bool) -> ExitCode {
     // The vacuity guard, over the objects rather than over an intention: a run
     // that reported no pool has answered nothing.
     if pool_json.is_empty() {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_UNBOUND,
             format!(
                 "the anchor-guarantee report examined ZERO pools in {} — an empty report is the \
@@ -530,13 +530,13 @@ fn run_library_audit(dir: &Path, report: Option<&Path>, json: bool) -> ExitCode 
     };
     let library = crate::compiler::seating::Library::read(&registry, dir);
     for line in &library.unreadable {
-        Diagnostic::error(DW_INPUT, line.clone()).print(json);
+        Diagnostic::new(DW_INPUT, line.clone()).print(json);
     }
     // **The rest of the class, over the same read** (`DW0888`). The directory
     // arm is where a library's integrity lives, so every byte-asserting key of
     // every document is held here and not only the waterline.
     for c in &library.denied_claims {
-        Diagnostic::error(
+        Diagnostic::new(
             crate::compiler::claims::DW_CLAIM_DENIED.id(),
             c.full.clone(),
         )
@@ -545,7 +545,7 @@ fn run_library_audit(dir: &Path, report: Option<&Path>, json: bool) -> ExitCode 
     let mut refused: Vec<serde_json::Value> = Vec::new();
     for facts in library.pieces.values() {
         if let Some(r) = crate::compiler::seating::waterline_reason(facts) {
-            Diagnostic::error(r.code.id(), r.full.clone()).print(json);
+            Diagnostic::new(r.code.id(), r.full.clone()).print(json);
             refused.push(serde_json::json!({
                 "prefab_id": facts.id,
                 "declared_waterline_y": facts.declared_waterline,
@@ -647,7 +647,7 @@ fn waterline_door(
                     nbt_opened,
                     top_authored_water_y: None,
                 },
-                Some(Diagnostic::error(
+                Some(Diagnostic::new(
                     crate::compiler::seating::DW_WATERLINE_FICTION.id(),
                     format!(
                         "{}: this prefab document does not parse, so its `waterline_y` — if it \
@@ -676,7 +676,7 @@ fn waterline_door(
             nbt_opened,
             top_authored_water_y: measured.top_water_y,
         },
-        reason.map(|r| Diagnostic::error(r.code.id(), r.full)),
+        reason.map(|r| Diagnostic::new(r.code.id(), r.full)),
     )
 }
 
@@ -704,7 +704,7 @@ fn claims_door(
         Err(e) => {
             return (
                 ClaimVerdict::default(),
-                vec![Diagnostic::error(
+                vec![Diagnostic::new(
                     DW_CLAIM_DENIED.id(),
                     format!(
                         "{}: this prefab document does not parse, so nothing it declares about \
@@ -720,7 +720,7 @@ fn claims_door(
     let diags = verdict
         .denied
         .iter()
-        .map(|c| Diagnostic::error(DW_CLAIM_DENIED.id(), c.full.clone()))
+        .map(|c| Diagnostic::new(DW_CLAIM_DENIED.id(), c.full.clone()))
         .collect();
     (verdict, diags)
 }
@@ -915,7 +915,7 @@ fn refuse_fragment(nbt: &Path, verb: &str, consequence: &str, json: bool) -> Res
     match fragment_refusal(nbt, &evidence, verb, consequence) {
         None => Ok(()),
         Some(message) => {
-            Diagnostic::error(DW_FRAGMENT, message).print(json);
+            Diagnostic::new(DW_FRAGMENT, message).print(json);
             Err(ExitCode::from(EXIT_INPUT))
         }
     }
@@ -958,7 +958,7 @@ fn run_socket(nbt: &Path, args: SocketArgs, json: bool) -> ExitCode {
         pool: args.pool,
     };
     if let Err(e) = socket::carve(&mut structure, &mut meta, &decl) {
-        Diagnostic::error(DW_TOOLING, e).print(json);
+        Diagnostic::new(DW_TOOLING, e).print(json);
         return ExitCode::from(EXIT_FAIL);
     }
     if let Err(code) = signal_door(&structure, json) {
@@ -993,7 +993,7 @@ fn run_resolve_jigsaw(nbt: &Path, json: bool) -> ExitCode {
     };
     let resolved = crate::admit::jigsaw::resolve(&mut structure);
     for r in &resolved {
-        Diagnostic::warning(
+        Diagnostic::new(
             DW_TOOLING_NOTE,
             format!("resolved jigsaw -> `{}`", r.became),
         )
@@ -1213,7 +1213,7 @@ fn run_planes(input: &Path, write: bool, json: bool) -> ExitCode {
     // some number for it would be inventing the measurement. The generators
     // panic here; a command refuses and says which count was zero.
     let Some(w) = walk_y else {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_UNBOUND,
             format!(
                 "{}: no standable cell anywhere in {} cell(s) of extent {:?}, so this piece has \
@@ -1362,7 +1362,7 @@ fn run_lighting(input: &Path, write: bool, dark_threshold: i32, json: bool) -> E
     // genuinely pitch-black piece could slip past this probe — a sealed crypt
     // has no entrance, binds nothing, and would otherwise report "not dark".
     if probe.is_unbound() {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_UNBOUND,
             format!(
                 "the light probe bound to ZERO cells, so nothing was measured: {}",
@@ -1401,7 +1401,7 @@ fn run_lighting(input: &Path, write: bool, dark_threshold: i32, json: bool) -> E
 
 /// `--write` with nothing to write into: refuse, and say what to do.
 fn no_provenance_err(input: &Path, meta_path: &Path, json: bool) -> ExitCode {
-    Diagnostic::error(
+    Diagnostic::new(
         DW_NO_PROVENANCE,
         format!(
             "there is no prefab metadata at {} to write the measurement into, and this tool will \
@@ -1427,8 +1427,7 @@ fn run_catalog_validate(files: &[PathBuf], json: bool) -> ExitCode {
         let text = match std::fs::read_to_string(f) {
             Ok(t) => t,
             Err(e) => {
-                Diagnostic::error(DW_INPUT, format!("cannot read {}: {e}", f.display()))
-                    .print(json);
+                Diagnostic::new(DW_INPUT, format!("cannot read {}: {e}", f.display())).print(json);
                 ok = false;
                 continue;
             }
@@ -1446,7 +1445,7 @@ fn run_catalog_validate(files: &[PathBuf], json: bool) -> ExitCode {
                 }
             }
             Err(e) => {
-                Diagnostic::error(DW_INPUT, format!("{}: {e}", f.display())).print(json);
+                Diagnostic::new(DW_INPUT, format!("{}: {e}", f.display())).print(json);
                 ok = false;
             }
         }
@@ -1587,7 +1586,7 @@ fn run_gallery(path: &Path, out: &Path, id: Option<String>, cols: usize, json: b
         Ok(t) => t,
         Err(errors) => {
             for e in &errors {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_GALLERY,
                     format!(
                         "emitted command is not valid on Minecraft {}: `{}` — {}",
@@ -1608,15 +1607,15 @@ fn run_gallery(path: &Path, out: &Path, id: Option<String>, cols: usize, json: b
             }
         }
         Err(crate::outdir::OutError::NotOwned(why)) => {
-            Diagnostic::error(crate::outdir::DW_OUTPUT_NOT_OWNED.id(), why).print(json);
+            Diagnostic::new(crate::outdir::DW_OUTPUT_NOT_OWNED.id(), why).print(json);
             return ExitCode::from(EXIT_OUTPUT);
         }
         Err(crate::outdir::OutError::Internal(why)) => {
-            Diagnostic::error(DW_GALLERY, format!("cannot write gallery: {why}")).print(json);
+            Diagnostic::new(DW_GALLERY, format!("cannot write gallery: {why}")).print(json);
             return ExitCode::from(EXIT_OUTPUT);
         }
         Err(crate::outdir::OutError::Io(e)) => {
-            Diagnostic::error(DW_GALLERY, format!("cannot write gallery: {e}")).print(json);
+            Diagnostic::new(DW_GALLERY, format!("cannot write gallery: {e}")).print(json);
             return ExitCode::from(EXIT_OUTPUT);
         }
     }
@@ -1679,7 +1678,7 @@ fn run_curate_merge(report: &Path, catalog: &Path, json: bool) -> ExitCode {
             };
         let card_path = catalog.join(format!("{}.json", gallery::sanitize(asset_id)));
         if !card_path.exists() {
-            Diagnostic::warning(
+            Diagnostic::new(
                 DW_TOOLING_NOTE,
                 format!(
                     "no catalog card for `{asset_id}` at {}",
@@ -1727,7 +1726,7 @@ fn load_piece(nbt: &Path, json: bool) -> Result<(Structure, PrefabMeta), ExitCod
     let meta = match PrefabMeta::beside_nbt(nbt) {
         Ok(Some(m)) => m,
         Ok(None) => {
-            Diagnostic::warning(
+            Diagnostic::new(
                 DW_TOOLING_NOTE,
                 "no sibling metadata; created a skeleton — set license before admission",
             )
@@ -1772,7 +1771,7 @@ fn signal_door(structure: &Structure, json: bool) -> Result<(), ExitCode> {
     match refused {
         None => Ok(()),
         Some(f) => {
-            Diagnostic::error(f.code.id(), f.message).print(json);
+            Diagnostic::new(f.code.id(), f.message).print(json);
             eprintln!("no `.nbt` was written");
             Err(ExitCode::from(EXIT_FAIL))
         }
@@ -1843,11 +1842,11 @@ fn read_library(dir: &Path) -> Result<crate::compiler::registry::PrefabRegistry,
 }
 
 fn input_err(msg: &str, json: bool) -> ExitCode {
-    Diagnostic::error(DW_INPUT, msg).print(json);
+    Diagnostic::new(DW_INPUT, msg).print(json);
     ExitCode::from(EXIT_INPUT)
 }
 
 fn output_err(msg: &str, json: bool) -> ExitCode {
-    Diagnostic::error(DW_INPUT, msg).print(json);
+    Diagnostic::new(DW_INPUT, msg).print(json);
     ExitCode::from(EXIT_OUTPUT)
 }

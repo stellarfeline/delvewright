@@ -143,6 +143,17 @@ impl Serialize for DwCode {
     }
 }
 
+impl<'de> Deserialize<'de> for DwCode {
+    /// The code string [`Serialize`] writes, read back as the declaration
+    /// that spells it (its tier and kind are that declaration's).
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(d)?;
+        code_of(&id).ok_or_else(|| {
+            serde::de::Error::custom(format!("`{id}` is not a declared code with a tier"))
+        })
+    }
+}
+
 impl std::fmt::Display for DwCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.id)
@@ -185,29 +196,106 @@ impl PartialEq<&str> for DwCode {
     }
 }
 
-/// Diagnostic severity.
+/// What a finding does to the run: computed from its code's [`Kind`] and the
+/// intents the campaign declares, never chosen where the finding is raised
+/// (spec-0151 §7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
-    /// A hard rejection.
+    /// It refuses: the run exits non-zero.
     Error,
-    /// Advisory. Reported and rendered like an error, but does **not** fail the
-    /// run — `delvec` exits non-zero only on [`Severity::Error`]. Reserved for
-    /// rules whose verdict depends on something the compiler cannot fully know
-    /// (e.g. `DW0330`: how much text fits depends on the player's window size and
-    /// GUI scale), where a hard rejection would be a guess dressed as a fact.
+    /// It reports: a row of the craft report, and the run goes on.
     Warning,
+}
+
+impl Severity {
+    /// The word `--json` prints as `outcome`: `refuses` or `reports`.
+    pub const fn outcome(self) -> &'static str {
+        match self {
+            Severity::Error => "refuses",
+            Severity::Warning => "reports",
+        }
+    }
+}
+
+/// **The intents a campaign declares** (`world.intents`, spec-0151 §8): each
+/// turns every `Report` code naming it into a refusal.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Intents(std::collections::BTreeSet<Intent>);
+
+impl Intents {
+    /// No intent declared.
+    pub fn none() -> Self {
+        Intents::default()
+    }
+
+    /// The intents a list declares.
+    pub fn of<'a>(declared: impl IntoIterator<Item = &'a Intent>) -> Self {
+        Intents(declared.into_iter().copied().collect())
+    }
+
+    /// Whether `intent` is declared. `Intent::None` never is.
+    pub fn declares(&self, intent: Intent) -> bool {
+        intent != Intent::None && self.0.contains(&intent)
+    }
+
+    /// The severity a finding of `kind` has under these intents: a refusing
+    /// kind refuses, and a `Report` refuses when its intent is declared.
+    pub fn severity(&self, kind: Kind) -> Severity {
+        match kind {
+            Kind::Report(i) if !self.declares(i) => Severity::Warning,
+            _ => Severity::Error,
+        }
+    }
+
+    /// The declared intents, in the vocabulary's order.
+    pub fn iter(&self) -> impl Iterator<Item = Intent> + '_ {
+        self.0.iter().copied()
+    }
+}
+
+fn by_code() -> &'static std::collections::BTreeMap<&'static str, Declared> {
+    static BY_CODE: std::sync::OnceLock<std::collections::BTreeMap<&'static str, Declared>> =
+        std::sync::OnceLock::new();
+    BY_CODE.get_or_init(|| DECLARED.iter().map(|d| (d.code, *d)).collect())
+}
+
+/// **The kind a code string declares**, read from the registry ([`declared`]).
+/// `None` for a string no declaration spells.
+pub fn kind_of(code: &str) -> Option<Kind> {
+    by_code().get(code).map(|d| d.kind)
+}
+
+/// **The [`DwCode`] a code string declares, a bare code's included**: a
+/// bare code (a verb's own, with its own exit table) is given the build
+/// tier, the tier a refusal on the bench ends at.
+pub fn code_on_bench(code: &str) -> Option<DwCode> {
+    by_code()
+        .get(code)
+        .map(|d| DwCode::new(d.code, d.tier.unwrap_or(ExitTier::Build), d.kind))
+}
+
+/// **The [`DwCode`] a code string declares**, with its tier and kind, read
+/// from the registry. `None` for a string no declaration spells, and for a
+/// bare code, which has no tier.
+pub fn code_of(code: &str) -> Option<DwCode> {
+    by_code()
+        .get(code)
+        .and_then(|d| d.tier.map(|t| DwCode::new(d.code, t, d.kind)))
 }
 
 /// One diagnostic, serialized as one JSON object per line by `delvec --json`.
 ///
-/// Field order matches spec-0002: `code`, `severity`, `stage`, `path`, `message`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Field order: `code`, `severity`, `kind` (with its `claim` or `intent`),
+/// `outcome`, `stage`, `path`, `message`. The severity is the code's kind's
+/// ([`Intents::severity`]): raised, a finding refuses unless its kind is
+/// `Report`; [`Diagnostic::under`] applies the campaign's declared intents.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     /// Stable machine code, e.g. `DW0101`.
     pub code: String,
-    /// Severity.
-    pub severity: Severity,
+    severity: Severity,
+    kind: Kind,
     /// The stage this diagnostic concerns (`world`, `npcs`, …), or empty.
     pub stage: String,
     /// JSON-pointer-ish location within the stage document.
@@ -216,9 +304,58 @@ pub struct Diagnostic {
     pub message: String,
 }
 
+impl Serialize for Diagnostic {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("code", &self.code)?;
+        m.serialize_entry("severity", &self.severity)?;
+        m.serialize_entry("kind", self.kind.name())?;
+        if let Some(c) = self.kind.claim() {
+            m.serialize_entry("claim", c.name())?;
+        }
+        if let Some(i) = self.kind.intent() {
+            m.serialize_entry("intent", i.name())?;
+        }
+        m.serialize_entry("outcome", self.severity.outcome())?;
+        m.serialize_entry("stage", &self.stage)?;
+        m.serialize_entry("path", &self.path)?;
+        m.serialize_entry("message", &self.message)?;
+        m.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Diagnostic {
+    /// The shape [`Serialize`] writes: the kind is read back from the
+    /// registry by the code, and the severity as written (spec-0151 §7).
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire {
+            code: String,
+            severity: Severity,
+            stage: String,
+            path: String,
+            message: String,
+        }
+        let w = Wire::deserialize(d)?;
+        let kind = kind_of(&w.code).ok_or_else(|| {
+            serde::de::Error::custom(format!("`{}` is not a declared code", w.code))
+        })?;
+        Ok(Diagnostic {
+            code: w.code,
+            severity: w.severity,
+            kind,
+            stage: w.stage,
+            path: w.path,
+            message: w.message,
+        })
+    }
+}
+
 impl Diagnostic {
-    /// Build an error diagnostic.
-    pub fn error(
+    /// A finding under `code`. It refuses unless the code's kind is `Report`;
+    /// the campaign's intents are applied by [`Diagnostic::under`].
+    pub fn new(
         code: DwCode,
         stage: impl Into<String>,
         path: impl Into<String>,
@@ -226,27 +363,35 @@ impl Diagnostic {
     ) -> Self {
         Diagnostic {
             code: code.id().to_string(),
-            severity: Severity::Error,
+            severity: Intents::none().severity(code.kind()),
+            kind: code.kind(),
             stage: stage.into(),
             path: path.into(),
             message: message.into(),
         }
     }
 
-    /// Build a warning (advisory) diagnostic. Reported, but does not fail the run.
-    pub fn warning(
-        code: DwCode,
-        stage: impl Into<String>,
-        path: impl Into<String>,
-        message: impl Into<String>,
-    ) -> Self {
-        Diagnostic {
-            code: code.id().to_string(),
-            severity: Severity::Warning,
-            stage: stage.into(),
-            path: path.into(),
-            message: message.into(),
-        }
+    /// Whether the finding refuses or reports.
+    pub fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    /// What its code judges.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// Whether it refuses.
+    pub fn refuses(&self) -> bool {
+        self.severity == Severity::Error
+    }
+
+    /// The finding under the campaign's declared `intents`: a report whose
+    /// intent is declared refuses.
+    #[must_use]
+    pub fn under(mut self, intents: &Intents) -> Self {
+        self.severity = intents.severity(self.kind);
+        self
     }
 
     /// **Which of a run's two groups this line belongs in**, lowest first.
@@ -258,6 +403,13 @@ impl Diagnostic {
             Severity::Error => Group::Refusal,
             Severity::Warning => Group::Advisory,
         }
+    }
+}
+
+/// Every finding of `diags` under the campaign's declared `intents`.
+pub fn under_intents(diags: &mut [Diagnostic], intents: &Intents) {
+    for d in diags {
+        d.severity = intents.severity(d.kind);
     }
 }
 
@@ -409,9 +561,24 @@ impl Claim {
 /// creator can want held, in a phrase; a campaign that declares one turns every
 /// `Report` code naming it into a refusal. `None` is the report no intent can
 /// make refuse. An intent has at least one code, and none spans two families.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
 pub enum Intent {
-    /// The report no declaration can turn into a refusal.
+    /// The report no declaration can turn into a refusal. A document cannot
+    /// declare it.
+    #[serde(skip)]
+    #[schemars(skip)]
     None,
     /// Play happens in the light.
     PlayInLight,

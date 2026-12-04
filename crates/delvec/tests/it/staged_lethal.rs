@@ -377,7 +377,7 @@ fn try_build(dir: &Path, lib: &Path) -> Result<(BuildOutput, Vec<String>), Build
     // here is the verdict a creator meets.
     let refused: Vec<_> = validate(dir, lib)
         .into_iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(
         refused.is_empty(),
@@ -957,14 +957,20 @@ fn a_wave_that_can_drop_into_a_staged_pit_is_dw0922_as_live() {
     let wave = r#", "waves": [{ "id": "wave/sentries", "anchor": "anchor/lid-top",
         "mobs": [{ "entity": "minecraft:zombie", "count": 2 }] }]"#;
     let spawn = r#"{ "type": "spawn-wave", "wave": "wave/sentries" }"#;
-    let (code, msg) = refusal(
-        &Case::new(PIT_STAGED)
-            .room(open)
-            .talk(spawn)
-            .exit(SET_FLAG)
-            .extra(wave),
-        "wave",
-    );
+    let case = Case::new(PIT_STAGED)
+        .room(open)
+        .talk(spawn)
+        .exit(SET_FLAG)
+        .extra(wave);
+    // `DW0922` reports under `fights-land` (spec-0151 §7), so it refuses
+    // here declared. (Undeclared, this world is refused further on by
+    // `DW0921`: the pit a wave drops into is a place a body cannot leave.)
+    let (dir, lib) = case.write("wave");
+    common::outcome::declare_intents(&dir, &["fights-land"]);
+    let (code, msg) = match try_build(&dir, &lib) {
+        Err(BuildFailure::Diagnostic { code, message }) => (code.to_string(), message),
+        other => panic!("expected a diagnostic, got {:?}", other.err()),
+    };
     assert_eq!(code, "DW0922", "{msg}");
     assert!(msg.contains("live from a story stage"), "{msg}");
 }
@@ -1147,7 +1153,7 @@ fn a_staged_volume_judged_in_no_configuration_is_red() {
     let d = validate(&dir, &lib);
     assert!(
         !d.iter()
-            .any(|x| x.severity == delvewright_dsl::Severity::Error),
+            .any(|x| x.severity() == delvewright_dsl::Severity::Error),
         "the case is a valid campaign: {d:#?}"
     );
     let (code, msg) = refusal(&case, "zero");

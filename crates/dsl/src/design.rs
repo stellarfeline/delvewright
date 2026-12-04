@@ -151,7 +151,7 @@ pub fn check(c: &crate::envelope::Campaign, d: &mut Vec<crate::diagnostic::Diagn
     // spec-0122 §7.2: a test level carries no approved design, so a record
     // beside the declaration is two authorities for one design.
     if c.world.content.test_level {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::TEST_LEVEL_WITH_DESIGN,
             crate::envelope::Stage::World.name(),
             "/content/test_level",
@@ -169,7 +169,7 @@ pub fn check(c: &crate::envelope::Campaign, d: &mut Vec<crate::diagnostic::Diagn
     // 1` and serde does not enforce it, so the rule is stated here as well —
     // and it is the schema tier's refusal, because that is what it is.
     if rows.is_empty() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::SCHEMA,
             crate::envelope::Stage::Design.name(),
             "/content/references",
@@ -186,7 +186,7 @@ pub fn check(c: &crate::envelope::Campaign, d: &mut Vec<crate::diagnostic::Diagn
     let mut seen: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for (i, r) in rows.iter().enumerate() {
         if !r.is_valid_name() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 crate::envelope::Stage::Design.name(),
                 format!("/content/references/{i}/name"),
@@ -206,7 +206,7 @@ pub fn check(c: &crate::envelope::Campaign, d: &mut Vec<crate::diagnostic::Diagn
             ));
         }
         if let Some(first) = seen.get(r.name.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 crate::envelope::Stage::Design.name(),
                 format!("/content/references/{i}/name"),

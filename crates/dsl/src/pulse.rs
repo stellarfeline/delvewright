@@ -107,7 +107,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
     for (i, p) in pulses.iter().enumerate() {
         let at = |tail: &str| format!("/content/pulses/{i}{tail}");
         if !p.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 at("/id"),
@@ -119,7 +119,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
             ));
         }
         if !seen_id.insert(p.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PULSE_DECL,
                 "quests",
                 at("/id"),
@@ -132,7 +132,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
             ));
         }
         if p.every == 0 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PULSE_DECL,
                 "quests",
                 at("/every"),
@@ -145,7 +145,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
             ));
         }
         if !(p.floor.is_finite() && (0.0..1.0).contains(&p.floor)) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PULSE_DECL,
                 "quests",
                 at("/floor"),
@@ -161,7 +161,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
         if let Some(pitch) = p.pitch
             && !(pitch.is_finite() && (0.0..=2.0).contains(&pitch))
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PULSE_DECL,
                 "quests",
                 at("/pitch"),
@@ -175,7 +175,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
         if let Some(g) = &p.when
             && g.gate().written().is_empty()
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PULSE_DECL,
                 "quests",
                 at("/when"),
@@ -212,7 +212,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
                 d.push(f);
             }
             if !providers.resolvable(anchor) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     at(&field),

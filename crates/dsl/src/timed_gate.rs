@@ -170,7 +170,7 @@ pub(crate) fn timed_gate_checks(
     let mut driven: BTreeSet<&str> = BTreeSet::new();
     for (i, g) in quests.timed_gates.iter().enumerate() {
         let err = |path: String, msg: String, d: &mut Vec<Diagnostic>| {
-            d.push(Diagnostic::error(TIMED_GATE_INVALID, "quests", path, msg));
+            d.push(Diagnostic::new(TIMED_GATE_INVALID, "quests", path, msg));
         };
         if !g.id.is_valid_syntax() {
             err(
@@ -321,7 +321,7 @@ pub(crate) fn timed_gate_checks(
         return;
     }
     let report = |path: String, anchor: &str, d: &mut Vec<Diagnostic>| {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             TIMED_GATE_REARMED,
             "quests",
             path,

@@ -205,7 +205,7 @@ pub(crate) fn record_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         .collect();
     for s in outcome_sites(c) {
         if !declared.contains(s.objective.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 s.stage,
                 format!("{}/objective", s.path),
@@ -217,7 +217,7 @@ pub(crate) fn record_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if s.line.trim().is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 s.stage,
                 format!("{}/line", s.path),
@@ -230,7 +230,7 @@ pub(crate) fn record_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (qi, q) in c.quests.content.quests.iter().enumerate() {
         for (oi, o) in q.objectives.iter().enumerate() {
             if o.record().is_some_and(|r| r.trim().is_empty()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}/record"),

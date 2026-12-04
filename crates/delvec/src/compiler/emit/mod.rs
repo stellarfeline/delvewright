@@ -350,6 +350,7 @@ pub fn build_with_warnings(
         language,
         skins,
         Mode::Proven,
+        crate::compiler::craft::Craft::new(),
     )
 }
 
@@ -367,6 +368,7 @@ pub fn build_as(
     language: Option<&str>,
     skins: &BTreeMap<String, Vec<u8>>,
     mode: Mode,
+    prior: crate::compiler::craft::Craft,
 ) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
     build_stored(
         plan,
@@ -377,6 +379,7 @@ pub fn build_as(
         language,
         skins,
         mode,
+        prior,
         None,
     )
 }
@@ -394,6 +397,7 @@ pub fn build_stored(
     language: Option<&str>,
     skins: &BTreeMap<String, Vec<u8>>,
     mode: Mode,
+    prior: crate::compiler::craft::Craft,
     store: Option<&crate::compiler::check::Store>,
 ) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
     emit_all(
@@ -406,6 +410,7 @@ pub fn build_stored(
         skins,
         Review::Written,
         mode,
+        prior,
         store,
     )
     .map(|(out, warnings, _)| (out, warnings))
@@ -433,6 +438,7 @@ pub fn build_look(
         skins,
         Review::Written,
         Mode::Look,
+        crate::compiler::craft::Craft::new(),
         None,
     )
     .map(|(out, _, line)| (out, line.expect("a look build states its line")))
@@ -464,6 +470,7 @@ pub fn verdict_with_warnings(
         skins,
         Review::Skipped,
         Mode::Proven,
+        crate::compiler::craft::Craft::new(),
         None,
     )
     .map(|(_, warnings, _)| warnings)
@@ -487,6 +494,7 @@ fn emit_all(
     skins: &BTreeMap<String, Vec<u8>>,
     review: Review,
     mode: Mode,
+    prior: crate::compiler::craft::Craft,
     store: Option<&crate::compiler::check::Store>,
 ) -> Result<
     (
@@ -498,7 +506,9 @@ fn emit_all(
 > {
     use checks::*;
     use facts::*;
-    let mut bench = Checks::new(mode, bench::REGISTRY).with_store(store);
+    let mut bench = Checks::new(mode, bench::REGISTRY)
+        .with_store(store)
+        .under(plan.campaign.world.content.declared_intents());
     bench.world_facts(WORLD_SECTIONS);
     bench.plan_basis(crate::compiler::check::campaign_basis(
         plan.campaign,
@@ -1083,7 +1093,24 @@ fn emit_all(
     if let Some(line) = &look_line {
         crate::note!("{line}");
     }
-    let (proving, warnings) = bench.close();
+    // spec-0151 §9: the craft report — every finding of the build that
+    // reports, the earlier phases' first, and what each intent judged.
+    let intents = bench.intents().clone();
+    let registered = bench.registry().len();
+    let mut craft = prior;
+    craft.extend(bench.craft().clone());
+    let (mut proving, warnings) = bench.close();
+    if !look {
+        craft.report(warnings.iter().cloned());
+        for line in craft.declared_lines(&intents) {
+            crate::note!("{line}");
+        }
+        crate::note!("{}", craft.checks_line(registered));
+        let mut bytes =
+            serde_json::to_vec_pretty(&craft.to_json(&intents)).expect("the report serializes");
+        bytes.push(b'\n');
+        proving.insert(crate::compiler::craft::PATH.to_string(), bytes);
+    }
     let mut out: BuildOutput = player_files;
     out.extend(proving);
     let manifest = emit_manifest(
@@ -1162,7 +1189,11 @@ pub fn validate_on_bench(
         entities: crate::compiler::registry::FullEntityRegistry::v1_21_11(),
     };
     let prefabs_dir = prefabs_dir.to_path_buf();
-    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
+    // The findings carry their outcome (spec-0151 §7): a refusal among them
+    // is the caller's to act on, read from the findings themselves.
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY)
+        .under(campaign.world.content.declared_intents())
+        .returning();
     let reads = || {
         Reads::new()
             .with(facts::DOC_CAMPAIGN, campaign)
@@ -1181,9 +1212,7 @@ pub fn validate_on_bench(
         .copied()
         .take_while(|c| c.id != "document/analyze")
     {
-        bench
-            .run(check, reads())
-            .expect("a document check writes findings and refuses nothing itself");
+        let _ = bench.run(check, reads());
     }
     let examined = bench.take_examined();
     let sidecars = document::sidecars(&reads());
@@ -1201,15 +1230,15 @@ pub fn analyze_on_bench(
     campaign: &delvewright_dsl::Campaign,
     prefabs: &crate::compiler::registry::PrefabRegistry,
 ) -> Vec<delvewright_dsl::Diagnostic> {
-    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
-    bench
-        .run(
-            &checks::D_ANALYZE,
-            Reads::new()
-                .with(facts::DOC_CAMPAIGN, campaign)
-                .with(facts::PREFABS, prefabs),
-        )
-        .expect("`document/analyze` writes findings and refuses nothing itself");
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY)
+        .under(campaign.world.content.declared_intents())
+        .returning();
+    let _ = bench.run(
+        &checks::D_ANALYZE,
+        Reads::new()
+            .with(facts::DOC_CAMPAIGN, campaign)
+            .with(facts::PREFABS, prefabs),
+    );
     bench.close().1
 }
 
@@ -1485,22 +1514,6 @@ delvewright_dsl::dw_code! {
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
     pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
-
-/// Report every refusal of a rule that returns them all: the first is the
-/// build's verdict, the rest are printed as further errors before it.
-fn refuse_first(refusals: Vec<crate::compiler::failure::Failure>) -> Result<(), BuildFailure> {
-    if let Some((first, rest)) = refusals.split_first() {
-        for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
-        }
-        return Err(BuildFailure::Diagnostic {
-            code: first.code,
-            message: first.message.clone(),
-        });
-    }
-    Ok(())
-}
-
 /// The codes the check `plan/shortfalls` lists: the only codes a
 /// [`plan::PlanShort`] is raised under.
 pub fn plan_short_codes() -> &'static [&'static str] {

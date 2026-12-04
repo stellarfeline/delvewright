@@ -398,7 +398,7 @@ pub fn check_skins(
                     ),
                 ));
             }
-            out.push(delvewright_dsl::Diagnostic::error(
+            out.push(delvewright_dsl::Diagnostic::new(
                 r.code,
                 site.body.stage(),
                 format!("{}/texture_id", site.path),

@@ -359,6 +359,18 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "the kind's name with its claim or intent: every field of every variant",
     ),
     (
+        "crates/dsl/src/diagnostic.rs",
+        "impl Serialize",
+        "impl Serialize for Diagnostic",
+        "every field: the code, the severity, the kind with its claim or intent, the outcome (the severity's word), the stage, the path and the message",
+    ),
+    (
+        "crates/dsl/src/diagnostic.rs",
+        "skip",
+        "None",
+        "`Intent::None` is the report no declaration can make refuse: a document cannot declare it, so no value a document holds is it",
+    ),
+    (
         "crates/dsl/src/world.rs",
         "impl Serialize",
         "impl Serialize for WorldTime",

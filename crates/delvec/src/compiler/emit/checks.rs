@@ -357,11 +357,6 @@ check!(
     ["DW0185"]
 );
 
-/// Refuse the first of `refusals`, printing the rest before it.
-fn refuse_listing(refusals: Vec<crate::compiler::failure::Failure>) -> Verdict {
-    refuse_first(refusals)
-}
-
 /// The placement stage's advisories (`DW0498`), first of every finding.
 fn e_plan_findings(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(r.plan().warnings.iter().cloned());
@@ -507,12 +502,8 @@ fn e_relight(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::light::judge_final_darkness(r.plan_erased(), r.get(ASSEMBLED), r.get(LIT));
     s.line(binding.line());
     s.line(binding.cost.line());
-    if let Some(diag) = diagnostics.first() {
-        return Err(BuildFailure::Diagnostic {
-            code: diag.code,
-            message: diag.message.clone(),
-        });
-    }
+    s.judged(crate::compiler::light::DW_DARK_UNMITIGATED, binding.judged);
+    s.raise_all(&diagnostics);
     Ok(())
 }
 
@@ -553,7 +544,11 @@ fn e_holder_census(r: &Reads, s: &mut Sink) -> Verdict {
     let census = census.with_stance(unsupported, unreachable);
     s.line(census.line());
     census.check_declared(&crate::compiler::holders::anchors_by_cell(&plan.anchors))?;
-    census.check_arrangement()?;
+    s.judged(
+        crate::compiler::holders::DW_CONTAINERS_ARRANGED,
+        census.rows.len(),
+    );
+    s.raise_err(census.check_arrangement());
     r.get(SHORTFALLS).refuse(s)?;
     let edits = crate::compiler::holders::check_runtime_edits(plan, owned)?;
     s.line(format!(
@@ -571,7 +566,8 @@ fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, verdict) = crate::compiler::bodies::check(plan, r.get(WORLD_UNSEATED));
     s.line(binding.line());
     s.line(crate::compiler::bodies::owed_use_line(plan.campaign));
-    verdict?;
+    s.judged(crate::compiler::bodies::DW_BODY_SILENT, binding.bodies);
+    s.raise_err(verdict);
     s.keep(BODY_ANSWERS, binding);
     Ok(())
 }
@@ -692,7 +688,12 @@ fn e_held_facing(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
         crate::compiler::approach::check_held(r.plan_erased(), r.get(POPULATION), r.get(MOVES));
     s.line(binding.line());
-    refuse_listing(findings)
+    s.judged(
+        crate::compiler::approach::DW_BACK_TO_THE_PARTY,
+        binding.bodies,
+    );
+    s.raise_all(&findings);
+    Ok(())
 }
 
 /// Every `spawn-wave` resolves a spawn position (`DW0310`).
@@ -726,11 +727,13 @@ fn e_acts_found(r: &Reads, s: &mut Sink) -> Verdict {
     let walks = crate::compiler::acts::walks(plan, takes);
     let (acts, mut refusals) = crate::compiler::promise::check_acts_found(plan, world, &walks);
     s.line(acts.line());
+    s.judged(crate::compiler::promise::DW_FIGHT_UNSIGNED, acts.acts);
     let (clues, clue_refusals) = crate::compiler::clue::check_presented(plan, world, &walks);
     s.line(clues.line());
     s.put_json("validation/clues.json", &clues.to_json());
     refusals.extend(clue_refusals);
-    refuse_first(refusals)
+    s.raise_all(&refusals);
+    Ok(())
 }
 
 /// spec-0117 §6: the press proof the placed world decides.
@@ -1259,8 +1262,16 @@ fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
         &[],
         &mut sheets,
     );
+    s.judged(
+        crate::compiler::skinparts::DW_SKIN_UNSAMPLED,
+        sheets.skins_judged,
+    );
+    s.judged(
+        crate::compiler::skinparts::DW_SKIN_UNSEEN,
+        sheets.skins_judged,
+    );
     if let Some((code, message)) = sheets.first_refusal.clone() {
-        return Err(BuildFailure::Diagnostic { code, message });
+        s.raise(crate::compiler::failure::Failure::new(code, message));
     }
     s.put_json("validation/sheet-gate.json", &sheets.to_json());
     Ok(())

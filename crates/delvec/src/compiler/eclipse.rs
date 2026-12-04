@@ -1024,7 +1024,7 @@ fn eclipse_error(b: &Body, a: &Affordance, w: f64, h: f64) -> Failure {
 /// The `DW1181` warning: the body is beside the affordance, close enough to
 /// shadow it from some approach angles.
 fn crowding_warning(b: &Body, a: &Affordance, w: f64, h: f64, gap: f64) -> Diagnostic {
-    Diagnostic::warning(
+    Diagnostic::new(
         DW_BODY_CROWDING,
         stage_of(b),
         b.path.clone(),
@@ -1153,7 +1153,7 @@ mod tests {
         };
         let d = crowding_warning(&body, &aff, w, h, 0.05);
         assert_eq!(d.code, "DW1181");
-        assert_eq!(d.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(d.severity(), delvewright_dsl::Severity::Warning);
         assert_eq!(eclipse_error(&body, &aff, w, h).code, DW_BODY_ECLIPSE);
     }
 }

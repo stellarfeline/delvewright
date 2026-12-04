@@ -435,7 +435,7 @@ pub(crate) fn shop_anchor_checks(
         if providers.resolvable(sh.anchor.as_str()) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::ANCHOR_UNRESOLVED,
             "quests",
             format!("/content/shops/{i}/anchor"),
@@ -478,7 +478,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (i, s) in stakes.iter().enumerate() {
         if !s.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("/content/stakes/{i}/id"),
@@ -489,7 +489,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !seen.insert(s.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("/content/stakes/{i}/id"),
@@ -497,7 +497,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         match c.quests.content.state_decl(s.state.as_str()) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 STAKE_STATE_SCOPE,
                 "quests",
                 format!("/content/stakes/{i}/state"),
@@ -510,7 +510,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 ),
             )),
             Some(decl) if decl.scope != crate::StateScope::Player => {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     STAKE_STATE_SCOPE,
                     "quests",
                     format!("/content/stakes/{i}/state"),
@@ -529,7 +529,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if let Some(crate::Forfeit::Proportion { percent }) = s.forfeit
             && percent > 100
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STAKE_FORFEIT_RANGE,
                 "quests",
                 format!("/content/stakes/{i}/forfeit/percent"),
@@ -553,7 +553,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             return;
         };
         if c.quests.content.stake_decl(stake.as_str()).is_none() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STAKE_UNDECLARED,
                 "quests",
                 path.to_string(),
@@ -571,7 +571,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if dropped.contains(s.id.as_str()) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             STAKE_NEVER_DROPPED,
             "quests",
             format!("/content/stakes/{i}/id"),
@@ -589,7 +589,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let mut seen_shop: BTreeSet<&str> = BTreeSet::new();
     for (i, sh) in shops.iter().enumerate() {
         if !sh.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("/content/shops/{i}/id"),
@@ -600,7 +600,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !seen_shop.insert(sh.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("/content/shops/{i}/id"),
@@ -608,7 +608,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if sh.offers.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 SHOP_OFFER_INERT,
                 "quests",
                 format!("/content/shops/{i}/offers"),
@@ -622,7 +622,7 @@ pub(crate) fn economy_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
         for (j, off) in sh.offers.iter().enumerate() {
             if off.effects.is_empty() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     SHOP_OFFER_INERT,
                     "quests",
                     format!("/content/shops/{i}/offers/{j}/effects"),
@@ -824,7 +824,7 @@ fn judge(list: &EffectList<'_>, state: &str, d: &mut Vec<Diagnostic>) {
         let floor = floor_of(&terms, state);
         match floor {
             Some(f) if (f as i64) >= charge => {}
-            Some(f) => d.push(Diagnostic::error(
+            Some(f) => d.push(Diagnostic::new(
                 PURCHASE_ARITHMETIC,
                 list.stage,
                 format!("{}/{i}", list.path),
@@ -843,7 +843,7 @@ fn judge(list: &EffectList<'_>, state: &str, d: &mut Vec<Diagnostic>) {
             // nothing else about `S` has no second copy of the number to
             // disagree with, and a datum a campaign means to drive below zero is
             // a design this rule has no standing to refuse.
-            None if priced_elsewhere(list, state, i) => d.push(Diagnostic::error(
+            None if priced_elsewhere(list, state, i) => d.push(Diagnostic::new(
                 PURCHASE_ARITHMETIC,
                 list.stage,
                 format!("{}/{i}", list.path),
@@ -894,7 +894,7 @@ fn judge(list: &EffectList<'_>, state: &str, d: &mut Vec<Diagnostic>) {
                 ),
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             PURCHASE_ARITHMETIC,
             list.stage,
             format!("{}/{i}", list.path),

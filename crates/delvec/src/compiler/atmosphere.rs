@@ -462,7 +462,7 @@ pub fn check(c: &Campaign) -> Vec<Diagnostic> {
     for (i, a) in declared.iter().enumerate() {
         let base = format!("/content/atmospheres/{i}");
         if !seen.insert(a.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ATMOSPHERE_DECL,
                 "world",
                 format!("{base}/id"),
@@ -567,7 +567,7 @@ fn attribute_map_checks(
     for (key, value) in attributes {
         let path = format!("{base}/{}", key.replace('~', "~0").replace('/', "~1"));
         let refuse = |d: &mut Vec<Diagnostic>, msg: String| {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ATMOSPHERE_ATTRIBUTE,
                 stage,
                 path.clone(),
@@ -641,7 +641,7 @@ fn tint_checks(a: &Atmosphere, base: &str, d: &mut Vec<Diagnostic>) {
             if let Some(v) = v
                 && let Err(e) = colour(&Value::String(v.clone()), 6)
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_ATMOSPHERE_ATTRIBUTE,
                     "world",
                     format!("{base}/tint/{field}"),
@@ -666,7 +666,7 @@ fn climate_check(a: &Atmosphere, base: &str, d: &mut Vec<Diagnostic>) {
         Precipitation::None => None,
     };
     if let Some(why) = wrong {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ATMOSPHERE_DECL,
             "world",
             format!("{base}/climate/temperature"),
@@ -705,7 +705,7 @@ fn paint_exclusivity(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let Some(msg) = at.ambiguity() else {
             continue;
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ATMOSPHERE_PAINT,
             stage,
             path,
@@ -723,7 +723,7 @@ fn paint_exclusivity(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let Some(msg) = p.heard.ambiguity() else {
             continue;
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ATMOSPHERE_PAINT,
             "quests",
             format!("/content/pulses/{i}"),
@@ -770,7 +770,7 @@ fn unbound(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let used = used_ids(c);
     for (i, a) in c.world.content.atmospheres.iter().enumerate() {
         if !used.contains(a.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ATMOSPHERE_DECL,
                 "world",
                 format!("/content/atmospheres/{i}/id"),

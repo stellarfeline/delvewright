@@ -330,7 +330,7 @@ fn a_gated_floor_climb_keeps_its_rung_and_opens_only_with_its_beat() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errors: Vec<&str> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .map(|x| x.code.as_str())
         .collect();
     assert!(errors.is_empty(), "the gated climb plans clean: {errors:?}");

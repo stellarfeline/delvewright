@@ -183,7 +183,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
                 continue;
             };
             hit = true;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_NAME_ON_A_CROWD,
                 "quests",
                 format!("/content/waves/{wi}/mobs/{mi}/name"),
@@ -211,7 +211,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
             continue;
         };
         bind.refused_actors += 1;
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NAME_ON_A_CROWD,
             "quests",
             format!("/content/actors/{ai}/name"),
@@ -230,7 +230,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
         // spec-0135 §13: a vehicle of several bodies is a crowd of them.
         if v.count.max() > 1 {
             bind.refused_actors += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_NAME_ON_A_CROWD,
                 "quests",
                 format!("/content/vehicles/{vi}/name"),
@@ -249,7 +249,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
             continue;
         };
         bind.refused_actors += 1;
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NAME_ON_A_CROWD,
             "quests",
             format!("/content/vehicles/{vi}/name"),
@@ -334,7 +334,7 @@ pub fn check_questions(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Ve
                     ),
                     Some(n) => format!("its `next` `{n}` carries no line"),
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_QUESTION_UNANSWERED,
                     "dialogue",
                     format!("/content/dialogues/{ti}/nodes/{ni}/options/{oi}"),
@@ -911,7 +911,7 @@ pub fn check_names_told_bound(c: &Campaign) -> (Vec<Diagnostic>, NameBinding) {
                 parts.join("; ")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NAME_UNTOLD,
             stage,
             pointer.clone(),
@@ -1526,7 +1526,7 @@ pub fn check_secrets(
                 } else {
                     format!("in the `{}` sidecar", m.lang)
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_SECRET_TOLD,
                     "layout-graph",
                     at.clone(),
@@ -1546,7 +1546,7 @@ pub fn check_secrets(
                 bind.told_after += 1;
             } else {
                 bind.refused += 1;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_SECRET_TOLD,
                     "layout-graph",
                     at,
@@ -2159,7 +2159,7 @@ pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBind
             } else {
                 (retitle, recomplete)
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ACT_UNTRUE,
                 "quests",
                 path,
@@ -2246,7 +2246,7 @@ pub fn check_hint_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, Hi
             bind.warned += 1;
             let (phrase, said) = &found[0];
             let words = lex.examples(&done, 3);
-            d.push(Diagnostic::warning(
+            d.push(Diagnostic::new(
                 DW_ACT_UNTRUE,
                 "quests",
                 format!("/content/quests/{qi}/objectives/{oi}/hint"),

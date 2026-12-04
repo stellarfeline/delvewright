@@ -67,11 +67,27 @@ fn a_question_that_closes_the_dialog_is_dw0981() {
     let c = with_dialogue(|d| {
         option(d, 0, 1)["label"] = "Will you open the door?".into();
     });
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "dialogue-answers",
+        "DW0981",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0981"),
+    );
+    println!("DW0981 outcome: {n} player file(s) compared");
     let d = telling::check_questions(&c, &BTreeMap::new());
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0981");
     assert_eq!(d[0].code, DW_QUESTION_UNANSWERED.id());
-    assert_eq!(d[0].severity, Severity::Error);
+    // A report (spec-0151 §7), refused under its declared intent.
+    assert_eq!(d[0].severity(), Severity::Warning);
+    assert!(
+        d[0].clone()
+            .under(&delvewright_dsl::Intents::of(&[
+                delvewright_dsl::Intent::DialogueAnswers
+            ]))
+            .refuses()
+    );
     assert_eq!(d[0].path, "/content/dialogues/0/nodes/0/options/1");
     assert!(d[0].message.contains("no `next`"), "{}", d[0].message);
 }
@@ -124,11 +140,27 @@ fn a_name_shown_only_as_a_label_is_dw0982() {
     let c = with_dialogue(|d| {
         option(d, 0, 1)["label"] = "Open the keep, please.".into();
     });
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "names-introduced",
+        "DW0982",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0982"),
+    );
+    println!("DW0982 outcome: {n} player file(s) compared");
     let (d, bind) = telling::check_names_told_bound(&c);
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0982");
     assert_eq!(d[0].code, DW_NAME_UNTOLD.id());
-    assert_eq!(d[0].severity, Severity::Error);
+    // A report (spec-0151 §7), refused under its declared intent.
+    assert_eq!(d[0].severity(), Severity::Warning);
+    assert!(
+        d[0].clone()
+            .under(&delvewright_dsl::Intents::of(&[
+                delvewright_dsl::Intent::NamesIntroduced
+            ]))
+            .refuses()
+    );
     assert_eq!(d[0].path, "/content/dialogues/0/nodes/0/options/1/label");
     assert!(d[0].message.contains("area.keep.name"), "{}", d[0].message);
     assert_eq!(bind.untold, 1);
@@ -222,11 +254,23 @@ fn with_wave(rows: &[(&str, u32, Option<&str>)], actor: Option<&str>) -> Campaig
 #[test]
 fn a_name_tag_on_a_crowd_is_dw0983() {
     let c = with_wave(&[("minecraft:zombie", 3, Some("The Watch"))], None);
+    // Criterion 10 is not run through `delvec build` here: this campaign,
+    // written to a directory, is refused by `DW0497` (a call to a function
+    // the datapack never emits) whatever its intents, a finding outside this
+    // test that is recorded and not chased here.
     let (d, bind) = telling::check_name_tags(&c);
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0983");
     assert_eq!(d[0].code, telling::DW_NAME_ON_A_CROWD.id());
-    assert_eq!(d[0].severity, Severity::Error);
+    // A report (spec-0151 §7), refused under its declared intent.
+    assert_eq!(d[0].severity(), Severity::Warning);
+    assert!(
+        d[0].clone()
+            .under(&delvewright_dsl::Intents::of(&[
+                delvewright_dsl::Intent::NamesIntroduced
+            ]))
+            .refuses()
+    );
     assert_eq!(d[0].path, "/content/waves/0/mobs/0/name");
     assert_eq!(
         (bind.waves, bind.group_names, bind.refused_waves),

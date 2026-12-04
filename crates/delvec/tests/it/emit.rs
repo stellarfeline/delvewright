@@ -1407,7 +1407,7 @@ mod health_bar {
         assert!(
             diags
                 .iter()
-                .all(|d| d.severity == delvewright_dsl::Severity::Warning),
+                .all(|d| d.severity() == delvewright_dsl::Severity::Warning),
             "the fixture must validate clean: {diags:#?}"
         );
         // The default (all-languages) build tags every player-visible string

@@ -48,6 +48,8 @@
 //! - [`continuity`]: the NPC location-continuity lint (`DW0351`).
 //! - [`cost`]: the build's computed cost, stated before the whole-map stages start and
 //!   written as `validation/resource-cost.json` (ADR-0037 §3); nothing measured.
+//! - [`craft`]: the craft report — what a proven build found that no document declared,
+//!   and what each intent judged (`validation/craft-report.json`, spec-0151 §9).
 //! - [`creator`]: the playtest-only creator overlay (`creator-datapack/`).
 //! - [`crosshair`]: two things the party must click may not stand where the crosshair cannot tell them apart (`DW0489`).
 //! - [`daylight`]: a body the sun kills may not be staged where the sun reaches it (`DW0496`).
@@ -191,6 +193,7 @@ pub mod commands;
 pub mod condition;
 pub mod continuity;
 pub mod cost;
+pub mod craft;
 pub mod creator;
 pub mod crosshair;
 pub mod daylight;

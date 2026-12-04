@@ -144,7 +144,7 @@ fn dw0812_refuses_a_name_the_table_does_not_define() {
             .expect_err("the table defines no such entry");
         let d = err.diagnostic("site-plan", "/seams/0/opening");
         assert_eq!(d.code, "DW0812");
-        assert_eq!(d.severity, Severity::Error);
+        assert_eq!(d.severity(), Severity::Error);
         assert!(
             d.message.contains(bad),
             "the refusal names what was written"
@@ -182,7 +182,7 @@ fn dw0813_names_exactly_the_seeds_a_verdict_read() {
         .notice(&reads, "site-plan")
         .expect("a verdict that read a seed owes the notice");
     assert_eq!(d.code, "DW0813");
-    assert_eq!(d.severity, Severity::Warning, "a seed is still a number");
+    assert_eq!(d.severity(), Severity::Warning, "a seed is still a number");
     assert!(d.message.contains("opening.arch"));
     assert!(
         !d.message.contains("opening.door"),

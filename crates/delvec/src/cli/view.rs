@@ -325,7 +325,7 @@ pub(crate) fn camera_stands(
     stood_over(campaign_dir, prefabs_dir, json, |plan, world, base| {
         delvec::compiler::view::beat::stands(plan, world, base, cameras, ledger).map_err(|why| {
             (
-                Some(delvec::compiler::view::diag::Diagnostic::error(
+                Some(delvec::compiler::view::diag::Diagnostic::new(
                     delvec::compiler::view::camera::DW_RECORD_AT_BUILD.id(),
                     why,
                 )),

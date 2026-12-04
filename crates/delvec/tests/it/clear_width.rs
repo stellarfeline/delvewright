@@ -306,7 +306,7 @@ fn plan_refusals(c: &Campaign) -> Vec<(String, String)> {
     let mut reads = delvewright_dsl::metrics::Reads::new();
     delvewright_dsl::siteplan::check(c, &mut reads, &mut d);
     d.into_iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .map(|x| (x.code, x.message))
         .collect()
 }

@@ -922,7 +922,11 @@ fn dw0885_declaring_the_sides_shown_reaches_the_next_proof() {
         });
         let prefabs = PrefabRegistry::load_dir(&dir).unwrap();
         let loaded = load_campaign_dir(&common::hello_world_dir()).unwrap();
-        let parsed = parse_campaign(&loaded.raw).expect("the campaign parses");
+        // `DW0885` refuses under `world-seamless` (spec-0151 §8).
+        let parsed = common::outcome::with_intents(
+            parse_campaign(&loaded.raw).expect("the campaign parses"),
+            &[delvewright_dsl::Intent::WorldSeamless],
+        );
         let plan = Plan::build(&parsed, &prefabs).expect("the plan builds");
         let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         for area in &plan.areas {
@@ -4376,6 +4380,7 @@ fn hello_room_facing(tag: &str, facing: &str) -> PathBuf {
 fn dw1025_declaring_the_watch_it_names_turns_the_keeper_to_the_party() {
     let dir = hello_room_facing("dw1025", "east");
     let camp = campaign("dw1025", None);
+    common::outcome::declare_intents(&camp, &["cast-faces-party"]);
     edit_doc(&camp, "npcs.json", |v| {
         v["content"]["npcs"][0]["watch"] =
             serde_json::json!({ "who": { "class": "class/wanderer" }, "within": 3 });
@@ -4422,6 +4427,7 @@ fn held_keeper(tag: &str, offset: [i32; 3]) -> PathBuf {
 #[test]
 fn dw1025_removing_the_held_declaration_lets_the_keeper_watch() {
     let camp = held_keeper("dw1025-held", [0, 0, 0]);
+    common::outcome::declare_intents(&camp, &["cast-faces-party"]);
     let dir = common::prefabs_dir();
     let (code, before) = build("dw1025-held-before", &camp, &dir);
     assert_eq!(code, 3, "{before}");
@@ -4449,6 +4455,7 @@ fn dw1025_removing_the_held_declaration_lets_the_keeper_watch() {
 fn dw1025_an_offset_against_the_wall_answers_a_held_keeper_in_the_open() {
     let dir = hello_room_facing("dw1025-offset", "south");
     let camp = held_keeper("dw1025-offset", [0, 0, 0]);
+    common::outcome::declare_intents(&camp, &["cast-faces-party"]);
     let (code, before) = build("dw1025-offset-before", &camp, &dir);
     assert_eq!(code, 3, "{before}");
     assert!(
@@ -4457,6 +4464,7 @@ fn dw1025_an_offset_against_the_wall_answers_a_held_keeper_in_the_open() {
         "the message names the move:\n{before}"
     );
     let camp = held_keeper("dw1025-offset-moved", [0, 0, -3]);
+    common::outcome::declare_intents(&camp, &["cast-faces-party"]);
     let (code, after) = build("dw1025-offset-after", &camp, &dir);
     assert_eq!(code, 0, "{after}");
     assert!(after.contains("0 stance(s) refused"), "{after}");
@@ -4467,6 +4475,7 @@ fn dw1025_an_offset_against_the_wall_answers_a_held_keeper_in_the_open() {
 #[test]
 fn dw1025_declaring_the_named_facing_answers_a_held_keeper() {
     let camp = held_keeper("dw1025-facing", [0, 0, -3]);
+    common::outcome::declare_intents(&camp, &["cast-faces-party"]);
     let wall = hello_room_facing("dw1025-facing-north", "north");
     let (code, before) = build("dw1025-facing-before", &camp, &wall);
     assert_eq!(code, 3, "{before}");
@@ -4671,6 +4680,7 @@ fn dolly_campaign(tag: &str, from: [i32; 3], to: [i32; 3]) -> PathBuf {
 fn dw0308_moving_the_waypoint_off_the_shut_gate_builds() {
     let pf = common::prefabs_dir();
     let through = dolly_campaign("dw0308-through", [0, 2, -4], [0, 2, 0]);
+    common::outcome::declare_intents(&through, &["shots-read"]);
     let (code, out) = build("dw0308-through", &through, &pf);
     assert_eq!(code, 3, "{out}");
     assert!(
@@ -4678,6 +4688,7 @@ fn dw0308_moving_the_waypoint_off_the_shut_gate_builds() {
         "{out}"
     );
     let moved = dolly_campaign("dw0308-moved", [0, 2, 0], [1, 2, 0]);
+    common::outcome::declare_intents(&moved, &["shots-read"]);
     let (code, out) = build("dw0308-moved", &moved, &pf);
     assert_eq!(code, 0, "the move the message names did not build:\n{out}");
 }
@@ -4831,6 +4842,8 @@ fn containers_build(
 ) -> (i32, String) {
     let camp =
         common::container_campaign(&tmp(&format!("containers-{tag}")), blocks, collect, notice);
+    // `DW1024` refuses under `tasks-findable` (spec-0151 §8).
+    common::outcome::declare_intents(&camp, &["tasks-findable"]);
     build(&format!("containers-{tag}"), &camp, &common::prefabs_dir())
 }
 
@@ -5561,6 +5574,15 @@ fn narrowed_by_the_run(tag: &str, at: i64, cell_opening: Option<serde_json::Valu
 fn dw1057_moving_the_structure_out_of_the_ways_columns_makes_it_whole() {
     let prefabs = tmp("dw1057-move-prefabs");
     let camp = narrowed_by_the_run("dw1057-move-red", 14, None);
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &prefabs,
+        "ways-full-width",
+        "DW1057",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw1057"),
+    );
+    println!("DW1057 outcome: {n} player file(s) compared");
+    common::outcome::declare_intents(&camp, &["ways-full-width"]);
     let (code, before) = build("dw1057-move-red", &camp, &prefabs);
     assert_eq!(code, 3, "{before}");
     assert!(
@@ -5575,6 +5597,7 @@ fn dw1057_moving_the_structure_out_of_the_ways_columns_makes_it_whole() {
         "the message writes no entry to paste: {before}"
     );
     let camp = narrowed_by_the_run("dw1057-move-green", 13, None);
+    common::outcome::declare_intents(&camp, &["ways-full-width"]);
     let (code, after) = build("dw1057-move-green", &camp, &prefabs);
     assert!(!after.contains("DW1057 [error]"), "{after}");
     assert_eq!(code, 0, "the moved run leaves the approach whole:\n{after}");
@@ -5659,6 +5682,7 @@ fn a_shut_way_that_opens_leaves_its_whole_way_clear() {
     }
 
     let camp = narrowed_by_the_run("pair-shut-whole-red", 14, None);
+    common::outcome::declare_intents(&camp, &["ways-full-width"]);
     let (code, text) = build("pair-shut-whole-red", &camp, &prefabs);
     assert_eq!(code, 3, "{text}");
     assert!(

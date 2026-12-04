@@ -105,7 +105,7 @@ impl Gym {
         if missed.is_empty() {
             return None;
         }
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_GYM_UNWALKED,
             "metrics",
             "/building",

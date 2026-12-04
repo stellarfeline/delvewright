@@ -340,7 +340,7 @@ use crate::diagnostic::{Diagnostic, codes};
 macro_rules! id_syntax {
     ($d:expr, $id:expr, $stage:expr, $path:expr) => {
         if !$id.is_valid_syntax() {
-            $d.push($crate::diagnostic::Diagnostic::error(
+            $d.push($crate::diagnostic::Diagnostic::new(
                 $crate::diagnostic::codes::ID_SYNTAX,
                 $stage,
                 $path,
@@ -368,7 +368,7 @@ pub(crate) fn dup_check<'a>(
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (id, path) in ids {
         if !seen.insert(id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 stage,
                 path,
@@ -388,7 +388,7 @@ pub(crate) fn dangling(
     msg: String,
 ) {
     if !ok {
-        d.push(Diagnostic::error(codes::DANGLING_REF, stage, path, msg));
+        d.push(Diagnostic::new(codes::DANGLING_REF, stage, path, msg));
     }
 }
 

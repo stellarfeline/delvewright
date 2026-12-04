@@ -929,7 +929,7 @@ fn check_happenings(c: &Campaign, d: &mut Vec<Diagnostic>) {
 }
 
 fn missing(stage: &str, path: String, what: String) -> Diagnostic {
-    Diagnostic::error(
+    Diagnostic::new(
         DW_HAPPENING_MISSING,
         stage,
         path,
@@ -1065,7 +1065,7 @@ fn check_undeclared_forks(c: &Campaign, flow: &Flow<'_>, d: &mut Vec<Diagnostic>
             continue;
         }
         let where_ = sites.iter().cloned().collect::<Vec<_>>().join(", ");
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_FORK_UNDECLARED,
             "quest-plan",
             "/content/branch_points".to_string(),
@@ -1119,7 +1119,7 @@ fn check_leakage(c: &Campaign, flow: &Flow<'_>, r: &RealizedBranch, d: &mut Vec<
         }
     }
     let producers = flag_producers(c, &leaked);
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         DW_BRANCH_LEAKAGE,
         "quest-plan",
         "/content/branch_points".to_string(),
@@ -1183,7 +1183,7 @@ fn check_terminality(
         return;
     };
     if r.world.is_none() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BRANCH_TERMINAL,
             "quest-plan",
             "/content/branch_points".to_string(),
@@ -1222,7 +1222,7 @@ fn check_terminality(
         if let Some(rest) = leads_to.strip_prefix("ending/") {
             let want = format!("ending/{rest}");
             if !r.endings.contains(&want) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BRANCH_TERMINAL,
                     "quest-plan",
                     "/content/branch_points".to_string(),
@@ -1245,7 +1245,7 @@ fn check_terminality(
         } else if let Some(q) = leads_to.strip_prefix("quest/") {
             let q = format!("quest/{q}");
             if !r.completed.contains(&q) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BRANCH_TERMINAL,
                     "quest-plan",
                     format!("/content/branch_points/{i}"),
@@ -1259,7 +1259,7 @@ fn check_terminality(
                     ),
                 ));
             } else if r.endings.is_empty() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BRANCH_TERMINAL,
                     "quest-plan",
                     format!("/content/branch_points/{i}"),
@@ -1340,7 +1340,7 @@ fn check_cast_continuity(
                     describe(&list[*hits.last().unwrap()]),
                 )
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BRANCH_CAST,
                 "quests",
                 format!("/content/quests/{qid}/cast/{}", npc.as_str()),
@@ -1564,7 +1564,7 @@ fn contradiction_diagnostic(
                 .to_string(),
         ),
     };
-    Diagnostic::error(
+    Diagnostic::new(
         DW_BRANCH_CONTRADICTION,
         "quests",
         format!("/content/quests#branch/{}", r.branch.id),
@@ -2023,7 +2023,7 @@ pub fn footprints_against_the_replay(c: &Campaign) -> (usize, usize, Vec<String>
 
 /// `DW0927`: the branch is refused as unproven — the search reached its bound.
 fn unproven_diagnostic(r: &RealizedBranch, bound: usize, steps: usize, quiet: usize) -> Diagnostic {
-    Diagnostic::error(
+    Diagnostic::new(
         DW_BRANCH_CONTRADICTION_UNPROVEN,
         "quests",
         format!("/content/quests#branch/{}", r.branch.id),

@@ -119,6 +119,15 @@ fn build_quests(
     quests: String,
     middle: &str,
 ) -> Result<(emit::BuildOutput, Vec<Diagnostic>), BuildFailure> {
+    build_declaring(quests, middle, &[])
+}
+
+/// [`build_quests`] with `intents` declared (spec-0151 §8).
+fn build_declaring(
+    quests: String,
+    middle: &str,
+    intents: &[delvewright_dsl::Intent],
+) -> Result<(emit::BuildOutput, Vec<Diagnostic>), BuildFailure> {
     let raw = RawCampaign {
         world: read_hw("world.json"),
         npcs: read_hw("npcs.json"),
@@ -133,7 +142,8 @@ fn build_quests(
         detail_plan: None,
         design: None,
     };
-    let mut campaign = parse_campaign(&raw).expect("campaign parses");
+    let mut campaign =
+        common::outcome::with_intents(parse_campaign(&raw).expect("campaign parses"), intents);
     delvewright_dsl::tag_translatables(&mut campaign);
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
@@ -157,8 +167,10 @@ fn build_quests(
     )
 }
 
+/// The refusal of `middle` with `fights-land` declared, the intent `DW0922`
+/// and `DW0923` report under (spec-0151 §8).
 fn refusal(middle: &str) -> (String, String) {
-    match build(middle) {
+    match build_declaring(quests(true), middle, &[delvewright_dsl::Intent::FightsLand]) {
         Ok(_) => panic!("expected `{middle}` to be refused"),
         Err(BuildFailure::Diagnostic { code, message }) => (code.id().to_string(), message),
         Err(other) => panic!("expected a coded build diagnostic, got {other:?}"),
@@ -169,6 +181,12 @@ fn refusal(middle: &str) -> (String, String) {
 /// door and onto the molten floor.
 #[test]
 fn a_wave_that_can_walk_into_a_volume_is_dw0922() {
+    // Undeclared, the same wave is a report and the build goes on.
+    let (_, findings) = build("minecraft:air").expect("undeclared, a report");
+    assert!(
+        findings.iter().any(|d| d.code == "DW0922" && !d.refuses()),
+        "{findings:?}"
+    );
     let (code, message) = refusal("minecraft:air");
     assert_eq!(code, "DW0922", "{message}");
     assert!(

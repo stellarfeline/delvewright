@@ -241,7 +241,7 @@ fn placement_finding(
             code: DW_PLACEMENT_SHORTFALL,
             message: shortfall_message(bid, verb, d),
         }),
-        Shortfall::Advise => Ok(Some(Diagnostic::warning(
+        Shortfall::Advise => Ok(Some(Diagnostic::new(
             DW_PLACEMENT_SPARSE,
             "world-edits",
             format!("/content/batches/{bid}/edits/{ei}"),
@@ -1132,7 +1132,7 @@ fn gate_region_warnings(
             .filter(|c| (0..3).all(|a| c[a] >= lo[a] && c[a] <= hi[a]))
             .collect();
         let Some(first) = hits.first() else { continue };
-        out.push(Diagnostic::warning(
+        out.push(Diagnostic::new(
             DW_EDIT_GATE_REGION,
             "world-edits",
             format!("/content/batches/{bid}"),
@@ -1252,7 +1252,7 @@ fn check_support(
         entry.0 += 1;
     }
     for (block, (count, first, asks)) in agg {
-        warnings.push(Diagnostic::warning(
+        warnings.push(Diagnostic::new(
             DW_EDIT_SUPPORT,
             "world-edits",
             format!("/content/batches/{bid}"),
@@ -2690,7 +2690,7 @@ mod tests {
             .expect("decoration is advised, never refused");
         assert_eq!(warnings.len(), 1);
         assert_eq!(warnings[0].code, "DW0354");
-        assert_eq!(warnings[0].severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(warnings[0].severity(), delvewright_dsl::Severity::Warning);
 
         let fixture: BTreeSet<[i32; 3]> = [[1, 1, 1]].into();
         let mut none = Vec::new();
@@ -3017,7 +3017,7 @@ mod tests {
             .expect("an empty sample is stated");
         assert_eq!(advisory.code, DW_PLACEMENT_SPARSE);
         assert_eq!(DW_PLACEMENT_SPARSE.id(), "DW1191");
-        assert_eq!(advisory.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(advisory.severity(), delvewright_dsl::Severity::Warning);
         assert!(
             placement_finding("batch/x", 0, "scatter", dressed)
                 .unwrap()

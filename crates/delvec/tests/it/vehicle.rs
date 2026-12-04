@@ -311,7 +311,7 @@ fn validate(dir: &Path, lib: &Path) -> Vec<delvewright_dsl::Diagnostic> {
 fn try_build(dir: &Path, lib: &Path) -> Result<BuildOutput, BuildFailure> {
     let refused: Vec<_> = validate(dir, lib)
         .into_iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(
         refused.is_empty(),
@@ -2125,6 +2125,8 @@ fn an_actor_seated_on_a_vehicle_rides_and_walks_it() {
         let talk = r#"{ "type": "spawn-actor", "actor": "actor/racer",
                         "happening": { "subject": "actor/racer", "verb": "arrives", "text": "Ulla rides in." } }"#;
         let (dir, lib) = write(tag, bay, &racer_horse(rider), talk);
+        // `DW0450` refuses under `bodies-true` (spec-0151 §8).
+        common::outcome::declare_intents(&dir, &["bodies-true"]);
         try_build(&dir, &lib)
     };
     assert!(

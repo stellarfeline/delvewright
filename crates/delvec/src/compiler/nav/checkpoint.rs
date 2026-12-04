@@ -519,7 +519,7 @@ fn verify_retry_cost(
         };
         let ticks = blocks * SPRINT_TICKS_PER_BLOCK;
         if ticks > RETRY_BUDGET_TICKS {
-            out.push(Diagnostic::warning(
+            out.push(Diagnostic::new(
                 DW_RETRY_COST,
                 "quests",
                 format!("/content/quests/checkpoint/{}", cp.anchor),
@@ -584,7 +584,7 @@ mod tests {
         assert_eq!(diags.len(), 1, "one finding expected: {diags:#?}");
         assert_eq!(diags[0].code, DW_RETRY_COST); // DW0379
         assert_eq!(
-            diags[0].severity,
+            diags[0].severity(),
             delvewright_dsl::Severity::Warning,
             "retry cost is a judgement the compiler measures but must not overrule"
         );

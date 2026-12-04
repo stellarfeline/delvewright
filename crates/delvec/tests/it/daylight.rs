@@ -89,17 +89,21 @@ fn campaign_with(
     std::fs::write(&quests_path, serde_json::to_string_pretty(&quests).unwrap()).unwrap();
 }
 
-/// Build a materialized campaign directory; `Ok` carries the advisory
+/// Build a materialized campaign directory with `fights-land` declared, the
+/// intent `DW0496` reports under (spec-0151 §8); `Ok` carries the advisory
 /// diagnostics.
 fn build(dir: &Path) -> Result<Vec<Diagnostic>, BuildFailure> {
     let loaded = load_campaign_dir(dir).unwrap();
-    let campaign = parse_campaign(&loaded.raw).expect("fixture parses");
+    let campaign = common::outcome::with_intents(
+        parse_campaign(&loaded.raw).expect("fixture parses"),
+        &[delvewright_dsl::Intent::FightsLand],
+    );
     let prefabs = PrefabRegistry::load_dir(&common::shown_prefabs_dir("daylight")).unwrap();
     let items = FullItemRegistry::v1_21_11();
     let entities = FullEntityRegistry::v1_21_11();
     let diags = validate_campaign_with(&campaign, &items, &prefabs, &entities);
     assert!(
-        diags.iter().all(|d| d.severity != Severity::Error),
+        diags.iter().all(|d| d.severity() != Severity::Error),
         "the fixture mutation must stay schema-valid: {diags:#?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
@@ -144,6 +148,25 @@ fn message_of(err: &BuildFailure) -> String {
 }
 
 // --- red -------------------------------------------------------------------
+
+/// **The outcome is the kind's** (spec-0151 criterion 10): the incident's
+/// campaign built by `delvec build` reports `DW0496` and ships with no intent
+/// declared, and is refused with `fights-land` declared; the two player trees
+/// are equal.
+#[test]
+fn dw0496_reports_undeclared_and_refuses_under_fights_land() {
+    let tmp = TempCampaign::new("outcome");
+    campaign_with(tmp.path(), true, |_, _| {});
+    let scratch = TempCampaign::new("outcome-builds");
+    let n = common::outcome::outcome_by_kind(
+        tmp.path(),
+        &common::shown_prefabs_dir("daylight"),
+        "fights-land",
+        "DW0496",
+        scratch.path(),
+    );
+    println!("DW0496 outcome: {n} player file(s) compared");
+}
 
 /// The incident's shape: sky over the arena, noon pinned, a bare-headed zombie
 /// the party is required to kill. The build stops.

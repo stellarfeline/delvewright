@@ -259,7 +259,7 @@ pub fn judge(grid: &VoxelModel) -> Settling {
     if !shapes.mismatches.is_empty() {
         let first = shapes.mismatches[0].cell;
         diagnostics.push(
-            Diagnostic::error(
+            Diagnostic::new(
                 stairs::DW_STAIR_SHAPE_DERIVED,
                 settle::shape_detail(&shapes),
             )
@@ -269,7 +269,7 @@ pub fn judge(grid: &VoxelModel) -> Settling {
 
     let bodies = settle::fluid_bodies(grid);
     if !bodies.leaks.is_empty() {
-        diagnostics.push(Diagnostic::error(
+        diagnostics.push(Diagnostic::new(
             fluid::DW_FLUID_ESCAPES,
             settle::fluid_detail(&bodies),
         ));
@@ -282,7 +282,7 @@ pub fn judge(grid: &VoxelModel) -> Settling {
     if !bodies.at_edge.is_empty() {
         let from = bodies.at_edge[0].from;
         diagnostics.push(
-            Diagnostic::warning(
+            Diagnostic::new(
                 fluid::DW_FLUID_AT_EDGE,
                 format!(
                     "a body of fluid reaches this piece's own outer face in {} run direction(s) \

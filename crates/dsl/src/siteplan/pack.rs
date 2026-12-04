@@ -420,7 +420,7 @@ fn pack(
             .or(boxes.first())
             .map(|&i| plan.boxes[i].node.to_string())
             .unwrap_or_default();
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_UNPLACED,
             "site-plan",
             format!("/content/boxes/{}", boxes[0]),
@@ -475,7 +475,7 @@ fn offset_problem(i: usize, s: &Seam, edge: &Edge, problem: OffsetProblem) -> Di
             ),
         ),
     };
-    Diagnostic::error(
+    Diagnostic::new(
         DW_SEAM_NOT_SHARED,
         "site-plan",
         format!("/content/seams/{i}/{which}"),
@@ -514,7 +514,7 @@ fn two_placements(i: usize, s: &Seam, a: &PackedBox, b: &PackedBox, want: [i64; 
         wz = want[1],
     );
     if pinned {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_UNPLACED,
             "site-plan",
             format!("/content/seams/{i}"),
@@ -526,7 +526,7 @@ fn two_placements(i: usize, s: &Seam, a: &PackedBox, b: &PackedBox, want: [i64; 
             ),
         )
     } else {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_SEAM_NOT_SHARED,
             "site-plan",
             format!("/content/seams/{i}"),
@@ -596,7 +596,7 @@ pub(super) fn resolve<'a>(
             Floor::Datum(id) => match datums.get(id.0.as_str()) {
                 Some(y) => Some(*y),
                 None => {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         crate::codes::DANGLING_REF,
                         "site-plan",
                         format!("/content/boxes/{i}/floor"),

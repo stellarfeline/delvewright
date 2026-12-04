@@ -193,7 +193,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     );
     for (i, m) in modes.iter().enumerate() {
         if m.keeps.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 MODE_CANNOT_RUN,
                 "quests",
                 format!("/content/modes/{i}/keeps"),
@@ -209,7 +209,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for (k, kept) in m.keeps.iter().enumerate() {
             let path = format!("/content/modes/{i}/keeps/{k}");
             if !q.quests.iter().any(|x| x.id == *kept) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     path,
@@ -220,7 +220,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     ),
                 ));
             } else if !seen.insert(kept.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     MODE_CANNOT_RUN,
                     "quests",
                     path,
@@ -244,7 +244,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             _ => return,
         };
         let Some(m) = q.mode(id.as_str()) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 path.to_string(),
@@ -335,7 +335,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     continue;
                 }
                 let names = setters.iter().copied().collect::<Vec<_>>().join("`, `");
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     MODE_HOLDS_ITS_KEY,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}/{fi}"),

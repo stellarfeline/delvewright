@@ -603,7 +603,7 @@ fn advisory(v: &Volume, cell: [i32; 3], w: f64, h: f64, hit: Hit) -> Diagnostic 
              mistake, a body beside one is usually fine."
         ),
     };
-    Diagnostic::warning(DW_BODY_CLEARANCE_ADVISORY, v.stage, v.path.clone(), text)
+    Diagnostic::new(DW_BODY_CLEARANCE_ADVISORY, v.stage, v.path.clone(), text)
 }
 
 #[cfg(test)]
@@ -763,7 +763,7 @@ mod tests {
         assert_eq!(cell, [4, 69, 3]);
         let d = advisory(&v, cell, w, h, hit);
         assert_eq!(d.code, DW_BODY_CLEARANCE_ADVISORY);
-        assert_eq!(d.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(d.severity(), delvewright_dsl::Severity::Warning);
     }
 
     /// The discrimination the margin exists for: a 0.6-wide player-model body

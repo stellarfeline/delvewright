@@ -1,0 +1,15 @@
+{
+  "code": "DW0351",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "cast-continuity"
+    }
+  ],
+  "units": [
+    "Intent::cast-continuity"
+  ],
+  "why": "The primary with `cast-continuity` added to `world.intents`, and nothing else changed. The primary reports the character the first quest's ending moves without showing it under `DW0351`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0351`. It declares `Intent::cast-continuity`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

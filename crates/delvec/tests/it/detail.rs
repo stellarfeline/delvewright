@@ -339,7 +339,9 @@ fn codes(d: &[delvewright_dsl::Diagnostic]) -> Vec<String> {
 }
 
 fn errors(d: &[delvewright_dsl::Diagnostic]) -> Vec<&delvewright_dsl::Diagnostic> {
-    d.iter().filter(|x| x.severity == Severity::Error).collect()
+    d.iter()
+        .filter(|x| x.severity() == Severity::Error)
+        .collect()
 }
 
 /// Edit a bound piece's metadata in place.
@@ -482,7 +484,7 @@ fn dw0842_refuses_one_bad_row_per_row_while_the_map_exists() {
     let (diags, binding) = check_at(&d);
     let hit: Vec<_> = diags
         .iter()
-        .filter(|x| x.code == "DW0842" && x.severity == Severity::Error)
+        .filter(|x| x.code == "DW0842" && x.severity() == Severity::Error)
         .collect();
     assert_eq!(
         hit.len(),
@@ -519,7 +521,7 @@ fn dw0842_states_a_zero_box_plan_once_and_names_every_row() {
     let (diags, binding) = check_at(&d);
     let hit: Vec<_> = diags
         .iter()
-        .filter(|x| x.code == "DW0842" && x.severity == Severity::Error)
+        .filter(|x| x.code == "DW0842" && x.severity() == Severity::Error)
         .collect();
     assert_eq!(
         hit.len(),
@@ -717,7 +719,7 @@ fn a_stage_six_verdict_names_the_site_plan_refusal_it_stands_downstream_of() {
     let (diags, _) = check_at(&d);
     let e: Vec<&str> = diags
         .iter()
-        .filter(|x| (x.code == "DW0843" || x.code == "DW0844") && x.severity == Severity::Error)
+        .filter(|x| (x.code == "DW0843" || x.code == "DW0844") && x.severity() == Severity::Error)
         .map(|x| x.message.as_str())
         .collect();
     assert!(
@@ -919,7 +921,7 @@ fn dw0821_is_a_warning_until_every_node_is_bound_and_then_a_refusal() {
         battery
             .findings
             .iter()
-            .any(|(_, d)| d.code == "DW1189" && d.severity == Severity::Warning),
+            .any(|(_, d)| d.code == "DW1189" && d.severity() == Severity::Warning),
         "one box still massed, so the vista is still the walk sheet's business"
     );
 
@@ -956,7 +958,7 @@ fn dw0821_is_a_warning_until_every_node_is_bound_and_then_a_refusal() {
         .collect();
     assert_eq!(sight.len(), 1, "the same one vista");
     assert_eq!(
-        sight[0].1.severity,
+        sight[0].1.severity(),
         Severity::Error,
         "and with nothing left to carve it is a refusal"
     );
@@ -969,7 +971,7 @@ fn dw0821_is_a_warning_until_every_node_is_bound_and_then_a_refusal() {
         battery
             .findings
             .iter()
-            .filter(|(_, x)| x.severity == Severity::Error)
+            .filter(|(_, x)| x.severity() == Severity::Error)
             .map(|(_, x)| x.code.clone())
             .collect::<Vec<_>>()
     );
@@ -1020,7 +1022,7 @@ fn the_stage_five_battery_is_green_over_a_detailed_world() {
         battery
             .findings
             .iter()
-            .filter(|(_, x)| x.severity == Severity::Error)
+            .filter(|(_, x)| x.severity() == Severity::Error)
             .map(|(_, x)| x.message.clone())
             .collect::<Vec<_>>()
     );
@@ -1548,6 +1550,8 @@ fn unlit_bound_place(tmp: &Path, node: &str) -> (std::process::Output, String) {
         "the perturbation actually removed something"
     );
     write_piece(&d.prefabs, node.split('/').nth(1).unwrap(), &a, &cells);
+    // `DW0210` refuses under `play-in-light` (spec-0151 §8).
+    common::outcome::declare_intents(&d.campaign, &["play-in-light"]);
 
     let out = delvec(&[
         "--prefabs",
@@ -1785,7 +1789,7 @@ fn check_and_expect(d: &Detailed, code: &str) -> String {
     let (diags, _) = check_at(d);
     let hit: Vec<_> = diags
         .iter()
-        .filter(|x| x.code == code && x.severity == Severity::Error)
+        .filter(|x| x.code == code && x.severity() == Severity::Error)
         .collect();
     assert_eq!(
         hit.len(),
@@ -2434,7 +2438,7 @@ fn dw0838_refuses_a_hole_between_two_places_nothing_allocated() {
 fn errors_of(b: &blockout::Battery) -> Vec<String> {
     b.findings
         .iter()
-        .filter(|(_, d)| d.severity == Severity::Error)
+        .filter(|(_, d)| d.severity() == Severity::Error)
         .map(|(_, d)| d.code.clone())
         .collect()
 }
@@ -2950,6 +2954,8 @@ fn a_stand_in_is_not_judged_and_its_detail_is() {
         })
         .collect();
     write_piece(&d.prefabs, dark.split('/').nth(1).unwrap(), &a, &cells);
+    // `DW0210` refuses under `play-in-light` (spec-0151 §8).
+    common::outcome::declare_intents(&d.campaign, &["play-in-light"]);
     let out = delvec(&[
         "--prefabs",
         d.prefabs.to_str().unwrap(),

@@ -55,7 +55,7 @@ pub(crate) fn run_fmt(paths: &[PathBuf], check: bool, json: bool) -> ExitCode {
         let formatted = match fmt::format_text(&original) {
             Ok(s) => s,
             Err(e) => {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     e.code,
                     "fmt",
                     format!("{shown}:{}:{}", e.line, e.col),
@@ -69,7 +69,7 @@ pub(crate) fn run_fmt(paths: &[PathBuf], check: bool, json: bool) -> ExitCode {
         }
         changed.push(path.clone());
         if check {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 fmt::DW_FMT_UNFORMATTED,
                 "fmt",
                 shown.clone(),
@@ -93,7 +93,7 @@ pub(crate) fn run_fmt(paths: &[PathBuf], check: bool, json: bool) -> ExitCode {
     // not a pass, and this is exactly how the CI gate would rot — a renamed
     // fixture directory, a path that no longer exists.
     if files.is_empty() {
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             fmt::DW_FMT_NO_BINDING,
             "fmt",
             paths

@@ -170,7 +170,7 @@ pub(crate) fn run_textures(
 /// existing directory that cannot be read is an internal fault.
 pub(crate) fn load_library(prefabs_dir: &Path, json: bool) -> Result<PrefabRegistry, u8> {
     if let Some(msg) = delvec::compiler::registry::missing_library(prefabs_dir) {
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             delvec::compiler::registry::DW_NO_LIBRARY,
             "prefabs",
             prefabs_dir.display().to_string(),
@@ -270,10 +270,13 @@ fn validate_loaded_with(
             // from there. The examined lines are held back until the author's
             // findings are out, under a heading, unchanged.
             let emit::DocumentFindings {
-                findings: diags,
+                findings: mut diags,
                 examined,
                 sidecars,
             } = emit::validate_on_bench(&campaign, &prefabs, &enchantments, &loaded, prefabs_dir);
+            // spec-0151 §8: every finding of the document checks under the
+            // campaign's declared intents.
+            delvewright_dsl::under_intents(&mut diags, &campaign.world.content.declared_intents());
             print_diags(&diags, json);
             match notes {
                 Some(notes) => *notes = binding_notes(&campaign, &examined),
@@ -294,17 +297,14 @@ fn validate_loaded_with(
     }
 }
 
-/// Whether any diagnostic is a hard rejection. Warnings (`Severity::Warning`) are
-/// printed like errors but never fail a run: they flag things the compiler cannot
-/// decide with certainty (e.g. `DW0330`, where the true limit depends on the
-/// player's window size and GUI scale), so failing on them would dress a judgement
-/// call as a fact. Every `Severity::Error` still exits non-zero exactly as before.
+/// Whether any diagnostic refuses: its code's kind is not `report`, or it is a
+/// `report` whose intent the campaign declares (spec-0151 §7).
 /// Whether `diags` holds an error of the validity kind: a document the build
 /// has nothing to derive from (spec-0151 §3).
 pub(crate) fn has_validity_error(diags: &[Diagnostic]) -> bool {
     let declared = delvewright_dsl::diagnostic::declared();
     diags.iter().any(|d| {
-        d.severity == delvewright_dsl::Severity::Error
+        d.severity() == delvewright_dsl::Severity::Error
             && declared.iter().any(|c| {
                 c.code == d.code && matches!(c.kind, delvewright_dsl::diagnostic::Kind::Validity)
             })
@@ -314,7 +314,7 @@ pub(crate) fn has_validity_error(diags: &[Diagnostic]) -> bool {
 pub(crate) fn has_error(diags: &[Diagnostic]) -> bool {
     diags
         .iter()
-        .any(|d| d.severity == delvewright_dsl::Severity::Error)
+        .any(|d| d.severity() == delvewright_dsl::Severity::Error)
 }
 
 pub(crate) fn run_validate(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> ExitCode {
@@ -435,10 +435,10 @@ pub(crate) fn run_analyze(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -
             eprintln!("{line}");
         }
     }
-    if adiags.is_empty() {
-        ExitCode::SUCCESS
-    } else {
+    if has_error(&adiags) {
         ExitCode::from(2)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 
@@ -630,6 +630,9 @@ fn build_with_store(
     if (look && has_validity_error(&v.diags)) || (!look && has_error(&v.diags)) {
         return ExitCode::from(1);
     }
+    // spec-0151 §9: what validation reported is the craft report's first rows.
+    let mut reports = delvec::compiler::craft::Craft::new();
+    reports.report(v.diags.iter().cloned());
     let Validated {
         campaign,
         prefabs,
@@ -639,10 +642,11 @@ fn build_with_store(
     } = v;
     if !look {
         let adiags = emit::analyze_on_bench(&campaign, &prefabs);
-        if !adiags.is_empty() {
-            print_diags(&adiags, json);
+        print_diags(&adiags, json);
+        if has_error(&adiags) {
             return ExitCode::from(2);
         }
+        reports.report(adiags);
     }
 
     // **Every approved picture is answered** (`DW0900`, spec-0070), and the
@@ -654,11 +658,13 @@ fn build_with_store(
     // camera the refusal asks for. Not at validation: every view command
     // validates first, so a validation-tier refusal would refuse the instrument.
     {
-        let answered = delvec::compiler::design::answered(&campaign, &loaded.design_files);
-        if !answered.is_empty() {
-            print_diags(&answered, json);
+        let mut answered = delvec::compiler::design::answered(&campaign, &loaded.design_files);
+        delvewright_dsl::under_intents(&mut answered, &campaign.world.content.declared_intents());
+        print_diags(&answered, json);
+        if has_error(&answered) {
             return ExitCode::from(3);
         }
+        reports.report(answered);
     }
 
     // A perturbation naming a place no box declares would derive a perfectly
@@ -794,6 +800,7 @@ fn build_with_store(
         build_lang,
         &skins,
         mode,
+        reports,
         store,
     ) {
         Ok((o, warnings)) => {

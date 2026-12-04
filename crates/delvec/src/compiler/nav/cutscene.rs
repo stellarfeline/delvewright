@@ -63,6 +63,10 @@ pub struct CutsceneProof {
     pub judged: usize,
     pub frames: Vec<CutsceneShotFrames>,
     pub unfired: Vec<String>,
+    /// The shots refused under `DW0308` and `DW0347`, in order. Both report
+    /// under `shots-read` (spec-0151 §7), so the proof goes on past one: the
+    /// bench decides what each does.
+    pub refused: Vec<Failure>,
 }
 
 /// Validate every cutscene camera dolly (per shot: a multi-shot cutscene
@@ -146,7 +150,7 @@ pub fn check_cutscenes(
             if let [p] = pts
                 && let Some((_, cell)) = first_clip(world, pts)
             {
-                return Err(Failure {
+                proof.refused.push(Failure {
                     code: DW_CUTSCENE_CLIP,
                     message: format!(
                         "cutscene: shot {si} is a still camera at {:?}, which stands inside a \
@@ -156,11 +160,12 @@ pub fn check_cutscenes(
                         round3(*p),
                     ),
                 });
+                continue;
             }
             if pts.len() > 1
                 && let Some((seg, cell)) = first_clip(world, pts)
             {
-                return Err(Failure {
+                proof.refused.push(Failure {
                     code: DW_CUTSCENE_CLIP,
                     message: format!(
                         "cutscene: shot {si} camera dolly segment {seg} (from {:?} to {:?}) clips \
@@ -171,13 +176,14 @@ pub fn check_cutscenes(
                         round3(pts[seg + 1]),
                     ),
                 });
+                continue;
             }
             let frames = ex.frames();
             let chord: Vec<[f64; 3]> = frames.frames.iter().map(|f| f.pos).collect();
             if chord.len() > 1
                 && let Some((seg, cell)) = first_clip(world, &chord)
             {
-                return Err(Failure {
+                proof.refused.push(Failure {
                     code: DW_CUTSCENE_CLIP,
                     message: format!(
                         "cutscene: shot {si} client-rendered dolly chord {seg} (keyframe {:?} to \
@@ -189,6 +195,7 @@ pub fn check_cutscenes(
                         round3(chord[seg + 1]),
                     ),
                 });
+                continue;
             }
             if let Some(f) = firing {
                 let mut keyframes = vec![frames.frames[0].clone()];
@@ -247,7 +254,7 @@ pub fn check_cutscenes(
             }
             let rate = ex.max_aim_deg_per_tick();
             if rate > crate::compiler::camera::MAX_AIM_DEG_PER_TICK {
-                return Err(Failure {
+                proof.refused.push(Failure {
                     code: DW_CAMERA_SPIN,
                     message: format!(
                         "cutscene: shot {si} pans at {rate} deg/tick, over the {} deg/tick \
@@ -258,6 +265,7 @@ pub fn check_cutscenes(
                         crate::compiler::camera::MAX_AIM_DEG_PER_TICK,
                     ),
                 });
+                continue;
             }
         }
     }

@@ -1,0 +1,15 @@
+{
+  "code": "DW0330",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "text-fits"
+    }
+  ],
+  "units": [
+    "Intent::text-fits"
+  ],
+  "why": "The primary with `text-fits` added to `world.intents`, and nothing else changed. The primary reports the trigger narration that runs past the width it is drawn in under `DW0330`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0330`. It declares `Intent::text-fits`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

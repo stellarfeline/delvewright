@@ -484,7 +484,7 @@ impl ViewCommand {
             ViewCommand::Frames { .. }
             | ViewCommand::Cameras { .. }
             | ViewCommand::PlaceCamera { .. } => fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     "`delvec frames --campaign`, `delvec cameras` and `delvec place-camera` \
                      assemble the world, and are run by the `delvec` binary rather than this arm",
@@ -620,7 +620,7 @@ pub fn resolve_textures(textures: Option<&str>) -> Result<String, Diagnostic> {
             return Ok(c.clone());
         }
     }
-    Err(Diagnostic::error(
+    Err(Diagnostic::new(
         DW_RENDER,
         format!(
             "no client jar found — looked at {}. Every frame is drawn with Minecraft {}'s own \
@@ -652,7 +652,7 @@ fn create_parent_dir(out: &Path, json: bool) -> Result<(), ExitCode> {
         && let Err(e) = std::fs::create_dir_all(parent)
     {
         return Err(fail(
-            Diagnostic::error(DW_OUTPUT, format!("mkdir {}: {e}", parent.display())),
+            Diagnostic::new(DW_OUTPUT, format!("mkdir {}: {e}", parent.display())),
             json,
             exit::OUTPUT,
         ));
@@ -673,7 +673,7 @@ fn run_panorama(
         Ok(b) => b,
         Err(e) => {
             return fail(
-                Diagnostic::error(DW_INPUT, format!("read {}: {e}", plan_path.display())),
+                Diagnostic::new(DW_INPUT, format!("read {}: {e}", plan_path.display())),
                 json,
                 exit::INPUT,
             );
@@ -686,7 +686,7 @@ fn run_panorama(
         Subject::Anchors(_) => {
             let path = build_dir.join("creator-datapack").join("layout.json");
             match std::fs::read(&path)
-                .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", path.display())))
+                .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))
                 .and_then(|b| panorama::resolved_anchors(&b))
             {
                 Ok(a) => a,
@@ -817,7 +817,7 @@ fn run_panorama(
     let mpath = out.join(format!("{stem}.manifest.json"));
     if let Err(e) = std::fs::write(&mpath, mbytes) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", mpath.display())),
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", mpath.display())),
             json,
             exit::OUTPUT,
         );
@@ -858,7 +858,7 @@ fn run_panorama(
         ),
         Err(e) => {
             return fail(
-                Diagnostic::error(DW_OUTPUT, format!("serialize the camera record: {e}")),
+                Diagnostic::new(DW_OUTPUT, format!("serialize the camera record: {e}")),
                 json,
                 exit::OUTPUT,
             );
@@ -906,7 +906,7 @@ pub fn run_place_camera(
         Ok(a) => a,
         Err(why) => {
             return fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!("{}: camera `{name}`: --after {why}", camera::CAMERAS_FILE),
                 ),
@@ -921,7 +921,7 @@ pub fn run_place_camera(
         Ok(s) => s,
         Err(why) => {
             return fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!("{}: camera `{name}`: --sky {why}", camera::CAMERAS_FILE),
                 ),
@@ -932,7 +932,7 @@ pub fn run_place_camera(
     };
     let read = |path: &Path| {
         std::fs::read(path)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", path.display())))
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))
     };
     let record_path = campaign.join(camera::CAMERAS_FILE);
     let sheet = match std::fs::read(&record_path) {
@@ -943,7 +943,7 @@ pub fn run_place_camera(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {
             return fail(
-                Diagnostic::error(DW_INPUT, format!("read {}: {e}", record_path.display())),
+                Diagnostic::new(DW_INPUT, format!("read {}: {e}", record_path.display())),
                 json,
                 exit::INPUT,
             );
@@ -951,7 +951,7 @@ pub fn run_place_camera(
     };
     let write = |bytes: Option<Vec<u8>>| -> Result<(), Diagnostic> {
         let out = |e: std::io::Error| {
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", record_path.display()))
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", record_path.display()))
         };
         match bytes {
             Some(b) => {
@@ -967,7 +967,7 @@ pub fn run_place_camera(
     if from.delete {
         let Some(sheet) = sheet else {
             return fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "{} is not there, so it has no camera `{name}`",
@@ -1001,7 +1001,7 @@ pub fn run_place_camera(
         if let Some(((report_path, slot), fov)) = from.report {
             let report: crate::orchestrator::camera::CameraReport =
                 serde_json::from_slice(&read(report_path)?).map_err(|e| {
-                    Diagnostic::error(
+                    Diagnostic::new(
                         DW_INPUT,
                         format!(
                             "parse {}: {e}. It is written by `delvec harvest`",
@@ -1012,7 +1012,7 @@ pub fn run_place_camera(
             let Some(cam) = report.cameras.iter().find(|c| c.slot == slot) else {
                 let slots: Vec<String> =
                     report.cameras.iter().map(|c| c.slot.to_string()).collect();
-                return Err(Diagnostic::error(
+                return Err(Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "{} holds no pose on slot {slot}. Slots stamped: {}",
@@ -1043,7 +1043,7 @@ pub fn run_place_camera(
             let file = camera::parse_sheet(&read(path)?)?;
             let Some(cam) = file.cameras.iter().find(|c| c.name == pick) else {
                 let names: Vec<&str> = file.cameras.iter().map(|c| c.name.as_str()).collect();
-                return Err(Diagnostic::error(
+                return Err(Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "{} has no camera `{pick}`. Cameras: {}",
@@ -1058,7 +1058,7 @@ pub fn run_place_camera(
                 format!("the estimate `{pick}` from {}", path.display()),
             ))
         } else {
-            Err(Diagnostic::error(
+            Err(Diagnostic::new(
                 DW_INPUT,
                 "place-camera writes a row from `--report` + `--slot` + `--fov`, from \
                  `--candidates` + `--pick`, or deletes it with `--delete`",
@@ -1081,11 +1081,11 @@ pub fn run_place_camera(
     let rows: Vec<String> = approved.iter().map(|r| r.name.clone()).collect();
     let answers = camera::tally(&written, &rows);
     if let Some(why) = camera::unbound_refusal(&answers, test_level) {
-        return fail(Diagnostic::error(DW_INPUT, why), json, exit::INPUT);
+        return fail(Diagnostic::new(DW_INPUT, why), json, exit::INPUT);
     }
     if let Some((name, a)) = answers.stray.first() {
         return fail(
-            Diagnostic::error(DW_INPUT, camera::stray_message(name, a, &rows)),
+            Diagnostic::new(DW_INPUT, camera::stray_message(name, a, &rows)),
             json,
             exit::INPUT,
         );
@@ -1100,7 +1100,7 @@ pub fn run_place_camera(
         .collect();
     let sky_of_row = camera::skies(&placed_row, &approved);
     if let Some(why) = sky_of_row.refusal {
-        return fail(Diagnostic::error(DW_INPUT, why), json, exit::INPUT);
+        return fail(Diagnostic::new(DW_INPUT, why), json, exit::INPUT);
     }
     // And its `after` rules (spec-0089 §6): the same question `delvec cameras`
     // and `delvec build` ask, asked of the campaign's own planned path.
@@ -1188,9 +1188,9 @@ pub fn write_world(
     );
     let blocks = &blocks;
     crate::compiler::view::world::write_files(&written, dir)
-        .map_err(|e| Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", dir.display())))?;
+        .map_err(|e| Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", dir.display())))?;
     let abs = std::path::absolute(dir)
-        .map_err(|e| Diagnostic::error(DW_OUTPUT, format!("resolve {}: {e}", dir.display())))?
+        .map_err(|e| Diagnostic::new(DW_OUTPUT, format!("resolve {}: {e}", dir.display())))?
         .display()
         .to_string();
     let bes = stood.maker.block_entities(blocks);
@@ -1229,7 +1229,7 @@ pub fn run_cameras(
     let preview = pass == Pass::Quick;
     let read = |path: PathBuf| {
         std::fs::read(&path)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", path.display())))
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))
     };
     let plan = match read(build_dir.join("render-plan.json")) {
         Ok(b) => b,
@@ -1271,7 +1271,7 @@ pub fn run_cameras(
     eprintln!("{}", skies.summary());
     if let Some(why) = camera::unbound_refusal(&answers, test_level) {
         return fail(
-            Diagnostic::error(camera::DW_RECORD_AT_BUILD.id(), why),
+            Diagnostic::new(camera::DW_RECORD_AT_BUILD.id(), why),
             json,
             exit::INPUT,
         );
@@ -1279,7 +1279,7 @@ pub fn run_cameras(
     if let Some((name, a)) = answers.stray.first() {
         let names: Vec<String> = rows.iter().map(|r| r.name.clone()).collect();
         return fail(
-            Diagnostic::error(
+            Diagnostic::new(
                 camera::DW_RECORD_AT_BUILD.id(),
                 camera::stray_message(name, a, &names),
             ),
@@ -1289,7 +1289,7 @@ pub fn run_cameras(
     }
     if !preview && !answers.unanswered.is_empty() {
         return fail(
-            Diagnostic::error(
+            Diagnostic::new(
                 crate::compiler::design::DW_DESIGN_ANSWERED.id(),
                 crate::compiler::design::unanswered_message(&rows, &answers),
             ),
@@ -1299,7 +1299,7 @@ pub fn run_cameras(
     }
     if let Some(why) = skies.refusal {
         return fail(
-            Diagnostic::error(camera::DW_RECORD_AT_BUILD.id(), why),
+            Diagnostic::new(camera::DW_RECORD_AT_BUILD.id(), why),
             json,
             exit::INPUT,
         );
@@ -1434,7 +1434,7 @@ pub fn run_cameras(
         let dir = worlds_dir.join(format!("{key}.facing-{}", f.stem));
         if let Err(e) = crate::compiler::view::world::copy_with_entities(&base, &bodies, &dir) {
             return fail(
-                Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", dir.display())),
+                Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", dir.display())),
                 json,
                 exit::OUTPUT,
             );
@@ -1465,7 +1465,7 @@ pub fn run_cameras(
     }
     if let Err(e) = std::fs::create_dir_all(out) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("mkdir {}: {e}", out.display())),
+            Diagnostic::new(DW_OUTPUT, format!("mkdir {}: {e}", out.display())),
             json,
             exit::OUTPUT,
         );
@@ -1482,7 +1482,7 @@ pub fn run_cameras(
             .find(|s| s.camera == f.camera.name)
         else {
             return fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "camera `{}` stands in no written world: every camera a run frames is \
@@ -1677,7 +1677,7 @@ pub fn run_cameras(
         let mpath = out.join(file.replace(".png", ".manifest.json"));
         if let Err(e) = std::fs::write(&mpath, mbytes) {
             return fail(
-                Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", mpath.display())),
+                Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", mpath.display())),
                 json,
                 exit::OUTPUT,
             );
@@ -1688,7 +1688,7 @@ pub fn run_cameras(
         let cams: Vec<camera::Camera> = frames.iter().map(|f| f.camera.clone()).collect();
         let written = camera::candidates_bytes(&sheet.campaign_id, &cams).and_then(|b| {
             std::fs::write(&path, b)
-                .map_err(|e| Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", path.display())))
+                .map_err(|e| Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", path.display())))
         });
         if let Err(d) = written {
             return fail(d, json, exit::OUTPUT);
@@ -1750,7 +1750,7 @@ pub fn run_cameras(
     );
     if let Some(first) = undrawn.first().filter(|_| !preview) {
         return fail(
-            Diagnostic::error(frameset::DW_FRAME_SKIPS_A_BODY.id(), first.clone()),
+            Diagnostic::new(frameset::DW_FRAME_SKIPS_A_BODY.id(), first.clone()),
             json,
             exit::RENDER,
         );
@@ -1827,7 +1827,7 @@ fn run_contact_sheet(
     }
     if let Err(e) = built.image.save(out) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("save {}: {e}", out.display())),
+            Diagnostic::new(DW_OUTPUT, format!("save {}: {e}", out.display())),
             vopts.json,
             exit::OUTPUT,
         );
@@ -1835,7 +1835,7 @@ fn run_contact_sheet(
     let manifest_path = out.with_extension("json");
     if let Err(e) = std::fs::write(&manifest_path, &built.manifest) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", manifest_path.display())),
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", manifest_path.display())),
             vopts.json,
             exit::OUTPUT,
         );
@@ -1856,7 +1856,7 @@ fn run_contact_sheet(
 
 fn read_scores(path: &Path) -> Result<ScoreSet, Diagnostic> {
     let bytes = std::fs::read(path)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", path.display())))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))?;
     ScoreSet::parse(&bytes)
 }
 
@@ -1886,7 +1886,7 @@ fn collect_pieces(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, Diagnostic> {
             continue;
         }
         let entries: Vec<PathBuf> = std::fs::read_dir(input)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("read dir {}: {e}", input.display())))?
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("read dir {}: {e}", input.display())))?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .collect();
 
@@ -1907,7 +1907,7 @@ fn collect_pieces(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, Diagnostic> {
                 }
                 // An ordinary prefab's metadata: its `.nbt` stands on its own.
                 Ok(None) => {}
-                Err(e) => return Err(Diagnostic::error(DW_INPUT, e)),
+                Err(e) => return Err(Diagnostic::new(DW_INPUT, e)),
             }
         }
 
@@ -1921,7 +1921,7 @@ fn collect_pieces(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, Diagnostic> {
         out.extend(found);
     }
     if out.is_empty() {
-        return Err(Diagnostic::error(DW_INPUT, "no prefabs in the given paths"));
+        return Err(Diagnostic::new(DW_INPUT, "no prefabs in the given paths"));
     }
     Ok(out)
 }
@@ -1931,7 +1931,7 @@ fn load_models(paths: &[PathBuf]) -> Result<Vec<viewer::ViewerModel>, Diagnostic
     for p in paths {
         models.push(
             viewer::ViewerModel::load(p)
-                .map_err(|e| Diagnostic::error(DW_INPUT, format!("{}: {e}", p.display())))?,
+                .map_err(|e| Diagnostic::new(DW_INPUT, format!("{}: {e}", p.display())))?,
         );
     }
     Ok(models)
@@ -1951,7 +1951,7 @@ fn open_assets(vopts: &ViewOpts) -> Result<Assets, Diagnostic> {
         }
         None => Assets::open(Path::new(&path)),
     };
-    opened.map_err(|e| Diagnostic::error(DW_RENDER, format!("open asset source: {e}")))
+    opened.map_err(|e| Diagnostic::new(DW_RENDER, format!("open asset source: {e}")))
 }
 
 /// Report what the page could not draw as the game draws it, and every binding
@@ -1961,7 +1961,7 @@ fn open_assets(vopts: &ViewOpts) -> Result<Assets, Diagnostic> {
 /// it would read as a clean bill of health.
 fn report_page(stats: &viewer::BuildStats, models: usize, json: bool) {
     for u in &stats.unresolved {
-        Diagnostic::warning(
+        Diagnostic::new(
             DW_UNRESOLVED_BLOCK,
             format!(
                 "{}: {} ({}) — {} cell(s) draw as the missing-texture placeholder. \
@@ -1984,7 +1984,7 @@ fn report_page(stats: &viewer::BuildStats, models: usize, json: bool) {
             "the variant is selected from the default state rather than from what the \
              file says"
         };
-        Diagnostic::warning(
+        Diagnostic::new(
             DW_UNDERSPECIFIED_STATE,
             format!(
                 "{}: leaves {} unwritten — {} cell(s). Minecraft {} fills {}, and {}",
@@ -2001,7 +2001,7 @@ fn report_page(stats: &viewer::BuildStats, models: usize, json: bool) {
     // Binding counts. Each of the checks above is capable of reporting nothing
     // for two very different reasons, and only these numbers tell them apart.
     if stats.states == 0 {
-        Diagnostic::warning(
+        Diagnostic::new(
             DW_BINDING_NOTE,
             format!(
                 "0 blockstates bound over {models} prefab(s): the resolution and \
@@ -2012,7 +2012,7 @@ fn report_page(stats: &viewer::BuildStats, models: usize, json: bool) {
         .print(json);
     }
     if stats.anchors == 0 {
-        Diagnostic::warning(
+        Diagnostic::new(
             DW_BINDING_NOTE,
             format!(
                 "0 anchors bound over {models} prefab(s): no `<basename>.json` \
@@ -2089,18 +2089,18 @@ fn run_viewer(inputs: &[PathBuf], out: &Path, title: Option<&str>, vopts: &ViewO
     let (html, stats) = match viewer::build_page(&models, &assets, &title) {
         Ok(v) => v,
         Err(viewer::BuildError::Input(e)) => {
-            return fail(Diagnostic::error(DW_INPUT, e), vopts.json, exit::INPUT);
+            return fail(Diagnostic::new(DW_INPUT, e), vopts.json, exit::INPUT);
         }
         Err(e @ viewer::BuildError::Bundle(_)) => {
             return fail(
-                Diagnostic::error(DW_VIEWER_RESOURCES, e.to_string()),
+                Diagnostic::new(DW_VIEWER_RESOURCES, e.to_string()),
                 vopts.json,
                 exit::INTERNAL,
             );
         }
         Err(e @ viewer::BuildError::SpecialTextures(_)) => {
             return fail(
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_VIEWER_RESOURCES,
                     format!(
                         "{e}. A block-entity texture is asked for by id and never by a model \
@@ -2119,7 +2119,7 @@ fn run_viewer(inputs: &[PathBuf], out: &Path, title: Option<&str>, vopts: &ViewO
     }
     if let Err(e) = std::fs::write(out, &html) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", out.display())),
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", out.display())),
             vopts.json,
             exit::OUTPUT,
         );
@@ -2154,7 +2154,13 @@ fn run_viewer(inputs: &[PathBuf], out: &Path, title: Option<&str>, vopts: &ViewO
             stats.bytes / 1024
         );
     }
-    ExitCode::from(exit::OK)
+    // `DW0790` is of the validity kind (spec-0151 §7): a block drawn as the
+    // placeholder refuses, the page written beside the refusal.
+    if stats.unresolved.is_empty() {
+        ExitCode::from(exit::OK)
+    } else {
+        ExitCode::from(exit::FIDELITY)
+    }
 }
 
 /// The biome a build says `place` stands in at the first tick, and its
@@ -2166,9 +2172,9 @@ fn place_biome(
 ) -> Result<(String, Option<serde_json::Value>), Diagnostic> {
     let read = |p: &Path| -> Result<serde_json::Value, Diagnostic> {
         let text = std::fs::read_to_string(p)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", p.display())))?;
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", p.display())))?;
         serde_json::from_str(&text)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("parse {}: {e}", p.display())))
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("parse {}: {e}", p.display())))
     };
     let map_path = build.join("validation/biome-map.json");
     let biome = if map_path.is_file() {
@@ -2184,7 +2190,7 @@ fn place_biome(
         // in the ground biome: the one `generator-settings` lays.
         let props =
             std::fs::read_to_string(build.join("server/server.properties")).map_err(|e| {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!("read {}/server/server.properties: {e}", build.display()),
                 )
@@ -2256,14 +2262,14 @@ fn run_palette(
     }
     if let Err(e) = std::fs::write(out, &json) {
         return fail(
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", out.display())),
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", out.display())),
             vopts.json,
             exit::OUTPUT,
         );
     }
 
     for (state, reason) in &table.unresolved {
-        Diagnostic::warning(DW_UNRESOLVED_BLOCK, format!("{state}: {reason}")).print(vopts.json);
+        Diagnostic::new(DW_UNRESOLVED_BLOCK, format!("{state}: {reason}")).print(vopts.json);
     }
     if vopts.json {
         let summary = serde_json::json!({
@@ -2282,7 +2288,13 @@ fn run_palette(
             table.unresolved.len()
         );
     }
-    ExitCode::from(exit::OK)
+    // `DW0790` is of the validity kind (spec-0151 §7): an unresolved
+    // blockstate refuses, the palette written beside the refusal.
+    if table.unresolved.is_empty() {
+        ExitCode::from(exit::OK)
+    } else {
+        ExitCode::from(exit::FIDELITY)
+    }
 }
 
 #[cfg(test)]

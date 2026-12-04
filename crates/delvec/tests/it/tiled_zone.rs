@@ -72,7 +72,7 @@ fn build(root: &Path, id: &str) -> (Plan<'static>, emit::BuildOutput) {
         prefabs
             .load_diagnostics()
             .iter()
-            .all(|d| d.severity != Severity::Error),
+            .all(|d| d.severity() != Severity::Error),
         "a tile-set manifest must LOAD: {:?}",
         prefabs.load_diagnostics()
     );
@@ -250,7 +250,7 @@ fn a_manifest_that_does_not_tile_its_zone_is_still_dw0346() {
     let errors: Vec<_> = prefabs
         .load_diagnostics()
         .iter()
-        .filter(|d| d.severity == Severity::Error)
+        .filter(|d| d.severity() == Severity::Error)
         .collect();
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert_eq!(errors[0].code, "DW0346");

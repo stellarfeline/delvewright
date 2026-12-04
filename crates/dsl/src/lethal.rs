@@ -280,7 +280,7 @@ pub(crate) fn lethal_volume_checks(
     let mut seen_id: BTreeSet<&str> = BTreeSet::new();
     for (i, v) in volumes.iter().enumerate() {
         if !v.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("/content/lethal_volumes/{i}/id"),
@@ -292,7 +292,7 @@ pub(crate) fn lethal_volume_checks(
             ));
         }
         if !seen_id.insert(v.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("/content/lethal_volumes/{i}/id"),
@@ -310,7 +310,7 @@ pub(crate) fn lethal_volume_checks(
             d.push(f);
         }
         if !providers.resolvable(v.region.anchor.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("/content/lethal_volumes/{i}/region/anchor"),
@@ -339,7 +339,7 @@ pub(crate) fn lethal_volume_checks(
                 .validate_state_string(block)
                 .is_err()
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::BLOCK_UNKNOWN,
                     "quests",
                     format!("/content/lethal_volumes/{i}/shown_by/{j}"),
@@ -354,7 +354,7 @@ pub(crate) fn lethal_volume_checks(
             if crate::blockshape::hurts_body(block) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LETHAL_INVISIBLE,
                 "quests",
                 format!("/content/lethal_volumes/{i}/shown_by/{j}"),
@@ -374,7 +374,7 @@ pub(crate) fn lethal_volume_checks(
             ));
         }
         if v.message.trim().is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LETHAL_MESSAGE_BLANK,
                 "quests",
                 format!("/content/lethal_volumes/{i}/message"),
@@ -397,7 +397,7 @@ pub(crate) fn lethal_volume_checks(
 pub(crate) fn lethal_stage_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (i, v) in c.quests.content.lethal_volumes.iter().enumerate() {
         if v.when.is_some() && v.gate().written().is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::LETHAL_STAGE_GATE,
                 "quests",
                 format!("/content/lethal_volumes/{i}/when"),

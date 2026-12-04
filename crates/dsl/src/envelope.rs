@@ -262,7 +262,7 @@ fn parse_stage<T: for<'de> Deserialize<'de>>(
         Ok(env) => *out = Ok(env),
         Err(e) => {
             *out = Err(());
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage.name(),
                 "",
@@ -493,7 +493,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         .collect();
     for (expected, actual, version) in stages {
         if actual != expected {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STAGE_MISMATCH,
                 expected.name(),
                 "/stage",
@@ -508,7 +508,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if version != DSL_VERSION {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DSL_VERSION,
                 expected.name(),
                 "/dsl_version",
@@ -561,7 +561,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let canonical = c.world.campaign_id.as_str();
     for (stage, id) in ids {
         if !id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 stage.name(),
                 "/campaign_id",
@@ -569,7 +569,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if id.as_str() != canonical {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CAMPAIGN_ID_MISMATCH,
                 stage.name(),
                 "/campaign_id",

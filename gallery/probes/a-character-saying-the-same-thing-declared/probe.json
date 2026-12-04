@@ -1,0 +1,15 @@
+{
+  "code": "DW0467",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "dialogue-moves-on"
+    }
+  ],
+  "units": [
+    "Intent::dialogue-moves-on"
+  ],
+  "why": "The primary with `dialogue-moves-on` added to `world.intents`, and nothing else changed. The primary reports the curator and the groom, who say the same line across the quests that cast them under `DW0467`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0467`. It declares `Intent::dialogue-moves-on`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

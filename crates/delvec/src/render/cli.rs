@@ -115,7 +115,7 @@ pub fn run(cli: RenderArgs, json: bool) -> ExitCode {
 fn parse_views(specs: &[String]) -> Result<Vec<View>, Diagnostic> {
     specs
         .iter()
-        .map(|s| View::parse(s).map_err(|e| Diagnostic::error(DW_INPUT, e)))
+        .map(|s| View::parse(s).map_err(|e| Diagnostic::new(DW_INPUT, e)))
         .collect()
 }
 
@@ -139,7 +139,7 @@ fn parse_views(specs: &[String]) -> Result<Vec<View>, Diagnostic> {
 /// every piece it resolved, before either asks for a renderer.
 fn judge_before_showing(input: &Path, json: bool) -> Result<(), (Diagnostic, u8)> {
     let (piece, _) = tileset::load_piece(input)
-        .map_err(|e| (Diagnostic::error(DW_INPUT, e.to_string()), exit::INPUT))?;
+        .map_err(|e| (Diagnostic::new(DW_INPUT, e.to_string()), exit::INPUT))?;
     let id = input
         .file_stem()
         .and_then(|s| s.to_str())
@@ -172,7 +172,7 @@ fn run_piece(
     };
     let pack = match gpu::load_pack(&textures, cli.pack.as_deref()) {
         Ok(p) => p,
-        Err(e) => return fail(Diagnostic::error(DW_RENDER, e), json, exit::RENDER),
+        Err(e) => return fail(Diagnostic::new(DW_RENDER, e), json, exit::RENDER),
     };
     match render_piece(input, out, &pack, &views, cli.size, json) {
         Ok(r) => {
@@ -274,7 +274,7 @@ fn render_piece(
     json: bool,
 ) -> Result<PieceResult, (Diagnostic, u8)> {
     let (piece, meta_path) = tileset::load_piece(input)
-        .map_err(|e| (Diagnostic::error(DW_INPUT, e.to_string()), exit::INPUT))?;
+        .map_err(|e| (Diagnostic::new(DW_INPUT, e.to_string()), exit::INPUT))?;
     if let tileset::PieceInput::Zone { tiles, grid, .. } = &piece {
         eprintln!(
             "{}: assembled {tiles} tile(s) in a {}x{}x{} grid into one scene",
@@ -285,8 +285,8 @@ fn render_piece(
         );
     }
     let st = piece.structure();
-    let meta = PrefabMeta::at_path(&meta_path)
-        .map_err(|e| (Diagnostic::error(DW_INPUT, e), exit::INPUT))?;
+    let meta =
+        PrefabMeta::at_path(&meta_path).map_err(|e| (Diagnostic::new(DW_INPUT, e), exit::INPUT))?;
 
     let mut plan = shots::plan_piece(st, meta.as_ref(), views).map_err(|d| (d, exit::INPUT))?;
     for d in &plan.diagnostics {
@@ -297,7 +297,7 @@ fn render_piece(
     let mut empty: Vec<Diagnostic> = Vec::new();
     std::fs::create_dir_all(out).map_err(|e| {
         (
-            Diagnostic::error(DW_OUTPUT, format!("mkdir {}: {e}", out.display())),
+            Diagnostic::new(DW_OUTPUT, format!("mkdir {}: {e}", out.display())),
             exit::OUTPUT,
         )
     })?;
@@ -318,11 +318,11 @@ fn render_piece(
             Some(y) => gpu::render_structure_from(st, pack, y, &params),
             None => gpu::render_structure(st, pack, shot.cutaway, &params),
         }
-        .map_err(|e| (Diagnostic::error(DW_RENDER, e), exit::RENDER))?;
+        .map_err(|e| (Diagnostic::new(DW_RENDER, e), exit::RENDER))?;
         // Advisory only: note a placeholder in a per-piece render (the gate is
         // the enforcing command).
         if let Some(m) = detect::scan_default(&frame.rgba, frame.width, frame.height) {
-            Diagnostic::warning(
+            Diagnostic::new(
                 DW_MISSING_TEXTURE_NOTE,
                 format!(
                     "{stem}/{}: missing-texture pixels ({} px)",
@@ -351,7 +351,7 @@ fn render_piece(
     let manifest = out.join(format!("{stem}-shots.json"));
     std::fs::write(&manifest, shot_manifest(stem, &st.size, &plan)?).map_err(|e| {
         (
-            Diagnostic::error(DW_OUTPUT, format!("write {}: {e}", manifest.display())),
+            Diagnostic::new(DW_OUTPUT, format!("write {}: {e}", manifest.display())),
             exit::OUTPUT,
         )
     })?;
@@ -480,7 +480,7 @@ fn shot_manifest(
     });
     let mut bytes = serde_json::to_vec_pretty(&doc).map_err(|e| {
         (
-            Diagnostic::error(DW_OUTPUT, format!("serialize shot manifest: {e}")),
+            Diagnostic::new(DW_OUTPUT, format!("serialize shot manifest: {e}")),
             exit::INTERNAL,
         )
     })?;
@@ -503,7 +503,7 @@ fn run_batch(
         Ok(e) => e,
         Err(e) => {
             return fail(
-                Diagnostic::error(DW_INPUT, format!("read dir {}: {e}", dir.display())),
+                Diagnostic::new(DW_INPUT, format!("read dir {}: {e}", dir.display())),
                 json,
                 exit::INPUT,
             );
@@ -533,7 +533,7 @@ fn run_batch(
             }
             // An ordinary prefab's metadata: its `.nbt` renders on its own.
             Ok(None) => {}
-            Err(e) => return fail(Diagnostic::error(DW_INPUT, e), json, exit::INPUT),
+            Err(e) => return fail(Diagnostic::new(DW_INPUT, e), json, exit::INPUT),
         }
     }
 
@@ -564,7 +564,7 @@ fn run_batch(
     };
     let pack = match gpu::load_pack(&textures, cli.pack.as_deref()) {
         Ok(p) => p,
-        Err(e) => return fail(Diagnostic::error(DW_RENDER, e), json, exit::RENDER),
+        Err(e) => return fail(Diagnostic::new(DW_RENDER, e), json, exit::RENDER),
     };
 
     let mut total = 0usize;
@@ -597,7 +597,7 @@ fn run_fidelity_gate(out: Option<&Path>, cli: &RenderArgs, json: bool) -> ExitCo
     };
     let pack = match gpu::load_pack(&textures, cli.pack.as_deref()) {
         Ok(p) => p,
-        Err(e) => return fail(Diagnostic::error(DW_RENDER, e), json, exit::RENDER),
+        Err(e) => return fail(Diagnostic::new(DW_RENDER, e), json, exit::RENDER),
     };
     let st = fidelity::fixture_structure();
     // A three-quarter view that shows every showcase block's faces.
@@ -613,13 +613,13 @@ fn run_fidelity_gate(out: Option<&Path>, cli: &RenderArgs, json: bool) -> ExitCo
     };
     let frame = match gpu::render_structure(&st, &pack, false, &params) {
         Ok(f) => f,
-        Err(e) => return fail(Diagnostic::error(DW_RENDER, e), json, exit::RENDER),
+        Err(e) => return fail(Diagnostic::new(DW_RENDER, e), json, exit::RENDER),
     };
     if let Some(dir) = out
         && let Err((d, code)) = (|| {
             std::fs::create_dir_all(dir).map_err(|e| {
                 (
-                    Diagnostic::error(DW_OUTPUT, format!("mkdir {}: {e}", dir.display())),
+                    Diagnostic::new(DW_OUTPUT, format!("mkdir {}: {e}", dir.display())),
                     exit::OUTPUT,
                 )
             })?;
@@ -630,7 +630,7 @@ fn run_fidelity_gate(out: Option<&Path>, cli: &RenderArgs, json: bool) -> ExitCo
     }
     match detect::scan_default(&frame.rgba, frame.width, frame.height) {
         Some(m) => {
-            let d = Diagnostic::error(
+            let d = Diagnostic::new(
                 DW_MISSING_TEXTURE,
                 format!(
                     "fidelity gate FAILED: missing-texture (magenta) placeholder detected \
@@ -658,13 +658,13 @@ fn save_png(frame: &gpu::Frame, path: &Path) -> Result<(), (Diagnostic, u8)> {
     let img = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba.clone())
         .ok_or_else(|| {
             (
-                Diagnostic::error(DW_OUTPUT, "frame buffer size mismatch"),
+                Diagnostic::new(DW_OUTPUT, "frame buffer size mismatch"),
                 exit::INTERNAL,
             )
         })?;
     img.save(path).map_err(|e| {
         (
-            Diagnostic::error(DW_OUTPUT, format!("save {}: {e}", path.display())),
+            Diagnostic::new(DW_OUTPUT, format!("save {}: {e}", path.display())),
             exit::OUTPUT,
         )
     })

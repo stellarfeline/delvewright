@@ -288,7 +288,7 @@ pub fn judge(
                     .join(", ")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_PART_NOT_BUILT,
             STAGE,
             at.clone(),
@@ -302,7 +302,7 @@ pub fn judge(
     for p in &b.parts {
         let (id, use_) = (&p.part.id, &p.part.r#use);
         if p.regions.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PART_NOT_BUILT,
                 STAGE,
                 at.clone(),
@@ -326,7 +326,7 @@ pub fn judge(
             if is_walked(p, walked) {
                 n.walked += 1;
             } else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_PART_NOT_BUILT,
                     STAGE,
                     at.clone(),
@@ -346,7 +346,7 @@ pub fn judge(
             }
         }
         if !p.in_size() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PART_NOT_BUILT,
                 STAGE,
                 at.clone(),
