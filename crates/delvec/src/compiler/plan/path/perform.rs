@@ -1761,6 +1761,45 @@ mod tests {
         assert_eq!(ok.unwrap(), [5.0, 65.5, 4.5]);
     }
 
+    /// `DW0426` for a press no stance of the walk makes (the press proof of
+    /// a path, [`Ctx::relocated`]): another body takes the click first, or
+    /// nothing of the target is in reach — the message names the press, the
+    /// stance tried and what its click meets.
+    #[test]
+    fn a_press_no_stance_makes_is_dw0426() {
+        use crate::compiler::click::{BoxOwner, Eye, Target, Thing, Verdict};
+        let world =
+            crate::compiler::nav::World::from_solid_cells((0..9).map(|x| [x, 64, 4]).collect());
+        let taken = Resolved {
+            kind: "interact",
+            target: Target::block([5, 65, 4]),
+            world: None,
+            eye: Eye::Foot([3, 65, 4]),
+            stand: Some([3, 65, 4]),
+            aboard: None,
+            verdict: Verdict::Taken {
+                aim: [5.5, 65.5, 4.5],
+                by: Some(Thing::Box {
+                    tag: "dw_npc_b".into(),
+                    owner: BoxOwner::Dialogue,
+                }),
+            },
+            strike: false,
+        };
+        let f = unmade("step 4 of `critical-path` (interact)", &taken, &world);
+        assert_eq!(f.code, crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE);
+        for want in ["step 4", "[3, 65, 4]", "dw_npc_b", "cannot make this press"] {
+            assert!(f.message.contains(want), "{want}: {}", f.message);
+        }
+        let far = Resolved {
+            verdict: Verdict::OutOfReach,
+            ..taken
+        };
+        let f = unmade("step 4 of `critical-path` (interact)", &far, &world);
+        assert_eq!(f.code, crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE);
+        assert!(f.message.contains("within 4.5 blocks"), "{}", f.message);
+    }
+
     /// `DW1179`'s arm of the face rule (spec-0150 §2.1): the press's own proof
     /// passed, and from its stance no face of the block a use takes effect on
     /// is met — a floor bell clicked from beside its axis. The message names
