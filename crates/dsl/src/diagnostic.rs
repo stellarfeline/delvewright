@@ -266,6 +266,15 @@ pub fn kind_of(code: &str) -> Option<Kind> {
     by_code().get(code).map(|d| d.kind)
 }
 
+/// **The [`DwCode`] a code string declares, a bare code's included**: a
+/// bare code (a verb's own, with its own exit table) is given the build
+/// tier, the tier a refusal on the bench ends at.
+pub fn code_on_bench(code: &str) -> Option<DwCode> {
+    by_code()
+        .get(code)
+        .map(|d| DwCode::new(d.code, d.tier.unwrap_or(ExitTier::Build), d.kind))
+}
+
 /// **The [`DwCode`] a code string declares**, with its tier and kind, read
 /// from the registry. `None` for a string no declaration spells, and for a
 /// bare code, which has no tier.

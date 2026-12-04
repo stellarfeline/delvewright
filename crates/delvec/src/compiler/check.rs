@@ -1457,7 +1457,7 @@ impl<'s> Checks<'s> {
         }
         match refused.first() {
             Some(d) => {
-                let code = delvewright_dsl::diagnostic::code_of(&d.code)
+                let code = delvewright_dsl::diagnostic::code_on_bench(&d.code)
                     .unwrap_or_else(|| panic!("`{}` is not a declared code", d.code));
                 Err(BuildFailure::Diagnostic {
                     code,
@@ -1506,7 +1506,7 @@ impl<'s> Checks<'s> {
             crate::compiler::notes::say(line);
         }
         for (code, n) in y.judged {
-            let code = delvewright_dsl::diagnostic::code_of(&code)
+            let code = delvewright_dsl::diagnostic::code_on_bench(&code)
                 .unwrap_or_else(|| panic!("a kept count names `{code}`, no declared code"));
             self.craft.judged(code, n);
         }

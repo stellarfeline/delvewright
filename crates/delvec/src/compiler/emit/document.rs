@@ -179,7 +179,7 @@ check!(
     D_SEATING,
     "document/seating",
     d_seating,
-    ["DW0344", "DW0886", "DW0887", "DW0888"]
+    ["DW0344", "DW0885", "DW0886", "DW0887", "DW0888"]
 );
 check!(
     D_GUARANTEE,
