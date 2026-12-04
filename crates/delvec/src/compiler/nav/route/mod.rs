@@ -635,6 +635,14 @@ pub(in crate::compiler::nav) fn positions_of(
                 shots.and_then(|m| m.get(objective_id.as_str())).copied()
             }
             Step::When { of, .. } => shots.and_then(|m| m.get(of.id())).copied(),
+            // A `collect` got by a use on a body is made from the stance the
+            // click question finds for the use (`nav::gathered_stances`).
+            Step::Collect {
+                objective_id,
+                gathered: true,
+                dropped: None,
+                ..
+            } => shots.and_then(|m| m.get(objective_id.as_str())).copied(),
             _ => None,
         };
         if let Some(pos) = loosed.or_else(|| step.pos()) {

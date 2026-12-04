@@ -328,8 +328,210 @@ pub fn fix_stances<'p>(
         // the step has a stand: that one is pressed from the stand.
         let entries = entry_stances(plan, world, &m);
         m.extend(entries);
+        // A `collect` got by a use on a body is made from the stance the
+        // click question finds for that use ([`gathered_stances`]).
+        let gathers = gathered_stances(plan, world, &m);
+        m.extend(gathers);
         m
     })
+}
+
+/// **Where each `collect` got by a use on a body is made from**, keyed by
+/// its objective id: the stance [`crate::compiler::click::stance`] finds for
+/// a use on the body ([`crate::compiler::click::gathered_target`]) with
+/// nothing else standing — the one question the export asks of the press
+/// (`plan::perform`) — nearest the collect's anchor, among the cells of the
+/// leg the route proof walks into the step, else of the walk from every cell
+/// the path stands the party in ([`ActDomain::stance`]), else of the walk a
+/// holder's stance is chosen in, rooted at every placed anchor
+/// ([`crate::compiler::holders::stance_walk`]): a collect the critical path
+/// does not walk is made where a branch's walk reaches it. A collect with
+/// none is left out, for [`check_gathered`] to name (`DW0426`).
+pub fn gathered_stances(
+    plan: &Plan,
+    world: &World,
+    stances: &std::collections::BTreeMap<String, [i32; 3]>,
+) -> std::collections::BTreeMap<String, [i32; 3]> {
+    let mut out = std::collections::BTreeMap::new();
+    let rows = gathered_uses(plan);
+    if rows.is_empty() {
+        return out;
+    }
+    let domain = ActDomain::new(plan, world, stances, &|_| true);
+    let mut anchored: Option<BTreeSet<[i32; 3]>> = None;
+    for g in rows {
+        let pick =
+            |w: &World, walk: &BTreeSet<[i32; 3]>| gathered_stance(w, walk, &g.target, g.near);
+        let found = domain.stance(plan, world, g.step, pick).or_else(|| {
+            let walk =
+                anchored.get_or_insert_with(|| crate::compiler::holders::stance_walk(plan, world));
+            pick(world, walk)
+        });
+        if let Some(c) = found {
+            out.insert(g.objective, c);
+        }
+    }
+    out
+}
+
+/// **The stance a use on `target` is made from**, among `walk`, nearest
+/// `near`: [`crate::compiler::click::stance`] for a use with nothing else
+/// standing — the one question, asked as the export asks it of the press.
+/// `None` when no cell of `walk` makes it.
+pub fn gathered_stance(
+    world: &World,
+    walk: &BTreeSet<[i32; 3]>,
+    target: &crate::compiler::click::Target,
+    near: [i32; 3],
+) -> Option<[i32; 3]> {
+    crate::compiler::click::stance(
+        &crate::compiler::click::Scene::new(world),
+        target,
+        crate::compiler::click::Input::Use,
+        walk,
+        near,
+    )
+    .ok()
+    .map(|c| c.stance)
+}
+
+/// One `collect` got by a use on a body: its objective, the critical-path
+/// step that walks it, the cell its stance is chosen nearest, and the body.
+#[derive(Clone, Debug)]
+pub struct GatheredUse {
+    /// The objective id.
+    pub objective: String,
+    /// The actor the use is made on.
+    pub actor: String,
+    /// The item the use takes, in the hand.
+    pub tool: &'static str,
+    /// Its step on the critical path, where that path walks it.
+    pub step: Option<usize>,
+    /// The collect's own cell (its anchor), or the body's feet cell where no
+    /// step of the critical path places it.
+    pub near: [i32; 3],
+    /// The body the use is made on, as the click question aims at it.
+    pub target: crate::compiler::click::Target,
+}
+
+/// **Every `collect` got by a use on a body**, in the order the uses are
+/// owed ([`crate::compiler::bodies::owed_uses`]), each objective once, aimed
+/// at the body [`crate::compiler::click::gathered_target`] names.
+pub fn gathered_uses(plan: &Plan) -> Vec<GatheredUse> {
+    use crate::compiler::plan::Step;
+    let standing = crate::compiler::click::standing(plan);
+    let mut out: Vec<GatheredUse> = Vec::new();
+    for u in crate::compiler::bodies::owed_uses(plan.campaign) {
+        if out.iter().any(|g| g.objective == u.objective) {
+            continue;
+        }
+        let Some((target, _)) =
+            crate::compiler::click::gathered_target(plan, &standing, u.objective)
+        else {
+            continue;
+        };
+        let step = plan.critical_path.iter().position(|s| {
+            matches!(s, Step::Collect { objective_id, gathered: true, dropped: None, .. }
+                if objective_id == u.objective)
+        });
+        let near = step
+            .and_then(|i| plan.critical_path[i].pos())
+            .unwrap_or_else(|| target.bx.lo.map(|v| v.floor() as i32));
+        out.push(GatheredUse {
+            objective: u.objective.to_string(),
+            actor: u.actor.id.as_str().to_string(),
+            tool: u.tool,
+            step,
+            near,
+            target,
+        });
+    }
+    out
+}
+
+/// What the gathered-use proof judged: every `collect` got by a use on a
+/// body, and the stance each is made from.
+#[derive(Clone, Debug, Default)]
+pub struct GatheredBinding {
+    /// `(objective, actor, stance, eye-to-box distance)` per collect judged.
+    pub rows: Vec<(String, String, [i32; 3], f64)>,
+}
+
+impl GatheredBinding {
+    /// The binding line, zeroes included.
+    pub fn line(&self) -> String {
+        let rows: Vec<String> = self
+            .rows
+            .iter()
+            .map(|(o, a, s, d)| format!("`{o}` on `{a}` from {s:?} ({d:.2} block(s))"))
+            .collect();
+        format!(
+            "gathered uses (DW0426): {} collect(s) got by a use on a body, each made from a \
+             stance the click question meets{}{}",
+            self.rows.len(),
+            if rows.is_empty() { "" } else { ": " },
+            rows.join("; ")
+        )
+    }
+}
+
+/// **The gathered-use proof** over the build's final world: every `collect`
+/// got by a use on a body has a stance a use on the body meets from
+/// ([`gathered_stances`]), else `DW0426` naming the collect, the body, the
+/// reach and the walkable cell whose eye comes nearest it.
+pub fn check_gathered(plan: &Plan, world: &World) -> Result<GatheredBinding, Failure> {
+    use crate::compiler::click::{Eye, eye_gap};
+    let fixed = fix_stances(plan, world);
+    let mut b = GatheredBinding::default();
+    let mut walk: Option<BTreeSet<[i32; 3]>> = None;
+    for g in gathered_uses(plan) {
+        let reach = g.target.reach();
+        let Some(stance) = fixed.get(&g.objective).copied() else {
+            let walk = walk.get_or_insert_with(|| {
+                let mut w = crate::compiler::holders::stance_walk(plan, world);
+                w.extend(start_walk(plan, world));
+                w
+            });
+            let nearest = walk
+                .iter()
+                .filter(|c| world.is_standable(**c))
+                .map(|c| (eye_gap(world, Eye::Foot(*c), &g.target.bx), *c))
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let nearest = nearest.map_or_else(
+                || "no cell the party walks to".to_string(),
+                |(d, c)| format!("the cell whose eye comes nearest it is {c:?}, {d:.2} blocks off"),
+            );
+            return Err(Failure {
+                code: crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE,
+                message: format!(
+                    "`collect` objective `{}` is got by a use with `{}` on the body of `{}`, and \
+                     no cell the party walks to makes that use: none has its eye within {reach} \
+                     blocks (the entity reach) of the body's box {:?}..{:?} along a line no \
+                     block stops; {nearest}. A player cannot make this press. Prescription: \
+                     move the body's mark within reach of a cell the party stands on — beside \
+                     the rim of its pond, at the edge of its pen — or give the party footing \
+                     within reach of where it stands",
+                    g.objective,
+                    g.tool,
+                    g.actor,
+                    round3(g.target.bx.lo),
+                    round3(g.target.bx.hi),
+                ),
+            });
+        };
+        b.rows.push((
+            g.objective,
+            g.actor,
+            stance,
+            eye_gap(world, Eye::Foot(stance), &g.target.bx),
+        ));
+    }
+    Ok(b)
+}
+
+/// A point to a thousandth, for a message.
+fn round3(p: [f64; 3]) -> [f64; 3] {
+    p.map(|v| (v * 1000.0).round() / 1000.0)
 }
 
 /// **Where each block a `when` step sets is set from** (spec-0148 §7.2),

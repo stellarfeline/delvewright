@@ -3453,7 +3453,11 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   holds `item`, acquires a body of kind `on` near `pos` through the crosshair
   ray from a stance the step allows (`harness/src/crosshair.ts`), and
   right-clicks it; a box standing over the body takes the ray and the step fails
-  naming both. A gathered step with no `use` is handed its item by command, and
+  naming both. The route proof's leg into such a step ends at the stance the
+  click question finds for the use (`nav::gathered_stances`, nearest `pos`,
+  over the leg's walk, else the path's, else the walk rooted at every anchor),
+  and a collect with none is `DW0426` (`nav::check_gathered`, its binding
+  printed as `gathered uses (DW0426): …`). A gathered step with no `use` is handed its item by command, and
   the run prints `[collect] gathered acts: P performed; handed, not performed:
   N of M` and carries the count in its `PASSED` line. **A `kill` step may
   carry `unattended`** (format 13): the triggers this path has not performed by that step (a trigger it performs later is still listed: a body may fire it first) whose

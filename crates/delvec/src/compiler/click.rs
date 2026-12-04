@@ -985,24 +985,43 @@ pub fn press_target(
             gathered: true,
             dropped: None,
             ..
-        } => {
-            let u = crate::compiler::bodies::owed_uses(plan.campaign)
-                .into_iter()
-                .find(|u| u.objective == objective_id)?;
-            standing
-                .iter()
-                .find(|t| t.thing == Thing::Body(u.actor.id.as_str().to_string()))
-                .cloned()
-                .map(|b| {
-                    (
-                        "collect",
-                        b,
-                        Some(crate::compiler::bodies::answer_box_tag(u.actor.id.as_str())),
-                    )
-                })
-        }
+        } => gathered_target(plan, standing, objective_id)
+            .map(|(b, aside)| ("collect", b, Some(aside))),
         _ => None,
     }
+}
+
+/// **What a `collect` got by a use on a body is aimed at** — the body of the
+/// first actor its use is owed on ([`crate::compiler::bodies::owed_uses`]),
+/// as `standing` stands it — and the tag of the answer box that steps aside
+/// while the collect is open. The one answer [`press_target`] gives the
+/// export and the route proof's stance for the collect is chosen by
+/// (`nav::fix_stances`). `None` for a collect no use on a body is owed.
+pub fn gathered_target(
+    plan: &crate::compiler::plan::Plan<'_>,
+    standing: &[Target],
+    objective: &str,
+) -> Option<(Target, String)> {
+    let u = crate::compiler::bodies::owed_uses(plan.campaign)
+        .into_iter()
+        .find(|u| u.objective == objective)?;
+    standing
+        .iter()
+        .find(|t| t.thing == Thing::Body(u.actor.id.as_str().to_string()))
+        .cloned()
+        .map(|b| {
+            (
+                b,
+                crate::compiler::bodies::answer_box_tag(u.actor.id.as_str()),
+            )
+        })
+}
+
+/// **How far the eye in `cell` is from the nearest point of `bx`**, in
+/// blocks: the measure a reach is held to ([`meets`]), for a refusal that
+/// names how far out of reach the nearest stance is.
+pub fn eye_gap(world: &World, eye: Eye, bx: &BodyBox) -> f64 {
+    gap(eye.point(world), bx)
 }
 
 /// **What the click question answered of the presses the paths perform**
@@ -1129,13 +1148,18 @@ pub fn agreement(
 /// (`Player.isWithinBlockInteractionRange`, `isWithinEntityInteractionRange`:
 /// the eye to the target's box).
 fn within(eye: [f64; 3], bx: &BodyBox, reach: f64) -> bool {
+    gap(eye, bx) <= reach
+}
+
+/// The distance from `eye` to the nearest point of `bx`.
+fn gap(eye: [f64; 3], bx: &BodyBox) -> f64 {
     let gap = |e: f64, lo: f64, hi: f64| (lo - e).max(e - hi).max(0.0);
     let d = [
         gap(eye[0], bx.lo[0], bx.hi[0]),
         gap(eye[1], bx.lo[1], bx.hi[1]),
         gap(eye[2], bx.lo[2], bx.hi[2]),
     ];
-    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() <= reach
+    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
 }
 
 /// The points of `bx` a click is aimed at, in the order they are tried: the

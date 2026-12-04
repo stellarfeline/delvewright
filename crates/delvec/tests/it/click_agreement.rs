@@ -416,3 +416,77 @@ fn every_press_consumer_agrees_with_the_face_rule() {
         "both answers bound: {met} met, {none} with none"
     );
 }
+
+/// **A `collect` got by a use on a body is made where the click question
+/// makes it** (`DW0426`): the stance the route proof walks the collect's leg
+/// to ([`nav::gathered_stance`]) is a cell from which `click::meets` meets the
+/// body — the question the export asks of the press from the leg's end — and
+/// where it finds none, no standable cell of the walk outside the body's own
+/// cells meets it. Cases: the hall's worlds, with a pond of one or two
+/// courses cut under a body of an axolotl's size (0.75 x 0.42) and the floor
+/// raised round it, the collect's anchor at the body's own cell.
+#[test]
+fn a_gathered_stance_agrees_with_the_click_question() {
+    let mut g = Lcg(0x5eed_0426);
+    let (mut found, mut none, mut asked) = (0usize, 0usize, 0usize);
+    for _ in 0..CASES {
+        let mut solid = cells(&mut g);
+        // The body's cell, and a bank raised round it `high` courses, with
+        // a pond of `r` cells each way cut into it at the body's level.
+        let (bx_, bz) = (g.below(8) + 2, g.below(8) + 2);
+        let high = g.below(3);
+        let r = g.below(3);
+        for x in bx_ - r - 1..=bx_ + r + 1 {
+            for z in bz - r - 1..=bz + r + 1 {
+                let pond = (x - bx_).abs() <= r && (z - bz).abs() <= r;
+                for y in 65..65 + high {
+                    if !pond && (0..12).contains(&x) && (0..12).contains(&z) {
+                        solid.insert([x, y, z]);
+                    }
+                }
+            }
+        }
+        for y in 65..68 {
+            solid.remove(&[bx_, y, bz]);
+        }
+        let w = World::from_solid_cells(solid);
+        let walk = w.walk_region(&[[0, 65, 0], [11, 65, 11], [0, 65, 11], [11, 65, 0]]);
+        let body = BodyBox {
+            lo: [f64::from(bx_) + 0.125, 65.0, f64::from(bz) + 0.125],
+            hi: [f64::from(bx_) + 0.875, 65.42, f64::from(bz) + 0.875],
+        };
+        let target = entity(body);
+        let empty = Scene::new(&w);
+        let near = [bx_, 65, bz];
+        match nav::gathered_stance(&w, &walk, &target, near) {
+            Some(s) => {
+                found += 1;
+                asked += 1;
+                assert!(
+                    click::meets(&empty, Eye::Foot(s), &target, Input::Use).meets(),
+                    "the collect's stance {s:?} is not a click the question meets on {body:?}"
+                );
+                assert!(walk.contains(&s) && w.is_standable(s), "{s:?} is walked");
+            }
+            None => {
+                none += 1;
+                let own: BTreeSet<[i32; 3]> = body.cells().into_iter().collect();
+                for c in &walk {
+                    if own.contains(c) || !w.is_standable(*c) {
+                        continue;
+                    }
+                    asked += 1;
+                    assert!(
+                        !click::meets(&empty, Eye::Foot(*c), &target, Input::Use).meets(),
+                        "no collect stance, and {c:?} meets {body:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(found > 0 && none > 0, "{found} found, {none} none");
+    eprintln!(
+        "click agreement (gathered): {CASES} bodies, {found} with a stance, {none} with none, \
+         {asked} stance(s) asked"
+    );
+}

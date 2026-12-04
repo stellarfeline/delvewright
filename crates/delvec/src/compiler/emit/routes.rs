@@ -1237,6 +1237,16 @@ pub(super) fn prove_world(
                         }
                     })?;
                     crate::note!("{}", areas.line());
+                    // A `collect` got by a use on a body owes a stance the
+                    // use meets the body from (`DW0426`).
+                    let gathered =
+                        crate::compiler::nav::check_gathered(plan, world).map_err(|f| {
+                            BuildFailure::Diagnostic {
+                                code: f.code,
+                                message: f.message,
+                            }
+                        })?;
+                    crate::note!("{}", gathered.line());
                 }
                 // spec-0134 §1: a census's bodies reach their box (`DW1089`).
                 {
