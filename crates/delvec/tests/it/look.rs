@@ -327,113 +327,164 @@ const UNDERIVABLE_FIXTURE: (&str, &str, &str) = (
     "and nothing bounds where it may go",
 );
 
-/// **Criteria 5 and 6 over the gallery's refusal probes**: every probe under
-/// `gallery/probes/` — the primary plus one declared edit the engine must
-/// refuse — materialised by `tools/ci/gallery_domain.py`, the one authority on
-/// what a point is, and built `--look` against the prefab directory
-/// `tools/ci/gallery-prefabs.py` produces, as the coverage gate builds them.
-/// Each ends with success or a diagnostic's tier, never the internal one.
-/// States how many it built and how each of the rest stopped, and refuses a
-/// run that examined fewer probes than the directory holds.
-#[test]
-fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
-    let root = common::repo_root();
-    let scratch = scratch("probes");
-    let prefabs = scratch.join("prefabs");
-    let delvec = common::installed_delvec("look-probes");
-    let run = |cmd: &mut Command, what: &str| {
-        let o = cmd.output().unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert!(
-            o.status.success(),
-            "{what} exited {:?}\n{}{}",
-            o.status,
-            String::from_utf8_lossy(&o.stdout),
-            String::from_utf8_lossy(&o.stderr)
-        );
-    };
+/// The probes `names` materialised into `dest`, one directory each, by
+/// `tools/ci/gallery_domain.py` — the one authority on what a point is. Each
+/// test materialises its own, since a build writes beside its campaign.
+fn materialise_probes(dest: &Path, names: &[&str]) {
     run(
         common::python()
-            .arg(root.join("tools/ci/gallery-prefabs.py"))
-            .arg("--delvec")
-            .arg(&delvec)
-            .arg("--out")
-            .arg(&prefabs),
-        "gallery-prefabs.py",
-    );
-    let _ = std::fs::remove_file(&delvec);
-    let points = scratch.join("points");
-    run(
-        common::python()
-            .arg(root.join("tools/ci/gallery_domain.py"))
+            .arg(common::repo_root().join("tools/ci/gallery_domain.py"))
             .arg("probes")
-            .arg(&points),
+            .arg(dest)
+            .args(names),
         "materialising the probes",
     );
-    let mut probes: Vec<String> = std::fs::read_dir(root.join("gallery/probes"))
+}
+
+fn run(cmd: &mut Command, what: &str) {
+    let o = cmd.output().unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(
+        o.status.success(),
+        "{what} exited {:?}\n{}{}",
+        o.status,
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+/// Every probe under `gallery/probes/`, by name, sorted.
+fn gallery_probes() -> Vec<String> {
+    let mut probes: Vec<String> = std::fs::read_dir(common::repo_root().join("gallery/probes"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.join("probe.json").is_file())
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     probes.sort();
-    // ---- criterion 5: each derivation's shortfall, refused and counted ----
-    let mut bound: Vec<String> = Vec::new();
-    for (derivation, code, probe) in SHORTFALL_FIXTURES {
-        let campaign = points.join(probe);
-        let out = scratch.join("short-out");
-        let proven = build(&campaign, &prefabs, &out, false);
-        let plog = String::from_utf8_lossy(&proven.stderr).into_owned();
-        assert!(
-            matches!(proven.status.code(), Some(1..=3)),
-            "{derivation} ({code}): the proven build did not refuse ({:?}):\n{plog}",
-            proven.status.code()
-        );
-        let refusal = plog
-            .lines()
-            .find(|l| l.starts_with(&format!("{code} [error]")) || l.contains(&format!("{code}]")))
-            .unwrap_or_else(|| {
-                panic!("{derivation}: the proven build refused without {code}:\n{plog}")
-            })
-            .to_string();
-        let look = build(&campaign, &prefabs, &out, true);
-        let llog = String::from_utf8_lossy(&look.stderr).into_owned();
-        assert!(
-            look.status.success(),
-            "{derivation} ({code}): the look build failed ({:?}):\n{llog}",
-            look.status.code()
-        );
-        let line = llog
-            .lines()
-            .find(|l| l.starts_with("look: unproven — "))
-            .unwrap_or_else(|| panic!("{derivation}: the look build says nothing of itself"));
-        let short: usize = line
-            .split("; ")
-            .nth(1)
-            .and_then(|t| t.split(' ').next())
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(0);
-        assert!(
-            short > 0 && line.contains(&format!("{code}: ")),
-            "{derivation}: the look build did not count the {code} shortfall: `{line}`"
-        );
-        let words = line
-            .split(&format!("{code}: "))
-            .nth(1)
-            .and_then(|w| w.split(['…', ';', ')']).next())
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        assert!(
-            !words.is_empty() && refusal.contains(&words),
-            "{derivation}: the proven refusal is not the shortfall's words `{words}`: {refusal}"
-        );
-        let _ = std::fs::remove_dir_all(&out);
-        bound.push(format!("{derivation} ({code})"));
-    }
-    // A solid body whose reach nothing bounds is underivable (`DW1149`): the
-    // proven build and the look build stop with the same code, the look build
-    // writing no tree.
-    let campaign = points.join(UNDERIVABLE_FIXTURE.1);
+    probes
+}
+
+/// **Criterion 5, one fixture**: the derivation's shortfall is refused by the
+/// proven build with its code and the shortfall's words, and counted by the
+/// look build. One test a fixture, so a partition holds one cold build of the
+/// gallery rather than all of them (spec-0126 §5.4: a slow test's remedy is a
+/// split).
+fn shortfall_fixture(i: usize) {
+    let (derivation, code, probe) = SHORTFALL_FIXTURES[i];
+    let prefabs = common::gallery_prefabs_full();
+    let scratch = scratch(&format!("shortfall-{i}"));
+    materialise_probes(&scratch.join("points"), &[probe]);
+    let campaign = scratch.join("points").join(probe);
+    let out = scratch.join("out");
+    let proven = build(&campaign, &prefabs, &out, false);
+    let plog = String::from_utf8_lossy(&proven.stderr).into_owned();
+    assert!(
+        matches!(proven.status.code(), Some(1..=3)),
+        "{derivation} ({code}): the proven build did not refuse ({:?}):\n{plog}",
+        proven.status.code()
+    );
+    let refusal = plog
+        .lines()
+        .find(|l| l.starts_with(&format!("{code} [error]")) || l.contains(&format!("{code}]")))
+        .unwrap_or_else(|| panic!("{derivation}: the proven build refused without {code}:\n{plog}"))
+        .to_string();
+    let look = build(&campaign, &prefabs, &out, true);
+    let llog = String::from_utf8_lossy(&look.stderr).into_owned();
+    assert!(
+        look.status.success(),
+        "{derivation} ({code}): the look build failed ({:?}):\n{llog}",
+        look.status.code()
+    );
+    let line = llog
+        .lines()
+        .find(|l| l.starts_with("look: unproven — "))
+        .unwrap_or_else(|| panic!("{derivation}: the look build says nothing of itself"));
+    let short: usize = line
+        .split("; ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    assert!(
+        short > 0 && line.contains(&format!("{code}: ")),
+        "{derivation}: the look build did not count the {code} shortfall: `{line}`"
+    );
+    let words = line
+        .split(&format!("{code}: "))
+        .nth(1)
+        .and_then(|w| w.split(['…', ';', ')']).next())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    assert!(
+        !words.is_empty() && refusal.contains(&words),
+        "{derivation}: the proven refusal is not the shortfall's words `{words}`: {refusal}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+    eprintln!(
+        "shortfall binding (gallery): {derivation} ({code}) on `{probe}`, refused by the proven \
+         build with its code and counted by the look build ({short} shortfall(s))"
+    );
+}
+
+/// One test for each row of [`SHORTFALL_FIXTURES`], by its index; the count is
+/// held to the table by [`every_shortfall_fixture_has_its_test`].
+macro_rules! shortfall_tests {
+    ($($name:ident = $i:expr),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                shortfall_fixture($i);
+            }
+        )*
+        const SHORTFALL_TESTS: &[usize] = &[$($i),*];
+    };
+}
+
+shortfall_tests! {
+    a_gallery_shortfall_is_refused_where_it_was_00 = 0,
+    a_gallery_shortfall_is_refused_where_it_was_01 = 1,
+    a_gallery_shortfall_is_refused_where_it_was_02 = 2,
+    a_gallery_shortfall_is_refused_where_it_was_03 = 3,
+    a_gallery_shortfall_is_refused_where_it_was_04 = 4,
+    a_gallery_shortfall_is_refused_where_it_was_05 = 5,
+    a_gallery_shortfall_is_refused_where_it_was_06 = 6,
+    a_gallery_shortfall_is_refused_where_it_was_07 = 7,
+    a_gallery_shortfall_is_refused_where_it_was_08 = 8,
+    a_gallery_shortfall_is_refused_where_it_was_09 = 9,
+}
+
+/// **Criterion 5's binding**: every row of the table has exactly one test, so
+/// the split binds every derivation the table names.
+#[test]
+fn every_shortfall_fixture_has_its_test() {
+    let mut held: Vec<usize> = SHORTFALL_TESTS.to_vec();
+    held.sort_unstable();
+    assert_eq!(
+        held,
+        (0..SHORTFALL_FIXTURES.len()).collect::<Vec<_>>(),
+        "a shortfall fixture with no test, or a test with no fixture"
+    );
+    let derivations: BTreeMap<&str, ()> = SHORTFALL_FIXTURES
+        .iter()
+        .map(|(d, _, _)| (*d, ()))
+        .collect();
+    eprintln!(
+        "shortfall binding (gallery): {} derivation(s) bound by {} fixture(s), one test each",
+        derivations.len(),
+        SHORTFALL_FIXTURES.len()
+    );
+}
+
+/// A solid body whose reach nothing bounds is underivable (`DW1149`): the
+/// proven build and the look build stop with the same code, the look build
+/// writing no tree.
+#[test]
+fn an_underivable_gallery_input_stops_in_every_mode() {
+    let prefabs = common::gallery_prefabs_full();
+    let scratch = scratch("underivable");
+    materialise_probes(&scratch.join("points"), &[UNDERIVABLE_FIXTURE.1]);
+    let campaign = scratch.join("points").join(UNDERIVABLE_FIXTURE.1);
     let out = scratch.join("underivable-out");
     for look in [false, true] {
         let o = build(&campaign, &prefabs, &out, look);
@@ -452,23 +503,41 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
         !out.join("manifest.json").exists(),
         "an underivable input writes no tree"
     );
-    let derivations: BTreeMap<&str, ()> = SHORTFALL_FIXTURES
-        .iter()
-        .map(|(d, _, _)| (*d, ()))
-        .collect();
-    eprintln!(
-        "shortfall binding (gallery): {} derivation(s) bound by {} fixture(s), each refused by \
-         the proven build with its code and counted by the look build: {}",
-        derivations.len(),
-        bound.len(),
-        bound.join(", ")
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// **Criterion 6 over the gallery's refusal probes, one shard**: the probes at
+/// positions `k − 1` modulo [`PROBE_SHARDS`] of the sorted list under
+/// `gallery/probes/` — the primary plus one declared edit the engine must
+/// refuse — materialised and built `--look` against the prefab directory the
+/// coverage gate builds them with. Each ends with success or a diagnostic's
+/// tier, never the internal one. A shard states how many it built and how each
+/// of the rest stopped, and refuses a run that examined fewer probes than its
+/// positions hold. The probes are split as the coverage gate splits them, so
+/// no partition holds the whole sweep (spec-0126 §5.4).
+fn probe_shard(k: usize) {
+    let probes = gallery_probes();
+    assert!(
+        probes.len() >= PROBE_SHARDS,
+        "the gallery holds {} probe(s), fewer than its {PROBE_SHARDS} shards",
+        probes.len()
     );
+    let mine: Vec<&str> = probes
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % PROBE_SHARDS == k - 1)
+        .map(|(_, n)| n.as_str())
+        .collect();
+    let prefabs = common::gallery_prefabs_full();
+    let scratch = scratch(&format!("probes-{k}"));
+    let points = scratch.join("points");
+    materialise_probes(&points, &mine);
     let lanes = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
         .clamp(1, 8);
     let outcomes: Vec<(String, Option<i32>, String)> = std::thread::scope(|s| {
-        let chunks: Vec<&[String]> = probes.chunks(probes.len().div_ceil(lanes).max(1)).collect();
+        let chunks: Vec<&[&str]> = mine.chunks(mine.len().div_ceil(lanes).max(1)).collect();
         let handles: Vec<_> = chunks
             .into_iter()
             .map(|chunk| {
@@ -482,7 +551,7 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
                             let _ = std::fs::remove_dir_all(&out);
                             let _ = std::fs::remove_dir_all(points.join(name));
                             (
-                                name.clone(),
+                                name.to_string(),
                                 o.status.code(),
                                 String::from_utf8_lossy(&o.stderr).into_owned(),
                             )
@@ -512,9 +581,11 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
             .count()
     };
     eprintln!(
-        "look binding (gallery probes): {} of {} probe(s) built --look — {} built, {} stopped \
-         with a validation tier, {} with an analysis tier, {} with a build tier, {} internal",
+        "look binding (gallery probes, shard {k} of {PROBE_SHARDS}): {} of {} probe(s) at this \
+         shard's positions, of {} in the gallery, built --look — {} built, {} stopped with a \
+         validation tier, {} with an analysis tier, {} with a build tier, {} internal",
         outcomes.len(),
+        mine.len(),
         probes.len(),
         by(0),
         by(1),
@@ -528,6 +599,64 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
         internal.len(),
         internal.join("\n")
     );
-    assert_eq!(outcomes.len(), probes.len(), "every probe is examined");
+    assert_eq!(
+        outcomes.len(),
+        mine.len(),
+        "every probe of the shard is examined"
+    );
+    assert!(!mine.is_empty(), "shard {k} holds no probe");
+}
+
+/// One test for each shard of the probe sweep, by its number from one; the
+/// shards are held to [`PROBE_SHARDS`] by
+/// [`the_probe_shards_cover_every_probe_once`].
+macro_rules! probe_shards {
+    ($($name:ident = $k:expr),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                probe_shard($k);
+            }
+        )*
+        const PROBE_SHARD_TESTS: &[usize] = &[$($k),*];
+    };
+}
+
+/// How many shards the probe sweep is split into.
+const PROBE_SHARDS: usize = 12;
+
+probe_shards! {
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_01_of_12 = 1,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_02_of_12 = 2,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_03_of_12 = 3,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_04_of_12 = 4,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_05_of_12 = 5,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_06_of_12 = 6,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_07_of_12 = 7,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_08_of_12 = 8,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_09_of_12 = 9,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_10_of_12 = 10,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_11_of_12 = 11,
+    no_look_build_of_a_gallery_probe_ends_in_an_internal_error_12_of_12 = 12,
+}
+
+/// **Criterion 6's binding**: the shards are exactly `1..=PROBE_SHARDS`, so
+/// every probe's position falls in one shard and no shard is missing; states
+/// the probe count the shards split.
+#[test]
+fn the_probe_shards_cover_every_probe_once() {
+    let mut held: Vec<usize> = PROBE_SHARD_TESTS.to_vec();
+    held.sort_unstable();
+    assert_eq!(
+        held,
+        (1..=PROBE_SHARDS).collect::<Vec<_>>(),
+        "a probe shard with no test, or a test with no shard"
+    );
+    let probes = gallery_probes();
     assert!(!probes.is_empty(), "the gallery holds no probe");
+    eprintln!(
+        "look binding (gallery probes): {} probe(s) split over {PROBE_SHARDS} shard test(s), one \
+         position each",
+        probes.len()
+    );
 }

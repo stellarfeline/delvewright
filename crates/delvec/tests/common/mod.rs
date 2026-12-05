@@ -458,6 +458,43 @@ pub fn gallery_primary_at(dir: &Path) -> (PathBuf, PathBuf) {
     (dir.to_path_buf(), pieces)
 }
 
+/// **The gallery's prefab directory, as the coverage gate builds the probes
+/// against it**: the directory `tools/ci/gallery-prefabs.py` produces (the
+/// generator, `delvec detail`, `delvec sculpt`), built once per run in
+/// whichever process asks first ([`built`]); the `rust fixtures` job fills it
+/// before the partitions run.
+#[allow(dead_code)]
+pub fn gallery_prefabs_full() -> PathBuf {
+    let root = repo_root();
+    built::built(
+        "gallery-prefabs-full",
+        built::Inputs::new()
+            .text("the gallery's prefab directory, as tools/ci/gallery-prefabs.py writes it")
+            .tracked(&root, "gallery")
+            .tracked(&root, "tools/ci/gallery-prefabs.py"),
+        |dir| {
+            let delvec = installed_delvec("gallery-prefabs-full");
+            let o = python()
+                .arg(root.join("tools/ci/gallery-prefabs.py"))
+                .arg("--delvec")
+                .arg(&delvec)
+                .arg("--out")
+                .arg(dir.join("prefabs"))
+                .output()
+                .expect("gallery-prefabs.py runs");
+            let _ = std::fs::remove_file(&delvec);
+            assert!(
+                o.status.success(),
+                "gallery-prefabs.py exited {:?}\n{}{}",
+                o.status,
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            );
+        },
+    )
+    .join("prefabs")
+}
+
 /// **The gallery's primary, built**, once per run in whichever process asks
 /// first ([`built`]): the output directory of `delvec build` over
 /// [`gallery_primary_at`].
