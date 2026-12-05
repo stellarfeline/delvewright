@@ -934,7 +934,7 @@ reads two links and two gathers.
 Five probes show what the engine refuses about it:
 `a-way-onward-that-fires-once` (the teleport on the cabin beat's own completion
 — a gather, `DW0311` naming it and prescribing the link), `a-lever-outside-its-own-boat`
-(the carry's volume moved onto the mezzanine, so no cell inside it reaches the tiller within the block reach, `DW0932`),
+(the tiller moved onto the broken plank, out of the deck volume's block reach, so no cell inside it pulls the tiller, `DW0932`),
 `a-tiller-pulled-from-the-hall-floor` (the cutscene moved before the carry, so the
 carry takes everyone or no one and the tiller can be pulled from the open floor,
 `DW0932`), `a-crossing-the-cutscene-undoes` (the teleport inside the cutscene,

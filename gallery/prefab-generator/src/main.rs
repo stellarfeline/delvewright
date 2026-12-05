@@ -905,9 +905,9 @@ const ANCHORS: &[Anchor] = &[
         pos: [13, FERRY_DECK_TOP_Y + 1, 21],
         facing: Some("west"),
         trigger_block: None,
-        note: "the ferry's tiller: outside the deck's volume, a floor lever the \
-               volume's east and middle columns pull within the block reach (4.5); \
-               the volume moved onto the mezzanine holds no cell a body pulls it from",
+        note: "the ferry's tiller: outside the deck's volume, a floor lever every \
+               column of the volume pulls within the block reach (4.5); moved onto \
+               the broken plank, it is out of the reach of every cell inside it",
         role: None,
     },
     Anchor {
