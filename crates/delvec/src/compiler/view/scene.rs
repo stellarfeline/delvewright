@@ -49,7 +49,7 @@ pub struct RenderPlan {
 
 /// The `sky` fact `render-plan.json` carries: the hour and the weather this
 /// delve is played at (`crate::compiler::render_plan`'s `sky_fact`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Sky {
     /// The author's spelling (`"dusk"`, or a celestial object) — the day the
     /// moon's phase is read from ([`Sky::world_time`]), never the sun.
@@ -68,7 +68,7 @@ pub struct Sky {
 /// An inclusive world box. Public because [`Horizon`] carries one: a horizon
 /// that BUILT ground has to say how far the ground reaches, and a frame loads
 /// the union of that and the layout.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, serde::Serialize)]
 pub struct Aabb {
     pub min: [i32; 3],
     pub max: [i32; 3],
@@ -81,7 +81,7 @@ pub struct Aabb {
 /// whole document, so a base the compiler states and this reader does not
 /// know refuses every plan of it by name; `tools/ci/check-whole-map-render.py`
 /// renders the panorama on every base the schema declares.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Horizon {
     /// A superflat sea. `sea_level` is the Y of the topmost generator water
@@ -144,7 +144,7 @@ pub fn chunk_rect(min: [i32; 3], max: [i32; 3]) -> ([i32; 2], [i32; 2]) {
 /// and the showcase cameras all read them here).
 pub fn parse_plan(plan_json: &[u8]) -> Result<RenderPlan, Diagnostic> {
     serde_json::from_slice(plan_json)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("parse render-plan.json: {e}")))
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("parse render-plan.json: {e}")))
 }
 
 /// The `lighting` stamp a shot may carry in `render-plan.json` (pure metadata
@@ -262,7 +262,7 @@ impl Sky {
     /// [`DW_INPUT`] naming the value it could not read.
     pub fn world_time(&self) -> Result<WorldTime, Diagnostic> {
         serde_json::from_value(self.time.clone()).map_err(|e| {
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_INPUT,
                 format!(
                     "render-plan.json states the time `{}`, which is not a time of day this \
@@ -283,7 +283,7 @@ impl Sky {
 /// than in the type, so it can say what to do about it.
 pub fn plan_sky(plan: &RenderPlan) -> Result<SceneSky, Diagnostic> {
     let sky = plan.sky.as_ref().ok_or_else(|| {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_INPUT,
             format!(
                 "render-plan.json states no `sky`, so there is no hour to put a sun at, and a \
@@ -296,7 +296,7 @@ pub fn plan_sky(plan: &RenderPlan) -> Result<SceneSky, Diagnostic> {
         )
     })?;
     let weather = sky.weather.ok_or_else(|| {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_INPUT,
             format!(
                 "render-plan.json states the hour (`{}`) but no `sky.weather`, so a rain or \

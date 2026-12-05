@@ -270,7 +270,7 @@ crate::dw_code! {
     /// compiler, which reads the path). Validation-tier (exit 1).
     /// Prescription: an entity of the steering table, or the steering item
     /// in a kit or a `give-item` before the ride.
-    pub const VEHICLE_CARRIES_NO_RIDER: DwCode = DwCode::new("DW1096", ExitTier::Build);
+    pub const VEHICLE_CARRIES_NO_RIDER: DwCode = DwCode::new("DW1096", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -281,7 +281,7 @@ crate::dw_code! {
     /// the story seats the vehicle, and no player is present when the world
     /// is built. Validation-tier (exit 1). Prescription: a count of one or
     /// more, a `spacing`, and `seated: by-story` for a count per player.
-    pub const VEHICLE_COUNT_UNSEATABLE: DwCode = DwCode::new("DW1115", ExitTier::Build);
+    pub const VEHICLE_COUNT_UNSEATABLE: DwCode = DwCode::new("DW1115", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -300,7 +300,7 @@ crate::dw_code! {
     /// Validation-tier (exit 1). Prescription: one body per seated actor, the
     /// actor's mark written as the vehicle's `at`, `move-actor` to move a
     /// seated actor, or the act given to a body on its own feet.
-    pub const RIDER_CANNOT: DwCode = DwCode::new("DW1114", ExitTier::Build);
+    pub const RIDER_CANNOT: DwCode = DwCode::new("DW1114", ExitTier::Build, Kind::Validity);
 }
 
 /// Stage-5 rider checks (spec-0135 §13): the actor a vehicle seats is a
@@ -318,7 +318,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         };
         let at = format!("/content/vehicles/{i}/rider");
         let Some(a) = q.actors.iter().find(|a| a.id.as_str() == r.as_str()) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 at,
@@ -332,7 +332,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         };
         if let Some(first) = seated.insert(r.as_str(), v.id.as_str()) {
             seated.insert(r.as_str(), first);
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RIDER_CANNOT,
                 "quests",
                 at.clone(),
@@ -344,7 +344,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if v.count.max() > 1 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RIDER_CANNOT,
                 "quests",
                 at.clone(),
@@ -359,7 +359,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
         let mark = crate::BodyRef::Actor(a).mark();
         if mark != v.at {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RIDER_CANNOT,
                 "quests",
                 at.clone(),
@@ -376,7 +376,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if let Some(ai) = q.actors.iter().position(|x| x.id == a.id)
             && a.entrance.is_some()
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RIDER_CANNOT,
                 "quests",
                 format!("/content/actors/{ai}/entrance"),
@@ -393,7 +393,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             for (qi, quest) in q.quests.iter().enumerate() {
                 for (oi, o) in quest.objectives.iter().enumerate() {
                     if o.ride().is_some_and(|id| id == &v.id) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             RIDER_CANNOT,
                             "quests",
                             format!("/content/quests/{qi}/objectives/{oi}/ride"),
@@ -416,7 +416,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 if let crate::BodyKey::Actor(a) = &k
                     && let Some(v) = vehicle_of_rider(c, a.actor.as_str())
                 {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         RIDER_CANNOT,
                         "quests",
                         path.to_string(),
@@ -437,7 +437,7 @@ fn rider_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 && let Some(k) = v.kind()
                 && k != VehicleKind::Mount
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     RIDER_CANNOT,
                     "quests",
                     path.to_string(),
@@ -499,7 +499,7 @@ pub(crate) fn vehicle_checks(
     for (i, v) in vehicles.iter().enumerate() {
         let at = |tail: &str| format!("/content/vehicles/{i}{tail}");
         if !entities.contains(&v.entity) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ENTITY_UNKNOWN,
                 "quests",
                 at("/entity"),
@@ -511,7 +511,7 @@ pub(crate) fn vehicle_checks(
             ));
         } else {
             match v.steering() {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     VEHICLE_CARRIES_NO_RIDER,
                     "quests",
                     at("/entity"),
@@ -527,7 +527,7 @@ pub(crate) fn vehicle_checks(
                     ),
                 )),
                 Some(s) if s.kind == VehicleKind::Mount && s.medium == VehicleMedium::Water => {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         VEHICLE_CARRIES_NO_RIDER,
                         "quests",
                         at("/entity"),
@@ -564,7 +564,7 @@ pub(crate) fn vehicle_checks(
                 d.push(f);
             }
             if !providers.resolvable(anchor) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     at(field),
@@ -585,7 +585,7 @@ pub(crate) fn vehicle_checks(
     for (i, v) in vehicles.iter().enumerate() {
         let at = format!("/content/vehicles/{i}/count");
         if v.count.base() == 0 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 VEHICLE_COUNT_UNSEATABLE,
                 "quests",
                 at.clone(),
@@ -597,7 +597,7 @@ pub(crate) fn vehicle_checks(
             ));
         }
         if v.count.max() > 1 && v.spacing.is_none_or(|s| s == [0, 0, 0]) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 VEHICLE_COUNT_UNSEATABLE,
                 "quests",
                 format!("/content/vehicles/{i}/spacing"),
@@ -612,7 +612,7 @@ pub(crate) fn vehicle_checks(
             ));
         }
         if v.count.scales() && v.seated == VehicleSeated::AtLoad {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 VEHICLE_COUNT_UNSEATABLE,
                 "quests",
                 at,
@@ -634,7 +634,7 @@ pub(crate) fn vehicle_checks(
             if let Some(id) = o.ride()
                 && !declared.contains(id.as_str())
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}/ride"),
@@ -652,7 +652,7 @@ pub(crate) fn vehicle_checks(
         if let Some(id) = e.vehicle_ref()
             && !declared.contains(id.as_str())
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 path.to_string(),

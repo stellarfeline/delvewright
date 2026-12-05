@@ -107,7 +107,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0450`: a body volume overlaps solid block geometry — the entity is inside
     /// a wall, at its spawn anchor or at some tick of a walked leg.
-    pub const DW_BODY_CLEARANCE: DwCode = DwCode::new("DW0450", ExitTier::Build);
+    pub const DW_BODY_CLEARANCE: DwCode = DwCode::new("DW0450", ExitTier::Build, Kind::Report(Intent::BodiesTrue));
 }
 
 delvewright_dsl::dw_code! {
@@ -115,7 +115,7 @@ delvewright_dsl::dw_code! {
     /// into one ([`MODEL_MARGIN`]), or it contains a 1.5-tall fence/wall/gate cell.
     /// Advisory: both are measurements the compiler can state honestly and cannot
     /// adjudicate.
-    pub const DW_BODY_CLEARANCE_ADVISORY: DwCode = DwCode::new("DW0451", ExitTier::Build);
+    pub const DW_BODY_CLEARANCE_ADVISORY: DwCode = DwCode::new("DW0451", ExitTier::Build, Kind::Report(Intent::BodiesTrue));
 }
 
 /// How far past its collision box a vanilla mob model may visibly render, per
@@ -141,7 +141,7 @@ delvewright_dsl::dw_code! {
 pub const MODEL_MARGIN: f64 = 0.2;
 
 /// Where a body volume comes from, for the diagnostic text.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 enum Where {
     /// The body stands here from its summon: a stage-2 NPC's `anchor`, or a
     /// stage-5 actor's spawn `anchor`.
@@ -165,7 +165,7 @@ enum Where {
 }
 
 /// One body volume to prove clear: an entity of known dims at a known position.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 struct Volume {
     /// The declaring id (`actor/polyphemus-walker`).
     id: String,
@@ -603,7 +603,7 @@ fn advisory(v: &Volume, cell: [i32; 3], w: f64, h: f64, hit: Hit) -> Diagnostic 
              mistake, a body beside one is usually fine."
         ),
     };
-    Diagnostic::warning(DW_BODY_CLEARANCE_ADVISORY, v.stage, v.path.clone(), text)
+    Diagnostic::new(DW_BODY_CLEARANCE_ADVISORY, v.stage, v.path.clone(), text)
 }
 
 #[cfg(test)]
@@ -763,7 +763,7 @@ mod tests {
         assert_eq!(cell, [4, 69, 3]);
         let d = advisory(&v, cell, w, h, hit);
         assert_eq!(d.code, DW_BODY_CLEARANCE_ADVISORY);
-        assert_eq!(d.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(d.severity(), delvewright_dsl::Severity::Warning);
     }
 
     /// The discrimination the margin exists for: a 0.6-wide player-model body

@@ -66,7 +66,7 @@ delvewright_dsl::dw_code! {
     /// one stands one step sideways and one up or down from the other. Raised
     /// over the assembled world at the build and over a piece's own blocks at
     /// every door a piece enters by. Build tier.
-    pub const DW_SIGNAL: DwCode = DwCode::new("DW1047", ExitTier::Build);
+    pub const DW_SIGNAL: DwCode = DwCode::new("DW1047", ExitTier::Build, Kind::Validity);
 }
 
 /// One shut gate: its anchor, and the cells its block stands in.
@@ -728,7 +728,7 @@ pub fn at_door_pieces(
 pub type BoundedLine = (String, String, Option<String>);
 
 /// What [`emitted_coverage`] enumerated over an emitted tree.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EmittedCoverage {
     /// Vanilla function lines read.
     pub lines: usize,
@@ -739,7 +739,8 @@ pub struct EmittedCoverage {
     pub covered: usize,
     /// Of which excluded, by reason: the reason and the count, in reason
     /// order.
-    pub excluded: BTreeMap<&'static str, usize>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::map")]
+    pub excluded: BTreeMap<crate::compiler::check::statics::Name, usize>,
     /// Lines that lay a block the model does not hold possible: the file,
     /// the line and the first such cell.
     pub uncovered: Vec<(String, String, [i32; 3])>,
@@ -905,21 +906,88 @@ pub fn emitted_coverage(
     blocks: &BlockMap,
     writes: &[Write],
 ) -> EmittedCoverage {
+    coverage_of(
+        &space_lines(out, tree),
+        tree,
+        blocks,
+        writes,
+        &crate::compiler::finished::Authored::of(out),
+    )
+}
+
+/// **The lines of a tree the signal rule reads** (spec-0151 §10.8): how many
+/// lines the vanilla functions of `out` hold, and, file by file in path
+/// order, each line that carries a clause whose write class is `space`, in
+/// order. A projection of the tree: a line that lays no block — a word, a
+/// particle — moves the count of lines read and nothing else, so a check that
+/// reads this is kept across an edit to one that keeps the count.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct SpaceLines {
+    /// Vanilla function lines read.
+    pub lines: usize,
+    /// Each function holding a line with a `space` clause, with those lines.
+    pub files: Vec<(String, Vec<String>)>,
+}
+
+/// [`SpaceLines`] of `out`: every `.mcfunction` outside the PackTest pack,
+/// each line parsed by the pinned tree.
+pub fn space_lines(
+    out: &crate::compiler::emit::BuildOutput,
+    tree: &crate::compiler::commands::CommandTree,
+) -> SpaceLines {
     use crate::compiler::writes::{WriteClass, WriteTable};
     let table = WriteTable::pinned();
-    let may = MayHold::new(blocks, writes);
-    let authored = crate::compiler::finished::Authored::of(out);
-    let mut cov = EmittedCoverage::default();
+    let mut s = SpaceLines::default();
     for (file, bytes) in out {
         if !file.ends_with(".mcfunction") || file.starts_with("packtest-datapack/") {
             continue;
         }
-        let by_content = authored.file(file).is_some();
         let Ok(text) = std::str::from_utf8(bytes) else {
             continue;
         };
+        let mut kept = Vec::new();
         for line in text.lines() {
-            cov.lines += 1;
+            s.lines += 1;
+            let space = tree
+                .parse_line(line)
+                .ok()
+                .and_then(|p| p.into_iter().next())
+                .is_some_and(|parse| {
+                    parse
+                        .clauses
+                        .iter()
+                        .any(|c| table.class_of(c).class == WriteClass::Space)
+                });
+            if space {
+                kept.push(line.to_string());
+            }
+        }
+        if !kept.is_empty() {
+            s.files.push((file.clone(), kept));
+        }
+    }
+    s
+}
+
+/// [`emitted_coverage`] over the lines [`space_lines`] read, each function
+/// a campaign's `content/` shipped named by `authored`.
+pub fn coverage_of(
+    lines: &SpaceLines,
+    tree: &crate::compiler::commands::CommandTree,
+    blocks: &BlockMap,
+    writes: &[Write],
+    authored: &crate::compiler::finished::Authored,
+) -> EmittedCoverage {
+    use crate::compiler::writes::{WriteClass, WriteTable};
+    let table = WriteTable::pinned();
+    let may = MayHold::new(blocks, writes);
+    let mut cov = EmittedCoverage {
+        lines: lines.lines,
+        ..EmittedCoverage::default()
+    };
+    for (file, file_lines) in &lines.files {
+        let by_content = authored.file(file).is_some();
+        for line in file_lines {
             let Some(parse) = tree
                 .parse_line(line)
                 .ok()

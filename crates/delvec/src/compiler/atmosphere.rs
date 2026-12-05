@@ -46,20 +46,20 @@ delvewright_dsl::dw_code! {
     /// does not register, one the overworld day cycle overrides, a `gameplay/` id, a
     /// value not in the id's shape or outside its codec's range, a sound or particle
     /// the pinned registries lack; or a tint colour that is not `#rrggbb`.
-    pub const DW_ATMOSPHERE_ATTRIBUTE: DwCode = DwCode::new("DW0928", ExitTier::Build);
+    pub const DW_ATMOSPHERE_ATTRIBUTE: DwCode = DwCode::new("DW0928", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0929`: a paint that reaches cells it may not — a `set-atmosphere` (or a
     /// pulse, spec-0102) naming neither or both of `region` / `place`, a repaint volume outside the map's
     /// extent, or two carried places whose painted cells meet with different
     /// atmospheres.
-    pub const DW_ATMOSPHERE_PAINT: DwCode = DwCode::new("DW0929", ExitTier::Build);
+    pub const DW_ATMOSPHERE_PAINT: DwCode = DwCode::new("DW0929", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0930`: an atmosphere declared against itself or against nothing — one no
     /// place carries and no beat paints, a `climate` that contradicts its
     /// `precipitation`, or a duplicate id.
-    pub const DW_ATMOSPHERE_DECL: DwCode = DwCode::new("DW0930", ExitTier::Build);
+    pub const DW_ATMOSPHERE_DECL: DwCode = DwCode::new("DW0930", ExitTier::Build, Kind::Validity);
 }
 
 /// The path segment every atmosphere biome lives under in the delve's
@@ -87,7 +87,7 @@ struct RegistryDoc {
 }
 
 /// One environment attribute of the pinned game.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Clone, Debug, serde::Serialize)]
 pub struct Row {
     /// `visual/sky_color`.
     pub id: String,
@@ -462,7 +462,7 @@ pub fn check(c: &Campaign) -> Vec<Diagnostic> {
     for (i, a) in declared.iter().enumerate() {
         let base = format!("/content/atmospheres/{i}");
         if !seen.insert(a.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ATMOSPHERE_DECL,
                 "world",
                 format!("{base}/id"),
@@ -567,7 +567,7 @@ fn attribute_map_checks(
     for (key, value) in attributes {
         let path = format!("{base}/{}", key.replace('~', "~0").replace('/', "~1"));
         let refuse = |d: &mut Vec<Diagnostic>, msg: String| {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ATMOSPHERE_ATTRIBUTE,
                 stage,
                 path.clone(),
@@ -641,7 +641,7 @@ fn tint_checks(a: &Atmosphere, base: &str, d: &mut Vec<Diagnostic>) {
             if let Some(v) = v
                 && let Err(e) = colour(&Value::String(v.clone()), 6)
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_ATMOSPHERE_ATTRIBUTE,
                     "world",
                     format!("{base}/tint/{field}"),
@@ -666,7 +666,7 @@ fn climate_check(a: &Atmosphere, base: &str, d: &mut Vec<Diagnostic>) {
         Precipitation::None => None,
     };
     if let Some(why) = wrong {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ATMOSPHERE_DECL,
             "world",
             format!("{base}/climate/temperature"),
@@ -705,7 +705,7 @@ fn paint_exclusivity(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let Some(msg) = at.ambiguity() else {
             continue;
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ATMOSPHERE_PAINT,
             stage,
             path,
@@ -723,7 +723,7 @@ fn paint_exclusivity(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let Some(msg) = p.heard.ambiguity() else {
             continue;
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ATMOSPHERE_PAINT,
             "quests",
             format!("/content/pulses/{i}"),
@@ -770,7 +770,7 @@ fn unbound(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let used = used_ids(c);
     for (i, a) in c.world.content.atmospheres.iter().enumerate() {
         if !used.contains(a.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ATMOSPHERE_DECL,
                 "world",
                 format!("/content/atmospheres/{i}/id"),
@@ -974,7 +974,7 @@ fn split(min: [i32; 3], max: [i32; 3], f: &mut dyn FnMut([i32; 3], [i32; 3])) {
 }
 
 /// What the atmosphere surface bound to, printed with every build (§5.1).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Atmospheres declared.
     pub declared: usize,

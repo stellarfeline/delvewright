@@ -70,7 +70,7 @@ pub(crate) fn sign_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
     for (i, s) in signs.iter().enumerate() {
         let path = format!("/content/signs/{i}");
         if !s.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("{path}/id"),
@@ -82,7 +82,7 @@ pub(crate) fn sign_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             ));
         }
         if !seen.insert(s.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("{path}/id"),
@@ -100,7 +100,7 @@ pub(crate) fn sign_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             d.push(f);
         }
         if !providers.resolvable(s.anchor.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("{path}/anchor"),
@@ -115,7 +115,7 @@ pub(crate) fn sign_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             ));
         }
         if s.front.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 "quests",
                 format!("{path}/front"),
@@ -128,7 +128,7 @@ pub(crate) fn sign_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         }
         for (side, lines) in s.sides() {
             if lines.len() > SIGN_LINES {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     "quests",
                     format!("{path}/{side}"),

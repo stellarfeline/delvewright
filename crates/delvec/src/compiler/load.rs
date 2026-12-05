@@ -26,7 +26,7 @@ delvewright_dsl::dw_code! {
     ///
     /// Validation tier (exit 1), because that is what it is: the campaign is refused,
     /// the compiler is fine. Raised **before a campaign has parsed**.
-    pub const DW_STAGE_DOCUMENT_MISSING: DwCode = DwCode::new("DW0874", ExitTier::Build);
+    pub const DW_STAGE_DOCUMENT_MISSING: DwCode = DwCode::new("DW0874", ExitTier::Build, Kind::Validity);
 }
 
 /// The six stage filenames a campaign directory must contain.
@@ -322,7 +322,7 @@ pub fn missing_stage_documents_diagnostic(dir: &Path) -> Option<Diagnostic> {
     if missing.is_empty() {
         return None;
     }
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_STAGE_DOCUMENT_MISSING,
         "campaign",
         dir.display().to_string(),

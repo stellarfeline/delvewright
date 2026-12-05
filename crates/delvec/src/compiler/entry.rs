@@ -52,7 +52,7 @@ pub fn hold_word(h: Hold) -> String {
 }
 
 /// One entry atom of a declared condition, judged at the build.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Judged {
     /// The condition's id.
     pub condition: String,
@@ -85,8 +85,14 @@ fn property_of<'s>(state: &'s str, property: &str) -> Option<&'s str> {
 /// **Every entry atom of `plan`'s campaign, judged** (spec-0148 §7.1), in
 /// condition and clause order: the named cell holds a block of the atom's id
 /// as assembled in `blocks`; nothing in the account may write the cell; and,
-/// where no act attains the value, the cell is assembled with it.
-pub fn judge(plan: &Plan, blocks: &BlockMap) -> Vec<Judged> {
+/// where no act attains the value, the cell is assembled with it. Returned
+/// beside the state each atom's cell is assembled with, by cell, which the
+/// plan it makes carries ([`Plan::with_entry_assembled`]).
+#[allow(clippy::type_complexity)]
+pub fn judge(
+    plan: &Plan,
+    blocks: &BlockMap,
+) -> (Vec<Judged>, std::collections::BTreeMap<[i32; 3], String>) {
     let mut out = Vec::new();
     let mut assembled = std::collections::BTreeMap::new();
     for r in Conditions::of(plan.campaign).iter() {
@@ -139,8 +145,7 @@ pub fn judge(plan: &Plan, blocks: &BlockMap) -> Vec<Judged> {
             });
         }
     }
-    let _ = plan.entry_assembled.set(assembled);
-    out
+    (out, assembled)
 }
 
 /// **Which rows of a path's `when` steps owe an act** (spec-0148 §7.1: an
@@ -187,7 +192,7 @@ pub fn owed(
 
 /// What the entry atoms bound, zeroes included (spec-0148 §13, the binding
 /// line's `entries` part).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Counts {
     /// Entry atoms the build confirmed.
     pub atoms: usize,
@@ -256,7 +261,7 @@ fn condition_of<'c>(plan: &'c Plan, of: &WhenOf) -> Option<&'c str> {
 }
 
 /// What the attainment proof examined (spec-0148 §7.2), zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// `when` steps that set a block.
     pub steps: usize,
@@ -299,7 +304,7 @@ impl Binding {
 pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, Failure> {
     use crate::compiler::crosshair::BLOCK_INTERACTION_REACH;
     let stances = crate::compiler::nav::fix_stances(plan, world);
-    let owes = owed(&plan.critical_path, plan.entry_assembled.get());
+    let owes = owed(&plan.critical_path, plan.entry_assembled.as_ref());
     let mut b = Binding::default();
     for (step, s) in plan.critical_path.iter().enumerate() {
         let Step::When {

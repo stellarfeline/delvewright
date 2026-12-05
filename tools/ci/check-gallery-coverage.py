@@ -82,6 +82,17 @@ listing is K-1 modulo N, judges each exactly as the whole run does, and writes
 that refused it and a canonical hash of the probe's committed files. It states
 no verdict. A shard that examines zero probes is a red.
 
+## From the primary's store
+
+Each probe is built from the primary's store (spec-0151 §10): the primary is
+built once, cold, and its `.out/proofs/` is linked into each probe's campaign
+before the probe's `delvec build`, so a check whose facts the probe's edit did
+not move is kept and only the checks it moved run. A pass kept across an edit
+that should have run its check leaves the probe unrefused, and the gate is red.
+Every run that builds a probe prints how many checks its probe builds kept and
+ran, read from each build's own proof ledger; a run whose probe builds kept zero
+is a red, a store nobody read.
+
 `--shard-reports DIR` is the aggregate: it runs no probe, reads every shard
 report in DIR, and refuses unless they declare one N, hold every K from 1 to N
 exactly once, each examined at least one probe, each examined exactly its
@@ -296,12 +307,109 @@ def _codes(r: subprocess.CompletedProcess) -> list[str]:
     return [c for c in codes if c]
 
 
+def store_line(records: list[dict]) -> str:
+    """How many checks the probes' builds kept from the primary's store, and ran."""
+    built = [r for r in records if r.get("checks")]
+    kept = sum(r["kept"] for r in built)
+    checks = sum(r["checks"] for r in built)
+    return (
+        f"probes from the primary's store: {len(built)} of {len(records)} probe(s) reached a "
+        f"build with a proof ledger; their builds kept {kept} and ran {checks - kept} of "
+        f"{checks} check(s)."
+    )
+
+
+def prime_store(delvec: Path, prefabs: Path, tmp: Path, cache: Path | None) -> Path:
+    """The primary, materialised and built cold: the store every probe builds from.
+
+    Returns the primary's `.out/proofs/`. A primary that does not build, or
+    builds and leaves no store, is a refusal: every probe would then build
+    from nothing, and the gate would read no store while saying it did.
+    """
+    primary = tmp / "primary"
+    materialise(GALLERY, None, primary)
+    env = {**os.environ, "DELVEC_REACH_CACHE": str(cache)} if cache else None
+    out = tmp / "primary-out"
+    b = parallel.run(
+        [str(delvec), "build", str(primary), "-o", str(out), "--prefabs", str(prefabs), "--cold"],
+        kind="delvec build",
+        env=env,
+    )
+    shutil.rmtree(out, ignore_errors=True)
+    if b.returncode != 0:
+        die(
+            f"the gallery's primary does not build (exit {b.returncode}), so no probe has a "
+            f"store to build from:\n{b.stderr[-2000:]}"
+        )
+    store = primary / ".out" / "proofs"
+    held = sorted(store.glob("*.proof")) if store.is_dir() else []
+    if not held:
+        die(f"the primary's cold build left no proof in `{store}`: a store nobody wrote")
+    return store
+
+
+class PrimaryStore:
+    """The primary's store, built on a thread of its own while the probes run.
+
+    A probe that `validate` or `detail` refuses needs no store, so those run
+    beside the primary's build; a probe that reaches `delvec build` waits for
+    it (`get`). A refusal the build raised is raised again to every caller.
+    """
+
+    def __init__(self, delvec: Path, prefabs: Path, tmp: Path, cache: Path | None):
+        import threading
+
+        self._store: Path | None = None
+        self._error: BaseException | None = None
+
+        def build() -> None:
+            try:
+                self._store = prime_store(delvec, prefabs, tmp, cache)
+            except BaseException as e:  # noqa: BLE001 — handed to every caller
+                self._error = e
+
+        self._thread = threading.Thread(target=build, name="primary-store", daemon=True)
+        self._thread.start()
+
+    def get(self) -> Path | None:
+        self._thread.join()
+        if self._error is not None:
+            raise self._error
+        return self._store
+
+
+def seed_store(store: "Path | PrimaryStore | None", campaign: Path) -> None:
+    """Link the primary's store into a probe's campaign (`<campaign>/.out/proofs/`).
+
+    Hard links: a build replaces a store file by writing a new one and renaming
+    it over the old, so a probe's build never writes into the primary's files.
+    """
+    if isinstance(store, PrimaryStore):
+        store = store.get()
+    if store is None:
+        return
+    dest = campaign / ".out" / "proofs"
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(store, dest, copy_function=os.link)
+
+
+def store_counts(campaign: Path) -> tuple[int, int] | None:
+    """`(kept, checks)` from a probe build's proof ledger, or `None` where no
+    build left one (a probe `validate` or `detail` refused)."""
+    path = campaign / ".out" / "proof-ledger.json"
+    if not path.is_file():
+        return None
+    doc = json.loads(path.read_text())
+    return int(doc.get("kept", 0)), int(doc.get("checks", 0))
+
+
 def run_probe(
     delvec: Path,
     campaign: Path,
     prefabs: Path,
     cache: Path | None = None,
     code: str | None = None,
+    store: "Path | PrimaryStore | None" = None,
 ) -> tuple[int, list[str], str]:
     """Put a probe through the engine and report how it was refused.
 
@@ -369,6 +477,7 @@ def run_probe(
     )
     if v.returncode != 0:
         return v.returncode, _codes(v), "validate"
+    seed_store(store, campaign)
     out = Path(tempfile.mkdtemp(prefix="gallery-probe-build-"))
     try:
         b = parallel.run(
@@ -894,8 +1003,9 @@ def main() -> int:
                 held = (said.getvalue(), e.code)
                 break
         cache = tmp / "reach-cache"
+        store = PrimaryStore(delvec, prefabs, tmp, cache) if prepared else None
         runs = parallel.ordered(
-            lambda p: run_probe(delvec, p["dest"], prefabs, cache, p["code"]), prepared
+            lambda p: run_probe(delvec, p["dest"], prefabs, cache, p["code"], store), prepared
         )
         with contextlib.closing(runs):
             for p, outcome in zip(prepared, runs):
@@ -918,8 +1028,11 @@ def main() -> int:
                             "a trial probe is accepted by the build and judged by `delvec "
                             "trial`. Take `trial` out, or make the edit one the build accepts"
                         )
+                counts = store_counts(p["dest"])
                 examined_records.append(
                     {
+                        "kept": counts[0] if counts else None,
+                        "checks": counts[1] if counts else None,
                         "name": name,
                         "kind": kind,
                         "code": code,
@@ -930,6 +1043,13 @@ def main() -> int:
                         "own": p["own"],
                         "digest": probe_digest(probes_dir / name),
                     }
+                )
+        if store is not None:
+            primary = store.get()
+            if primary is not None:
+                print(
+                    f"primary store: {len(list(primary.glob('*.proof')))} proof file(s) from the "
+                    "primary's cold build, read by every probe build."
                 )
         if held is not None:
             sys.stderr.write(held[0])
@@ -947,6 +1067,7 @@ def main() -> int:
             )
             + "\n"
         )
+        print(store_line(examined_records))
         print(
             f"gallery coverage shard {k} of {n}: {len(examined_records)} of "
             f"{len(probe_dirs)} probe(s) examined and refused with the code each names; "
@@ -1000,6 +1121,14 @@ def main() -> int:
     )
     if probes_examined and not args.shard_reports:
         print(parallel.admission().line())
+    if probes_examined:
+        print(store_line(examined_records))
+        built = [r for r in examined_records if r.get("checks")]
+        if built and not sum(r["kept"] for r in built):
+            die(
+                f"the {len(built)} probe build(s) kept ZERO checks from the primary's store: a "
+                "store no probe read is not a pass (spec-0151 §10)"
+            )
 
     # ------------------------------------------- compiler-stated bindings (§8.6)
     ledgers, zero_bindings = read_build_ledgers(Path(args.build_out)) if args.build_out else ({}, [])

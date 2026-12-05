@@ -73,7 +73,9 @@ fn tree(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 
 /// Criterion 3: one world per distinct key the plan's shots state, each file
 /// recorded in `manifest.json`, the binding line per world with its counts,
-/// its light arrays, its hash and its wall time.
+/// its light arrays and its hash, and no wall time: a line a check says is the
+/// same in every build of the same inputs, kept or run (spec-0151 §10.5), and
+/// the time a world took to write is the phase log's.
 #[test]
 fn the_build_writes_every_world_its_shots_stand_in() {
     let dir = tmp("rfw-keys");
@@ -117,11 +119,13 @@ fn the_build_writes_every_world_its_shots_stand_in() {
             " block entit(ies), ",
             " entit(ies), light arrays over ",
             " sha256 ",
-            &format!(" -> validation/worlds/{key}, written in "),
         ] {
             assert!(line.contains(part), "`{part}` in `{line}`");
         }
-        assert!(line.ends_with(" ms"), "{line}");
+        assert!(
+            line.ends_with(&format!(" -> validation/worlds/{key}")),
+            "the build's world line ends at its directory and states no time: {line}"
+        );
     }
     let record = json(&out.join("validation/review-frames.json"));
     let recorded: std::collections::BTreeSet<String> = record["worlds"]

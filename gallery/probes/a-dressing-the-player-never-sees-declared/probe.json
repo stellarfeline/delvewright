@@ -1,0 +1,15 @@
+{
+  "code": "DW0353",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "dressing-holds"
+    }
+  ],
+  "units": [
+    "Intent::dressing-holds"
+  ],
+  "why": "The primary with `dressing-holds` added to `world.intents`, and nothing else changed. The primary reports the world-edit batches that stamp the shards, lay the barrier and dress the floor under `DW0353`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0353`. It declares `Intent::dressing-holds`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

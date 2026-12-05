@@ -46,7 +46,7 @@ delvewright_dsl::dw_code! {
     /// neighbour holds it at its side or from above (`compiler::resting`).
     /// Reported, never refused; the message names each block, its cell and the
     /// piece whose box holds it.
-    pub const DW_READS_FLOATING: DwCode = DwCode::new("DW1076", ExitTier::Build);
+    pub const DW_READS_FLOATING: DwCode = DwCode::new("DW1076", ExitTier::Build, Kind::Report(Intent::BlocksRest));
 }
 
 /// A whole course, in 96ths of a block: the outline table's bounds are
@@ -136,7 +136,7 @@ fn step(c: [i32; 3], f: Face) -> [i32; 3] {
 }
 
 /// One block that reads as floating.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Floating {
     /// Where.
     pub cell: [i32; 3],
@@ -151,7 +151,7 @@ pub struct Floating {
 }
 
 /// What the judgement bound to, and what it found.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize)]
 pub struct Binding {
     /// Non-air cells of the load world that have an outline.
     pub cells: usize,
@@ -216,7 +216,7 @@ impl Binding {
                     "\nStand it on a full-height top (a bottom slab one course up, a full block, \
                      a post), set it against what holds it, or choose a block that fills the gap.",
                 );
-                Diagnostic::warning(DW_READS_FLOATING, "build", piece, msg)
+                Diagnostic::new(DW_READS_FLOATING, "build", piece, msg)
             })
             .collect()
     }

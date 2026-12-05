@@ -121,7 +121,7 @@ fn validated(quests: &str, prefabs: &PrefabRegistry) -> Campaign {
     let d = validate_campaign_with(&c, &items, prefabs, &entities);
     let errors: Vec<_> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(
         errors.is_empty(),

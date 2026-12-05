@@ -330,7 +330,7 @@ fn a_gated_floor_climb_keeps_its_rung_and_opens_only_with_its_beat() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errors: Vec<&str> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .map(|x| x.code.as_str())
         .collect();
     assert!(errors.is_empty(), "the gated climb plans clean: {errors:?}");
@@ -392,7 +392,7 @@ fn a_gated_floor_climb_keeps_its_rung_and_opens_only_with_its_beat() {
         let (lo, hi) = lower.space();
         blockout::cells_of([lo[0], lower.floor, lo[2]], [hi[0], lower.floor, hi[2]])
             .map(|c| [c[0] as i32, c[1] as i32, c[2] as i32])
-            .filter(|c| shut.is_standable(*c))
+            .filter(|c| shut.rest_kind(*c) == Some(delvec::compiler::nav::RestKind::Standing))
             .collect()
     };
     assert!(!roots.is_empty(), "the undercroft has floor to stand on");

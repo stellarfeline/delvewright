@@ -31,7 +31,7 @@ crate::dw_code! {
     /// that is no block of the pinned registry. Validation tier, over every
     /// `frames[]` entry. Prescription: one frame per function, at least one
     /// place, every block one the game registers, written as a block state.
-    pub const FRAME_DECL: DwCode = DwCode::new("DW1172", ExitTier::Build);
+    pub const FRAME_DECL: DwCode = DwCode::new("DW1172", ExitTier::Build, Kind::Validity);
 }
 
 /// **A frame** (spec-0148 §5.2): the places a function's computed writes
@@ -94,7 +94,7 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
     for (i, f) in frames.iter().enumerate() {
         let at = |tail: &str| format!("/content/frames/{i}{tail}");
         if !seen.insert(f.function.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 FRAME_DECL,
                 "quests",
                 at("/function"),
@@ -107,7 +107,7 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
             ));
         }
         if f.within.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 FRAME_DECL,
                 "quests",
                 at("/within"),
@@ -122,7 +122,7 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
         }
         for (j, b) in f.lays.iter().enumerate() {
             if !is_pinned_block(b) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     FRAME_DECL,
                     "quests",
                     at(&format!("/lays/{j}")),
@@ -150,7 +150,7 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
                     d.push(diag);
                 }
                 if !providers.resolvable(anchor) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::ANCHOR_UNRESOLVED,
                         "quests",
                         here("/region/anchor"),

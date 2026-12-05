@@ -257,11 +257,7 @@ fn fixture_variant(name: &str, patch: &[StagePatch]) -> std::path::PathBuf {
     let src = common::compiler_fixtures_dir().join(NS);
     let dst = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&dst);
-    std::fs::create_dir_all(&dst).unwrap();
-    for entry in std::fs::read_dir(&src).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, dst.join(path.file_name().unwrap())).unwrap();
-    }
+    common::copy_campaign(&src, &dst);
     for (stage, mutate) in patch {
         let file = dst.join(format!("{stage}.json"));
         let mut doc: serde_json::Value =

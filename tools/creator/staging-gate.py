@@ -150,6 +150,22 @@ each state with the digests of the record, the plan and the ledger it read. A bu
 no readable record is refused too, never read as zero premises. `--coverage-only`
 does not ask: it judges the ledger of findings alone.
 
+**A look build is refused first, in one line** (spec-0151 §4): `delvec build
+--look` runs no check, and its `manifest.json` says `look_only`. The refusal is
+made before the pack statement, the ledger or any row is read, and
+`--stage-anyway` overrides it on its own `OVERRODE` line (the playtest server
+builds a look under that flag).
+
+**A proven build's checks and craft reports are carried, and a report refuses
+nothing** (spec-0151 §9, §10.9): the token's `proven.checks` records how many
+checks the build's proof ledger (`<campaign>/.out/proof-ledger.json`) shows ran
+and kept, `proven.craft` the count of `validation/craft-report.json`'s reports
+by intent. A figure the files do not give for this manifest is `null` with its
+reason. `--cold` is the release's question (spec-0151 §11): it refuses a build
+whose ledger shows a kept check, no check, or is absent or another manifest's,
+and a premise whose green trial row was measured on another manifest;
+`--stage-anyway` overrides each on its own `OVERRODE` line.
+
 **A campaign that took no reference pictures carries no design record**, and
 the design-record rows measure it zero: the pictures are an optional step of
 the design gate. Each row names its class by what the campaign source carries
@@ -729,6 +745,36 @@ def test_level_refusal(subj: Subject) -> str | None:
 # Binding probes — "how many objects of the class this check quantifies over
 # does THIS campaign actually contain"
 # ---------------------------------------------------------------------------
+
+
+def manifest_look_only(build: pathlib.Path) -> bool:
+    """Does the BUILD's manifest say it is a look build (`delvec build --look`:
+    no check ran, no validation file was written)? An absent key is `False`,
+    which is what the compiler writes for a build whose checks ran; a manifest
+    that cannot be read is refused by every row that needs it, so it answers
+    `False` here."""
+    try:
+        doc = json.loads((build / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(doc, dict) and doc.get("look_only") is True
+
+
+def look_only_refusal(build: pathlib.Path) -> str | None:
+    """Why a look build is not stageable, or `None` for a build whose checks ran.
+
+    `delvec build --look` writes the player tree and runs no check: nothing
+    validated the build, no proof ran over the world, and no file of the
+    validation tree exists for a row of the ledger to read. Its `manifest.json`
+    says so (`look_only: true`), and the build is refused here, first and in
+    one line, before anything else is read — a look is for a person to walk
+    through, labelled unproven, and `--stage-anyway` is how one is served."""
+    if not manifest_look_only(build):
+        return None
+    return (
+        f"`{build.name}` is a look build (`manifest.json` `look_only`): `delvec build --look` "
+        "ran no check, so nothing about this tree is proven; build it with `delvec build` and stage that build."
+    )
 
 
 def _iter_nodes(node):
@@ -2352,6 +2398,133 @@ def proof_refusals(
     return reasons, proven
 
 
+# spec-0151 §9, §10.9, §11: what a proven build leaves of its checks.
+PROOF_LEDGER = ".out/proof-ledger.json"
+CRAFT_REPORT = "validation/craft-report.json"
+
+
+def read_proof_ledger(campaign: pathlib.Path, fingerprint: str | None) -> tuple[dict | None, str | None]:
+    """The campaign's proof ledger (`delvec build` writes it beside the store),
+    and why it is not evidence about THIS build (`None` when it is). A ledger
+    is the build's own record of how many checks ran and how many were kept; one
+    written for another manifest says nothing about this tree, so it is
+    returned as absent, never read as a count."""
+    path = campaign / PROOF_LEDGER
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, f"{PROOF_LEDGER} is absent"
+    except (OSError, ValueError) as e:
+        return None, f"{PROOF_LEDGER} is not readable JSON ({e})"
+    counts = [doc.get(k) if isinstance(doc, dict) else None for k in ("checks", "ran", "kept")]
+    if not all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts):
+        return None, f"{PROOF_LEDGER} states no count of checks, ran and kept"
+    if doc.get("manifest_sha256") != fingerprint:
+        return None, f"{PROOF_LEDGER} is the ledger of another manifest, not this build's"
+    return doc, None
+
+
+def checks_record(campaign: pathlib.Path, fingerprint: str | None) -> dict:
+    """The token's `proven.checks`: how many checks this build ran and how many
+    it kept, from its proof ledger, with the ledger's digest. A figure the ledger
+    does not give for this build is `None` and `why` says so."""
+    doc, why = read_proof_ledger(campaign, fingerprint)
+    if doc is None:
+        return {"checks": None, "ran": None, "kept": None, "cold": None, "ledger_sha256": None, "why": why}
+    return {
+        "checks": doc["checks"],
+        "ran": doc["ran"],
+        "kept": doc["kept"],
+        "cold": doc.get("cold"),
+        "ledger_sha256": hashlib.sha256((campaign / PROOF_LEDGER).read_bytes()).hexdigest(),
+        "why": None,
+    }
+
+
+def craft_record(build: pathlib.Path) -> dict:
+    """The token's `proven.craft`: the count of the build's craft reports by
+    intent, from `validation/craft-report.json`. Read and carried, and nothing
+    is refused for a report: a report is a property no document declared. A
+    build that wrote none (a look build) carries `None` and says why."""
+    path = build / CRAFT_REPORT
+    try:
+        raw = path.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except FileNotFoundError:
+        return {"reports": None, "by_intent": None, "declared": None, "sha256": None, "why": f"{CRAFT_REPORT} is absent"}
+    except (OSError, ValueError) as e:
+        return {"reports": None, "by_intent": None, "declared": None, "sha256": None, "why": f"{CRAFT_REPORT} is not readable JSON ({e})"}
+    rows = doc.get("reports") if isinstance(doc, dict) else None
+    intents = doc.get("intents") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not isinstance(intents, list):
+        return {"reports": None, "by_intent": None, "declared": None, "sha256": None, "why": f"{CRAFT_REPORT} has no `reports` and `intents` lists"}
+    by_intent: dict[str, int] = {}
+    for r in rows:
+        name = r.get("intent") if isinstance(r, dict) else None
+        by_intent[str(name)] = by_intent.get(str(name), 0) + 1
+    declared = sorted(i["intent"] for i in intents if isinstance(i, dict) and i.get("declared") is True and isinstance(i.get("intent"), str))
+    return {
+        "reports": len(rows),
+        "by_intent": dict(sorted(by_intent.items())),
+        "declared": declared,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "why": None,
+    }
+
+
+def cold_refusals(build: pathlib.Path, campaign: pathlib.Path, fingerprint: str | None) -> tuple[list[str], dict]:
+    """**`--cold`: the build a release rests on ran every check, and every
+    premise it holds was tried on this build** (spec-0151 §11). Every reason the
+    tree is not that, and what was measured.
+
+    - The build's proof ledger shows a kept check, shows no check at all, or is
+      absent or of another manifest: a check kept from the store was not run on
+      this build, and a ledger that is not this build's records nothing of it.
+    - A premise whose green row was measured on another manifest: the trial key
+      is narrower than the tree, so only a row measured on this manifest says
+      the play held on this build (`delvec trial --all` after a cold build).
+    """
+    reasons: list[str] = []
+    doc, why = read_proof_ledger(campaign, fingerprint)
+    if doc is None:
+        reasons.append(
+            f"cold: {why} — a release rests on a build whose ledger shows every check run "
+            "(`delvec build --cold`)"
+        )
+    elif doc["checks"] == 0:
+        reasons.append("cold: the proof ledger records zero checks — a ledger that judged nothing proves nothing")
+    elif doc["kept"] > 0:
+        reasons.append(
+            f"cold: the proof ledger shows {doc['kept']} of {doc['checks']} check(s) kept from the store, "
+            "not run on this build — build it again with `delvec build --cold`"
+        )
+    checked = other = 0
+    rows, raw, plays_why = read_plays_record(build)
+    if rows is not None:
+        ledger, _, _ = read_trial_ledger(campaign)
+        for row in rows:
+            pid = row.get("id")
+            led = ledger.get(pid) if isinstance(pid, str) else None
+            if led is None or led.get("verdict") != "green":
+                continue
+            checked += 1
+            measured = led.get("measured") if isinstance(led.get("measured"), dict) else {}
+            if measured.get("manifest_sha256") != fingerprint:
+                other += 1
+                reasons.append(
+                    f"cold: premise `{pid}`: its green row was measured on manifest "
+                    f"{str(measured.get('manifest_sha256'))[:12]}…, not this build's {(fingerprint or 'none')[:12]}… "
+                    "— run `delvec trial --all` on this build"
+                )
+    return reasons, {
+        "ledger_checks": None if doc is None else doc["checks"],
+        "ledger_kept": None if doc is None else doc["kept"],
+        "green_rows_read": checked,
+        "green_rows_on_another_manifest": other,
+    }
+
+
+
 def refuse_unproven(reasons: list[str], subj: Subject, report: pathlib.Path | None) -> int:
     """Print the proof refusal (and append it to the report); exit 1."""
     lines = [
@@ -2370,6 +2543,11 @@ def refuse_unproven(reasons: list[str], subj: Subject, report: pathlib.Path | No
             "this build (`delvec trial <campaign> --build <tree>`). A red trial is repaired in the "
             "campaign, never by running it again, editing the ledger or the override above; a "
             "tried premise is tested from one state, not proven."
+        )
+    if any(r.startswith("cold:") for r in reasons):
+        lines.append(
+            "  `--cold` is the release's question: `delvec build --cold` runs every check, then "
+            "`delvec trial --all` tries every play on that build. A playtest's staging does not pass `--cold`."
         )
     if report is not None and report.is_file():
         with report.open("a", encoding="utf-8") as f:
@@ -2534,6 +2712,16 @@ def main() -> int:
         ),
     )
     ap.add_argument(
+        "--cold",
+        action="store_true",
+        help=(
+            "the release's question: refuse a build whose proof ledger "
+            "(<campaign>/.out/proof-ledger.json) shows a kept check or is absent, "
+            "and a premise whose green trial row was measured on another manifest. "
+            "Staging for a playtest does not pass it."
+        ),
+    )
+    ap.add_argument(
         "--acknowledge-red",
         type=int,
         metavar="N",
@@ -2569,6 +2757,17 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 2
+    # A look build ran no check: refused first, before anything of the build or
+    # the ledger is read. `--stage-anyway` overrides it, and prints it.
+    look_why = look_only_refusal(args.build)
+    if look_why is not None and override_reason is None:
+        stale = args.admit or (args.build / ADMISSION_NAME)
+        if stale.is_file():
+            stale.unlink()
+        print(f"staging-gate: REFUSED — not stageable. {look_why}", file=sys.stderr)
+        return 1
+    if look_why is not None:
+        overrides.append(f"not stageable: {look_why}")
     pack_refusal = pack_statement_refusal(args.build)
     if pack_refusal is not None:
         if override_reason is None:
@@ -2774,6 +2973,15 @@ def main() -> int:
     unproven, proven = proof_refusals(
         fingerprint, args.run_report, args.written_world, args.build, args.branch_runs, args.campaign
     )
+    # What the build's own checks left: how many ran and were kept, and the
+    # craft reports by intent. Carried in the token; a report refuses nothing.
+    proven["checks"] = checks_record(args.campaign, fingerprint)
+    proven["craft"] = craft_record(args.build)
+    proven["cold"] = args.cold
+    if args.cold:
+        cold_reasons, cold_measured = cold_refusals(args.build, args.campaign, fingerprint)
+        proven["cold_measured"] = cold_measured
+        unproven = unproven + cold_reasons
     if unproven:
         if override_reason is None:
             return refuse_unproven(unproven, subj, args.report)

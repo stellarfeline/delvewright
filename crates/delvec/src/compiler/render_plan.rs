@@ -236,7 +236,7 @@ fn spawn_of(plan: &Plan) -> Option<(String, [i32; 3], Option<String>)> {
 /// proven critical-path waypoint, looking the way the player walks. This is the
 /// tier that lets a vision review judge the scene as the player actually sees it —
 /// not from the overhead/orbit cameras of the other shot kinds.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PovShot {
     /// Stable shot id (`pov/leg{L}/wp{W}`).
     pub(crate) id: String,
@@ -265,6 +265,9 @@ pub struct PovShot {
     pub(crate) expect_line: String,
     /// Structural expect checks appended after the description.
     pub(crate) extra_expect: Vec<String>,
+    /// What the aim came out as: the third input of the description, beside
+    /// the leg's context and the compass ([`word_pov_shots`]).
+    pub(crate) arriving: Arrival,
 }
 
 impl PovShot {
@@ -382,10 +385,28 @@ pub(crate) fn pov_shots(
                         .to_string(),
                     "the way ahead is open — no wall or block clipping the near camera".to_string(),
                 ],
+                arriving,
             });
         }
     }
     shots
+}
+
+/// **The POV shots' descriptions, worded by `plan`** (spec-0151 §10.8): each
+/// shot's `expect_line` composed again from its leg's context in `plan` —
+/// over `routes`, the routes [`pov_shots`] was handed — its compass and its
+/// arrival. Shots [`pov_shots`] made over the plan with its words erased,
+/// worded by the plan of the same stage, are the shots it makes over that
+/// plan.
+pub(crate) fn word_pov_shots(plan: &Plan, routes: &[LegRoute], shots: &mut [PovShot]) {
+    for shot in shots {
+        let Some(route) = routes.get(shot.leg) else {
+            continue;
+        };
+        let ctx = leg_context(plan, route, shot.objective.as_deref());
+        shot.expect_line =
+            compose_pov_expect(&ctx, compass_toward(shot.eye, shot.look_at), shot.arriving);
+    }
 }
 
 /// Where a walking frame looks: the next waypoint's eye (past a climb's
@@ -461,7 +482,7 @@ fn walking_aim(
 /// claim. **A shot's `expect` is a claim the emitter has to be able to keep**,
 /// so the two are decided together and there is no way to compose the sentence
 /// without saying which of these the aim came out as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Arrival {
     /// Mid-leg: the camera looks along the walk at the next waypoint.
     Walking,
@@ -750,6 +771,7 @@ fn local_of(id: &str) -> String {
 /// nobody else's rules apply to. In particular there is no way to state a camera
 /// position here without the eye cell being recorded for the clear-eye proof:
 /// both come from this one `eye`.
+#[derive(serde::Serialize)]
 struct Shot {
     /// Stable shot id (`spawn`, `seam/keep/0`, `pov/leg0/wp3`, …).
     id: String,
@@ -953,11 +975,13 @@ impl<'c> Shots<'c> {
     }
 
     /// `DW0724` over every eye, each in its own arrival's configuration.
-    /// Returns how many distinct world keys the eyes were proven in.
+    /// Returns how many distinct world keys the eyes were proven in, and the
+    /// first eye refused in each world: `DW0724` reports under `shots-read`
+    /// (spec-0151 §7), so the proof goes on past one.
     fn prove_eyes(
         &mut self,
         picture: &crate::compiler::blockstate::BlockMap,
-    ) -> Result<usize, Failure> {
+    ) -> (usize, Vec<Failure>) {
         let mut by_world: std::collections::BTreeMap<usize, Vec<CameraEye>> = Default::default();
         for (w, e) in std::mem::take(&mut self.eyes) {
             by_world.entry(w).or_default().push(e);
@@ -967,6 +991,7 @@ impl<'c> Shots<'c> {
             .map(|a| self.frames.stand_world(*a))
             .collect::<std::collections::BTreeSet<_>>()
             .len();
+        let mut refused = Vec::new();
         for (w, eyes) in &by_world {
             let config = self.frames.stand_config(*w);
             let block_at = |c: [i32; 3]| {
@@ -976,13 +1001,15 @@ impl<'c> Shots<'c> {
                     .map(|b| b.as_str().to_string())
             };
             let nav = self.nav(*w);
-            crate::compiler::nav::verify_camera_eyes(nav, eyes, &block_at)?;
+            if let Err(f) = crate::compiler::nav::verify_camera_eyes(nav, eyes, &block_at) {
+                refused.push(f);
+            }
         }
         self.eyes = by_world
             .into_iter()
             .flat_map(|(w, v)| v.into_iter().map(move |e| (w, e)))
             .collect();
-        Ok(worlds)
+        (worlds, refused)
     }
 }
 
@@ -1493,10 +1520,13 @@ pub fn render_plan(
     }
     crate::note!("{}", thresholds.count.line());
 
-    let proven_in = out.prove_eyes(picture)?;
-    let mut warnings = Vec::new();
+    let (proven_in, refused_eyes) = out.prove_eyes(picture);
+    let mut warnings: Vec<Diagnostic> = refused_eyes
+        .into_iter()
+        .map(|f| Diagnostic::new(f.code, "build", "render-plan", f.message))
+        .collect();
     if out.eyes.is_empty() {
-        warnings.push(Diagnostic::warning(
+        warnings.push(Diagnostic::new(
             crate::compiler::nav::DW_CAMERA_EYE_OCCLUDED,
             "world",
             "/shots",
@@ -1539,20 +1569,23 @@ pub fn render_plan(
             code: crate::compiler::view::camera::DW_RECORD_AT_BUILD,
             message: d.message,
         })?;
-        let showcase =
-            prove_showcase(record, &parsed, |cell| !world.is_clear(cell)).map_err(|refusal| {
-                match refusal {
-                    ShowcaseRefusal::Record(d) => Failure {
-                        code: crate::compiler::view::camera::record_code_at_build(&d),
-                        message: d.message,
-                    },
-                    ShowcaseRefusal::Camera(message) => Failure {
-                        code: crate::compiler::nav::DW_CAMERA_EYE_OCCLUDED,
-                        message,
-                    },
-                }
-            })?;
-        root["camera_eye_proof"]["showcase"] = json!(showcase);
+        match prove_showcase(record, &parsed, |cell| !world.is_clear(cell)) {
+            Ok(showcase) => root["camera_eye_proof"]["showcase"] = json!(showcase),
+            Err(ShowcaseRefusal::Record(d)) => {
+                return Err(Failure {
+                    code: crate::compiler::view::camera::record_code_at_build(&d),
+                    message: d.message,
+                });
+            }
+            // `DW0724` reports under `shots-read` (spec-0151 §7): a finding,
+            // and the plan goes on without the showcase's proof.
+            Err(ShowcaseRefusal::Camera(message)) => warnings.push(Diagnostic::new(
+                crate::compiler::nav::DW_CAMERA_EYE_OCCLUDED,
+                "build",
+                "design/cameras.json",
+                message,
+            )),
+        }
         // spec-0089: every camera's `after` stands somewhere — the record's own
         // rules, asked of the build's configurations by the reader `delvec
         // cameras` asks them through.
@@ -2293,6 +2326,7 @@ mod pov_tests {
             look_at: [5.5, 66.62, 8.5],
             expect_line: "x".into(),
             extra_expect: vec![],
+            arriving: Arrival::Walking,
         };
         // Eye at y=66.62 sits in block Y=66 — the head cell above the standing cell,
         // which standability already proves clear (so DW0724 cannot fire here).

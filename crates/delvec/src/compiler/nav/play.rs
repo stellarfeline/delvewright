@@ -94,12 +94,12 @@ pub fn prove_plays(
     if debts.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     let positions = super::route::walked_positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         path.steps,
         path.transports,
-        plan.act_stances.get(),
+        Some(&st),
     );
     let standing = click::standing(plan);
     let mut out = Vec::new();
@@ -189,7 +189,7 @@ struct Prover<'a> {
 }
 
 /// Where the body is between two steps of a play.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize)]
 struct Body {
     /// The cell it stands in, or the medium cell it sits at.
     cell: [i32; 3],
@@ -659,7 +659,10 @@ impl Prover<'_> {
             (lo[2] + hi[2]).div_euclid(2),
         ];
         cells_of(lo, hi)
-            .filter(|c| leg.is_standable(*c) && reached.contains(c))
+            .filter(|c| {
+                leg.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing)
+                    && reached.contains(c)
+            })
             .min_by_key(|c| (dist2(*c, centre), *c))
             .ok_or_else(|| Failure {
                 code: DW_CRITICAL_UNROUTABLE,

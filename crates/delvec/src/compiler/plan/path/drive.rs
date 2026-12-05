@@ -170,7 +170,7 @@ fn strike_nested_writes(list: &[QuestEffect], out: &mut BTreeSet<String>) {
 }
 
 /// One replay state of the search.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 struct Held {
     /// Each driven datum's value.
     data: BTreeMap<String, i64>,
@@ -184,6 +184,7 @@ struct Held {
 }
 
 /// What a press did.
+#[derive(serde::Serialize)]
 enum Pressed {
     /// The trigger's gate held and its bundle ran; the state after it.
     Ran(Held),
@@ -194,6 +195,7 @@ enum Pressed {
 }
 
 /// The context one press is replayed in.
+#[derive(serde::Serialize)]
 struct Scene<'s> {
     initial: &'s BTreeMap<String, i64>,
     /// The flags the path holds walking up to this step.
@@ -611,6 +613,7 @@ fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
 /// The presses a path performs, by the step they are performed in front of,
 /// and every flag a trigger other than the one the flow model named came to
 /// pay.
+#[derive(serde::Serialize)]
 pub(super) struct Schedule {
     /// The whole schedule: what was due, with every owed press in place.
     pub due: BTreeMap<usize, Vec<Step>>,
@@ -619,8 +622,9 @@ pub(super) struct Schedule {
     pub repaid: Vec<(String, String)>,
 }
 
-/// A flag a path performs a trigger to pay (`Flow::trigger_debts`), and the
+/// A flag a path performs a trigger to pay (`Flow::act_debts`), and the
 /// objective that reads it.
+#[derive(serde::Serialize)]
 pub(super) struct Owed {
     /// The flag.
     pub flag: String,
@@ -652,6 +656,7 @@ pub(super) struct Owed {
 ///
 /// `data_before` is the guaranteed replay's value of every datum walking up
 /// to each objective, read for the data this module does not drive.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn drive_presses(
     campaign: &Campaign,
     anchors: &AnchorTable,
@@ -660,7 +665,8 @@ pub(super) fn drive_presses(
     due: &BTreeMap<usize, Vec<Step>>,
     owed: &BTreeMap<String, Vec<Owed>>,
     data_before: &BTreeMap<String, BTreeMap<String, Option<i64>>>,
-) -> Result<Schedule, PlanError> {
+    short: &mut ShortSink,
+) -> Schedule {
     let mut out: BTreeMap<usize, Vec<Step>> = BTreeMap::new();
     let mut repaid: Vec<(String, String)> = Vec::new();
     let driven = driven_data(campaign, false);
@@ -921,7 +927,9 @@ pub(super) fn drive_presses(
                     undecidable: u,
                     capped,
                 } => {
-                    return Err(unpaid(
+                    // Derived past: the path performs the press as declared,
+                    // and the flag it pays is not credited.
+                    short.push(unpaid(
                         t,
                         &gated,
                         &terms.iter().collect::<Vec<_>>(),
@@ -931,6 +939,7 @@ pub(super) fn drive_presses(
                         capped,
                         u || undecidable,
                     ));
+                    out.entry(si).or_default().extend(run);
                 }
             }
         }
@@ -985,7 +994,8 @@ pub(super) fn drive_presses(
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
-                return Err(PlanError::new(
+                // Derived past: the path schedules no press for this gate.
+                short.push(PlanShort::new(
                     DW_GATE_UNDRIVABLE,
                     format!(
                         "objective `{}` waits on {terms}, and only presses write that datum. \
@@ -1004,7 +1014,7 @@ pub(super) fn drive_presses(
             }
         }
     }
-    Ok(Schedule { due: out, repaid })
+    Schedule { due: out, repaid }
 }
 
 /// How a search that found nothing ended.
@@ -1044,7 +1054,7 @@ fn unpaid(
     reached: &BTreeMap<String, BTreeSet<i64>>,
     capped: bool,
     undecidable: bool,
-) -> PlanError {
+) -> PlanShort {
     let reads = gated
         .iter()
         .map(|o| format!("`{}` reads `{}`", o.reader, o.flag))
@@ -1083,7 +1093,7 @@ fn unpaid(
             reach_phrase(reached)
         )
     };
-    PlanError::new(
+    PlanShort::new(
         DW_FLAG_GATE_UNPAID,
         format!(
             "{reads}, and the path performs trigger `{}` to set it; that `set-flag` waits on \

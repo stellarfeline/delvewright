@@ -68,7 +68,7 @@ delvewright_dsl::dw_code! {
     /// Validation tier (exit 1). Its `ExitTier::Build` declaration is the ordinary
     /// one every validation diagnostic carries and says what it means: if this rule
     /// refuses with a build under way, it stops the build.
-    pub const DW_DESIGN_SKY: DwCode = DwCode::new("DW0890", ExitTier::Build);
+    pub const DW_DESIGN_SKY: DwCode = DwCode::new("DW0890", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -85,11 +85,11 @@ delvewright_dsl::dw_code! {
     /// It refuses at the build rather than at validation because every view command
     /// validates first, so a validation-tier refusal would refuse the quick
     /// frames of `delvec cameras`, the instrument that completes the record (spec-0070 §3).
-    pub const DW_DESIGN_ANSWERED: DwCode = DwCode::new("DW0900", ExitTier::Build);
+    pub const DW_DESIGN_ANSWERED: DwCode = DwCode::new("DW0900", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// One approved image found under `design/`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct DesignImage {
     /// The name a row would use: `concept/shore-far` — the directory and the
     /// file's stem, with no extension.
@@ -109,7 +109,7 @@ pub struct DesignImage {
 /// It also carries the bytes of `design/cameras.json`, the showcase camera
 /// record (`compiler::view::camera`), when the campaign has one: the build proves
 /// every camera in it against the assembled world (`DW0724`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DesignFiles {
     /// Every image file under `design/concept/` and `design/reference/`, sorted
     /// by `file` (ADR-0006 — the order is the record's, never the filesystem's).
@@ -456,7 +456,7 @@ pub fn check(c: &Campaign, files: &DesignFiles) -> (Vec<Diagnostic>, DesignBindi
                 delvewright_dsl::celestial::CelestialSite::Camera,
                 c.world.content.time,
             ) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     delvewright_dsl::diagnostic::codes::CELESTIAL_TIME,
                     "design",
                     format!(
@@ -499,7 +499,7 @@ pub fn check(c: &Campaign, files: &DesignFiles) -> (Vec<Diagnostic>, DesignBindi
                 cands = quoted(&hits),
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_DESIGN_SKY,
             "design",
             format!("/content/references/{i}/name"),
@@ -540,7 +540,7 @@ pub fn check(c: &Campaign, files: &DesignFiles) -> (Vec<Diagnostic>, DesignBindi
                 f = files.images.len(),
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_DESIGN_SKY,
             "design",
             format!("design/{}", img.file),
@@ -608,7 +608,7 @@ pub fn check(c: &Campaign, files: &DesignFiles) -> (Vec<Diagnostic>, DesignBindi
                     set_line(&weather_extra, WorldWeather::keyword)
                 ));
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_DESIGN_SKY,
                 "design",
                 "/content/references",
@@ -690,7 +690,7 @@ pub fn answered(c: &Campaign, files: &DesignFiles) -> Vec<Diagnostic> {
             let Err(refusal) = crate::compiler::view::camera::parse_sheet(bytes) else {
                 return Vec::new();
             };
-            return vec![Diagnostic::error(
+            return vec![Diagnostic::new(
                 crate::compiler::view::camera::record_code_at_build(&refusal),
                 "design",
                 crate::compiler::view::camera::CAMERAS_FILE,
@@ -709,7 +709,7 @@ pub fn answered(c: &Campaign, files: &DesignFiles) -> Vec<Diagnostic> {
     if let Some(why) =
         crate::compiler::view::camera::unbound_refusal(&a, c.world.content.test_level)
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             crate::compiler::view::camera::DW_RECORD_AT_BUILD,
             "design",
             crate::compiler::view::camera::CAMERAS_FILE,
@@ -723,7 +723,7 @@ pub fn answered(c: &Campaign, files: &DesignFiles) -> Vec<Diagnostic> {
         return d;
     }
     if let Some((name, answers)) = a.stray.first() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             crate::compiler::view::camera::DW_RECORD_AT_BUILD,
             "design",
             crate::compiler::view::camera::CAMERAS_FILE,
@@ -741,7 +741,7 @@ pub fn answered(c: &Campaign, files: &DesignFiles) -> Vec<Diagnostic> {
         && let Some(why) =
             crate::compiler::view::camera::skies(&sheet.cameras, &approved_rows(rows)).refusal
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             crate::compiler::view::camera::DW_RECORD_AT_BUILD,
             "design",
             crate::compiler::view::camera::CAMERAS_FILE,
@@ -750,7 +750,7 @@ pub fn answered(c: &Campaign, files: &DesignFiles) -> Vec<Diagnostic> {
         return d;
     }
     if !a.unanswered.is_empty() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_DESIGN_ANSWERED,
             "design",
             crate::compiler::view::camera::CAMERAS_FILE,

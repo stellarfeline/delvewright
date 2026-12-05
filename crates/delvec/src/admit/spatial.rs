@@ -28,7 +28,9 @@ use crate::grammar::geom::Box3;
 use crate::grammar::model::VoxelModel;
 use crate::schem::prefab::PrefabMeta;
 
-use crate::admit::diag::{DW_CONTRACT, DW_UNJUDGED, Diagnostic};
+use crate::admit::diag::{
+    DW_CONTRACT, DW_CONTRACT_NOTE, DW_UNJUDGED, DW_UNJUDGED_NOTE, Diagnostic,
+};
 use crate::admit::structure::Structure;
 
 /// Turn a parsed structure template into the block grid the checker reads.
@@ -355,10 +357,10 @@ impl Door {
                     .enumeration
                     .iter()
                     .chain(report.findings.iter())
-                    .map(|line| Diagnostic::warning(DW_CONTRACT, format!("contract: {line}")))
+                    .map(|line| Diagnostic::new(DW_CONTRACT_NOTE, format!("contract: {line}")))
                     .collect();
                 for gate in report.gates.iter().filter(|g| !g.passed()) {
-                    out.push(Diagnostic::error(
+                    out.push(Diagnostic::new(
                         DW_CONTRACT,
                         format!(
                             "{} FAILED (examined {} object(s)): {}",
@@ -366,8 +368,8 @@ impl Door {
                         ),
                     ));
                 }
-                out.push(Diagnostic::warning(
-                    DW_CONTRACT,
+                out.push(Diagnostic::new(
+                    DW_CONTRACT_NOTE,
                     format!(
                         "contract: judged {} declared object(s) — {} space(s), {} out-of-walk \
                          region(s), {} edge(s), {} anchor(s) — over {} obligation(s) examining {} \
@@ -385,8 +387,8 @@ impl Door {
                 ));
                 out
             }
-            Door::Undeclared { .. } => vec![Diagnostic::warning(
-                DW_UNJUDGED,
+            Door::Undeclared { .. } => vec![Diagnostic::new(
+                DW_UNJUDGED_NOTE,
                 format!(
                     "the spatial contract's second door examined NOTHING here: the declaration \
                      document carries no `spatial_contract`, so ZERO obligations ran over {} \
@@ -398,8 +400,8 @@ impl Door {
                     b.cells, b.files, b.resolved_anchors, b.anchors,
                 ),
             )],
-            Door::NoDocument { .. } => vec![Diagnostic::warning(
-                DW_UNJUDGED,
+            Door::NoDocument { .. } => vec![Diagnostic::new(
+                DW_UNJUDGED_NOTE,
                 format!(
                     "the spatial contract's second door examined NOTHING here: there is no \
                      declaration document beside these bytes, so ZERO obligations ran over {} \
@@ -409,7 +411,7 @@ impl Door {
                     b.cells, b.files,
                 ),
             )],
-            Door::Refused { reason, .. } => vec![Diagnostic::error(
+            Door::Refused { reason, .. } => vec![Diagnostic::new(
                 DW_UNJUDGED,
                 format!(
                     "the spatial contract's second door COULD NOT judge these bytes, and will not \

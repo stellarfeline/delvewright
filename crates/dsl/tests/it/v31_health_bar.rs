@@ -232,7 +232,7 @@ fn dw0909_a_bar_over_a_body_whose_health_cannot_move() {
     let hits = with_code(&d, "DW0909");
     assert_eq!(hits.len(), 1, "{d:#?}");
     assert_eq!(hits[0].path, "/content/actors/0/health_bar");
-    assert_eq!(hits[0].severity, Severity::Error);
+    assert_eq!(hits[0].severity(), Severity::Error);
     assert!(
         hits[0].message.contains("actor/effigy"),
         "{}",
@@ -354,11 +354,11 @@ fn dw0912_advises_a_boss_fight_with_no_bar() {
     ));
     let hits = with_code(&d, "DW0912");
     assert_eq!(hits.len(), 2, "{d:#?}");
-    assert!(hits.iter().all(|x| x.severity == Severity::Warning));
+    assert!(hits.iter().all(|x| x.severity() == Severity::Warning));
     assert_eq!(hits[0].path, "/content/waves/0/tier");
     assert_eq!(hits[1].path, "/content/actors/0/tier");
     assert!(
-        d.iter().all(|x| x.severity == Severity::Warning),
+        d.iter().all(|x| x.severity() == Severity::Warning),
         "the advisory refuses nothing: {d:#?}"
     );
 }

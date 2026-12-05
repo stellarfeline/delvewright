@@ -64,7 +64,7 @@ pub const INDENT: usize = 2;
 /// `i64`/`u64`/`f64` and loses the literal the author wrote, which is precisely
 /// the byte the "no semantic change ever" constraint says must survive. It also
 /// silently accepts duplicate object keys.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum Node {
     Null,
     Bool(bool),
@@ -98,25 +98,25 @@ impl std::fmt::Display for ParseError {
 
 crate::dw_code! {
     /// `DW0770`: authored JSON that is not valid JSON (`delvec fmt`).
-    pub const DW_FMT_PARSE: DwCode = DwCode::new("DW0770", ExitTier::Build);
+    pub const DW_FMT_PARSE: DwCode = DwCode::new("DW0770", ExitTier::Build, Kind::Validity);
 }
 crate::dw_code! {
     /// `DW0771`: a duplicate object key in authored JSON (`delvec fmt`).
-    pub const DW_FMT_DUPLICATE_KEY: DwCode = DwCode::new("DW0771", ExitTier::Build);
+    pub const DW_FMT_DUPLICATE_KEY: DwCode = DwCode::new("DW0771", ExitTier::Build, Kind::Validity);
 }
 crate::dw_code! {
     /// `DW0772`: the formatter's own output is not equivalent to its input —
     /// internal error, nothing is written (`delvec fmt`).
-    pub const DW_FMT_NOT_EQUIVALENT: DwCode = DwCode::new("DW0772", ExitTier::Build);
+    pub const DW_FMT_NOT_EQUIVALENT: DwCode = DwCode::new("DW0772", ExitTier::Build, Kind::Engine);
 }
 crate::dw_code! {
     /// `DW0773`: a file is not in canonical form (`delvec fmt --check`).
-    pub const DW_FMT_UNFORMATTED: DwCode = DwCode::new("DW0773", ExitTier::Build);
+    pub const DW_FMT_UNFORMATTED: DwCode = DwCode::new("DW0773", ExitTier::Build, Kind::Validity);
 }
 crate::dw_code! {
     /// `DW0774`: `delvec fmt` matched no files — a formatter or a check that binds
     /// to nothing is vacuous, not a pass (CLAUDE.md).
-    pub const DW_FMT_NO_BINDING: DwCode = DwCode::new("DW0774", ExitTier::Build);
+    pub const DW_FMT_NO_BINDING: DwCode = DwCode::new("DW0774", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------- parsing --

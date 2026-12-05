@@ -39,14 +39,14 @@ delvewright_dsl::dw_code! {
     /// target is a coordinate written as numbers. A coordinate is the
     /// compiler's: the built world places every piece, so the repair is a
     /// name (`{{pos:…}}`, `{{box:…}}`) from `delvec names`.
-    pub const DW_WRITE_AT_A_NUMBER: DwCode = DwCode::new("DW1171", ExitTier::Build);
+    pub const DW_WRITE_AT_A_NUMBER: DwCode = DwCode::new("DW1171", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1176` (spec-0148 §4.1, §12): a read `fill` or `clone` whose box
     /// holds more cells than one command may write
     /// ([`MAX_BLOCK_MODIFICATIONS`]).
-    pub const DW_WRITE_TOO_LARGE: DwCode = DwCode::new("DW1176", ExitTier::Build);
+    pub const DW_WRITE_TOO_LARGE: DwCode = DwCode::new("DW1176", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What a clause of this fact writes, in words.
@@ -216,7 +216,7 @@ fn block_of(reading: &WriteReading<'_>) -> Option<String> {
 
 /// **One read write of Space**: a clause of an authored function in a form
 /// of §4.1, resolved to the boxes it writes in the built world.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SpaceWrite {
     /// The campaign-relative file (`content/function/open.mcfunction`).
     pub file: String,
@@ -278,7 +278,7 @@ pub enum Dated {
 /// **Every read write of Space the campaign's functions hold** (spec-0148
 /// §4.2), with the certainty of each line and the call graph that carries a
 /// `run` to it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Account {
     /// Every read write, in file and line order.
     pub writes: Vec<SpaceWrite>,
@@ -299,7 +299,7 @@ pub struct Account {
 /// **A frame the campaign declares, resolved at the build** (spec-0148 §5.2):
 /// the boxes its places resolve to, every block it may lay, and the lines it
 /// covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DeclaredFrame {
     /// Its index in `frames[]`.
     pub index: usize,

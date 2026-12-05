@@ -1,0 +1,22 @@
+{
+  "code": "DW0912",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/waves/1/health_bar"
+    },
+    {
+      "doc": "l10n/zh-cn.json",
+      "op": "remove",
+      "path": "/content/wave.lane.health_bar.title"
+    },
+    {
+      "doc": "l10n/zh-cn.json",
+      "op": "remove",
+      "path": "/source/wave.lane.health_bar.title"
+    }
+  ],
+  "units": [],
+  "why": "The lane's two vindicators are billed `boss`; their `health_bar` is taken away (with its translated title and that title's provenance row), and nothing else changes. A boss fight then shows no bar. The primary declares `bosses-billed`, so the finding refuses with `DW0912`, a code of that intent (spec-0151 section 8). It declares no unit: `health_bar` is bound by the muster's wave."
+}

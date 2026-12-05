@@ -41,7 +41,7 @@ delvewright_dsl::dw_code! {
     /// Build tier (exit 3), where the piece boxes are known. The message names the
     /// anchor, the offset, the cell it reaches and the box it left; the remedy is
     /// the offset.
-    pub const DW_MARK_LEAVES_PIECE: DwCode = DwCode::new("DW0897", ExitTier::Build);
+    pub const DW_MARK_LEAVES_PIECE: DwCode = DwCode::new("DW0897", ExitTier::Build, Kind::Validity);
 }
 
 /// What `DW0897` examined (CLAUDE.md's vacuity rule: every validation artifact

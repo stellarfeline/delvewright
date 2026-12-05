@@ -17,7 +17,7 @@ delvewright_dsl::dw_code! {
     ///
     /// A key this delvec does not model is deliberately **not** one of these: it is
     /// kept and reported as [`DW_PREFAB_META_UNKNOWN_KEY`].
-    pub const DW_PREFAB_META_INVALID: DwCode = DwCode::new("DW0346", ExitTier::Build);
+    pub const DW_PREFAB_META_INVALID: DwCode = DwCode::new("DW0346", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -28,7 +28,7 @@ delvewright_dsl::dw_code! {
     /// pieces, with the sentence [`missing_library`] words, which names
     /// `--prefabs` and `DELVEWRIGHT_PREFABS`. A directory that exists and cannot be
     /// read is not this: it stays an internal fault.
-    pub const DW_NO_LIBRARY: DwCode = DwCode::new("DW1062", ExitTier::Build);
+    pub const DW_NO_LIBRARY: DwCode = DwCode::new("DW1062", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -42,12 +42,12 @@ delvewright_dsl::dw_code! {
     /// the key is wrong in the other direction, because the same observation is also
     /// what a misspelled key looks like. So the piece loads, the key survives a
     /// rewrite ([`delvewright_dsl::prefab`]), and the reader says what it saw.
-    pub const DW_PREFAB_META_UNKNOWN_KEY: DwCode = DwCode::new("DW0543", ExitTier::Build);
+    pub const DW_PREFAB_META_UNKNOWN_KEY: DwCode = DwCode::new("DW0543", ExitTier::Build, Kind::Validity);
 }
 
 /// The complete 1.21.11 item registry (1505 ids) plus each item's
 /// `minecraft:max_stack_size`, vendored under `data/`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct FullItemRegistry {
     ids: BTreeSet<String>,
     /// Item id → default `minecraft:max_stack_size` (1, 16 or 64 in 1.21.11).
@@ -162,7 +162,7 @@ pub fn block_entity_type(block: &str) -> Option<&'static str> {
 /// The complete 1.21.11 entity-type registry (157 ids), vendored under `data/`
 /// from the same `misode/mcmeta` summary as the item registry (see
 /// `data/PROVENANCE.md`). Validates v0.3 wave mobs (`DW0173`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct FullEntityRegistry {
     ids: BTreeSet<String>,
 }
@@ -368,7 +368,7 @@ pub use delvewright_dsl::prefab::{ContractFace as ContractFaceMeta, Region as Fa
 /// (`entry`, `connector`, `room`, `terminal`) steer the solver — `entry` seeds
 /// the layout, `connector` fills the spine, `room`/`terminal` carry anchors and
 /// are placed only when a campaign-referenced anchor requires them.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PoolMember {
     /// The member prefab id (`prefab/<name>`).
@@ -423,7 +423,7 @@ pub fn is_prefab_document(path: &Path) -> bool {
 
 /// Loads and caches prefab metadata from a `prefabs/` directory, and answers
 /// anchor / pool / lighting queries for DSL validation and analysis.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PrefabRegistry {
     by_id: BTreeMap<String, PrefabMeta>,
     anchor_names: BTreeMap<String, BTreeSet<String>>,
@@ -509,7 +509,7 @@ impl PrefabRegistry {
                 .unwrap_or("<non-utf8 filename>")
                 .to_string();
             let mut fail = |what: String| {
-                load_diagnostics.push(Diagnostic::error(
+                load_diagnostics.push(Diagnostic::new(
                     DW_PREFAB_META_INVALID,
                     "prefabs",
                     file.clone(),
@@ -569,7 +569,7 @@ impl PrefabRegistry {
                             })
                             .collect::<Vec<_>>()
                             .join(", ");
-                        load_diagnostics.push(Diagnostic::warning(
+                        load_diagnostics.push(Diagnostic::new(
                             DW_PREFAB_META_UNKNOWN_KEY,
                             "prefabs",
                             file.clone(),

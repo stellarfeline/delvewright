@@ -6,7 +6,7 @@ use super::*;
 /// the trigger cell and the cell each ambusher will stand on. An ambush whose
 /// anchors do not resolve carries no entry (and so no proof); the desugared
 /// trigger's own anchor checks report that.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct AmbushPlan {
     /// The full ambush id (`ambush/<kebab>`).
     pub id: String,

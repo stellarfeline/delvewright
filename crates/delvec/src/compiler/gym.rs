@@ -58,7 +58,7 @@ delvewright_dsl::dw_code! {
     /// the walk cannot settle however carefully it is walked. Zero unreached entries
     /// is the end state and the line does not print — which is a real end state and
     /// not a vacuity, because the count is taken against every entry in the table.
-    pub const DW_GYM_UNWALKED: DwCode = DwCode::new("DW0840", ExitTier::Build);
+    pub const DW_GYM_UNWALKED: DwCode = DwCode::new("DW0840", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// The plane the gym opens on.
@@ -105,7 +105,7 @@ impl Gym {
         if missed.is_empty() {
             return None;
         }
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_GYM_UNWALKED,
             "metrics",
             "/building",

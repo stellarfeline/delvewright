@@ -104,7 +104,7 @@ pub fn budget(engine: &Path, build: &Path, kebab: &str) -> Result<(u64, u64), St
 }
 
 /// One run's result.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Ran {
     /// Everything the entry printed, stdout and stderr in one stream.
     pub log: String,

@@ -45,13 +45,13 @@ delvewright_dsl::dw_code! {
     /// (spec-0105 §6.1) The containers built and the containers declared
     /// disagree: a container nothing claims with no `decoration_notice`, or a
     /// notice over a world where every container is claimed.
-    pub const DW_CONTAINERS_UNDECLARED: DwCode = DwCode::new("DW1018", ExitTier::Build);
+    pub const DW_CONTAINERS_UNDECLARED: DwCode = DwCode::new("DW1018", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// (spec-0105 §9) A container that matters — loot, a collect or a device —
     /// standing in a place with scenery containers.
-    pub const DW_CONTAINERS_ARRANGED: DwCode = DwCode::new("DW1024", ExitTier::Build);
+    pub const DW_CONTAINERS_ARRANGED: DwCode = DwCode::new("DW1024", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 delvewright_dsl::dw_code! {
@@ -59,14 +59,14 @@ delvewright_dsl::dw_code! {
     /// a frame whose backing block is not solid, a stand whose foot cell is not
     /// standable — or **unreachable** — a filled holder no standable,
     /// walk-reachable cell sees within `INTERACTION_REACH`.
-    pub const DW_HOLDER_UNTAKEABLE: DwCode = DwCode::new("DW1037", ExitTier::Build);
+    pub const DW_HOLDER_UNTAKEABLE: DwCode = DwCode::new("DW1037", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
     /// (spec-0111 §6.4) A runtime `set-block`, `fill-region` or `clear-region`
     /// reaches a holder's cell or the cell it stands on or hangs from: the edit
     /// would pop the frame or drop the stand mid-game, silently.
-    pub const DW_HOLDER_EDITED: DwCode = DwCode::new("DW1038", ExitTier::Build);
+    pub const DW_HOLDER_EDITED: DwCode = DwCode::new("DW1038", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -74,7 +74,7 @@ delvewright_dsl::dw_code! {
     /// at once, at least one of which adopts no `holder`: its completion reads
     /// the item id alone, so the other's stack completes it, and which of the
     /// two a player's take counts for is not decidable from the campaign.
-    pub const DW_COLLECT_UNATTRIBUTED: DwCode = DwCode::new("DW1110", ExitTier::Build);
+    pub const DW_COLLECT_UNATTRIBUTED: DwCode = DwCode::new("DW1110", ExitTier::Build, Kind::Validity);
 }
 
 /// The `custom_data` key a holder-placed `collect` stack carries
@@ -173,7 +173,9 @@ pub fn check_collect_attribution(plan: &Plan) -> Result<(usize, usize, usize), F
 pub const OUTSIDE_EVERY_PLACE: &str = "(outside every place)";
 
 /// What a declaration claims a container cell as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum ClaimKind {
     /// A `loot[]` fill.
     Loot,
@@ -196,7 +198,7 @@ impl ClaimKind {
 }
 
 /// One claim a declaration makes on a cell.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Claim {
     /// What kind of claim.
     pub kind: ClaimKind,
@@ -226,13 +228,14 @@ pub const BREWING_BOTTLE_SLOTS: [&str; 3] = ["container.0", "container.1", "cont
 pub const CONTAINER_KIND: &str = "container";
 
 /// One holder of the built world: a container cell or a holder entity.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HolderRow {
     /// The cell (a frame's own cell, a stand's foot cell).
     pub cell: [i32; 3],
     /// The census kind: `container`, `item-frame`, `glow-item-frame` or
     /// `armor-stand`.
-    pub kind: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub kind: crate::compiler::check::statics::Name,
     /// The container's base block id, or the holder entity's type id.
     pub block: String,
     /// The holder's slot vocabulary, in its family's order.
@@ -305,7 +308,7 @@ impl HolderRow {
 }
 
 /// The census of one build.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Census {
     /// Every holder, in cell order (a container before an entity at one cell).
     pub rows: Vec<HolderRow>,
@@ -982,7 +985,7 @@ pub fn anchors_by_cell(
 
 /// A frame's facing, in the game's `Facing` byte (`Direction.get3DDataValue`):
 /// down 0, up 1, north 2, south 3, west 4, east 5.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum FrameFacing {
     /// Hung under a ceiling, facing down.
     Down,
@@ -1074,7 +1077,7 @@ impl FrameFacing {
 }
 
 /// **One holder entity a placed piece carries**, in world space.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PlacedHolder {
     /// The holder kind.
     pub kind: &'static EntityHolderKind,
@@ -1334,7 +1337,7 @@ pub fn collect_slots(
 }
 
 /// One filled slot of an entity holder: what lands there and who put it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct EntityFill {
     /// The slot.
     pub slot: String,
@@ -1346,7 +1349,7 @@ pub struct EntityFill {
 /// **An entity holder with what the engine owns about it**: its tag id, its
 /// fills and who claims it — everything emission, the PackTest and the
 /// critical path read, derived once.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OwnedHolder {
     /// The placed holder.
     pub holder: PlacedHolder,
@@ -1477,7 +1480,7 @@ pub fn own_holders(plan: &Plan, entities: &[PlacedHolder]) -> Vec<OwnedHolder> {
 // ---------------------------------------------------------------------------
 
 /// What the stance pass found for one holder.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Stance {
     /// The holder's tag id.
     pub id: String,
@@ -1518,6 +1521,19 @@ pub fn final_walk(
 ) -> (Walked, crate::compiler::light::Relight) {
     let (world, relight) = crate::compiler::light::final_world(plan, assembled);
     (walk_world(plan, world, owned), relight)
+}
+
+/// [`final_walk`] as the build takes it (spec-0151 §2): the world and its
+/// stances, and the fixture pass that lit it, whose darkness a check judges
+/// ([`crate::compiler::light::judge_final_darkness`]).
+pub fn final_walk_lit(
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+    geometry: crate::compiler::nav::World,
+    owned: &[OwnedHolder],
+) -> (Walked, crate::compiler::light::Lit) {
+    let (world, lit) = crate::compiler::light::final_lit_with(plan, assembled, geometry);
+    (walk_world(plan, world, owned), lit)
 }
 
 /// **The cells a hand-act's stance is chosen among**: where the critical
@@ -1582,7 +1598,7 @@ pub fn check_stance(
         let support = h.support();
         let kept = match h.facing {
             Some(_) => world.solid_at(support) && !world.solid_at(h.cell),
-            None => world.is_standable(h.cell),
+            None => world.rest_kind(h.cell) == Some(crate::compiler::nav::RestKind::Standing),
         };
         if !kept {
             let what = match h.facing {

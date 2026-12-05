@@ -54,37 +54,37 @@ use delvewright_dsl::prefab::SpatialContract;
 use delvewright_dsl::{Diagnostic, DwCode, ExitTier};
 use serde_json::json;
 
-use crate::compiler::plan::{AreaPlacement, PlanError};
+use crate::compiler::plan::{AreaPlacement, PlanError, PlanShort};
 use crate::compiler::registry::PrefabRegistry;
 use crate::compiler::solver::Rotation;
 
 delvewright_dsl::dw_code! {
     /// `DW0547`: an `open-way` reference does not name exactly one placed way.
-    pub const DW_WAY_REFERENCE: DwCode = DwCode::new("DW0547", ExitTier::Build);
+    pub const DW_WAY_REFERENCE: DwCode = DwCode::new("DW0547", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0548`: required content stands beyond a way no forced opening precedes.
-    pub const DW_WAY_UNOPENED: DwCode = DwCode::new("DW0548", ExitTier::Build);
+    pub const DW_WAY_UNOPENED: DwCode = DwCode::new("DW0548", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0549`: a placed piece declares a way the staging could not put in the
     /// world — the disposition enumeration binds to fewer ways than exist.
-    pub const DW_WAY_UNSTAGED: DwCode = DwCode::new("DW0549", ExitTier::Build);
+    pub const DW_WAY_UNSTAGED: DwCode = DwCode::new("DW0549", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0555` (advisory): ways are staged and no required element stands behind
     /// any of them, so the reachability half of this gate examined nothing.
-    pub const DW_WAY_UNBOUND: DwCode = DwCode::new("DW0555", ExitTier::Build);
+    pub const DW_WAY_UNBOUND: DwCode = DwCode::new("DW0555", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// The space name a contract edge uses for "outside the piece".
 const EXTERIOR: &str = "exterior";
 
 /// Which direction opening a way moves in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Sign {
     /// The region is empty as built; opening FILLS it with the way's block.
     Laid,
@@ -112,7 +112,7 @@ impl Sign {
 }
 
 /// One way, as a placed piece puts it in the world.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct StagedWay {
     /// The area the carrying piece was placed in.
     pub area_id: String,
@@ -152,7 +152,7 @@ impl StagedWay {
 
 /// Every way the placed world stages, with the counts that say what this
 /// examined.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct WayStaging {
     /// The staged ways, in area → placement → declaration order.
     pub ways: Vec<StagedWay>,
@@ -399,7 +399,7 @@ impl Disposition<'_> {
 
 /// The way gate's binding ledger — what the enumeration examined, stated with
 /// its verdict (playtest-methodology rule 1).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct WayGate {
     /// Placed pieces in all.
     pub pieces: usize,
@@ -470,6 +470,7 @@ pub fn judge(
     areas: &[AreaPlacement],
     prefabs: &PrefabRegistry,
     precedes: &dyn Fn(usize, usize) -> bool,
+    short: &mut Vec<PlanShort>,
 ) -> Result<WayGate, PlanError> {
     // **Every reference names exactly one staged way, first.** A reference that
     // names none is not a way that fails to open in time — it is a way that is
@@ -572,7 +573,9 @@ pub fn judge(
             .iter()
             .map(|d| why_not(d, element, precedes))
             .collect();
-        return Err(PlanError::new(
+        // Derived past: the element is judged unreached, and the next is
+        // examined.
+        short.push(PlanShort::new(
             DW_WAY_UNOPENED,
             format!(
                 "{} stands in space `{space}` of `{prefab_id}`, which that piece's contract \
@@ -769,7 +772,7 @@ pub fn unbound_finding(gate: &WayGate) -> Option<Diagnostic> {
     if gate.staged == 0 || gate.elements_examined > 0 {
         return None;
     }
-    Some(Diagnostic::warning(
+    Some(Diagnostic::new(
         DW_WAY_UNBOUND,
         "quests",
         "/content/quests",

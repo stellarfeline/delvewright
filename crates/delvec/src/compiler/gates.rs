@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 delvewright_dsl::dw_code! {
     /// `DW0343`: a `close-gate` targets a gate anchor that declares no fill `block` in
     /// its prefab metadata (or is not a gate region), so the compiler cannot seal it.
-    pub const DW_GATE_NO_BLOCK: DwCode = DwCode::new("DW0343", ExitTier::Build);
+    pub const DW_GATE_NO_BLOCK: DwCode = DwCode::new("DW0343", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -58,7 +58,7 @@ delvewright_dsl::dw_code! {
     /// areas. There is no second way, deliberately: an escape hatch here would have
     /// to be the author naming which area they meant, and that is the area-scoped
     /// resolution this diagnostic exists because the compiler does not have.
-    pub const DW_GATE_ANCHOR_AMBIGUOUS: DwCode = DwCode::new("DW0857", ExitTier::Build);
+    pub const DW_GATE_ANCHOR_AMBIGUOUS: DwCode = DwCode::new("DW0857", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -92,7 +92,7 @@ delvewright_dsl::dw_code! {
     /// the area-scoped resolution the DSL cannot express for these classes — the
     /// escape hatch and the missing capability are the same thing, so an opt-out
     /// here would be secured by nothing the defect could not also supply.
-    pub const DW_ANCHOR_AMBIGUOUS: DwCode = DwCode::new("DW0859", ExitTier::Build);
+    pub const DW_ANCHOR_AMBIGUOUS: DwCode = DwCode::new("DW0859", ExitTier::Build, Kind::Validity);
 }
 
 /// Every area of `c` that provides `anchor` as a gate the compiler can fill —
@@ -244,7 +244,7 @@ fn ambiguous(
     if areas.len() < 2 {
         return None;
     }
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_GATE_ANCHOR_AMBIGUOUS,
         "quests",
         path,
@@ -317,7 +317,7 @@ pub fn check_close_gates(c: &Campaign, prefabs: &PrefabRegistry) -> Vec<Diagnost
         } else {
             format!(" — {}", refusals.join("; "))
         };
-        vec![Diagnostic::error(
+        vec![Diagnostic::new(
             DW_GATE_NO_BLOCK,
             "quests",
             path,

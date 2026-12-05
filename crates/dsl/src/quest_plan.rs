@@ -308,12 +308,12 @@ use crate::validate::{graph_has_cycle, produced_flags};
 
 crate::dw_code! {
     /// Quest dependency cycle.
-    pub const PLAN_CYCLE: DwCode = DwCode::new("DW0130", ExitTier::Build);
+    pub const PLAN_CYCLE: DwCode = DwCode::new("DW0130", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `finale` is not a declared quest.
-    pub const FINALE_UNKNOWN: DwCode = DwCode::new("DW0131", ExitTier::Build);
+    pub const FINALE_UNKNOWN: DwCode = DwCode::new("DW0131", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -329,19 +329,19 @@ crate::dw_code! {
     /// constant name mentioned in a crate's tests to **that crate's** code — so
     /// one shared name would buy coverage for whichever rule the file happens to
     /// sit next to.
-    pub const PLAN_NOT_CONVERGENT: DwCode = DwCode::new("DW0132", ExitTier::Build);
+    pub const PLAN_NOT_CONVERGENT: DwCode = DwCode::new("DW0132", ExitTier::Build, Kind::Report(Intent::QuestsConverge));
 }
 
 crate::dw_code! {
     /// An optional quest inside the finale's dependency closure (spec-0051
     /// §8.1) — including a finale that declares itself optional.
-    pub const OPTIONAL_ON_SPINE: DwCode = DwCode::new("DW0866", ExitTier::Build);
+    pub const OPTIONAL_ON_SPINE: DwCode = DwCode::new("DW0866", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// A mandatory quest whose `depends_on` edge or stage-5 `quest-complete`
     /// trigger names an optional quest (spec-0051 §8.2).
-    pub const MANDATORY_ON_OPTIONAL: DwCode = DwCode::new("DW0867", ExitTier::Build);
+    pub const MANDATORY_ON_OPTIONAL: DwCode = DwCode::new("DW0867", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -351,7 +351,7 @@ crate::dw_code! {
     /// The participation-minimal replay (`DW0204`) is the compensating stronger
     /// check behind it; this one refuses at the edge so the message can name
     /// the strand.
-    pub const MAINLINE_KEY_OPTIONAL: DwCode = DwCode::new("DW0868", ExitTier::Build);
+    pub const MAINLINE_KEY_OPTIONAL: DwCode = DwCode::new("DW0868", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 pub(crate) fn plan_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
@@ -380,7 +380,7 @@ pub(crate) fn plan_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let nodes: Vec<&str> = plan.quests.iter().map(|q| q.id.as_str()).collect();
 
     if graph_has_cycle(&nodes, &edges) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             PLAN_CYCLE,
             "quest-plan",
             "/content/quests",
@@ -392,7 +392,7 @@ pub(crate) fn plan_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
 
     // Finale must be declared.
     if !planned_ids.contains(plan.finale.as_str()) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             FINALE_UNKNOWN,
             "quest-plan",
             "/content/finale",
@@ -431,7 +431,7 @@ pub(crate) fn plan_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         }
         if !reach.contains(q.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PLAN_NOT_CONVERGENT,
                 "quest-plan",
                 format!("/content/quests/{i}"),
@@ -482,7 +482,7 @@ fn partition(
         } else {
             format!("finale `{}` transitively depends on it", plan.finale)
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             OPTIONAL_ON_SPINE,
             "quest-plan",
             format!("/content/quests/{i}/mandatory"),
@@ -510,7 +510,7 @@ fn partition(
             if !optional.contains(dep.as_str()) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 MANDATORY_ON_OPTIONAL,
                 "quest-plan",
                 format!("/content/quests/{i}/depends_on/{j}"),
@@ -543,7 +543,7 @@ fn partition(
         if !optional.contains(quest.as_str()) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             MANDATORY_ON_OPTIONAL,
             "quests",
             format!("/content/quests/{i}/trigger/quest"),
@@ -642,7 +642,7 @@ fn mainline_key(c: &Campaign, optional: &BTreeSet<&str>, d: &mut Vec<Diagnostic>
                     continue; // never produced at all: `DW0172`'s finding, not this one's
                 };
                 let names = producers.iter().copied().collect::<Vec<_>>().join("`, `");
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     MAINLINE_KEY_OPTIONAL,
                     "quests",
                     format!("/content/quests/{i}/objectives/{j}/{m}"),
@@ -688,7 +688,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (i, bp) in c.quest_plan.content.branch_points.iter().enumerate() {
         let base = format!("/content/branch_points/{i}");
         if !bp.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quest-plan",
                 format!("{base}/id"),
@@ -698,7 +698,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 ),
             ));
         } else if !seen_points.insert(bp.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quest-plan",
                 format!("{base}/id"),
@@ -706,7 +706,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !quests.contains(bp.opens_at.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quest-plan",
                 format!("{base}/opens_at"),
@@ -720,7 +720,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
         for (j, f) in bp.forks_on.iter().enumerate() {
             if !flags.contains(f.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::FLAG_UNKNOWN,
                     "quest-plan",
                     format!("{base}/forks_on/{j}"),
@@ -737,7 +737,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for (j, b) in bp.branches.iter().enumerate() {
             let bpath = format!("{base}/branches/{j}");
             if !b.id.is_valid_syntax() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ID_SYNTAX,
                     "quest-plan",
                     format!("{bpath}/id"),
@@ -747,7 +747,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     ),
                 ));
             } else if !seen_branches.insert(b.id.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ID_DUPLICATE,
                     "quest-plan",
                     format!("{bpath}/id"),
@@ -760,7 +760,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             }
             for (k, f) in b.flags.iter().enumerate() {
                 if !fork_set.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::DANGLING_REF,
                         "quest-plan",
                         format!("{bpath}/flags/{k}"),
@@ -776,7 +776,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             match (b.converges_at(), b.ending()) {
                 (Some(q), _) => {
                     if !quests.contains(q.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::DANGLING_REF,
                             "quest-plan",
                             format!("{bpath}/leads_to"),
@@ -790,7 +790,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 }
                 (None, Some(e)) => {
                     if !endings.contains(e.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::DANGLING_REF,
                             "quest-plan",
                             format!("{bpath}/leads_to"),
@@ -804,7 +804,7 @@ pub(crate) fn branch_point_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                         ));
                     }
                 }
-                (None, None) => d.push(Diagnostic::error(
+                (None, None) => d.push(Diagnostic::new(
                     codes::ID_SYNTAX,
                     "quest-plan",
                     format!("{bpath}/leads_to"),
@@ -851,7 +851,7 @@ pub(crate) fn happening_subject_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             _ => false,
         };
         if !known {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 stage,
                 path,

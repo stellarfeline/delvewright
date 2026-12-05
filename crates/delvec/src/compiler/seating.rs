@@ -25,7 +25,9 @@
 //!   One question with several answers, so one code: the missing walk plane,
 //!   the piece that would be seated wading, the shore that says nothing about
 //!   where it meets the sea, the water that would run off the edge of a void
-//!   world.
+//!   world. A set whose outside a party can see with nothing answering for it
+//!   is `DW0885`'s question asked before placement, and is raised under that
+//!   code, a report under `world-seamless` (spec-0151 §7).
 //! - [`DW_WATERLINE_FICTION`] (`DW0887`) — *a declared waterline is not in the
 //!   bytes*. A property of the prefab document and its `.nbt`, so it binds
 //!   wherever those two are read together and in no other way, on whatever base
@@ -98,7 +100,7 @@ delvewright_dsl::dw_code! {
     /// says what happens if the same rule ever refuses with a build under way,
     /// which it does — [`crate::compiler::plan`] derives an ocean area's origin
     /// from the same number and cannot proceed without it.
-    pub const DW_UNSEATABLE: DwCode = DwCode::new("DW0886", ExitTier::Build);
+    pub const DW_UNSEATABLE: DwCode = DwCode::new("DW0886", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -108,7 +110,7 @@ delvewright_dsl::dw_code! {
     /// `delvec prefab audit` over a whole library, from this same implementation.
     /// A declaration is a claim about the bytes, and until this existed nothing
     /// read the bytes.
-    pub const DW_WATERLINE_FICTION: DwCode = DwCode::new("DW0887", ExitTier::Build);
+    pub const DW_WATERLINE_FICTION: DwCode = DwCode::new("DW0887", ExitTier::Build, Kind::Validity);
 }
 
 /// The block a waterline is a claim about. Spelled once: the generator that
@@ -368,7 +370,7 @@ impl PieceFacts {
 /// A kind rather than a substring, because a caller that has to narrow this set
 /// must say which member of it it means: a filter keyed to the wording of a
 /// message is a filter that silently widens the day the message is reworded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Shape {
     /// The piece states no walk plane at all.
     NoWalkPlane,
@@ -757,7 +759,10 @@ pub fn set_exposure(base: HorizonBase, label: &str, members: &[&PieceFacts]) -> 
         };
         out.push(Reason {
             shape: Shape::OutsideUnanswered,
-            code: DW_UNSEATABLE,
+            // `DW0885`'s question, asked before anything is placed: it takes
+            // that code and so its kind (spec-0151 §7) — a report under
+            // `world-seamless`, as the build's answer is.
+            code: crate::compiler::burial::DW_PIECE_EXPOSED,
             member: f.id.clone(),
             sides: unanswered.iter().map(|s| (*s).to_string()).collect(),
             short: format!(
@@ -1278,7 +1283,7 @@ pub fn check(
                 binding.waterlines_borne_out += 1;
             }
             for r in reasons {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     r.code,
                     "world",
                     format!("/content/areas/{}", area.id.as_str()),
@@ -1322,7 +1327,7 @@ pub fn check(
             .count();
         set_reasons.extend(set_exposure(base, area.id.as_str(), &facts));
         for r in set_reasons {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 r.code,
                 "world",
                 format!("/content/areas/{}", area.id.as_str()),
@@ -1358,7 +1363,7 @@ pub fn check(
         binding.boxes_examined = boxes.len();
         for b in &boxes {
             for r in box_reasons(base, b) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     r.code,
                     "site-plan",
                     format!("/content/boxes/{}", r.member),
@@ -1386,7 +1391,7 @@ pub fn check(
     for facts in read.values().filter_map(Option::as_ref) {
         binding.claims.add(&facts.claims.binding);
         for c in &facts.claims.denied {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 crate::compiler::claims::DW_CLAIM_DENIED,
                 "world",
                 format!("/prefabs/{}", facts.base),
@@ -1497,10 +1502,8 @@ mod tests {
         let sealed = room(false, &[], &[0]);
         let r = set_exposure(HorizonBase::Void, "pool/p", &[&open, &sealed]);
         assert_eq!(r.len(), 2, "{r:?}");
-        assert!(
-            r.iter()
-                .all(|r| r.shape == Shape::OutsideUnanswered && r.code == DW_UNSEATABLE)
-        );
+        assert!(r.iter().all(|r| r.shape == Shape::OutsideUnanswered
+            && r.code == crate::compiler::burial::DW_PIECE_EXPOSED));
         assert_eq!(
             named(&r)[0].len(),
             5,

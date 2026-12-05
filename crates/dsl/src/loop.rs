@@ -100,7 +100,7 @@ crate::dw_code! {
     /// `teleport` inside `on_cross` (the body was just moved, and a second move in
     /// the same tick is two carries with one position). Validation-tier (exit 1).
     /// Prescription: a `party` datum, a flag, or a release the party reaches.
-    pub const LOOP_GATE: DwCode = DwCode::new("DW0949", ExitTier::Build);
+    pub const LOOP_GATE: DwCode = DwCode::new("DW0949", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Stage-5 loop structural checks (spec-0086): id syntax and uniqueness, the two
@@ -126,7 +126,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
     for (i, l) in loops.iter().enumerate() {
         let at = |tail: &str| format!("/content/loops/{i}{tail}");
         if !l.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 at("/id"),
@@ -138,7 +138,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             ));
         }
         if !seen_id.insert(l.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 at("/id"),
@@ -164,7 +164,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                 d.push(f);
             }
             if !providers.resolvable(anchor) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     at(field),
@@ -182,7 +182,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         }
         // `DW0949`: the gate is the release, and a loop with none holds forever.
         if l.gate().written().is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LOOP_GATE,
                 "quests",
                 at(""),
@@ -201,7 +201,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         // …and the release is a fact about the party.
         for (k, cmp) in l.gate().written().requires_state.iter().enumerate() {
             if scope_of.get(cmp.state.as_str()) == Some(&crate::StateScope::Player) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LOOP_GATE,
                     "quests",
                     at(&format!("/requires_state/{k}")),
@@ -219,7 +219,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         }
         if let Some(counts) = &l.counts {
             match scope_of.get(counts.as_str()) {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     codes::STATE_UNDECLARED,
                     "quests",
                     at("/counts"),
@@ -231,7 +231,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                         counts.as_str()
                     ),
                 )),
-                Some(crate::StateScope::Player) => d.push(Diagnostic::error(
+                Some(crate::StateScope::Player) => d.push(Diagnostic::new(
                     LOOP_GATE,
                     "quests",
                     at("/counts"),
@@ -262,7 +262,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         let mut found = Vec::new();
         teleports(&l.on_cross, &at("/on_cross"), &mut found);
         for path in found {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LOOP_GATE,
                 "quests",
                 path.clone(),

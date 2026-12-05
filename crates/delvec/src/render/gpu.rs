@@ -66,6 +66,7 @@ pub const FOCUS_DISTANCE: f32 = 16.0;
 const EYE_TOLERANCE_PX: f32 = 1.0;
 
 /// A rendered RGBA8 frame.
+#[derive(serde::Serialize)]
 pub struct Frame {
     pub width: u32,
     pub height: u32,

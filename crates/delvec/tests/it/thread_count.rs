@@ -57,6 +57,11 @@ fn build(campaign: &Path, prefabs: &Path, out: &Path, threads: Option<&str>) -> 
 
 /// [`build`], with `DELVEC_PHASE_TIMING` set when `timing` and removed
 /// otherwise.
+///
+/// Every build is `--cold`: it reads no proof a build before it kept
+/// (spec-0151 §10.9), so each runs every check at its own thread count. A
+/// build that kept them would run nothing in parallel, and the comparison
+/// would bind to the one build that ran.
 fn build_with(
     campaign: &Path,
     prefabs: &Path,
@@ -72,6 +77,7 @@ fn build_with(
         out.to_str().unwrap(),
         "--prefabs",
         prefabs.to_str().unwrap(),
+        "--cold",
     ]);
     match threads {
         Some(n) => cmd.env("DELVEC_THREADS", n),
@@ -82,7 +88,25 @@ fn build_with(
     } else {
         cmd.env_remove("DELVEC_PHASE_TIMING");
     }
-    cmd.output().expect("delvec runs")
+    let o = cmd.output().expect("delvec runs");
+    if o.status.success() {
+        let err = String::from_utf8_lossy(&o.stderr);
+        let line = err
+            .lines()
+            .map(
+                |l| match l.strip_prefix("[t=+").and_then(|r| r.split_once("] ")) {
+                    Some((_, rest)) => rest,
+                    None => l,
+                },
+            )
+            .find(|l| l.starts_with("proofs: "))
+            .unwrap_or_else(|| panic!("a proven build prints its `proofs:` line:\n{err}"));
+        assert!(
+            line.contains(" ran, 0 kept;"),
+            "a cold build keeps no check: {line}"
+        );
+    }
+    o
 }
 
 /// The subject: a piece cut into several templates under a `valley` horizon.

@@ -49,8 +49,11 @@ pub(crate) fn engaged_kinds(w: &delvewright_dsl::Wave) -> Vec<EngagedKind> {
 pub struct EngageBinding {
     /// Waves declared.
     pub waves: usize,
-    /// Waves with a hostile stack, each given a template.
+    /// Waves with a hostile stack that the delve seats, each given a template.
     pub hostile: usize,
+    /// Waves with a hostile stack that nothing seats: the datapack holds no
+    /// `spawn_<wave>` for one, so there is no fight to engage and no template.
+    pub unseated: usize,
     /// Hostile kinds asserted across them.
     pub kinds: usize,
     /// Of those, lane kinds whose reach runs past the lane's radius.
@@ -63,8 +66,9 @@ impl EngageBinding {
         format!(
             "engagement binding (PackTest): {} hostile wave(s) of {} declared, {} hostile kind(s) \
              asserted to carry, once in the fight, the follow range the proofs read as their \
-             reach; {} of them lane kinds whose reach runs past the lane's aggro radius",
-            self.hostile, self.waves, self.kinds, self.beyond_lane
+             reach; {} of them lane kinds whose reach runs past the lane's aggro radius; {} \
+             hostile wave(s) nothing seats, given no template",
+            self.hostile, self.waves, self.kinds, self.beyond_lane, self.unseated
         )
     }
 }
@@ -81,16 +85,30 @@ impl EngageBinding {
 /// emitted bodies reach as far as every proof over the fight assumes. It
 /// asks nothing of difficulty or survival (ADR-0039). A lane mob held at the
 /// radius after its release fails it.
-pub(super) fn emit_engagement_packtests(plan: &Plan, out: &mut BuildOutput) -> EngageBinding {
+///
+/// The waves walked are the ones the datapack seats
+/// ([`wave_machinery_waves`], the one traversal its spawn functions are
+/// emitted from): a wave nothing seats has no `spawn_<wave>` to call, and a
+/// template calling one would be refused by `DW0497`.
+pub(super) fn emit_engagement_packtests(
+    plan: &Plan,
+    out: &mut BuildOutput,
+    wave_placements: &WavePlacements,
+) -> EngageBinding {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     let mut b = EngageBinding {
         waves: plan.campaign.quests.content.waves.len(),
         ..EngageBinding::default()
     };
+    let seated: Vec<&delvewright_dsl::Wave> = wave_machinery_waves(plan, wave_placements).collect();
     for w in &plan.campaign.quests.content.waves {
         let kinds = engaged_kinds(w);
         if kinds.is_empty() {
+            continue;
+        }
+        if !seated.iter().any(|s| s.id == w.id) {
+            b.unseated += 1;
             continue;
         }
         b.hostile += 1;

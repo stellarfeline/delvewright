@@ -1315,6 +1315,13 @@ fn the_written_world_cross_check_reds_on_a_cell_the_server_does_not_hold() {
     let (code, said) = check(&settled);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("gravity: 1 differing cell(s)"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "{} gravity: 1 differing cell(s)",
+            world::DW_CAMERA_STEP_WORLD_CLASS.id()
+        )) && said.contains("DW1192"),
+        "{said}"
+    );
 
     // Turf the server's random tick turned — a grass block written where the
     // server holds dirt (decay under a cover), dirt written where it holds

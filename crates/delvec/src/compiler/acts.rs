@@ -24,7 +24,7 @@ use delvewright_dsl::{EnvTrigger, Objective, TriggerOn};
 use crate::compiler::plan::{Plan, Step};
 
 /// What an act is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum ActWhat {
     /// An objective: its quest index and objective index in stage 5.
     Objective {
@@ -38,7 +38,7 @@ pub enum ActWhat {
 }
 
 /// One act on one walk.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Act {
     /// Its index among the walk's steps.
     pub step: usize,
@@ -64,7 +64,7 @@ pub struct Act {
 /// A positioned step on a walk that is no act — an `approach` or `step`
 /// trigger the path walks through, a place on the route: the leg that ends at
 /// it is walked all the same, and `DW0863` asks what guides it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Pass {
     /// Its index among the walk's steps.
     pub step: usize,
@@ -242,19 +242,12 @@ pub fn acts_of_from(
 
 /// Every walk's acts: the exported critical path, then each realised branch
 /// (a branch whose path cannot be built is skipped — the branch proofs refuse
-/// it by name). Derived once per plan; the build fixes it first, with the
-/// links its route proof took on each branch ([`fix_walks`]), so every reader
-/// after it reads the walks the bot is handed.
-pub fn walks<'p>(plan: &'p Plan<'_>) -> &'p ActWalks {
-    plan.acts
-        .get_or_init(|| derive_walks(plan, &BTreeMap::new()))
-}
-
-/// Fix the plan's walks with each branch's taken links (`slug` → takes), as
-/// `emit::build` knows them once the world exists. A no-op when the walks
-/// were already derived.
-pub fn fix_walks(plan: &Plan, takes: &BTreeMap<String, crate::compiler::plan::LinkTakes>) {
-    let _ = plan.acts.set(derive_walks(plan, takes));
+/// it by name), each branch's path carrying the links its route proof took
+/// (`takes`, slug → takes, as `emit::build` knows them once the world
+/// exists), so every reader reads the walks the bot is handed. A derivation:
+/// a reader with no takes in hand passes none.
+pub fn walks(plan: &Plan, takes: &BTreeMap<String, crate::compiler::plan::LinkTakes>) -> ActWalks {
+    derive_walks(plan, takes)
 }
 
 fn derive_walks(

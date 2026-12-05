@@ -97,7 +97,7 @@ crate::dw_code! {
     /// quests document for a cutscene). Prescription: write `audio/background_music` — `{}` for
     /// silence, or `{default: {sound, min_delay, max_delay,
     /// replace_current_music}}` for a track.
-    pub const MUSIC_UNSTATED: DwCode = DwCode::new("DW1031", ExitTier::Build);
+    pub const MUSIC_UNSTATED: DwCode = DwCode::new("DW1031", ExitTier::Build, Kind::Validity);
 }
 
 /// The attribute every biome a camera can stand in must carry.
@@ -131,7 +131,7 @@ fn pointer_key(key: &str) -> String {
 /// A `creative` entry in a `background_music` value: declared for a game
 /// mode no delve body is ever in.
 fn creative_refusal(stage: &str, who: &str, path: String, d: &mut Vec<Diagnostic>) {
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         MUSIC_UNSTATED,
         stage,
         path,
@@ -158,7 +158,7 @@ fn check_world(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (i, a) in w.atmospheres.iter().enumerate() {
         let base = format!("/content/atmospheres/{i}/attributes");
         match background_music(&a.attributes) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 MUSIC_UNSTATED,
                 "world",
                 base,
@@ -190,7 +190,7 @@ fn check_world(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
     }
     match &w.horizon {
-        None => d.push(Diagnostic::error(
+        None => d.push(Diagnostic::new(
             MUSIC_UNSTATED,
             "world",
             "/content/horizon",
@@ -202,7 +202,7 @@ fn check_world(c: &Campaign, d: &mut Vec<Diagnostic>) {
                  {{\"audio/background_music\": …}}}}`, where the value is {SPELLINGS}."
             ),
         )),
-        Some(Horizon::Name(base)) => d.push(Diagnostic::error(
+        Some(Horizon::Name(base)) => d.push(Diagnostic::new(
             MUSIC_UNSTATED,
             "world",
             "/content/horizon",
@@ -218,7 +218,7 @@ fn check_world(c: &Campaign, d: &mut Vec<Diagnostic>) {
         Some(Horizon::Spec(spec)) => {
             for key in spec.attributes.keys() {
                 if !canonical_attribute(key).starts_with("audio/") {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         MUSIC_UNSTATED,
                         "world",
                         format!("/content/horizon/attributes/{}", pointer_key(key)),
@@ -233,7 +233,7 @@ fn check_world(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 }
             }
             match background_music(&spec.attributes) {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     MUSIC_UNSTATED,
                     "world",
                     "/content/horizon/attributes",
@@ -286,7 +286,7 @@ fn check_cutscene_music(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for key in music.keys() {
             let id = canonical_attribute(key);
             if id != BACKGROUND_MUSIC && id != MUSIC_VOLUME {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     MUSIC_UNSTATED,
                     stage,
                     format!("{base}/{}", pointer_key(key)),
@@ -302,7 +302,7 @@ fn check_cutscene_music(c: &Campaign, d: &mut Vec<Diagnostic>) {
             }
         }
         match background_music(music) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 MUSIC_UNSTATED,
                 stage,
                 base,

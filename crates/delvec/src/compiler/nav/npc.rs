@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// polyline the emitter teleports the NPC body + interaction hitbox along.
 /// `waypoints[0]` is the origin and `waypoints.last()` is exactly the integer
 /// target cell; there are `ticks() + 1` entries.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct MovePlan {
     /// The moving NPC id (`npc/…`).
     pub npc: String,

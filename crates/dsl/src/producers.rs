@@ -44,7 +44,7 @@ use crate::ids::{AnchorId, FlagId};
 use crate::{QuestEffect, Verb};
 
 /// Where a producer's firing is dated or placed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum ProducerSite<'a> {
     /// Fires when this objective completes.
     ObjectiveComplete {
@@ -270,7 +270,7 @@ pub fn flag_producers(c: &Campaign) -> Vec<FlagProducer<'_>> {
 
 /// What every row one root's bundle produces shares: its site, its act and
 /// whether only a story world credits it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize)]
 struct Row<'a, 'b> {
     site: ProducerSite<'a>,
     act: Option<&'b str>,

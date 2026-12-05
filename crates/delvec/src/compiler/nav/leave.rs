@@ -308,7 +308,7 @@ fn verify_bodies_can_leave(
             let seeds: Vec<[i32; 3]> = seeds
                 .iter()
                 .copied()
-                .filter(|c| w.is_standable(*c))
+                .filter(|c| w.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
                 .collect();
             let seed_set: BTreeSet<[i32; 3]> = seeds.iter().copied().collect();
             // The ways out: the route itself and every reached stand cell of a live

@@ -39,7 +39,7 @@ fn build(dir: &Path) -> BuildOutput {
     );
     let errors: Vec<_> = diags
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "the fixture must validate: {errors:#?}");
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");

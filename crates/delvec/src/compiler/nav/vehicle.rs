@@ -14,20 +14,20 @@ use crate::compiler::nav::{Footprint, entity_footprint, player_eye_over};
 delvewright_dsl::dw_code! {
     /// `DW1097` (spec-0135 §8): **a vehicle seated outside its medium** — a boat
     /// on a floor, a cart off a rail, a mount in water or in a wall. Build tier.
-    pub const DW_VEHICLE_OUT_OF_MEDIUM: DwCode = DwCode::new("DW1097", ExitTier::Build);
+    pub const DW_VEHICLE_OUT_OF_MEDIUM: DwCode = DwCode::new("DW1097", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW1098` (spec-0135 §8): **a medium cell the vehicle reaches from which
     /// no leaving cell reaches the proven walk region** — a rider who leaves
     /// there is stranded. Build tier.
-    pub const DW_VEHICLE_STRANDS: DwCode = DwCode::new("DW1098", ExitTier::Build);
+    pub const DW_VEHICLE_STRANDS: DwCode = DwCode::new("DW1098", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 delvewright_dsl::dw_code! {
     /// `DW1099` (spec-0135 §8): **a vehicle nobody can board, or that cannot
     /// carry the party** — a mark outside its `bounds`; no boarding cell; or a
     /// ride leg no walk crosses whose boardable seats are fewer than four.
     /// Build tier.
-    pub const DW_VEHICLE_UNBOARDABLE: DwCode = DwCode::new("DW1099", ExitTier::Build);
+    pub const DW_VEHICLE_UNBOARDABLE: DwCode = DwCode::new("DW1099", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
@@ -35,7 +35,7 @@ delvewright_dsl::dw_code! {
     /// where its rider left it** (`left: where-left`), with no `seat-vehicle`
     /// the path fires between the two rides — every proof of a ride starts at
     /// the mark, and the body is wherever the last ride left it. Build tier.
-    pub const DW_VEHICLE_LEFT_ELSEWHERE: DwCode = DwCode::new("DW1107", ExitTier::Build);
+    pub const DW_VEHICLE_LEFT_ELSEWHERE: DwCode = DwCode::new("DW1107", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// The party a required ride carries: the engine never proves a party split.
@@ -48,7 +48,7 @@ pub const PARTY_SEATS: u32 = 4;
 const MOUNT_RISE_16: i64 = 16;
 
 /// A vehicle as the compiler resolved it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct VehiclePlan {
     /// The declared id.
     pub id: String,
@@ -365,7 +365,7 @@ pub fn riders_gates<'c>(
 }
 
 /// One ride the route proof takes (spec-0135 §4).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RideTake {
     /// Index into the plan's vehicles.
     pub vehicle: usize,
@@ -409,7 +409,7 @@ impl World {
 
     /// Whether a mount stands at `c`: footprint-standable, out of water.
     fn mount_stands(&self, c: [i32; 3], fp: &Footprint) -> bool {
-        self.standable_fp(c, fp)
+        self.walk_stands_fp(c, fp)
             && fp
                 .cols
                 .iter()
@@ -583,7 +583,7 @@ impl World {
                 for dx in -r..=r {
                     let c = [v.seat[0] + dx, v.seat[1] + dy, v.seat[2] + dz];
                     if c != v.seat
-                        && self.is_standable(c)
+                        && self.walk_stands(c)
                         && crate::compiler::strand::strikes(self, c, v.seat, w, h)
                     {
                         out.push(c);
@@ -626,7 +626,7 @@ impl World {
                         continue;
                     }
                     let c = [m[0] + dx, m[1] + dy, m[2] + dz];
-                    if self.is_standable(c) && !self.flooded.contains(&c) && !out.contains(&c) {
+                    if self.walk_stands(c) && !self.flooded.contains(&c) && !out.contains(&c) {
                         out.push(c);
                     }
                 }
@@ -1505,10 +1505,10 @@ mod tests {
         assert!(ride.medium.contains(&[6, 1, 0]), "{ride:?}");
         let low = lane_under_a_lintel(true);
         assert!(
-            low.standable_fp([6, 1, 0], &pig.footprint()),
+            low.walk_stands_fp([6, 1, 0], &pig.footprint()),
             "the pig itself stands under the lintel"
         );
-        assert!(!low.is_standable([6, 1, 0]), "a standing body does not");
+        assert!(!low.walk_stands([6, 1, 0]), "a standing body does not");
         assert_eq!(
             ride_past_the_lintel(&low, &pig),
             Err(RideMiss::Headroom {

@@ -39,12 +39,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::compiler::view::diag::{DW_BINDING, DW_INPUT, DW_RANK_ORDER, Diagnostic};
+use crate::compiler::view::diag::{
+    DW_BINDING, DW_BINDING_NOTE, DW_INPUT, DW_RANK_ORDER, Diagnostic,
+};
 use crate::compiler::view::font;
 
 /// One candidate on the sheet: an id the owner can name it by, and the render
 /// that represents it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Candidate {
     /// Stable name — the prefab/zone-expansion id. What she says out loud.
     pub id: String,
@@ -103,7 +105,7 @@ pub fn discover(dir: &Path, shot: Option<&str>) -> Result<(Vec<Candidate>, Layou
     }
 
     if !missing_shot.is_empty() {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "--shot {} has no render for {} candidate(s): {} — a sheet whose cells are shot \
@@ -130,7 +132,7 @@ pub fn discover(dir: &Path, shot: Option<&str>) -> Result<(Vec<Candidate>, Layou
         })
         .collect();
     if flat.is_empty() {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "no candidates under {}: expected one subdirectory of renders per candidate \
@@ -147,7 +149,7 @@ pub const DEFAULT_SHOT: &str = "ext-se";
 
 fn read_sorted(dir: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
     let rd = std::fs::read_dir(dir)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("read dir {}: {e}", dir.display())))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("read dir {}: {e}", dir.display())))?;
     let mut v: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
     v.sort();
     Ok(v)
@@ -215,10 +217,10 @@ impl ScoreSet {
     /// is what [`rank_by_score`]'s total ordering rests on.
     pub fn parse(bytes: &[u8]) -> Result<ScoreSet, Diagnostic> {
         let v: serde_json::Value = serde_json::from_slice(bytes)
-            .map_err(|e| Diagnostic::error(DW_INPUT, format!("scores: {e}")))?;
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("scores: {e}")))?;
         let schema = v.get("schema").and_then(|s| s.as_str()).unwrap_or_default();
         if schema != SCORE_SCHEMA {
-            return Err(Diagnostic::error(
+            return Err(Diagnostic::new(
                 DW_INPUT,
                 format!("scores: schema is {schema:?}, expected {SCORE_SCHEMA:?}"),
             ));
@@ -226,13 +228,13 @@ impl ScoreSet {
         let backend = v
             .get("backend")
             .and_then(|s| s.as_str())
-            .ok_or_else(|| Diagnostic::error(DW_INPUT, "scores: no `backend`"))?
+            .ok_or_else(|| Diagnostic::new(DW_INPUT, "scores: no `backend`"))?
             .to_string();
         let higher_is_better = v
             .get("higher_is_better")
             .and_then(|b| b.as_bool())
             .ok_or_else(|| {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     "scores: no `higher_is_better` — the sort direction is never guessed",
                 )
@@ -240,18 +242,18 @@ impl ScoreSet {
         let rows = v
             .get("scores")
             .and_then(|s| s.as_array())
-            .ok_or_else(|| Diagnostic::error(DW_INPUT, "scores: no `scores` array"))?;
+            .ok_or_else(|| Diagnostic::new(DW_INPUT, "scores: no `scores` array"))?;
         let mut by_id = BTreeMap::new();
         for row in rows {
             let id = row
                 .get("id")
                 .and_then(|s| s.as_str())
-                .ok_or_else(|| Diagnostic::error(DW_INPUT, "scores: a row has no `id`"))?;
+                .ok_or_else(|| Diagnostic::new(DW_INPUT, "scores: a row has no `id`"))?;
             let score = row.get("score").and_then(|s| s.as_f64()).ok_or_else(|| {
-                Diagnostic::error(DW_INPUT, format!("scores: {id} has no numeric `score`"))
+                Diagnostic::new(DW_INPUT, format!("scores: {id} has no numeric `score`"))
             })?;
             if by_id.insert(id.to_string(), score).is_some() {
-                return Err(Diagnostic::error(
+                return Err(Diagnostic::new(
                     DW_INPUT,
                     format!("scores: {id} appears twice"),
                 ));
@@ -336,7 +338,7 @@ impl Binding {
         }
         let mut out = Vec::new();
         if self.scored == 0 {
-            out.push(Diagnostic::error(
+            out.push(Diagnostic::new(
                 DW_BINDING,
                 format!(
                     "score set bound to 0 of {} candidate(s) — the sheet is in id order and \
@@ -348,8 +350,8 @@ impl Binding {
                 ),
             ));
         } else if !self.unscored.is_empty() {
-            out.push(Diagnostic::warning(
-                DW_BINDING,
+            out.push(Diagnostic::new(
+                DW_BINDING_NOTE,
                 format!(
                     "score set bound to {} of {} candidate(s); unscored (placed last, never \
                      dropped): {}",
@@ -360,8 +362,8 @@ impl Binding {
             ));
         }
         if !self.unmatched_score_rows.is_empty() && self.scored > 0 {
-            out.push(Diagnostic::warning(
-                DW_BINDING,
+            out.push(Diagnostic::new(
+                DW_BINDING_NOTE,
                 format!(
                     "{} score row(s) matched no candidate on this sheet: {}",
                     self.unmatched_score_rows.len(),
@@ -441,7 +443,7 @@ pub fn verify_total_order(n: usize, order: &[usize]) -> Result<(), Diagnostic> {
     let mut dupes: Vec<usize> = Vec::new();
     for &i in order {
         if i >= n {
-            return Err(Diagnostic::error(
+            return Err(Diagnostic::new(
                 DW_RANK_ORDER,
                 format!(
                     "ranking produced out-of-range index {i} for {n} candidate(s) — the score \
@@ -462,7 +464,7 @@ pub fn verify_total_order(n: usize, order: &[usize]) -> Result<(), Diagnostic> {
     if dropped.is_empty() && dupes.is_empty() {
         return Ok(());
     }
-    Err(Diagnostic::error(
+    Err(Diagnostic::new(
         DW_RANK_ORDER,
         format!(
             "ranking is not a total order over the candidates: {} dropped, {} duplicated \
@@ -588,7 +590,7 @@ pub fn build_sheet(
     order_fn: impl Fn(&[Candidate], Option<&ScoreSet>) -> Vec<usize>,
 ) -> Result<Sheet, Diagnostic> {
     if candidates.is_empty() {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             "no candidates — a sheet of nothing is not a curation page",
         ));
@@ -699,7 +701,7 @@ pub fn build_sheet(
         cells,
     };
     let mut manifest_bytes = serde_json::to_vec_pretty(&manifest)
-        .map_err(|e| Diagnostic::error(DW_INPUT, e.to_string()))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, e.to_string()))?;
     manifest_bytes.push(b'\n');
 
     Ok(Sheet {
@@ -821,7 +823,7 @@ fn fill_rect(img: &mut image::RgbaImage, x: u32, y: u32, w: u32, h: u32, color: 
 /// aspect ratio.
 fn load_thumb(path: &Path, thumb: u32) -> Result<image::RgbaImage, Diagnostic> {
     let img = image::open(path)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", path.display())))?
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))?
         .to_rgba8();
     let (w, h) = (img.width().max(1), img.height().max(1));
     let scale = (thumb as f64 / w as f64).min(thumb as f64 / h as f64);
@@ -999,7 +1001,7 @@ mod tests {
         let d = b.diagnose(true);
         assert_eq!(d.len(), 2, "unscored candidates AND an unmatched row");
         assert!(d.iter().all(|x| !x.is_error()));
-        assert!(d.iter().all(|x| x.code == "DW0726"));
+        assert!(d.iter().all(|x| x.code == "DW1184"));
         assert!(d[0].message.contains("1 of 3"), "{}", d[0].message);
     }
 

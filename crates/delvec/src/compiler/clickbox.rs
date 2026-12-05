@@ -80,7 +80,7 @@ delvewright_dsl::dw_code! {
     /// ties the crosshair's pick and wins it, or the box takes a neighbour's
     /// press. An **engine self-check**: the emitter that summoned the box owes
     /// building it through `compiler::clickbox::ClickBox::fitted_to`.
-    pub const DW_CLICK_BOX_FLUSH: DwCode = DwCode::new("DW1013", ExitTier::Build);
+    pub const DW_CLICK_BOX_FLUSH: DwCode = DwCode::new("DW1013", ExitTier::Build, Kind::Engine);
 }
 
 /// The class tag every tile of an area's click boxes wears ([`ClickBox::tiling`]),
@@ -105,7 +105,7 @@ pub const MIN_PROTRUSION: f64 = 0.001;
 
 /// Exact decimal in units of 10⁻¹⁰ block — wide enough that a declared size's
 /// nine decimals and its half are both exact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 struct Dec(i128);
 
 const UNIT: i128 = 10_000_000_000;
@@ -214,7 +214,7 @@ fn snap(face: Dec, outward: i128) -> Dec {
 }
 
 /// A click box at a cell, built by the one rule (see the module docs).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ClickBox {
     /// The entity position: the box's horizontal centre and its floor.
     pos: [Dec; 3],

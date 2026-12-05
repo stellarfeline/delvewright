@@ -30,7 +30,7 @@ delvewright_dsl::dw_code! {
     /// with. The message names the model, the count, the first pixels, and the
     /// model whose layout the stray paint fits, where one does. Validation tier
     /// for a texture row and a skin alike, and again in the build.
-    pub const DW_SKIN_UNSAMPLED: DwCode = DwCode::new("DW0978", ExitTier::Build);
+    pub const DW_SKIN_UNSAMPLED: DwCode = DwCode::new("DW0978", ExitTier::Build, Kind::Report(Intent::SkinsShow));
 }
 
 delvewright_dsl::dw_code! {
@@ -38,13 +38,13 @@ delvewright_dsl::dw_code! {
     /// a body standing level with the model cannot see — the top of an unposed
     /// head or torso box above a standing player's eye, or the underside of one
     /// below it — so the sheet draws nothing anybody looks at.
-    pub const DW_SKIN_UNSEEN: DwCode = DwCode::new("DW0979", ExitTier::Build);
+    pub const DW_SKIN_UNSEEN: DwCode = DwCode::new("DW0979", ExitTier::Build, Kind::Report(Intent::SkinsShow));
 }
 
 const TABLE_JSON: &str = include_str!("../../data/model-parts-1.21.11.json");
 
 /// One box a model builds.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Cube {
     /// The part path (`head/hat`).
     pub part: String,
@@ -100,7 +100,7 @@ impl Cube {
 }
 
 /// One model: the boxes a `ModelLayers` entry builds and the textures drawn with it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Model {
     /// The `ModelLayers` field it was read from.
     pub layer: String,
@@ -114,14 +114,14 @@ pub struct Model {
 }
 
 /// The mannequin's hidden-layers field, as read from the jar.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Mannequin {
     pub field: String,
     pub layers: Vec<String>,
 }
 
 /// The instrument the table names.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Instrument {
     pub extractor: String,
     pub dumper: String,
@@ -129,7 +129,7 @@ pub struct Instrument {
 }
 
 /// The vendored table.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Table {
     pub minecraft: String,
     pub client_jar_sha256: String,
@@ -294,7 +294,7 @@ fn other_layouts(key: &str, model: &Model, stray: &[(u32, u32)], k: u32) -> Vec<
 /// What the sheet judgement bound, for the run's binding line (spec-0097 §4.3):
 /// how many sheets were declared that a model's boxes can judge, how many were
 /// judged, against which model, and how many were refused.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Binding {
     /// Distinct `(texture_id, model)` pairs the campaign's bodies wear.
     pub skins_declared: usize,
@@ -309,8 +309,6 @@ pub struct Binding {
     pub by_model: BTreeMap<String, usize>,
     /// Sheets refused with `DW0978` or `DW0979`.
     pub refused: usize,
-    /// The first skin refusal, for a build that reaches the bake unvalidated.
-    pub first_refusal: Option<(DwCode, String)>,
 }
 
 impl Binding {
@@ -387,18 +385,7 @@ pub fn check_skins(
         *binding.by_model.entry(key.to_string()).or_default() += 1;
         if let Err(r) = judge(key, model, &img.to_rgba8()) {
             binding.refused += 1;
-            if binding.first_refusal.is_none() {
-                binding.first_refusal = Some((
-                    r.code,
-                    format!(
-                        "skin `{}` on `{}`: {}",
-                        site.skin.texture_id,
-                        site.body.id(),
-                        r.reason
-                    ),
-                ));
-            }
-            out.push(delvewright_dsl::Diagnostic::error(
+            out.push(delvewright_dsl::Diagnostic::new(
                 r.code,
                 site.body.stage(),
                 format!("{}/texture_id", site.path),

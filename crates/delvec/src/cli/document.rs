@@ -55,7 +55,7 @@ pub(crate) fn run_fmt(paths: &[PathBuf], check: bool, json: bool) -> ExitCode {
         let formatted = match fmt::format_text(&original) {
             Ok(s) => s,
             Err(e) => {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     e.code,
                     "fmt",
                     format!("{shown}:{}:{}", e.line, e.col),
@@ -69,7 +69,7 @@ pub(crate) fn run_fmt(paths: &[PathBuf], check: bool, json: bool) -> ExitCode {
         }
         changed.push(path.clone());
         if check {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 fmt::DW_FMT_UNFORMATTED,
                 "fmt",
                 shown.clone(),
@@ -93,7 +93,7 @@ pub(crate) fn run_fmt(paths: &[PathBuf], check: bool, json: bool) -> ExitCode {
     // not a pass, and this is exactly how the CI gate would rot — a renamed
     // fixture directory, a path that no longer exists.
     if files.is_empty() {
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             fmt::DW_FMT_NO_BINDING,
             "fmt",
             paths
@@ -399,7 +399,8 @@ pub(crate) fn run_schema(stage: &str) -> ExitCode {
 /// `dsl::metrics` and the person who has to act on it is whoever is holding the
 /// compiler.
 /// `delvec codes`: the DW-code registry, one JSON object per line, sorted by
-/// code; the count on stderr.
+/// code, each with its kind (and its claim or its intent); the count and the
+/// census by kind on stderr, computed from the registry and never from a table.
 pub(crate) fn run_codes() -> ExitCode {
     let all = delvewright_dsl::diagnostic::declared();
     let mut out = String::new();
@@ -409,5 +410,14 @@ pub(crate) fn run_codes() -> ExitCode {
     }
     print!("{out}");
     eprintln!("codes: {} DW code(s) declared by this binary", all.len());
+    let census = delvewright_dsl::diagnostic::Kind::NAMES
+        .iter()
+        .map(|name| {
+            let n = all.iter().filter(|d| d.kind.name() == *name).count();
+            format!("{name} {n}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    eprintln!("kinds: {census}");
     ExitCode::SUCCESS
 }

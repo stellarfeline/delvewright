@@ -124,6 +124,7 @@ pub fn build_region(
     // First pass: decide the final state + carried nbt for each local cell,
     // running the strip. Iterate x -> y -> z (matches the compiler's prefab
     // generator) for a deterministic block list.
+    #[derive(serde::Serialize)]
     struct Cell {
         state: BlockState,
         nbt: Option<Nbt>,
@@ -155,7 +156,7 @@ pub fn build_region(
 
                 if let Some(reason) = strip_reason {
                     diags.push(
-                        Diagnostic::warning(DW_STRIP, format!("stripped {reason}")).at([x, y, z]),
+                        Diagnostic::new(DW_STRIP, format!("stripped {reason}")).at([x, y, z]),
                     );
                     cells.push(Cell {
                         state: air.clone(),

@@ -51,14 +51,14 @@ struct Timeline {
     tracks: BTreeMap<String, Track>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 struct Track {
     #[serde(default)]
     ease: Option<serde_json::Value>,
     keyframes: Vec<Keyframe>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 struct Keyframe {
     ticks: i64,
     value: serde_json::Value,
@@ -306,7 +306,7 @@ pub fn moon_period_ticks() -> i64 {
 /// **A body in the sky**: the sun or the moon. The moon stands exactly opposite
 /// the sun (`moon_angle` is `sun_angle` + 180), so the two are one position seen
 /// from two sides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Body {
     Sun,
     Moon,
@@ -645,7 +645,7 @@ impl JsonSchema for Daytime {
 
 /// **The clock one time value sets**: `dayTime` split the way the game's two
 /// read-backs split it. Two time values are equal when their clocks are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Clock {
     /// `time query day`: `dayTime / 24000`.
     pub day: i64,
@@ -851,7 +851,7 @@ pub(crate) fn check(c: &crate::envelope::Campaign, d: &mut Vec<crate::diagnostic
     let world = c.world.content.time;
     let mut push = |stage: &str, path: String, t: crate::WorldTime, site: CelestialSite| {
         for m in time_findings(t, site, world) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::CELESTIAL_TIME,
                 stage,
                 path.clone(),

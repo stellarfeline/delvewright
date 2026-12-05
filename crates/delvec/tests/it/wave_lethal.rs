@@ -119,6 +119,15 @@ fn build_quests(
     quests: String,
     middle: &str,
 ) -> Result<(emit::BuildOutput, Vec<Diagnostic>), BuildFailure> {
+    build_declaring(quests, middle, &[])
+}
+
+/// [`build_quests`] with `intents` declared (spec-0151 §8).
+fn build_declaring(
+    quests: String,
+    middle: &str,
+    intents: &[delvewright_dsl::Intent],
+) -> Result<(emit::BuildOutput, Vec<Diagnostic>), BuildFailure> {
     let raw = RawCampaign {
         world: read_hw("world.json"),
         npcs: read_hw("npcs.json"),
@@ -133,7 +142,8 @@ fn build_quests(
         detail_plan: None,
         design: None,
     };
-    let mut campaign = parse_campaign(&raw).expect("campaign parses");
+    let mut campaign =
+        common::outcome::with_intents(parse_campaign(&raw).expect("campaign parses"), intents);
     delvewright_dsl::tag_translatables(&mut campaign);
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
@@ -157,8 +167,10 @@ fn build_quests(
     )
 }
 
+/// The refusal of `middle` with `fights-land` declared, the intent `DW0922`
+/// and `DW0923` report under (spec-0151 §8).
 fn refusal(middle: &str) -> (String, String) {
-    match build(middle) {
+    match build_declaring(quests(true), middle, &[delvewright_dsl::Intent::FightsLand]) {
         Ok(_) => panic!("expected `{middle}` to be refused"),
         Err(BuildFailure::Diagnostic { code, message }) => (code.id().to_string(), message),
         Err(other) => panic!("expected a coded build diagnostic, got {other:?}"),
@@ -169,6 +181,12 @@ fn refusal(middle: &str) -> (String, String) {
 /// door and onto the molten floor.
 #[test]
 fn a_wave_that_can_walk_into_a_volume_is_dw0922() {
+    // Undeclared, the same wave is a report and the build goes on.
+    let (_, findings) = build("minecraft:air").expect("undeclared, a report");
+    assert!(
+        findings.iter().any(|d| d.code == "DW0922" && !d.refuses()),
+        "{findings:?}"
+    );
     let (code, message) = refusal("minecraft:air");
     assert_eq!(code, "DW0922", "{message}");
     assert!(
@@ -189,6 +207,42 @@ fn a_wave_that_reaches_a_volume_through_a_gate_the_party_opens_is_dw0923() {
     assert!(
         message.contains("minecraft:oak_fence_gate") && message.contains("a jump across a dry cut"),
         "names the barrier and the remedy: {message}"
+    );
+}
+
+/// **Criterion 10 for `DW0922` and `DW0923`** (`fights-land`, spec-0151 §7):
+/// the keep with `middle` in the line, written as a campaign and built by
+/// `delvec build` — refused naming `code` with the intent declared, a row of
+/// the craft report without it, the player trees equal.
+fn both_ways(tag: &str, middle: &str, code: &str) {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("outcome-{tag}"));
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("campaign");
+    common::copy_campaign(&common::hello_world_dir(), &dir);
+    std::fs::write(dir.join("quests.json"), quests(true)).unwrap();
+    std::fs::write(dir.join("world-edits.json"), edits(middle)).unwrap();
+    common::redeclare_plan(&dir);
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &common::prefabs_dir(),
+        "fights-land",
+        code,
+        &root.join("builds"),
+    );
+    println!("{code} outcome: {n} player file(s) compared");
+}
+
+#[test]
+fn dw0922_a_gap_in_the_line_both_ways() {
+    both_ways("dw0922", "minecraft:air", "DW0922");
+}
+
+#[test]
+fn dw0923_a_gate_the_party_opens_both_ways() {
+    both_ways(
+        "dw0923",
+        "minecraft:oak_fence_gate[facing=north,open=false]",
+        "DW0923",
     );
 }
 

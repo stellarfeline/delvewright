@@ -18,7 +18,7 @@
 //! item and recorded in `crates/delvec/data/PROVENANCE.md`.
 
 /// The family a holder belongs to — what decides its slot vocabulary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum HolderFamily {
     /// A container block (`container.<n>`).
     Container,
@@ -175,7 +175,7 @@ pub fn in_some_vocabulary(slot: &str) -> bool {
 }
 
 /// One entity holder kind.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct EntityHolderKind {
     /// The entity type id.
     pub id: &'static str,

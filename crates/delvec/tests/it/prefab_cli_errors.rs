@@ -53,6 +53,9 @@ fn socket_out_of_bounds_is_dw0750_exit1() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("DW0750"), "expected DW0750: {stderr}");
+    // The piece has no sibling metadata: the step makes a skeleton and says so,
+    // as the note `DW1185`, which is not the failure.
+    assert!(stderr.contains("DW1185"), "expected DW1185: {stderr}");
 }
 
 /// **A dark room is measured and judged by nobody here.** Light is checked on

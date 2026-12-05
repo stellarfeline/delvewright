@@ -88,7 +88,7 @@ fn dw0350(c: &Campaign) -> Vec<delvewright_dsl::Diagnostic> {
     let diags = check_npc_continuity(c);
     for d in &diags {
         assert_eq!(d.code, "DW0351");
-        assert_eq!(d.severity, Severity::Warning, "DW0351 is warning-tier");
+        assert_eq!(d.severity(), Severity::Warning, "DW0351 is warning-tier");
     }
     diags
 }

@@ -115,6 +115,7 @@ fn wet(w: &World, c: [i32; 3]) -> bool {
 
 /// An escape path: the cells it passes, and the edge of the reach graph that
 /// joins each to the next (`edges.len() + 1 == cells.len()`).
+#[derive(serde::Serialize)]
 struct Path {
     cells: Vec<[i32; 3]>,
     edges: Vec<Edge>,
@@ -206,6 +207,7 @@ type Side<'a> = (&'a Vec<[i32; 3]>, &'a Vec<[i32; 3]>, bool);
 
 /// One gate got round in one configuration: its index, the way round in words,
 /// and what a second search for a way round by water needs.
+#[derive(serde::Serialize)]
 struct Bypass {
     gate: usize,
     words: String,

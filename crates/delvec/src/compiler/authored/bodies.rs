@@ -44,8 +44,11 @@ use crate::compiler::bodyclass::{ChangesBlocks, Harms, body_class};
 /// a block entity's data — the code-injection vectors the admission audit
 /// refuses in a piece. The one code the audit declares
 /// ([`crate::admit::diag::DW_FORBIDDEN`]), tiered for the build.
-pub const DW_AUTHORED_FORBIDDEN: DwCode =
-    DwCode::new(crate::admit::diag::DW_FORBIDDEN, ExitTier::Build);
+pub const DW_AUTHORED_FORBIDDEN: DwCode = DwCode::new(
+    crate::admit::diag::DW_FORBIDDEN,
+    ExitTier::Build,
+    delvewright_dsl::Kind::Danger,
+);
 
 /// What a clause of this fact writes, in words.
 pub const WRITES: &str = "moves, makes or changes a body (Bodies)";

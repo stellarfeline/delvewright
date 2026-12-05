@@ -3300,8 +3300,8 @@ uses.
 Jigsaw connector emission is not built (§7).
 
 Refusals, all loud: an `id` that is not a lowercase-kebab path segment, an empty
-region, and a model containing a block the structure safety strip would replace
-with air — a grammar that asked for a command block meant to, so shipping a
+region, and a model containing a block the structure safety strip refuses
+(`DW0700`) — a grammar that asked for a command block meant to, so shipping a
 silent hole is refused instead. **Size is not among them.**
 
 The first two are properties of the inputs alone, and are refused before the

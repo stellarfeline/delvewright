@@ -92,7 +92,7 @@ pub(crate) fn mount_checks(
 ) {
     for s in &mount_sites(c) {
         if !entities.contains(&s.mount.entity) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ENTITY_UNKNOWN,
                 "quests",
                 format!("{}/entity", s.path),

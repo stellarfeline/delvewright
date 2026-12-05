@@ -53,7 +53,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
     /// Stable code for the NPC location-continuity warning.
-    pub const DW_NPC_CONTINUITY: DwCode = DwCode::new("DW0351", ExitTier::Build);
+    pub const DW_NPC_CONTINUITY: DwCode = DwCode::new("DW0351", ExitTier::Build, Kind::Report(Intent::CastContinuity));
 }
 
 /// A tracked NPC's staged-location state while replaying the timeline.
@@ -342,7 +342,7 @@ fn walk_bundle(
                 if let Some(scene) = scene
                     && scene != loc.anchor
                 {
-                    diags.push(Diagnostic::warning(
+                    diags.push(Diagnostic::new(
                         DW_NPC_CONTINUITY,
                         "quests",
                         epath.clone(),
@@ -374,7 +374,7 @@ fn walk_bundle(
                     if let Some(last) = &st.last_staged
                         && last != &anchor
                     {
-                        diags.push(Diagnostic::warning(
+                        diags.push(Diagnostic::new(
                             DW_NPC_CONTINUITY,
                             "quests",
                             epath.clone(),
@@ -388,7 +388,7 @@ fn walk_bundle(
                         ));
                     }
                 } else if covered_by_arrival_at != Some(anchor.as_str()) {
-                    diags.push(Diagnostic::warning(
+                    diags.push(Diagnostic::new(
                         DW_NPC_CONTINUITY,
                         "quests",
                         epath.clone(),

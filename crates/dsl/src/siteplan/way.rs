@@ -60,7 +60,7 @@ pub(super) fn ways(plan: &SitePlanContent, d: &mut Vec<Diagnostic>) {
         let clear = i64::from(way.clear.get());
         let at = way_at(way, cross_extent);
         if at + clear > cross_extent {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BOX_LEAVES_REGION,
                 "site-plan",
                 path("/way"),

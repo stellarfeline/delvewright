@@ -249,7 +249,7 @@ pub struct BodyAnswers {
 /// One press a body can be answered for ([`BodyAnswers`]): the blow or the
 /// touch. The closed set, stated once, so the l10n key, the synthesized trigger
 /// and the criterion that dispatches it are all read off one value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum BodyPress {
     /// A left-click — `struck`.
     Struck,
@@ -323,7 +323,7 @@ impl BodyAnswers {
 /// (`crates/dsl/tests/it/body_skin_sites.rs`). It becomes a member the day the lane
 /// proof reasons about how its bodies move — and it joins here, through this
 /// same type, rather than through a field of its own.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub enum BodyRef<'a> {
     /// A stage-2 NPC, walked by `move-npc`.
     Npc(&'a Npc),
@@ -770,7 +770,7 @@ crate::dw_code! {
     /// validation tier (exit 1). Prescription: remove the declaration — a body whose
     /// route crosses water is governed by the flooded-cell rules already, and
     /// the derived aquatic class still reaches the binding ledger.
-    pub const TRAVERSAL_UNPROVABLE: DwCode = DwCode::new("DW0455", ExitTier::Build);
+    pub const TRAVERSAL_UNPROVABLE: DwCode = DwCode::new("DW0455", ExitTier::Build, Kind::Validity);
 }
 
 /// DSL v0.11 (spec-0034): a declared locomotion the engine cannot hold the body
@@ -787,7 +787,7 @@ pub(crate) fn body_traversal_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         }
         let (stage, path, id) = (site.body.stage(), &site.path, site.body.id());
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             TRAVERSAL_UNPROVABLE,
             stage,
             format!("{path}/locomotion"),
@@ -818,7 +818,7 @@ crate::dw_code! {
     /// name a class the creator writes at stage 3, exactly as `DW0197` judges a
     /// stage-2 body against stage 5. Prescription: name a declared class, or
     /// watch `"nearest"`.
-    pub const WATCH_CLASS_UNDECLARED: DwCode = DwCode::new("DW0996", ExitTier::Build);
+    pub const WATCH_CLASS_UNDECLARED: DwCode = DwCode::new("DW0996", ExitTier::Build, Kind::Validity);
 }
 
 /// spec-0101: a watch that names a class stage 3 does not declare is refused
@@ -848,7 +848,7 @@ pub(crate) fn body_watch_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 declared.iter().copied().collect::<Vec<_>>().join("`, `")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             WATCH_CLASS_UNDECLARED,
             stage,
             format!("{path}/who/class"),
@@ -871,7 +871,7 @@ crate::dw_code! {
     /// `strike-npc` trigger already rides (the blow is the trigger's). An inert
     /// declaration is refused, never ignored. Read off the declaration alone,
     /// so it is raised at validation (exit 1).
-    pub const BODY_ANSWER_UNSHOWABLE: DwCode = DwCode::new("DW1056", ExitTier::Build);
+    pub const BODY_ANSWER_UNSHOWABLE: DwCode = DwCode::new("DW1056", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// spec-0119: a body's `answers` names no line it cannot show (`DW1056`).
@@ -915,7 +915,7 @@ pub(crate) fn body_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 None
             };
             if let Some(why) = why {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     BODY_ANSWER_UNSHOWABLE,
                     stage,
                     path,

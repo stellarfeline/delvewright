@@ -69,7 +69,7 @@ fn build_result(dir: &Path) -> Result<BuildOutput, BuildFailure> {
     );
     let errors: Vec<_> = diags
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "the fixture must validate: {errors:#?}");
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
@@ -82,7 +82,7 @@ fn build_result(dir: &Path) -> Result<BuildOutput, BuildFailure> {
             }
         }
     }
-    emit::build(
+    common::build_and_look(
         &plan,
         &loaded.inputs,
         &structures,
@@ -468,7 +468,7 @@ fn despawn_wave_is_the_reseat_removal() {
             }
         }
     }
-    let out = emit::build(
+    let out = common::build_and_look(
         &plan,
         &loaded.inputs,
         &structures,

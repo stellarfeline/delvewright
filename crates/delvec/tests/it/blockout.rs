@@ -67,7 +67,7 @@ fn battery_under(perturb: Perturb) -> (blockout::Battery, Vec<String>) {
 fn errors(b: &blockout::Battery) -> Vec<String> {
     b.findings
         .iter()
-        .filter(|(_, d)| d.severity == Severity::Error)
+        .filter(|(_, d)| d.severity() == Severity::Error)
         .map(|(_, d)| d.code.clone())
         .collect()
 }
@@ -479,8 +479,11 @@ fn a_stair_down_through_a_punched_floor_is_a_whole_run() {
     // standable at that height. A dropped course is a gap in this ladder.
     for h in 1..=i64::from(under.clearance) {
         let y = under.floor + h;
-        let found =
-            (lo[2]..=hi[2]).any(|z| (lo[0]..=hi[0]).any(|x| world.is_standable(cell([x, y, z]))));
+        let found = (lo[2]..=hi[2]).any(|z| {
+            (lo[0]..=hi[0]).any(|x| {
+                world.rest_kind(cell([x, y, z])) == Some(delvec::compiler::nav::RestKind::Standing)
+            })
+        });
         assert!(
             found,
             "no tread stands {h} block(s) over `node/undercroft`'s walk plane — \
@@ -494,7 +497,7 @@ fn a_stair_down_through_a_punched_floor_is_a_whole_run() {
     let seeds: Vec<[i32; 3]> = (alo[2]..=ahi[2])
         .flat_map(|z| (alo[0]..=ahi[0]).map(move |x| [x, alo[1], z]))
         .map(cell)
-        .filter(|c| world.is_standable(*c))
+        .filter(|c| world.rest_kind(*c) == Some(delvec::compiler::nav::RestKind::Standing))
         .collect();
     assert!(
         !seeds.is_empty(),
@@ -588,7 +591,7 @@ fn a_stair_down_through_a_punched_floor_can_be_climbed_back_out() {
     let floor: Vec<[i32; 3]> = (lo[2]..=hi[2])
         .flat_map(|z| (lo[0]..=hi[0]).map(move |x| [x, under.floor, z]))
         .map(cell)
-        .filter(|c| world.is_standable(*c))
+        .filter(|c| world.rest_kind(*c) == Some(delvec::compiler::nav::RestKind::Standing))
         .collect();
     assert!(
         !floor.is_empty(),
@@ -666,7 +669,8 @@ fn the_stair_across_a_wall_still_spends_the_whole_footprint() {
         "the tenth course of the hall's ramp stands at x 15"
     );
     assert!(
-        world.is_standable(cell([14, hall.floor, 10])),
+        world.rest_kind(cell([14, hall.floor, 10]))
+            == Some(delvec::compiler::nav::RestKind::Standing),
         "and the cell beyond it is floor: a ten-course run, not eleven"
     );
 }
@@ -678,16 +682,16 @@ fn the_stair_across_a_wall_still_spends_the_whole_footprint() {
 /// `DW0821`: the vista does not read in the blockout, and the walk sheet is told
 /// every cell that stops it — not the first.
 #[test]
-fn dw0821_warns_and_names_every_blocking_cell() {
+fn dw1189_warns_and_names_every_blocking_cell() {
     let (b, codes) = battery_under(Perturb::none());
-    assert!(codes.contains(&"DW0821".to_string()));
+    assert!(codes.contains(&"DW1189".to_string()));
     let (_, d) = b
         .findings
         .iter()
-        .find(|(_, d)| d.code == "DW0821")
+        .find(|(_, d)| d.code == "DW1189")
         .expect("the fixture's sightline crosses a shell");
     assert_eq!(
-        d.severity,
+        d.severity(),
         Severity::Warning,
         "an error here would force hand-shaped massing ahead of the walk evidence \
          spec-0049 §5.1 reserves it for"
@@ -712,7 +716,7 @@ fn dw0822_measures_the_built_route_at_the_second_call_site() {
         .find(|(_, d)| d.code == "DW0822")
         .expect("a critical path with legs is measured");
     assert_eq!(
-        d.severity,
+        d.severity(),
         Severity::Warning,
         "the figure carries no threshold"
     );
@@ -2116,7 +2120,7 @@ fn a_climb_is_laddered_at_stage_five_and_a_deep_walk_is_refused() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     assert!(
         !d.iter()
-            .any(|x| x.severity == delvewright_dsl::Severity::Error),
+            .any(|x| x.severity() == delvewright_dsl::Severity::Error),
         "{:?}",
         d.iter().map(|x| x.code.clone()).collect::<Vec<_>>()
     );
@@ -2132,7 +2136,7 @@ fn a_climb_is_laddered_at_stage_five_and_a_deep_walk_is_refused() {
     let errs: Vec<String> = b
         .findings
         .iter()
-        .filter(|(_, x)| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|(_, x)| x.severity() == delvewright_dsl::Severity::Error)
         .map(|(_, x)| x.code.clone())
         .collect();
     assert!(errs.is_empty(), "{errs:?}");
@@ -2234,7 +2238,7 @@ fn scenery_is_proven_not_reached_and_reachable_scenery_is_refused() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errs: Vec<String> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .map(|x| x.code.clone())
         .collect();
     assert!(errs.is_empty(), "{errs:?}");
@@ -2483,7 +2487,7 @@ fn a_declared_opening_between_a_hung_place_and_a_ground_place_is_built_to_its_si
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errs: Vec<&Diagnostic> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errs.is_empty(), "{errs:#?}");
 
@@ -2697,7 +2701,7 @@ fn an_interior_overview_stands_over_a_hung_place_over_its_eye() {
     delvewright_dsl::siteplan::check(&c, &mut reads, &mut d);
     let errs: Vec<&Diagnostic> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errs.is_empty(), "{errs:#?}");
     let (ad, ab) = delvec::compiler::detail::check_aloft(&c);

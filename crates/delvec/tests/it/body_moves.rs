@@ -64,7 +64,7 @@ fn diags(c: &Campaign) -> Vec<Diagnostic> {
 fn errors(c: &Campaign) -> Vec<Diagnostic> {
     diags(c)
         .into_iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect()
 }
 
@@ -791,6 +791,13 @@ fn dw1103_is_asked_at_the_bodys_placed_cell_by_the_build() {
     let (c, inputs) = campaign(vec![json!({"type": "hop", "audience": npc("npc/keeper")})]);
     let e = errors(&c);
     assert!(e.is_empty(), "validation has no world to sweep: {e:#?}");
+    // `DW1103` reports under `bodies-true` (spec-0151 §7): undeclared the
+    // build goes on, declared it refuses.
+    assert!(
+        try_build(&c, &inputs).is_ok(),
+        "undeclared, the hop is a report"
+    );
+    let c = common::outcome::with_intents(c, &[delvewright_dsl::Intent::BodiesTrue]);
     let refusal = try_build(&c, &inputs).expect_err("the build refuses the hop");
     assert!(
         refusal.contains("DW1103")
@@ -840,6 +847,7 @@ fn dw1103_is_asked_where_the_story_stands_the_body_when_the_hop_fires() {
         "the keeper is offstage when he would hop: {out:?}"
     );
     let (c, inputs) = campaign(vec![json!({"type": "hop", "audience": npc("npc/keeper")})]);
+    let c = common::outcome::with_intents(c, &[delvewright_dsl::Intent::BodiesTrue]);
     let refusal = try_build(&c, &inputs).expect_err("at his stand he is refused");
     assert!(refusal.contains("[11, 68, 12]"), "{refusal}");
 }

@@ -283,7 +283,7 @@ fn an_anchor_only_a_filler_declares_is_reported() {
     let d = hits[0];
     assert_eq!(d.code, DW_UNGUARANTEED_ANCHOR);
     assert_eq!(
-        d.severity,
+        d.severity(),
         Severity::Warning,
         "the filler draw may well seat it, and the build still refuses if it did not"
     );

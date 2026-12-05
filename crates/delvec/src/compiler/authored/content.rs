@@ -57,7 +57,7 @@ pub const STAGE: &str = "content";
 pub const LEDGER: &str = "validation/content.json";
 
 /// A kind of resource `content/` holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Kind {
     /// The directory under `content/` (and under `data/<ns>/`).
     pub dir: &'static str,
@@ -118,7 +118,7 @@ pub const KINDS: &[Kind] = &[
 ];
 
 /// A file the copy cannot hold, held by the loader for validation to refuse.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Unheld {
     /// A symbolic link.
     Link,
@@ -129,7 +129,7 @@ pub enum Unheld {
 }
 
 /// One entry a directory listing yields, for [`collect`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Entry {
     /// A file and its bytes.
     File(Vec<u8>),
@@ -139,7 +139,7 @@ pub enum Entry {
 
 /// **A campaign's `content/`, as the loader read it**: campaign-relative path
 /// (`content/function/tick.mcfunction`) to bytes, and what it could not hold.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Content {
     /// Every file, by campaign-relative path.
     pub files: BTreeMap<String, Vec<u8>>,
@@ -325,6 +325,7 @@ fn kinds_words() -> String {
 }
 
 /// The files that ship, by kind directory to their `<path>`s.
+#[derive(serde::Serialize)]
 struct Own(BTreeMap<&'static str, BTreeSet<String>>);
 
 impl OwnResources for Own {
@@ -346,7 +347,7 @@ fn readable(content: &Content) -> (Vec<Shipped>, Vec<Diagnostic>) {
             Unheld::NotAFile => "is neither a file nor a directory",
             Unheld::NotUtf8Name => "has a name that is not UTF-8",
         };
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_CONTENT_FILE_UNSHIPPABLE,
             STAGE,
             rel,
@@ -357,7 +358,7 @@ fn readable(content: &Content) -> (Vec<Shipped>, Vec<Diagnostic>) {
     for (rel, bytes) in &content.files {
         match read_file(rel, bytes) {
             Ok(s) => ok.push(s),
-            Err(why) => diags.push(Diagnostic::error(
+            Err(why) => diags.push(Diagnostic::new(
                 DW_CONTENT_FILE_UNSHIPPABLE,
                 STAGE,
                 rel,
@@ -404,6 +405,7 @@ pub fn offers(c: &Campaign, prefabs: &PrefabRegistry, content: &Content) -> Offe
 /// **The enchantments a stack's `enchantments` may name** (spec-0144 §6,
 /// `DW0433`): the pinned registry's, and `<ns>:<path>` of every file under the
 /// campaign's `content/enchantment/` that can ship.
+#[derive(serde::Serialize)]
 pub struct Enchantments {
     own: BTreeSet<String>,
 }
@@ -431,7 +433,7 @@ impl delvewright_dsl::EnchantmentRegistry for Enchantments {
 }
 
 /// What the judgement of `content/` counted, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Files under `content/`.
     pub files: usize,
@@ -501,7 +503,7 @@ fn named_text(
     let mut refused: BTreeSet<usize> = BTreeSet::new();
     for m in names::scan(&f.text).into_iter().filter_map(Result::err) {
         refused.insert(m.line);
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_NAME_UNRESOLVED,
             STAGE,
             code_at(m.line, m.col),
@@ -515,7 +517,7 @@ fn named_text(
     let (text, placed) = names::replace_placed(&f.text, |n| {
         if f.kind.json && n.kind != NameKind::Own {
             refused.insert(n.line);
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_NAME_UNRESOLVED,
                 STAGE,
                 code_at(n.line, n.col),
@@ -537,7 +539,7 @@ fn named_text(
             }
             Err(why) => {
                 refused.insert(n.line);
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_NAME_UNRESOLVED,
                     STAGE,
                     code_at(n.line, n.col),
@@ -627,7 +629,7 @@ fn judge_file(
             b.stores += stores;
             b.calls += calls;
             for fd in findings {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     fd.code,
                     STAGE,
                     format!("{}:{}", f.rel, i + 1),
@@ -653,7 +655,7 @@ fn judge_file(
             } else {
                 format!("`{}` {} {}", f.rel, r.pointer, r.message)
             };
-            diags.push(Diagnostic::error(r.code, STAGE, at, message));
+            diags.push(Diagnostic::new(r.code, STAGE, at, message));
         }
     }
 }
@@ -696,7 +698,7 @@ fn judge_runs(c: &Campaign, own: &dyn OwnResources, b: &mut Binding, diags: &mut
             b.run_functions.insert(function.to_string());
             continue;
         }
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_AUTHORED_ID_UNKNOWN,
             stage,
             format!("{at}/function"),
@@ -798,6 +800,30 @@ pub struct Expanded {
     pub rewards: Vec<(String, String)>,
     /// Every enchantment's `run_function`, as `(file, function id)`.
     pub enchantments: Vec<(String, String)>,
+}
+
+/// **Every file of a campaign's `content/` as it ships** (spec-0144 §2;
+/// spec-0151 §2): `(path in the tree, bytes)`, each name replaced by its
+/// expansion in `plan`'s world — the bytes [`ship`] writes. A derivation: a
+/// file that cannot ship, a name that does not resolve and a path the emitter
+/// also writes are [`ship`]'s to refuse, never this one's to judge.
+pub fn expansions(plan: &Plan, inputs: &BTreeMap<String, Vec<u8>>) -> Vec<(String, Vec<u8>)> {
+    let content = from_inputs(inputs);
+    let (files, _) = readable(&content);
+    let ns = plan.namespace.clone();
+    files
+        .iter()
+        .map(|f| {
+            let (text, _, _) = named_text(
+                f,
+                |k, id| names::expand(plan, k, id),
+                &mut BTreeMap::new(),
+                &mut Vec::new(),
+                |_, _| String::new(),
+            );
+            (f.ships_at(&ns), text.into_bytes())
+        })
+        .collect()
 }
 
 /// **Read `content`'s functions and their doors at the build**, each name
@@ -1166,7 +1192,7 @@ fn read_all(c: &Campaign, content: &Content) -> AllReads {
 /// `validation/world-writes.json` this round answers, zeroes included. Every
 /// count is of a clause judged clean; a refused clause is a diagnostic, not a
 /// row.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ThreeFacts {
     /// Every clause of the three facts judged clean, in file and line order:
     /// a row of `validation/world-writes.json` each (`super::ledger`).
@@ -1224,7 +1250,7 @@ impl ThreeFacts {
 
 /// One clause of bodies, holdings or harm a campaign's function holds that
 /// is read or bounded (judged clean).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct FactClause {
     /// The campaign-relative file.
     pub file: String,

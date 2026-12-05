@@ -260,7 +260,7 @@ pub(crate) fn actor_checks(
     // Actor declarations: entity id, skin, spawn anchor.
     for (i, a) in quests.actors.iter().enumerate() {
         if !entities.contains(&a.entity) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ENTITY_UNKNOWN,
                 "quests",
                 format!("/content/actors/{i}/entity"),
@@ -274,7 +274,7 @@ pub(crate) fn actor_checks(
         if let Some(skin) = &a.skin
             && !is_kebab(&skin.texture_id)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SKIN_INVALID,
                 "quests",
                 format!("/content/actors/{i}/skin/texture_id"),
@@ -296,7 +296,7 @@ pub(crate) fn actor_checks(
             d.push(f);
         }
         if !providers.resolvable(a.anchor.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("/content/actors/{i}/anchor"),
@@ -338,7 +338,7 @@ pub(crate) fn actor_checks(
             if let Some(actor) = e.actor_ref()
                 && !declared.contains(actor.as_str())
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     path.clone(),
@@ -362,7 +362,7 @@ pub(crate) fn actor_checks(
             } else if let Verb::MoveActor { to, .. } = &e.verb
                 && !providers.resolvable(to.anchor.as_str())
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     path.clone(),

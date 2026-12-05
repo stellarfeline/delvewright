@@ -43,11 +43,11 @@ delvewright_dsl::dw_code! {
     /// `DW1032`: **a cutscene that hears what it did not declare** (spec-0109
     /// §6.2). A cutscene with `hears` whose camera passes a 4-cell wearing
     /// another biome in the judged configuration. Build tier.
-    pub const DW_CUTSCENE_HEARS: DwCode = DwCode::new("DW1032", ExitTier::Build);
+    pub const DW_CUTSCENE_HEARS: DwCode = DwCode::new("DW1032", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What a playing track does when the camera enters a biome (spec-0109 §3.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Entering {
     /// A track with `replace_current_music: true`: the playing one is cut and
     /// the declared one starts.
@@ -102,7 +102,7 @@ fn effective_volume(v: Option<&Value>) -> f64 {
 }
 
 /// One biome's music statement, read from an attribute map.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Statement {
     /// The canonical `audio/background_music` value (`{}` for silence).
     pub music: Value,
@@ -205,7 +205,7 @@ pub struct BiomeRow {
 }
 
 /// One cutscene, judged.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct CutsceneRow {
     /// The stage document and JSON pointer of the effect.
     pub stage: &'static str,
@@ -229,7 +229,7 @@ pub struct CutsceneRow {
 }
 
 /// What the ledger says of a cutscene's own music (spec-0109 §5.1, §3.6).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct ScoreRow {
     /// The canonical declaration.
     pub declaration: Value,
@@ -264,7 +264,7 @@ impl CutsceneRow {
 }
 
 /// What a `stop-sound` cuts where it fires.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Cut {
     /// It reaches the music in a scene that declares silence or a spaced
     /// track: the play-out stops, and nothing starts before the scene's own
@@ -709,7 +709,7 @@ pub fn polyline_quarts(pts: &[[f64; 3]]) -> Vec<[i32; 3]> {
 
 /// One cutscene's judgement: the configuration it is heard in and the 4-cells
 /// its camera passes through, read by the build (`DW1032`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Judged {
     /// The row the ledger carries.
     pub row: CutsceneRow,
@@ -891,6 +891,7 @@ pub fn variant_definition(base: &Value, declaration: &Value) -> Value {
 /// One biome the engine emits that a cutscene's paint may find under a camera
 /// cell: its path under the namespace, its emitted definition, whether it joins
 /// the void biome's vanilla tags, and its music statement.
+#[derive(serde::Serialize)]
 struct Base {
     path: String,
     definition: Value,
@@ -1032,7 +1033,7 @@ pub fn polyline_quarts_within(pts: &[[f64; 3]], tolerance: f64) -> Vec<[i32; 3]>
 
 /// One box of a cutscene's paint, in 4-cell coordinates, with every base a
 /// cell inside it can wear.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PaintBox {
     /// The box's corner 4-cells, inclusive.
     pub cells: ([i32; 3], [i32; 3]),
@@ -1095,7 +1096,7 @@ pub fn merge_boxes(cells: &[[i32; 3]]) -> Vec<([i32; 3], [i32; 3])> {
 
 /// A variant biome a declaring cutscene's paint puts on the cells wearing its
 /// base.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Variant {
     /// The base biome id.
     pub base: String,
@@ -1111,7 +1112,7 @@ pub struct Variant {
 
 /// One cutscene's own music, resolved (spec-0109 §3.6): what its bracket
 /// paints and restores, and the variants the build emits for it.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct Score<'a> {
     /// The effect.
     pub effect: &'a QuestEffect,

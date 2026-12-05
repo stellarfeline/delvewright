@@ -1,0 +1,53 @@
+{
+  "code": "DW0430",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/tread",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                22,
+                4,
+                28
+              ],
+              "min": [
+                22,
+                4,
+                28
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:stone_brick_stairs[facing=west,half=bottom,shape=straight]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/tread",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/the-backward-tread",
+        "note": "the long gallery stair's second tread relaid as a stair facing back down the flight"
+      }
+    }
+  ],
+  "units": [],
+  "why": "One tread of the stair that climbs east to the long gallery, the second the route steps onto, relaid as a stone-brick stair facing west, back down the flight, and nothing else changed. A climber going up meets the stair's flat back face and has to jump that tread, its half-step pointing into the air behind. The primary declares `stairs-climb`, so the build refuses with `DW0430`, a code of that intent (spec-0151 section 8); the primary's flight is full blocks, so its count is zero there. It declares no unit: a world-edits batch, `select` and `fill` are bound by the primary."
+}

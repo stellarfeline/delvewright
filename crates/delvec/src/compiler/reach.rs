@@ -14,7 +14,7 @@
 //! * the **walk goal** `critical-path.json` hands the harness, which used to be
 //!   derived from the authored `radius` on the bot's side;
 //! * the **footing** the world actually offers near that anchor, which is what
-//!   [`crate::compiler::nav::World::is_standable`] decides;
+//!   [`crate::compiler::nav::World::rest_kind`] decides;
 //! * the **arrival** the route proof delivers, which is the snapped endpoint of
 //!   the leg walking to the anchor — snapped by
 //!   [`crate::compiler::nav::SNAP_RADIUS`], **three** blocks.
@@ -77,7 +77,7 @@ delvewright_dsl::dw_code! {
     /// remedy is the same: move the anchor onto the footing, or give the footing to
     /// the anchor. Nudging the waypoint is never the fix; the waypoint is where the
     /// world put it.
-    pub const DW_REACH_UNCOMPLETABLE: DwCode = DwCode::new("DW0850", ExitTier::Build);
+    pub const DW_REACH_UNCOMPLETABLE: DwCode = DwCode::new("DW0850", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 delvewright_dsl::dw_code! {
@@ -114,7 +114,7 @@ delvewright_dsl::dw_code! {
     /// sends the author to look for missing footing. This says the opposite — the
     /// objective completes too easily, from a place that is not the place — and the
     /// remedy is the radius or the anchor, never more floor.
-    pub const DW_REACH_OFF_FLOOR: DwCode = DwCode::new("DW0881", ExitTier::Build);
+    pub const DW_REACH_OFF_FLOOR: DwCode = DwCode::new("DW0881", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The volume a body has to be in for a `reach` objective to complete.
@@ -124,7 +124,7 @@ delvewright_dsl::dw_code! {
 /// `critical-path.json`, formatted into the `tick` selector by
 /// [`ReachCompletion::selector_args`], and judged by [`judge_reach_completion`]
 /// below — three readers of one value, none of them re-deriving it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ReachCompletion {
     /// An axis-aligned block region about the anchor cell, inclusive
     /// corners. Emitted as `x=<lo.x>,dx=<hi.x-lo.x>,…`, and vanilla's `dx=n`
@@ -163,7 +163,7 @@ pub fn reach_completion(pos: [i32; 3], radius: u32) -> ReachCompletion {
 ///   performs the step and which the path never performs — a body inside fires
 ///   it, and the world played is no longer the one planned. Its firing volume
 ///   is carried as the boxes [`trigger_keep_out`] covers it with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeepOut {
     /// The act whose volume this is: an objective id or a trigger id.
     pub act: String,
@@ -175,7 +175,7 @@ pub struct KeepOut {
 }
 
 /// Which kind of act a [`KeepOut`] belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeepOutBy {
     /// An armed `reach` objective, due later.
     Objective,
@@ -598,13 +598,16 @@ impl ReachJudgement {
         let standable: Vec<[i32; 3]> = vol
             .cells()
             .into_iter()
-            .filter(|&c| world.is_standable(c))
+            .filter(|&c| world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing))
             .collect();
         let candidates = vol.footprint_candidates();
         let n_candidates = candidates.len();
         let touching: BTreeSet<[i32; 3]> = candidates
             .into_iter()
-            .filter(|&c| world.is_standable(c) && vol.possibly_completes_from(c, world.feet_y(c)))
+            .filter(|&c| {
+                world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing)
+                    && vol.possibly_completes_from(c, world.feet_y(c))
+            })
             .collect();
         let seed = anchor_footing(pos, &touching);
         let footprint: BTreeSet<[i32; 3]> = match seed {
@@ -817,7 +820,7 @@ pub fn judge_reach_completion(
             // The cell the export hands the party to wait on is the cell the
             // walk delivers it to: a stance the leg stops short of sends a
             // body to stand where the story has not opened.
-            match plan.act_stances.get().and_then(|m| m.get(of.id())) {
+            match plan.act_stances.as_ref().and_then(|m| m.get(of.id())) {
                 Some(&at) if at != arrival => {
                     return Err(Failure {
                         code: DW_REACH_UNCOMPLETABLE,
@@ -898,7 +901,10 @@ pub fn check_when_places(plan: &Plan, world: &World) -> Result<WhenPlaceBinding,
         for x in lo[0]..=hi[0] {
             for y in lo[1]..=hi[1] {
                 for z in lo[2]..=hi[2] {
-                    n += usize::from(world.is_standable([x, y, z]));
+                    n += usize::from(
+                        world.rest_kind([x, y, z])
+                            == Some(crate::compiler::nav::RestKind::Standing),
+                    );
                 }
             }
         }

@@ -49,7 +49,7 @@ pub const MAX_CANDIDATES: usize = 256;
 pub const MAX_TARGETS: usize = 4096;
 
 /// One elective act (spec-0108 §4.1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Elective {
     /// The act's id (`quest/…`, `trigger/…`, `trap/…`, `trap/…/disarm`,
     /// `timed-gate/…/disarm`, `shortcut/…`, `shop/…/offer-<i>`, `wave/…`,
@@ -62,6 +62,7 @@ pub struct Elective {
 }
 
 /// How to perform one ambient act at a point of a replay.
+#[derive(serde::Serialize)]
 pub(super) struct ActBundle<'a> {
     requires: Vec<String>,
     forbids: Vec<String>,
@@ -83,6 +84,7 @@ type ActShape = (
 
 /// The acts of a campaign: the elective ones, the forced ones, and how to
 /// perform each ambient one.
+#[derive(serde::Serialize)]
 pub(super) struct Acts<'a> {
     electives: Vec<Elective>,
     elective_ids: BTreeSet<String>,
@@ -97,7 +99,7 @@ pub(super) struct Acts<'a> {
 }
 
 /// Where a story world came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum WorldOrigin {
     /// Every elective act performed — today's world of its selection.
     All,
@@ -136,7 +138,7 @@ impl WorldOrigin {
 }
 
 /// One story world.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct StoryWorld {
     /// Index of today's world (the dialogue selection) it extends.
     pub selection: usize,
@@ -147,7 +149,7 @@ pub struct StoryWorld {
 }
 
 /// One story world, run.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct StoryRun {
     /// Its playthrough, carrying the participation and the entry deeds.
     pub playthrough: Playthrough,
@@ -199,7 +201,7 @@ enum Payer {
 #[derive(Debug, Default)]
 struct Debts {
     choices: Vec<(usize, PathChoice)>,
-    triggers: Vec<TriggerDebt>,
+    triggers: Vec<ActDebt>,
     deeds: Vec<(usize, String)>,
     unpaid: Vec<String>,
 }
@@ -223,7 +225,7 @@ pub(super) struct Lean {
 /// What the branch search did (spec-0025): per declared branch the worlds
 /// kept so far did not realize, the participations it ran. Every count is
 /// computed from the campaign; nothing caps the search.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct BranchSearch {
     /// Per branch the search ran for, by id: the acts its flags turn on, the
     /// participations it ran (each a story run, the cached ones included),
@@ -232,7 +234,7 @@ pub struct BranchSearch {
 }
 
 /// One branch the search ran for.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct SearchedBranch {
     /// The elective acts its pinned flags turn on, by id.
     pub acts: Vec<String>,
@@ -281,7 +283,7 @@ struct Pending {
 }
 
 /// One target of one scene under one selection (§4.2).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Target {
     /// The scene's list pointer.
     pub scene: String,
@@ -296,6 +298,7 @@ pub struct Target {
 }
 
 /// The story worlds of a campaign, with their runs and every target judged.
+#[derive(serde::Serialize)]
 pub struct StoryModel {
     /// The static reading of the endings these worlds were built for.
     pub scenes: Scenes,
@@ -953,7 +956,7 @@ impl<'a> Flow<'a> {
 
     /// **What story world `w`'s path owes, and the acts that pay it** — the
     /// story world's half of the path-performs-what-it-reads rule
-    /// ([`Self::trigger_debts`] is today's worlds').
+    /// ([`Self::act_debts`] is today's worlds').
     ///
     /// The path is walked under the guaranteed stance: an on-path bundle and
     /// the option a `talk-to` step takes are credited at their step, a forced
@@ -1067,9 +1070,9 @@ impl<'a> Flow<'a> {
                             {
                                 out.deeds.push((i, t.clone()));
                             }
-                            out.triggers.push(TriggerDebt {
+                            out.triggers.push(ActDebt {
                                 step: i,
-                                trigger: t,
+                                act: t,
                                 flag: f,
                             });
                         }
@@ -1474,9 +1477,9 @@ impl<'a> Flow<'a> {
         // trigger whose bundle opens a way, every repeatable press a mandatory
         // numeric gate reads, every fight a mandatory `kill` slays.
         let debts: BTreeSet<String> = self
-            .trigger_debts(&self.playthrough())
+            .act_debts(&self.playthrough())
             .into_iter()
-            .map(|d| d.trigger)
+            .map(|d| d.act)
             .collect();
         let mandatory: BTreeSet<&str> = c
             .quest_plan

@@ -31,7 +31,7 @@ use crate::compiler::view::world::{EntityRecord, Ground, Nbt, WorldInput, Writte
 /// **A configuration's clock** (spec-0112 §7.6): the latest forced `set-time`
 /// and `set-weather` whose step is a causal ancestor of the arrival, else the
 /// world's declared `time` and `weather`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Clock {
     pub time: WorldTime,
     /// Whether `time` is the world's own (`Sky`) or a cut's (`Cut`).
@@ -122,6 +122,7 @@ impl Clock {
 }
 
 /// One world a review frame stands in.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FrameWorld {
     /// [`AT_LOAD`], or `after-<step>`.
     pub key: String,
@@ -133,6 +134,7 @@ pub struct FrameWorld {
     pub clock: Clock,
     /// The cells the configuration's writes lay and the block each lays: what
     /// makes two configurations one world.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     laid: BTreeMap<[i32; 3], Option<String>>,
     /// The ledger rows its arrival holds, by index into the build's ledger
     /// ([`crate::compiler::placed::rows_at`]).
@@ -143,6 +145,7 @@ pub struct FrameWorld {
 /// (`0..=critical_path.len()`) the index of its world and its own
 /// configuration — the one the proofs ask of a frame standing there, which
 /// may hold a write no world lays (an unforced fill).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FrameWorlds {
     pub worlds: Vec<FrameWorld>,
     pub per_arrival: Vec<usize>,
@@ -154,6 +157,7 @@ pub struct FrameWorlds {
 }
 
 /// One walked leg's world: the configuration the route proof walks it under.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct LegWorld {
     pub from: usize,
     pub to: usize,
@@ -716,12 +720,23 @@ pub fn body_targets(rows: &[&crate::compiler::placed::Placed]) -> Vec<BodyTarget
     out
 }
 
-/// The binding line of one written world (spec-0112 §9).
-pub fn world_line(key: &str, w: &WrittenWorld, dir: &str, ms: u128) -> String {
+/// The binding line of one written world (spec-0112 §9), and how long it took
+/// to write where the caller times it. A build's line states no time: a line
+/// a check says is the same in every build of the same inputs, kept or run
+/// (spec-0151 §10.5), and the time is the phase log's (`notes::mark`).
+pub fn world_line(key: &str, w: &WrittenWorld, dir: &str, ms: Option<u128>) -> String {
     format!(
         "world: {key} {} chunk(s), {} cell(s), {} ground cell(s), {} block entit(ies), {} \
-         entit(ies), light arrays over {} chunk(s), sha256 {} -> {dir}, written in {ms} ms",
-        w.chunks, w.cells, w.ground, w.block_entities, w.entities, w.chunks, w.sha256
+         entit(ies), light arrays over {} chunk(s), sha256 {} -> {dir}{}",
+        w.chunks,
+        w.cells,
+        w.ground,
+        w.block_entities,
+        w.entities,
+        w.chunks,
+        w.sha256,
+        ms.map(|ms| format!(", written in {ms} ms"))
+            .unwrap_or_default()
     )
 }
 
@@ -791,6 +806,7 @@ pub fn frame_row(
 }
 
 /// What [`write_review`] made: the binding lines it owes the build's output.
+#[derive(serde::Serialize)]
 pub struct Review {
     pub lines: Vec<String>,
 }
@@ -852,7 +868,8 @@ pub fn write_review(
         targets.extend(bodies.iter().map(|b| b.target.clone()));
         let ms = started.elapsed().as_millis();
         let dir = format!("validation/worlds/{key}");
-        lines.push(world_line(key, &w, &dir, ms));
+        crate::compiler::notes::mark(&format!("review world {key}: written in {ms} ms"));
+        lines.push(world_line(key, &w, &dir, None));
         worlds_json.push(world_json(key, &w));
         sha_of.insert(key.clone(), w.sha256.clone());
         // The world's files move into the output; the encoded world keeps

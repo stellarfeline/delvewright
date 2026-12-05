@@ -130,7 +130,7 @@ delvewright_dsl::dw_code! {
     /// your purse at the bottom, and the way back does not exist. The message names the
     /// death region and the quest state, because those are the two things the author has
     /// to change.
-    pub const DW_STAKE_NO_ROUTE_BACK: DwCode = DwCode::new("DW0525", ExitTier::Build);
+    pub const DW_STAKE_NO_ROUTE_BACK: DwCode = DwCode::new("DW0525", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 delvewright_dsl::dw_code! {
@@ -140,7 +140,7 @@ delvewright_dsl::dw_code! {
     ///
     /// Distinguished from [`DW_STAKE_NO_ROUTE_BACK`] because the prescription is
     /// opposite: there *is* a route back, and the ground it ends on is the problem.
-    pub const DW_STAKE_UNSAFE_ANCHOR: DwCode = DwCode::new("DW0526", ExitTier::Build);
+    pub const DW_STAKE_UNSAFE_ANCHOR: DwCode = DwCode::new("DW0526", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 /// The stakes that can actually leave a marker — every stake but the
@@ -161,7 +161,7 @@ pub fn marking_stakes(c: &Campaign) -> Vec<&delvewright_dsl::Stake> {
 /// One respawn seat the table is keyed on: the value `#cp dw.sys` holds while it is
 /// in force, a human label, the standable cell, and the earliest critical-path step
 /// at which it can be in force.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Seat {
     /// `-1` for the campaign's entry spawn (the respawn point before any checkpoint
     /// has been set), otherwise the checkpoint's `#cp` index.
@@ -176,7 +176,7 @@ pub struct Seat {
 }
 
 /// One death region: a box whose deaths cannot host a stake, and why.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct DeathRegion {
     /// What a diagnostic calls it.
     pub label: String,
@@ -220,7 +220,7 @@ impl DeathRegion {
 
 /// One row of the table: *a death in this region, with this seat in force, leaves
 /// its stake at this anchor.*
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Row {
     /// Index into [`StakeTable::seats`].
     pub seat: usize,
@@ -231,7 +231,7 @@ pub struct Row {
 }
 
 /// The whole compile-time answer: the axes, the distinct anchors, and the rows.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct StakeTable {
     /// Respawn seats, `#cp`-ordered (entry first).
     pub seats: Vec<Seat>,
@@ -262,7 +262,7 @@ impl StakeTable {
 /// number here is a count of things looked at, not of findings — a zero in
 /// `regions` or `seats` means the table proved nothing, and [`Self::unbound`] says
 /// so out loud rather than leaving a reader to infer it from a silent pass.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct StakeGate {
     /// Stakes the campaign declared.
     pub declared: usize,

@@ -14,6 +14,10 @@ use std::sync::OnceLock;
 /// The lines said while a hold is open; `None` when nothing holds them.
 static HELD: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
+/// The lines said while a tap is open, copied and also printed or held as
+/// they would be; `None` when nothing taps them.
+static TAPPED: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
 /// **Phase timing** (`DELVEC_PHASE_TIMING`): when the variable is set, every
 /// note printed on stderr is prefixed with the wall seconds since the process
 /// started, the process's CPU seconds so far and its thread count (the last
@@ -73,6 +77,13 @@ pub fn mark(what: &str) {
 /// Say one binding note: printed on stderr (stamped when phase timing is
 /// on), or kept, unstamped, by the open [`hold`].
 pub fn say(line: String) {
+    if let Some(lines) = TAPPED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+    {
+        lines.push(line.clone());
+    }
     let mut held = HELD
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -96,6 +107,7 @@ pub fn hold() -> Hold {
 }
 
 /// An open hold of the build's notes.
+#[derive(serde::Serialize)]
 pub struct Hold {
     open: bool,
 }
@@ -115,6 +127,48 @@ impl Drop for Hold {
     fn drop(&mut self) {
         if self.open {
             HELD.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+        }
+    }
+}
+
+/// **Copy every note said until [`Tap::take`]**, while each is still printed
+/// or held as it would be: the lines a check says, which the store of proofs
+/// keeps with its yield and says again when the check is kept (spec-0151
+/// §10.5).
+#[must_use = "a tap lets go of its notes when dropped"]
+pub fn tap() -> Tap {
+    let mut tapped = TAPPED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert!(tapped.is_none(), "one tap of the build's notes at a time");
+    *tapped = Some(Vec::new());
+    Tap { open: true }
+}
+
+/// An open tap of the build's notes.
+pub struct Tap {
+    open: bool,
+}
+
+impl Tap {
+    /// Close the tap: every note said since it opened, in order.
+    pub fn take(mut self) -> Vec<String> {
+        self.open = false;
+        TAPPED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Tap {
+    fn drop(&mut self) {
+        if self.open {
+            TAPPED
+                .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .take();
         }

@@ -48,7 +48,9 @@ fn build_declaring(
     std::fs::write(dir.join("hello-room.nbt"), nbt).unwrap();
     set_shown(&dir, shown);
     let prefabs = PrefabRegistry::load_dir(&dir).unwrap();
-    let campaign = hello_world();
+    // `DW0885` refuses under `world-seamless` (spec-0151 §8).
+    let campaign =
+        common::outcome::with_intents(hello_world(), &[delvewright_dsl::Intent::WorldSeamless]);
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
     let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for area in &plan.areas {
@@ -259,7 +261,7 @@ fn seat_declaring(tag: &str, nbt: &[u8], shown: Option<&[&str]>) -> Vec<(String,
     let (_, diags) = delvec::compiler::seating::check(&hello_world(), &prefabs, &dir);
     diags
         .into_iter()
-        .filter(|d| d.code == "DW0886")
+        .filter(|d| d.code == "DW0885" || d.code == "DW0886")
         .map(|d| (d.code.to_string(), d.message))
         .collect()
 }
@@ -271,7 +273,7 @@ fn seat_declaring(tag: &str, nbt: &[u8], shown: Option<&[&str]>) -> Vec<(String,
 /// known. The build's reason here is `DW0885`, and both of its arms are facts
 /// about a library: whether the party can get outside a piece, which sides its
 /// bytes put blocks on, and what its document declares. So each world below is
-/// asked twice — at validation (`DW0886`) and at build (`DW0885`) — and the two
+/// asked twice — at validation and at build, both under `DW0885` — and the two
 /// answers must be the same answer: refused by both, or refused by neither.
 #[test]
 fn the_seating_answer_is_the_exposure_answer() {

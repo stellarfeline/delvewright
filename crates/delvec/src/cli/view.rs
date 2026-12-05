@@ -182,7 +182,7 @@ pub(crate) fn run_frames_campaign(
             delvec::compiler::view::beat::AT_LOAD,
             &written,
             &world_dir.display().to_string(),
-            0
+            Some(0)
         )
     );
     let jar = match delvec::compiler::view::cli::resolve_textures(args.draw.textures.as_deref()) {
@@ -325,7 +325,7 @@ pub(crate) fn camera_stands(
     stood_over(campaign_dir, prefabs_dir, json, |plan, world, base| {
         delvec::compiler::view::beat::stands(plan, world, base, cameras, ledger).map_err(|why| {
             (
-                Some(delvec::compiler::view::diag::Diagnostic::error(
+                Some(delvec::compiler::view::diag::Diagnostic::new(
                     delvec::compiler::view::camera::DW_RECORD_AT_BUILD.id(),
                     why,
                 )),

@@ -946,17 +946,22 @@ fn the_seal_lifting_list_is_gone_and_one_function_marks_a_ride() {
         "positions_of marks a crossing and a link ({marks} found)"
     );
     let body = navs.iter().map(|(_, b)| *b).collect::<Vec<_>>().join("\n");
-    // The four readers all enumerate through it.
+    // The readers all enumerate through it: the two `_with` forms read it
+    // themselves, and every other reader reads it or one of them.
     for reader in [
         "pub fn check_critical_path_bound(",
         "pub fn check_branch_path(",
         "pub fn branch_path_routes(",
         "fn critical_positions(",
+        "fn critical_positions_with(",
+        "fn walked_critical_positions_with(",
     ] {
         let at = body.find(reader).unwrap_or_else(|| panic!("{reader}"));
         let f = &body[at..at + body[at..].find("\n}\n").unwrap()];
         assert!(
-            f.contains("positions_of(") || f.contains("critical_positions("),
+            f.contains("positions_of(")
+                || f.contains("critical_positions(")
+                || f.contains("critical_positions_with("),
             "{reader} does not read positions_of"
         );
     }

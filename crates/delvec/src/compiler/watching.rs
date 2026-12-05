@@ -53,7 +53,7 @@ delvewright_dsl::dw_code! {
     /// is refused, not ignored. Names the body, `within`, and the nearest walked
     /// cell with its distance; raising `within` to that distance's ceiling
     /// passes.
-    pub const WATCH_UNDRAWABLE: DwCode = DwCode::new("DW0997", ExitTier::Build);
+    pub const WATCH_UNDRAWABLE: DwCode = DwCode::new("DW0997", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The tag a watching body carries while its watch is live. Removed by each of
@@ -68,12 +68,13 @@ pub const WATCH_FN: &str = "watch_tick";
 pub const OBSERVABLE_DEGREES: f64 = 10.0;
 
 /// One watching body, resolved.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Watcher {
     /// The body's declared id.
     pub id: String,
     /// `npc` or `actor`.
-    pub class: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub class: crate::compiler::check::statics::Name,
     /// The body's own marker tag: `dw_npc_<n>` (with `dw_npc`, the body and
     /// never the hitbox) or `dw_pup_<id>` (the puppet, never the unleashed twin).
     pub tag: String,
@@ -306,7 +307,7 @@ pub fn resume_line(when: &str, selector: &str) -> String {
 }
 
 /// What the drawability proof found for one watcher.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct WatchRecord {
     /// The watcher.
     pub watcher: Watcher,
@@ -331,7 +332,7 @@ impl WatchRecord {
 }
 
 /// The binding the drawability proof states on every build.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct WatchBinding {
     /// Cells in the walked population `P`.
     pub population: usize,

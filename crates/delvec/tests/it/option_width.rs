@@ -14,7 +14,7 @@ use delvec::compiler::textfit::{
     self, BUTTON_LABEL_BUDGET, DIALOG_BUTTON_WIDTH, DW_OPTION_LABEL_SCROLLS,
 };
 use delvewright_dsl::{
-    Campaign, DSL_VERSION, L10nDoc, RawCampaign, Severity, dialogue_option_labels, parse_campaign,
+    Campaign, DSL_VERSION, L10nDoc, RawCampaign, dialogue_option_labels, parse_campaign,
 };
 
 fn read_hw(name: &str) -> String {
@@ -124,16 +124,30 @@ fn the_boundary_is_exact_and_inclusive() {
 /// because the screen width is a guess about the player's window; the 150 px button
 /// is the geometry of the dialog this compiler emits, so this is a fact about the
 /// shipped datapack and rejects the build.
+/// `text-fits` declared: the intent `DW0331` reports under (spec-0151 §8).
+fn text_fits() -> delvewright_dsl::Intents {
+    delvewright_dsl::Intents::of(&[delvewright_dsl::Intent::TextFits])
+}
+
+/// A report undeclared, a refusal under `text-fits` (spec-0151 §7).
 #[test]
 fn overlong_english_label_is_dw0331_error() {
     let c = parse_hw(
         &dialogue_doc("I don't know — are you sure there isn't another way out of the cave?"),
         None,
     );
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "text-fits",
+        "DW0331",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0331"),
+    );
+    println!("DW0331 outcome: {n} player file(s) compared");
     let d = textfit::check_option_labels(&c, &BTreeMap::new());
     assert!(
         d.iter()
-            .any(|x| x.code == "DW0331" && x.severity == Severity::Error),
+            .any(|x| x.code == "DW0331" && !x.refuses() && x.clone().under(&text_fits()).refuses()),
         "an over-long option label must be a DW0331 error: {d:#?}"
     );
     let diag = d
@@ -199,7 +213,8 @@ fn overlong_zh_label_translation_is_dw0331_naming_the_language() {
     let d = textfit::check_option_labels(&c, &sidecars);
     assert!(
         d.iter().any(|x| x.code == "DW0331"
-            && x.severity == Severity::Error
+            && !x.refuses()
+            && x.clone().under(&text_fits()).refuses()
             && x.stage == "l10n"
             && x.path.contains("zh-cn")
             && x.path.contains(&key)),

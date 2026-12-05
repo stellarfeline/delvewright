@@ -12,6 +12,7 @@ pub mod built;
 pub mod corridor;
 pub mod ferry;
 pub mod framing_fixture;
+pub mod outcome;
 pub mod pinned;
 pub mod sculpt;
 pub mod source_scan;
@@ -62,6 +63,53 @@ pub fn nested_cargo() -> std::process::Command {
     let mut cmd = std::process::Command::new(env!("CARGO"));
     build_toolchain(&mut cmd);
     cmd
+}
+
+/// The Python every repository tool is run with (`DELVEWRIGHT_PYTHON`, else
+/// `python3`), with the cargo that built this test for any nested build.
+#[allow(dead_code)]
+pub fn python() -> std::process::Command {
+    let mut cmd = std::process::Command::new(
+        std::env::var("DELVEWRIGHT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    );
+    build_toolchain(&mut cmd);
+    cmd
+}
+
+/// The `delvec` this test was built with, installed as a fresh file for
+/// `tools/ci/gallery-prefabs.py`, and the path it was installed at; `tag`
+/// names the installing test.
+///
+/// The tool refuses an instrument whose mtime is older than the newest
+/// compiler source in the checkout (`tools/lib/delvec_bin.py`). The binary
+/// cargo hands a test (`CARGO_BIN_EXE_delvec`) is current with the tree by
+/// cargo's own build graph — it is built in the same build as this test — but
+/// its mtime is not: a test run from a nextest archive, as every CI partition
+/// runs, extracts the binary with the build job's timestamp into a checkout
+/// made later, and the tool refuses it as stale. So the binary is installed
+/// as a fresh copy after the checkout, exactly as `.github/actions/delvec-binary`
+/// installs the run's binary for the jobs that take it; the copy is the same
+/// bytes, and cargo's build is what makes them current.
+#[allow(dead_code)]
+pub fn installed_delvec(tag: &str) -> PathBuf {
+    let to =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{tag}-delvec-{}", std::process::id()));
+    let _ = std::fs::remove_file(&to);
+    std::fs::copy(env!("CARGO_BIN_EXE_delvec"), &to)
+        .unwrap_or_else(|e| panic!("installing the test's delvec at {}: {e}", to.display()));
+    // A copy may carry the source's timestamps (a clone does, on macOS), so
+    // the installed file's mtime is written here, as `install` writes it.
+    std::fs::File::options()
+        .write(true)
+        .open(&to)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()))
+        .unwrap_or_else(|e| panic!("stamping {}: {e}", to.display()));
+    assert_eq!(
+        std::fs::read(&to).unwrap(),
+        std::fs::read(env!("CARGO_BIN_EXE_delvec")).unwrap(),
+        "the installed delvec is not the bytes cargo built"
+    );
+    to
 }
 
 /// Repo root (two levels up from `crates/delvec/src/compiler`).
@@ -204,7 +252,7 @@ pub fn prefabs_dir() -> PathBuf {
         let diags: Vec<_> = reg
             .load_diagnostics()
             .iter()
-            .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+            .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
             .collect();
         assert!(
             diags.is_empty(),
@@ -234,6 +282,28 @@ pub fn dsl_invalid_dir() -> PathBuf {
 /// This crate's own test fixtures.
 pub fn compiler_fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// Copy a campaign's sources from `src` into `dst`, every file and directory of
+/// it but `.out/`: what a build keeps beside the campaign it built — the store
+/// of proofs, the proof ledger and the reach bank (spec-0151 §10.9) — is the
+/// engine's cache, not the campaign, and a committed fixture that another test
+/// built in place carries one.
+pub fn copy_campaign(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if name == ".out" {
+            continue;
+        }
+        let to = dst.join(name);
+        if path.is_dir() {
+            copy_dir_all(&path, &to);
+        } else {
+            std::fs::copy(&path, &to).unwrap();
+        }
+    }
 }
 
 /// Recursively copy a directory tree (used to make a private, mutable copy of
@@ -2029,4 +2099,115 @@ pub fn crouched(step: &serde_json::Value) -> bool {
     step["steps"]
         .as_array()
         .is_some_and(|i| i.iter().any(|x| x["do"] == "sneak" && x["held"] == true))
+}
+
+/// **A shortfall is refused where it was** (spec-0151 criterion 5): the
+/// proven build of the inputs, and — when it is refused — the look build of
+/// the same inputs, which no check refuses. A refusal of a code a derivation
+/// records as a shortfall leaves the look build written, `look_only`, and
+/// saying it left at least one shortfall unrefused; a refusal of a check's
+/// code leaves it written too. Only an underivable input (a validity code
+/// raised before any check) stops both. Returns the proven build's result.
+#[allow(dead_code, clippy::too_many_arguments)]
+pub fn build_and_look(
+    plan: &delvec::compiler::plan::Plan,
+    inputs: &std::collections::BTreeMap<String, Vec<u8>>,
+    structures: &std::collections::BTreeMap<String, Vec<u8>>,
+    tree: &delvec::compiler::commands::CommandTree,
+    prefabs: &delvec::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<delvec::compiler::emit::BuildOutput, delvec::compiler::emit::BuildFailure> {
+    use delvec::compiler::emit::{self, BuildFailure};
+    let proven = emit::build(plan, inputs, structures, tree, prefabs, language, skins);
+    let Err(BuildFailure::Diagnostic { code, .. }) = &proven else {
+        return proven;
+    };
+    let look = emit::build_look(plan, inputs, structures, tree, prefabs, language, skins);
+    let code = code.to_string();
+    match look {
+        Ok((out, line)) => {
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&out["manifest.json"]).unwrap();
+            assert_eq!(manifest["look_only"], true, "{code}: the look build's mark");
+            let short: usize = line
+                .split("; ")
+                .nth(1)
+                .and_then(|t| t.split(' ').next())
+                .and_then(|n| n.parse().ok())
+                .unwrap_or_else(|| panic!("{code}: the look line `{line}`"));
+            if SHORTFALL_CODES.contains(&code.as_str()) {
+                assert!(
+                    short > 0,
+                    "{code}: the proven build refused a shortfall and the look build counted \
+                     none: `{line}`"
+                );
+            }
+            eprintln!("look binding: {code} refused by the proven build; the look build: {line}");
+        }
+        Err(BuildFailure::Diagnostic {
+            code: look_code, ..
+        }) => {
+            assert!(
+                !SHORTFALL_CODES.contains(&code.as_str()),
+                "{code}: a shortfall stopped the look build (`{look_code}`)"
+            );
+            assert!(
+                delvewright_dsl::diagnostic::declared()
+                    .iter()
+                    .any(|d| look_code == d.code
+                        && matches!(d.kind, delvewright_dsl::diagnostic::Kind::Validity)),
+                "{code}: the look build was stopped by `{look_code}`, which is not an \
+                 underivable input's validity code"
+            );
+        }
+        Err(other) => panic!("{code}: the look build failed: {other:?}"),
+    }
+    proven
+}
+
+/// The codes a derivation records as a shortfall (spec-0151 §3), which a
+/// check refuses in a proven build and a look build counts.
+#[allow(dead_code)]
+pub const SHORTFALL_CODES: &[&str] = &[
+    "DW0211", "DW0307", "DW0312", "DW0316", "DW0325", "DW0363", "DW0386", "DW0387", "DW0442",
+    "DW0445", "DW0447", "DW0494", "DW0525", "DW0526", "DW1037", "DW1042", "DW1084", "DW1141",
+    "DW1166", "DW1167",
+];
+
+/// [`build_and_look`] through the command line: `delvec build --look` of a
+/// campaign the proven build refused with the shortfall `code` writes its
+/// tree and counts at least one shortfall left unrefused.
+#[allow(dead_code)]
+pub fn cli_look_counts_a_shortfall(campaign: &Path, prefabs: &Path, code: &str) {
+    let out = campaign.with_extension("look-out");
+    let _ = std::fs::remove_dir_all(&out);
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(campaign)
+        .arg("-o")
+        .arg(&out)
+        .arg("--prefabs")
+        .arg(prefabs)
+        .arg("--look")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{code}: the look build failed:\n{log}");
+    let line = log
+        .lines()
+        .find(|l| l.starts_with("look: unproven — "))
+        .unwrap_or_else(|| panic!("{code}: the look build says nothing of itself:\n{log}"));
+    let short: usize = line
+        .split("; ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    assert!(
+        short > 0,
+        "{code}: the look build counted no shortfall: `{line}`"
+    );
+    eprintln!("look binding: {code} refused by the proven build; the look build: {line}");
+    let _ = std::fs::remove_dir_all(&out);
 }

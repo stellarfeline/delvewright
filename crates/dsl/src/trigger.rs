@@ -496,7 +496,7 @@ impl Answers {
 }
 
 /// One of the three states a press can be answered in (spec-0117 §3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum AnswerState {
     /// Shut: the window has not opened.
     NotYet,
@@ -573,21 +573,21 @@ use std::collections::{BTreeMap, BTreeSet};
 crate::dw_code! {
     /// (v0.4) An environment trigger id is malformed (`DW0110`-style) or
     /// duplicated within the stage-5 `triggers` namespace.
-    pub const TRIGGER_INVALID: DwCode = DwCode::new("DW0194", ExitTier::Build);
+    pub const TRIGGER_INVALID: DwCode = DwCode::new("DW0194", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §2) A `shot` trigger with no `prop`, or a prop that is not
     /// `minecraft:target` — the game records a shot on no other block — or one
     /// before which no path puts a bow or a crossbow and arrows in a hand.
-    pub const SHOT_UNTARGETED: DwCode = DwCode::new("DW1090", ExitTier::Build);
+    pub const SHOT_UNTARGETED: DwCode = DwCode::new("DW1090", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §3) A `use-item` trigger naming an item the pinned game never
     /// reports in use — one whose use duration is zero, read from the table
     /// `tools/maintenance/extract-item-use-duration.py` writes from the jar.
-    pub const USE_ITEM_NEVER_USED: DwCode = DwCode::new("DW1092", ExitTier::Build);
+    pub const USE_ITEM_NEVER_USED: DwCode = DwCode::new("DW1092", ExitTier::Build, Kind::Validity);
 }
 
 /// The pinned game's use duration of an item, in ticks: the vendored table
@@ -614,7 +614,7 @@ crate::dw_code! {
     /// are exempt: a left-click has no dialogue meaning, so the compiler rides
     /// the trigger's tag on the NPC's own hitbox instead of summoning a second
     /// one. Validation-tier (exit 1).
-    pub const USE_TRIGGER_ON_NPC: DwCode = DwCode::new("DW0350", ExitTier::Build);
+    pub const USE_TRIGGER_ON_NPC: DwCode = DwCode::new("DW0350", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 crate::dw_code! {
@@ -631,7 +631,7 @@ crate::dw_code! {
     /// no carrier entity, so no criterion names its player. Approximating it
     /// (assuming the nearest player) is the downstream folklore CLAUDE.md's
     /// no-hack rule excludes, so the capability is refused rather than faked.
-    pub const TRIGGER_AUDIENCE_UNATTRIBUTABLE: DwCode = DwCode::new("DW0427", ExitTier::Build);
+    pub const TRIGGER_AUDIENCE_UNATTRIBUTABLE: DwCode = DwCode::new("DW0427", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -641,7 +641,7 @@ crate::dw_code! {
     /// triggers sharing an id would share one `dw_trig_…` tag and one emitted
     /// function, so one of them would silently disappear. Reserving the prefix
     /// makes the collision impossible by construction instead of improbable.
-    pub const TRIGGER_ID_RESERVED: DwCode = DwCode::new("DW0428", ExitTier::Build);
+    pub const TRIGGER_ID_RESERVED: DwCode = DwCode::new("DW0428", ExitTier::Build, Kind::Validity);
 }
 
 /// `DW0427`/`DW0428`: the two ways a trigger's **press answer** surface can be
@@ -672,7 +672,7 @@ pub(crate) fn press_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             _ => "make it a `use`, `strike` or `step` on something the player presses or steps on",
         };
         if t.answers.is_some() && !t.attributes_its_actor(c) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRIGGER_AUDIENCE_UNATTRIBUTABLE,
                 "quests",
                 format!("/content/triggers/{i}/answers"),
@@ -686,7 +686,7 @@ pub(crate) fn press_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if t.addresses_presser() && !t.attributes_its_actor(c) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRIGGER_AUDIENCE_UNATTRIBUTABLE,
                 "quests",
                 format!("/content/triggers/{i}/audience"),
@@ -708,7 +708,7 @@ pub(crate) fn press_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
         let local = crate::l10n::local_id(t.id.as_str());
         if local.starts_with(RESERVED_TRIGGER_PREFIX) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRIGGER_ID_RESERVED,
                 "quests",
                 format!("/content/triggers/{i}/id"),
@@ -776,7 +776,7 @@ pub(crate) fn trigger_anchor_checks(
                     if providers.union().contains(anchor.as_str()) {
                         continue;
                     }
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::ANCHOR_UNRESOLVED,
                         "quests",
                         format!("/content/triggers/{ti}/{path}/{suffix}"),
@@ -809,7 +809,7 @@ pub(crate) fn trigger_effect_flag_checks(c: &Campaign, d: &mut Vec<Diagnostic>) 
         for_each_trigger_effect_deep(t, |path, eff| {
             for (n, f) in eff.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::FLAG_UNKNOWN,
                         "quests",
                         format!("/content/triggers/{i}/{path}/when/requires_flags/{n}"),
@@ -823,7 +823,7 @@ pub(crate) fn trigger_effect_flag_checks(c: &Campaign, d: &mut Vec<Diagnostic>) 
             }
             for (n, f) in eff.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::FLAG_UNKNOWN,
                         "quests",
                         format!("/content/triggers/{i}/{path}/when/forbids_flags/{n}"),
@@ -887,7 +887,7 @@ pub(crate) fn trigger_decl_checks(
     let mut seen_triggers: BTreeSet<&str> = BTreeSet::new();
     for (i, t) in quests.triggers.iter().enumerate() {
         if !t.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRIGGER_INVALID,
                 "quests",
                 format!("/content/triggers/{i}/id"),
@@ -899,7 +899,7 @@ pub(crate) fn trigger_decl_checks(
             ));
         }
         if !seen_triggers.insert(t.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRIGGER_INVALID,
                 "quests",
                 format!("/content/triggers/{i}/id"),
@@ -913,7 +913,7 @@ pub(crate) fn trigger_decl_checks(
         // two must be supplied, so neither form can be authored half-way (an
         // ignored anchor would read as meaningful and silently do nothing).
         match (t.on.needs_anchor(), t.at_anchor()) {
-            (true, None) => d.push(Diagnostic::error(
+            (true, None) => d.push(Diagnostic::new(
                 TRIGGER_INVALID,
                 "quests",
                 format!("/content/triggers/{i}/at"),
@@ -927,7 +927,7 @@ pub(crate) fn trigger_decl_checks(
                         .anchor_remedy("anchor names come from prefab metadata; do NOT invent one"),
                 ),
             )),
-            (false, Some(at)) => d.push(Diagnostic::error(
+            (false, Some(at)) => d.push(Diagnostic::new(
                 TRIGGER_INVALID,
                 "quests",
                 format!("/content/triggers/{i}/at"),
@@ -955,7 +955,7 @@ pub(crate) fn trigger_decl_checks(
                     }
                 ),
             )),
-            (true, Some(at)) if !providers.resolvable(at) => d.push(Diagnostic::error(
+            (true, Some(at)) if !providers.resolvable(at) => d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("/content/triggers/{i}/at"),
@@ -975,7 +975,7 @@ pub(crate) fn trigger_decl_checks(
         if let Some(npc) = t.on.npc_target()
             && !c.npcs.content.npcs.iter().any(|n| n.id == *npc)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("/content/triggers/{i}/on/npc"),
@@ -991,7 +991,7 @@ pub(crate) fn trigger_decl_checks(
         // blows the body must take.
         if let Some(actor) = t.on.actor_target() {
             match quests.actors.iter().find(|a| a.id == *actor) {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     format!("/content/triggers/{i}/on/actor"),
@@ -1002,7 +1002,7 @@ pub(crate) fn trigger_decl_checks(
                         t.id
                     ),
                 )),
-                Some(a) if a.vulnerable => d.push(Diagnostic::error(
+                Some(a) if a.vulnerable => d.push(Diagnostic::new(
                     crate::body::BODY_ANSWER_UNSHOWABLE,
                     "quests",
                     format!("/content/triggers/{i}/on/actor"),
@@ -1022,7 +1022,7 @@ pub(crate) fn trigger_decl_checks(
         if let Some(k) = t.on.when_condition()
             && !quests.conditions.iter().any(|cd| cd.id == *k)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("/content/triggers/{i}/on/condition"),
@@ -1040,7 +1040,7 @@ pub(crate) fn trigger_decl_checks(
             });
             match target {
                 Some(true) => {}
-                Some(false) => d.push(Diagnostic::error(
+                Some(false) => d.push(Diagnostic::new(
                     SHOT_UNTARGETED,
                     "quests",
                     format!("/content/triggers/{i}/prop/block"),
@@ -1051,7 +1051,7 @@ pub(crate) fn trigger_decl_checks(
                         t.prop.as_ref().map_or("", |p| p.block.as_str())
                     ),
                 )),
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     SHOT_UNTARGETED,
                     "quests",
                     format!("/content/triggers/{i}"),
@@ -1067,7 +1067,7 @@ pub(crate) fn trigger_decl_checks(
         if let TriggerOn::Approach { range } = &t.on
             && *range == 0
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRIGGER_INVALID,
                 "quests",
                 format!("/content/triggers/{i}/on/range"),
@@ -1084,7 +1084,7 @@ pub(crate) fn trigger_decl_checks(
                 .iter()
                 .find(|n| n.anchor.as_str() == at && n.offset == [0, 0, 0])
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 USE_TRIGGER_ON_NPC,
                 "quests",
                 format!("/content/triggers/{i}/at"),
@@ -1101,7 +1101,7 @@ pub(crate) fn trigger_decl_checks(
         }
         for (m, f) in t.gate().written().requires_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::FLAG_UNKNOWN,
                     "quests",
                     format!("/content/triggers/{i}/requires_flags/{m}"),
@@ -1117,7 +1117,7 @@ pub(crate) fn trigger_decl_checks(
         // `requires_flags` (DW0172).
         for (m, f) in t.gate().written().forbids_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::FLAG_UNKNOWN,
                     "quests",
                     format!("/content/triggers/{i}/forbids_flags/{m}"),
@@ -1154,7 +1154,7 @@ crate::dw_code! {
     /// nothing and says nothing. Also the silent block: `release` on a block the
     /// game reports no press of, which would leave scenery where a pressable
     /// stood. The engine never writes the words.
-    pub const PRESS_SILENT: DwCode = DwCode::new("DW1051", ExitTier::Build);
+    pub const PRESS_SILENT: DwCode = DwCode::new("DW1051", ExitTier::Build, Kind::Report(Intent::PressesAnswer));
 }
 
 crate::dw_code! {
@@ -1168,7 +1168,7 @@ crate::dw_code! {
     /// actor (a shot, an item raised, a `when` that names its member);
     /// `serves: {gate}` naming an anchor nothing seals; `prop` on a gate's own
     /// answer. An inert declaration is refused, never ignored.
-    pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build);
+    pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -1179,7 +1179,7 @@ crate::dw_code! {
     /// door named by its upper half, or a trigger anchored at a gate **region**
     /// (many cells; anchor it at the door's cell, where the gate's block is its
     /// body).
-    pub const PRESS_TARGET_UNREAL: DwCode = DwCode::new("DW1059", ExitTier::Build);
+    pub const PRESS_TARGET_UNREAL: DwCode = DwCode::new("DW1059", ExitTier::Build, Kind::Validity);
 }
 
 /// **How a block is pressed** (spec-0117 §3a), read from the pinned game's own
@@ -1276,7 +1276,7 @@ pub fn names_upper_door_half(block: &str) -> bool {
 }
 
 /// The kind of interaction point a [`PressSite`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum PressKind {
     /// An `interact` objective.
     Interact,
@@ -1833,7 +1833,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
             continue;
         }
         let mut inert = |field: &str, why: &str| {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PRESS_ANSWER_INERT,
                 "quests",
                 format!("/content/triggers/{ti}/{field}"),
@@ -1885,7 +1885,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
         match site.prop {
             Some(_) if site.area.is_some() => {
                 target_ok = false;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PRESS_TARGET_UNREAL,
                     "quests",
                     format!("{}/region", site.path),
@@ -1932,7 +1932,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                         ),
                     ),
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PRESS_TARGET_UNREAL,
                     "quests",
                     path,
@@ -1953,7 +1953,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
             }
             Some(p) if names_upper_door_half(&p.block) => {
                 target_ok = false;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PRESS_TARGET_UNREAL,
                     "quests",
                     format!("{}/prop/block", site.path),
@@ -1977,7 +1977,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                     "the pinned game gives that blockstate no outline — nothing a crosshair can \
                      land on (air, a fluid, `light`)"
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PRESS_TARGET_UNREAL,
                     "quests",
                     format!("{}/prop/block", site.path),
@@ -2065,7 +2065,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                 );
             } else if site.area.is_some() && site.prop.is_none() {
                 refused_here += 1;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PRESS_SILENT,
                     "quests",
                     format!("{}/release", site.path),
@@ -2080,7 +2080,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                 ));
             } else if site.form() == Some(PressForm::Unobservable) && !site.struck {
                 refused_here += 1;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PRESS_SILENT,
                     "quests",
                     format!("{}/release", site.path),
@@ -2117,7 +2117,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
             );
         }
         for (field, why) in inert_fields {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PRESS_ANSWER_INERT,
                 "quests",
                 format!("{}/{field}", site.path),
@@ -2149,7 +2149,7 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                 }
                 AnswerState::Done => "a player presses it after it is done",
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PRESS_SILENT,
                 "quests",
                 format!("{}/answers/{}", site.path, state.field()),
@@ -2181,7 +2181,7 @@ pub(crate) fn use_item_checks(
             continue;
         };
         if !items.contains(item) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ITEM_UNKNOWN,
                 "quests",
                 format!("/content/triggers/{i}/on/item"),
@@ -2192,7 +2192,7 @@ pub(crate) fn use_item_checks(
                 ),
             ));
         } else if item_use_duration(item).is_none() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 USE_ITEM_NEVER_USED,
                 "quests",
                 format!("/content/triggers/{i}/on/item"),

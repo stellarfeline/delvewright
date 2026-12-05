@@ -90,7 +90,7 @@ delvewright_dsl::dw_code! {
     ///
     /// Warning tier. The suite still loads and every template in it still passes —
     /// that is the failure mode, not a mitigation.
-    pub const DW_UNWATCHED_SIBLING: DwCode = DwCode::new("DW0810", ExitTier::Build);
+    pub const DW_UNWATCHED_SIBLING: DwCode = DwCode::new("DW0810", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// One declared object whose own body no template drives.
@@ -110,7 +110,7 @@ pub struct Unwatched {
 /// What the check actually examined. A proof over "every object" that bound to
 /// nothing is vacuous, not a pass (CLAUDE.md), so the numbers are reported and
 /// travel with the build.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct WatchBinding {
     /// Distinct `id` values found in the authored stage documents.
     pub declared_ids: usize,
@@ -393,7 +393,7 @@ pub fn finding(
         })
         .collect();
     rows.sort();
-    Some(delvewright_dsl::Diagnostic::warning(
+    Some(delvewright_dsl::Diagnostic::new(
         DW_UNWATCHED_SIBLING,
         "build",
         "packtest watch coverage",
@@ -458,14 +458,14 @@ delvewright_dsl::dw_code! {
     /// list, and the shipped suite drives only some of the bodies it wrote for that
     /// list. Refusal tier — the emitter's own claim is the proof obligation, and a
     /// strict subset does not discharge it.
-    pub const DW_CLAIM_NOT_DISCHARGED: DwCode = DwCode::new("DW0811", ExitTier::Build);
+    pub const DW_CLAIM_NOT_DISCHARGED: DwCode = DwCode::new("DW0811", ExitTier::Build, Kind::Engine);
 }
 
 /// One suite emitter's claim that it proves a declared list **per object**.
 ///
 /// Registered beside the loop that satisfies it, over the same authored list
 /// the loop walks. Emitting for a subset of `declared` is the breach.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Claim {
     /// The mechanic as an author names it, for the message only.
     pub mechanic: &'static str,
@@ -486,7 +486,7 @@ pub struct Claim {
 }
 
 /// What a [`Claim`]'s families name, and so what discharges it per object.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum ClaimKind {
     /// A per-object campaign body (`<family><id>` under `function/`): judged
     /// where it was written, discharged when a template invokes it.
@@ -641,7 +641,7 @@ pub fn claim_finding(
         .iter()
         .map(|b| format!("`{}` (declared `{}`, {})", b.function, b.id, b.mechanic))
         .collect();
-    Some(delvewright_dsl::Diagnostic::error(
+    Some(delvewright_dsl::Diagnostic::new(
         DW_CLAIM_NOT_DISCHARGED,
         "build",
         "packtest watch claim",

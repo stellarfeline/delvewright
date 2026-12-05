@@ -537,7 +537,7 @@ fn dialogue_that_never_changes_warns_dw0467() {
         .iter()
         .find(|d| d.code == "DW0467")
         .expect("an unchanging tree must raise DW0467");
-    assert_eq!(d.severity, delvewright_dsl::Severity::Warning);
+    assert_eq!(d.severity(), delvewright_dsl::Severity::Warning);
     assert!(d.message.contains("npc/keeper"), "{}", d.message);
     // The scout, whose root advances, is not flagged.
     assert!(

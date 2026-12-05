@@ -18,7 +18,7 @@ use crate::common;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use delvewright_dsl::{Group, Subject};
+use delvewright_dsl::{Group, Intent, Kind};
 
 fn tempdir(name: &str) -> PathBuf {
     let p = std::env::temp_dir().join(format!("dw-order-{}-{name}", std::process::id()));
@@ -81,29 +81,24 @@ fn a_runs_lines_are_grouped_with_the_authors_first() {
         .lines()
         .position(|l| l.contains("refusal(s): these are yours to act on"))
         .unwrap_or_else(|| panic!("no refusal heading in:\n{out}"));
-    let campaign = out
+    let advisory = out
         .lines()
-        .position(|l| l.contains("advisory(ies) about this campaign"))
-        .unwrap_or_else(|| panic!("no campaign heading in:\n{out}"));
-    let engine = out
-        .lines()
-        .position(|l| l.contains("notice(s) about this engine"))
-        .unwrap_or_else(|| panic!("no engine heading in:\n{out}"));
+        .position(|l| l.contains("advisory(ies)"))
+        .unwrap_or_else(|| panic!("no advisory heading in:\n{out}"));
     assert!(
-        refusal < campaign && campaign < engine,
-        "author-actionable first, then the campaign, then the engine:\n{out}"
+        refusal < advisory,
+        "author-actionable first, then what only reports:\n{out}"
     );
 
     // And the diagnostics themselves land in their own group's stretch.
     let refusal_line = line_of(&out, "DW0826").expect("the shortened region refuses");
-    let campaign_line = line_of(&out, "DW0822").expect("the pacing figure is an advisory");
-    let engine_line = line_of(&out, "DW0813").expect("the provisional table is an engine notice");
+    let pacing_line = line_of(&out, "DW0822").expect("the pacing figure is an advisory");
+    let engine_line = line_of(&out, "DW0813").expect("the provisional table is a notice");
     assert!(
         refusal < refusal_line
-            && refusal_line < campaign
-            && campaign < campaign_line
-            && campaign_line < engine
-            && engine < engine_line,
+            && refusal_line < advisory
+            && advisory < pacing_line
+            && advisory < engine_line,
         "every line is under its own heading:\n{out}"
     );
 }
@@ -126,10 +121,10 @@ fn each_advisory_prints_exactly_once_per_run() {
     );
 }
 
-/// The green run has no refusal group at all, and the two advisories still print
-/// in their own order. This is the case an author meets most often.
+/// The green run has no refusal group at all, and both advisories still print.
+/// This is the case an author meets most often.
 #[test]
-fn a_green_run_prints_the_campaign_before_the_engine() {
+fn a_green_run_prints_its_advisories_under_one_heading() {
     let tmp = tempdir("green");
     let prefabs = tmp.join("prefabs");
     std::fs::create_dir_all(&prefabs).unwrap();
@@ -141,35 +136,31 @@ fn a_green_run_prints_the_campaign_before_the_engine() {
         !out.contains("refusal(s): these are yours to act on"),
         "a green run has no refusals to head:\n{out}"
     );
-    let campaign = line_of(&out, "DW0822").expect("the pacing figure");
-    let engine = line_of(&out, "DW0813").expect("the provisional table");
-    assert!(campaign < engine, "{out}");
+    let advisory = out
+        .lines()
+        .position(|l| l.contains("advisory(ies)"))
+        .unwrap_or_else(|| panic!("no advisory heading in:\n{out}"));
+    assert!(advisory < line_of(&out, "DW0822").expect("the pacing figure"));
+    assert!(advisory < line_of(&out, "DW0813").expect("the provisional table"));
 }
 
-/// **Which group a code belongs to is a property of the code**, declared where
-/// the code is, not a list some printer keeps. The test an author's line is
-/// sorted by: *if the campaign changed nothing and the engine's own tables were
-/// finished, would this go away?*
+/// **What a code judges is a property of the code**, declared where the code
+/// is, not a list some printer keeps: the three notices this file prints are
+/// reports, and the one that refuses is not.
 #[test]
-fn the_subject_of_a_code_is_declared_beside_it() {
+fn the_kind_of_a_code_is_declared_beside_it() {
     assert_eq!(
-        delvewright_dsl::metrics::DW_METRIC_PROVISIONAL.subject(),
-        Subject::Engine,
-        "`DW0813` reports that an ENGINE table is still seeded; no campaign can move it"
+        delvewright_dsl::metrics::DW_METRIC_PROVISIONAL.kind(),
+        Kind::Report(Intent::None),
+        "`DW0813` reports that an ENGINE table is still seeded; it refuses nothing"
     );
-    assert_eq!(
-        delvewright_dsl::layout::DW_PACING.subject(),
-        Subject::Campaign,
+    assert!(
+        !delvewright_dsl::layout::DW_PACING.kind().refuses(),
         "`DW0822` is a measurement of THIS graph's critical path"
     );
-    assert_eq!(
-        delvec::compiler::faces::DW_FACE_UNBOUND.subject(),
-        Subject::Campaign,
+    assert!(
+        !delvec::compiler::faces::DW_FACE_UNBOUND.kind().refuses(),
         "`DW0781` counts THIS world's pieces and faces"
     );
-    // The default is the campaign, so a code that says nothing about its subject
-    // is addressed to the author — the safe direction.
-    assert_eq!(Subject::default(), Subject::Campaign);
-    assert!(Group::Refusal < Group::AboutTheCampaign);
-    assert!(Group::AboutTheCampaign < Group::AboutTheEngine);
+    assert!(Group::Refusal < Group::Advisory);
 }

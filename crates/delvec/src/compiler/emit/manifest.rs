@@ -473,7 +473,7 @@ pub(super) fn critical_path_json(
     let seats = crate::compiler::combat::seat_ticks(plan.campaign, walked);
     // spec-0148 §7.1: a row whose cell already holds its value when the step
     // comes owes no act, and is not handed to the bot.
-    let owes = crate::compiler::entry::owed(walked, plan.entry_assembled.get());
+    let owes = crate::compiler::entry::owed(walked, plan.entry_assembled.as_ref());
     let steps: Vec<Value> = walked
         .iter()
         .enumerate()
@@ -572,7 +572,7 @@ pub(super) fn critical_path_json(
                     // point the bot aims at, and the tiles it may land on —
                     // every one of them the one press.
                     if let (Some(c), Some(p)) = (
-                        plan.area_clicks.get().and_then(|m| m.get(objective_id.as_str())),
+                        plan.area_clicks.as_ref().and_then(|m| m.get(objective_id.as_str())),
                         crate::compiler::pressable::press_of_objective(plan, objective_id),
                     ) && let (Some(obj), Some(a)) = (v.as_object_mut(), &p.area)
                     {
@@ -607,7 +607,7 @@ pub(super) fn critical_path_json(
                         // build proved sees its target.
                         let shot = plan
                             .act_stances
-                            .get()
+                            .as_ref()
                             .and_then(|m| m.get(trigger_id.as_str()))
                             .copied();
                         if let Some(c) = stand.or(shot) {
@@ -707,7 +707,7 @@ pub(super) fn critical_path_json(
                     if let (Some((lo, hi)), Some(obj)) = (place, v.as_object_mut()) {
                         let stand = plan
                             .act_stances
-                            .get()
+                            .as_ref()
                             .and_then(|m| m.get(of.id()))
                             .copied()
                             .or(*pos);
@@ -731,7 +731,7 @@ pub(super) fn critical_path_json(
                             });
                             let own = plan
                                 .act_stances
-                                .get()
+                                .as_ref()
                                 .and_then(|m| m.get(&plan::EntrySet::stance_key(of, k)))
                                 .copied();
                             if let (Some(at), Some(o)) = (own, r.as_object_mut()) {
@@ -742,7 +742,7 @@ pub(super) fn critical_path_json(
                             // stance it is loosed from (`nav::Aim::Face`), the
                             // point the build proved its arc to.
                             let from = own.or_else(|| {
-                                plan.act_stances.get().and_then(|m| m.get(of.id())).copied()
+                                plan.act_stances.as_ref().and_then(|m| m.get(of.id())).copied()
                             });
                             if let (delvewright_dsl::blockshape::PlayerInput::Shot, Some(at), Some(o)) =
                                 (e.input, from, r.as_object_mut())
@@ -1062,6 +1062,7 @@ pub(super) fn emit_manifest(
     out: &BuildOutput,
     language: Option<&str>,
     resource_pack: Option<&(String, bool)>,
+    look_only: bool,
 ) -> Value {
     let inputs: BTreeMap<String, String> = input_bytes
         .iter()
@@ -1108,6 +1109,14 @@ pub(super) fn emit_manifest(
             .as_object_mut()
             .expect("manifest is a JSON object")
             .insert("test_level".to_string(), Value::Bool(true));
+    }
+    // spec-0151 §4: a look build is the player tree alone, unproven; its
+    // manifest says so, and indexes nothing else. Absent from a proven build.
+    if look_only {
+        manifest
+            .as_object_mut()
+            .expect("manifest is a JSON object")
+            .insert("look_only".to_string(), Value::Bool(true));
     }
     if let Some((sha1, overrides)) = resource_pack {
         let m = manifest.as_object_mut().expect("manifest is a JSON object");

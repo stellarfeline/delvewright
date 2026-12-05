@@ -68,55 +68,55 @@ use crate::metrics::{MetricKind, Metrics, Reads};
 crate::dw_code! {
     /// `DW0814`: the layout graph is not a graph — a duplicate id, an endpoint
     /// naming no place, a self-loop, an `entry` that is not a node.
-    pub const DW_GRAPH_MALFORMED: DwCode = DwCode::new("DW0814", ExitTier::Build);
+    pub const DW_GRAPH_MALFORMED: DwCode = DwCode::new("DW0814", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0816`: a node the closure never reaches.
-    pub const DW_NODE_UNREACHED: DwCode = DwCode::new("DW0816", ExitTier::Build);
+    pub const DW_NODE_UNREACHED: DwCode = DwCode::new("DW0816", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 crate::dw_code! {
     /// `DW0817`: the authored critical path does not hold.
-    pub const DW_CRITICAL_PATH: DwCode = DwCode::new("DW0817", ExitTier::Build);
+    pub const DW_CRITICAL_PATH: DwCode = DwCode::new("DW0817", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 crate::dw_code! {
     /// `DW0818`: the graph names quest-side state that does not exist, or a
     /// place-bound beat has no place.
-    pub const DW_GRAPH_MISSION: DwCode = DwCode::new("DW0818", ExitTier::Build);
+    pub const DW_GRAPH_MISSION: DwCode = DwCode::new("DW0818", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0819`: a one-way edge strands.
-    pub const DW_ONE_WAY_STRANDS: DwCode = DwCode::new("DW0819", ExitTier::Build);
+    pub const DW_ONE_WAY_STRANDS: DwCode = DwCode::new("DW0819", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 crate::dw_code! {
     /// `DW0820`: a shortcut closes no loop.
-    pub const DW_SHORTCUT_NO_LOOP: DwCode = DwCode::new("DW0820", ExitTier::Build);
+    pub const DW_SHORTCUT_NO_LOOP: DwCode = DwCode::new("DW0820", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// `DW0822`: the pacing measurement — a projection, printed with no threshold.
-    pub const DW_PACING: DwCode = DwCode::new("DW0822", ExitTier::Build);
+    pub const DW_PACING: DwCode = DwCode::new("DW0822", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 crate::dw_code! {
     /// `DW0869`: a station takes a name in the engine's own namespace (spec-0052 §7.1).
-    pub const DW_STATION_RESERVED: DwCode = DwCode::new("DW0869", ExitTier::Build);
+    pub const DW_STATION_RESERVED: DwCode = DwCode::new("DW0869", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0870`: two stations claim one name (spec-0052 §7.2).
-    pub const DW_STATION_DUPLICATE: DwCode = DwCode::new("DW0870", ExitTier::Build);
+    pub const DW_STATION_DUPLICATE: DwCode = DwCode::new("DW0870", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0871`: a reference demands a shape the station is not (spec-0052 §7.3).
     ///
     /// Judged at the reference site from the DECLARATION, with zero pieces bound.
-    pub const DW_STATION_KIND: DwCode = DwCode::new("DW0871", ExitTier::Build);
+    pub const DW_STATION_KIND: DwCode = DwCode::new("DW0871", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------
@@ -580,7 +580,7 @@ pub struct CarryGating {
 
 /// The terms a connection demands, read the same way whichever class carries
 /// them — what the closure, `DW0818` and every ledger read.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct GatingTerms<'a> {
     /// Flags a body must already have.
     pub flags: &'a [FlagId],
@@ -944,7 +944,7 @@ pub struct Beat {
 // ---------------------------------------------------------------------------
 
 /// One thing a body can be holding: a produced flag, or a completed quest.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Grant {
     /// A flag some effect set.
     Flag(String),
@@ -973,7 +973,7 @@ pub enum Grant {
 /// branch-gated nodes, this closure gains branch awareness from
 /// `compiler::flow`'s existing branch enumeration — that is the trigger, and
 /// before it fires the simple closure is the cheaper instrument.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Closure {
     /// Every node a body can be at.
     pub reached: BTreeSet<String>,
@@ -1058,7 +1058,7 @@ impl Closure {
 
 /// What each place hands a body, derived from the campaign's own quest
 /// documents — the *grant* half of §3.2's loop.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Grants {
     /// node id -> what standing there yields, unconditionally.
     pub by_node: BTreeMap<String, BTreeSet<Grant>>,
@@ -1072,7 +1072,7 @@ pub struct Grants {
 
 /// One producer whose chain demands flags of its own: credited once its
 /// [`Holder`] is held and every flag in `requires` is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct GatedGrant {
     /// What must be reached or completed for the producer to fire.
     pub holder: Holder,
@@ -1087,7 +1087,7 @@ pub struct GatedGrant {
 type ProducerRow = (BTreeSet<Grant>, Grant);
 
 /// Where a [`GatedGrant`] fires.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Holder {
     /// A body stands at this node.
     Node(String),
@@ -1485,7 +1485,7 @@ fn references(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 .strip_prefix("https://")
                 .is_some_and(|rest| !rest.is_empty() && !rest.chars().any(char::is_whitespace));
             if !url_ok {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::codes::SCHEMA,
                     "layout-graph",
                     format!("{path}/url"),
@@ -1499,7 +1499,7 @@ fn references(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
             }
             for (field, value) in [("shows", &r.shows), ("terms", &r.terms)] {
                 if value.trim().is_empty() {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         crate::codes::SCHEMA,
                         "layout-graph",
                         format!("{path}/{field}"),
@@ -1526,7 +1526,7 @@ fn holds(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
             let path = format!("/content/nodes/{i}/holds/{j}");
             crate::ids::id_syntax!(d, p.id, "layout-graph", format!("{path}/id"));
             if p.cells == 0 {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::codes::SCHEMA,
                     "layout-graph",
                     format!("{path}/cells"),
@@ -1539,7 +1539,7 @@ fn holds(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 ));
             }
             if p.r#use.trim().is_empty() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::codes::SCHEMA,
                     "layout-graph",
                     format!("{path}/use"),
@@ -1551,7 +1551,7 @@ fn holds(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 ));
             }
             if p.height.is_some() && p.kind == PartKind::Ground {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::codes::SCHEMA,
                     "layout-graph",
                     format!("{path}/height"),
@@ -1564,7 +1564,7 @@ fn holds(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 ));
             }
             if p.height == Some(0) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::codes::SCHEMA,
                     "layout-graph",
                     format!("{path}/height"),
@@ -1618,7 +1618,7 @@ fn stations(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
             } else {
                 continue;
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_STATION_RESERVED,
                 "layout-graph",
                 format!("/content/nodes/{i}/stations/{j}/anchor"),
@@ -1646,7 +1646,7 @@ fn stations(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
         for (j, s) in n.stations.iter().enumerate() {
             let name = s.anchor.as_str();
             if let Some(other) = first.get(name) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_STATION_DUPLICATE,
                     "layout-graph",
                     format!("/content/nodes/{i}/stations/{j}/anchor"),
@@ -1673,7 +1673,7 @@ fn brief_checks(brief: &GeometryBriefContent, d: &mut Vec<Diagnostic>) {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (i, f) in brief.facts.iter().enumerate() {
         if !f.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::ID_SYNTAX,
                 "geometry-brief",
                 format!("/content/facts/{i}/id"),
@@ -1685,7 +1685,7 @@ fn brief_checks(brief: &GeometryBriefContent, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !seen.insert(f.id.0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::ID_DUPLICATE,
                 "geometry-brief",
                 format!("/content/facts/{i}/id"),
@@ -1707,7 +1707,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
     let mut seen_nodes: BTreeSet<&str> = BTreeSet::new();
     for (i, n) in graph.nodes.iter().enumerate() {
         if !n.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::ID_SYNTAX,
                 "layout-graph",
                 format!("/content/nodes/{i}/id"),
@@ -1718,7 +1718,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
             ));
         }
         if !seen_nodes.insert(n.id.0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/nodes/{i}/id"),
@@ -1730,7 +1730,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
             ));
         }
         if n.intent.trim().is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/nodes/{i}/intent"),
@@ -1746,7 +1746,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
     let mut seen_edges: BTreeSet<&str> = BTreeSet::new();
     for (i, e) in graph.edges.iter().enumerate() {
         if !e.id().is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::ID_SYNTAX,
                 "layout-graph",
                 format!("/content/edges/{i}/id"),
@@ -1757,7 +1757,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
             ));
         }
         if !seen_edges.insert(e.id().0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/edges/{i}/id"),
@@ -1770,7 +1770,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
         }
         for (end, node) in [("a", e.a()), ("b", e.b())] {
             if !known.contains(node.0.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MALFORMED,
                     "layout-graph",
                     format!("/content/edges/{i}/{end}"),
@@ -1784,7 +1784,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
             }
         }
         if e.a() == e.b() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/edges/{i}"),
@@ -1800,7 +1800,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
     }
     for (field, node) in [("entry", &graph.entry), ("goal", &graph.goal)] {
         if !known.contains(node.0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/{field}"),
@@ -1813,7 +1813,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
     }
     for (i, node) in graph.critical_path.iter().enumerate() {
         if !known.contains(node.0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/critical_path/{i}"),
@@ -1823,7 +1823,7 @@ fn wellformed(graph: &LayoutGraphContent, known: &BTreeSet<&str>, d: &mut Vec<Di
     }
     for (i, beat) in graph.beats.iter().enumerate() {
         if !known.contains(beat.node.0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MALFORMED,
                 "layout-graph",
                 format!("/content/beats/{i}/node"),
@@ -1880,7 +1880,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
     let mut bound: BTreeMap<(&str, &str), usize> = BTreeMap::new();
     for (i, beat) in graph.beats.iter().enumerate() {
         match quests.get(beat.quest.0.as_str()) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 DW_GRAPH_MISSION,
                 "layout-graph",
                 format!("/content/beats/{i}/quest"),
@@ -1892,7 +1892,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 ),
             )),
             Some(objectives) if !objectives.contains(beat.objective.0.as_str()) => {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "layout-graph",
                     format!("/content/beats/{i}/objective"),
@@ -1914,7 +1914,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
         let Some(g) = e.gating() else { continue };
         for (k, f) in g.flags.iter().enumerate() {
             if !produced.contains(f.0.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "layout-graph",
                     format!("/content/edges/{i}/gating/flags/{k}"),
@@ -1931,7 +1931,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
         if let Some(q) = &g.quest
             && !quests.contains_key(q.0.as_str())
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MISSION,
                 "layout-graph",
                 format!("/content/edges/{i}/gating/quest"),
@@ -1943,7 +1943,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
             ));
         }
         if matches!(e, Edge::Carry { .. }) && g.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MISSION,
                 "layout-graph",
                 format!("/content/edges/{i}/gating"),
@@ -1973,7 +1973,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                     l.word()
                 ));
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GRAPH_MISSION,
                 "layout-graph",
                 format!("/content/edges/{i}/gating"),
@@ -1994,7 +1994,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
             let at = format!("/content/edges/{i}/gating");
             let hidden = w.learned == Some(Learned::Hidden);
             if hidden && w.secret.is_empty() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "layout-graph",
                     at.clone(),
@@ -2014,7 +2014,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                     || "no `learned`".to_string(),
                     |l| format!("`learned: {}`", l.word()),
                 );
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "layout-graph",
                     format!("{at}/secret"),
@@ -2029,7 +2029,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 ));
             }
             if let Some(k) = w.secret.iter().position(|s| s.trim().is_empty()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "layout-graph",
                     format!("{at}/secret/{k}"),
@@ -2054,7 +2054,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                 .copied()
                 .unwrap_or(0);
             if n == 0 {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "quests",
                     format!(
@@ -2073,7 +2073,7 @@ fn mission(c: &Campaign, graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
                     ),
                 ));
             } else if n > 1 {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_GRAPH_MISSION,
                     "layout-graph",
                     "/content/beats",
@@ -2109,7 +2109,7 @@ fn shortcut_loops(graph: &LayoutGraphContent, d: &mut Vec<Diagnostic>) {
         if connected_without(graph, e.id(), e.a(), e.b()) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_SHORTCUT_NO_LOOP,
             "layout-graph",
             format!("/content/edges/{i}/shortcut"),
@@ -2233,7 +2233,7 @@ fn pacing(
             )
         })
         .unwrap_or_default();
-    d.push(Diagnostic::warning(
+    d.push(Diagnostic::new(
         DW_PACING,
         "layout-graph",
         "/content/critical_path",
@@ -2352,7 +2352,7 @@ fn unreached(graph: &LayoutGraphContent, closure: &Closure, caveat: &str, d: &mu
         // Scenery (`reached: false`): the intent is confirmed the other way.
         if !n.reached {
             if reached {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_NODE_UNREACHED,
                     "layout-graph",
                     format!("/content/nodes/{i}/reached"),
@@ -2394,7 +2394,7 @@ fn unreached(graph: &LayoutGraphContent, closure: &Closure, caveat: &str, d: &mu
             ),
             None => "no connection reaches it from anywhere a body can stand at all".to_string(),
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NODE_UNREACHED,
             "layout-graph",
             format!("/content/nodes/{i}"),
@@ -2421,7 +2421,7 @@ fn critical_path(
 ) {
     let path = &graph.critical_path;
     let mut fault = |path_suffix: &str, msg: String| {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_CRITICAL_PATH,
             "layout-graph",
             format!("/content/critical_path{path_suffix}"),
@@ -2577,7 +2577,7 @@ fn strands(graph: &LayoutGraphContent, closure: &Closure, caveat: &str, d: &mut 
         if rejoins(graph, to, held, &spine) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ONE_WAY_STRANDS,
             "layout-graph",
             format!("/content/edges/{i}"),

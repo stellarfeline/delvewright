@@ -36,7 +36,7 @@
 use crate::envelope::Campaign;
 
 /// The one thing a campaign hands its space to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Placement {
     /// Stage-1 `areas[]` seats prefab pieces. Anchor names come from prefab
     /// metadata; area ids are the ones the world document declares.
@@ -197,7 +197,7 @@ impl Placement {
 /// disagree — the tiers already disagreed once about which arm of `DW0855`'s own
 /// message applied — so the predicate lives here and the rectangle is derived
 /// from the authority this names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Extent {
     /// **The site plan's `region`**: the whole map's design of record, the
     /// brief's number flowing down. A box outside it is `DW0826`, so nothing a

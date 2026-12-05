@@ -7,7 +7,7 @@ use super::*;
 /// deterministic content order so its `index` is a stable, byte-identical id used
 /// both for the active-checkpoint marker (`#cp dw.sys`) and its `on_respawn`
 /// dispatch function.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct CheckpointPlan {
     /// Stable content-ordered id (0-based).
     pub index: usize,
@@ -85,30 +85,24 @@ impl<'a> Plan<'a> {
         &self.campaign.quests.content.on_death
     }
 
-    /// Fix every checkpoint's seat for the emitter, from the build's final
-    /// world. Once per build; a second call keeps the first.
-    pub fn fix_seats(&self, seats: Vec<Option<[i32; 3]>>) {
-        let _ = self.seats.set(seats);
-    }
-
-    /// **Where a respawn at `cp` puts a body**, as the emitter writes it.
+    /// **Where a respawn at `cp` puts a body**, as the emitter writes it: the
+    /// seat [`crate::compiler::nav::seats`] derived. A checkpoint it derived
+    /// none for is a shortfall `DW0316` refuses in a proven build; a look
+    /// build writes the rest object's own cell for it, and says it is
+    /// unproven.
     ///
     /// # Panics
     ///
-    /// When read before [`Plan::fix_seats`], or for a checkpoint with no seat:
-    /// the build refuses that checkpoint (`DW0316`) before anything is emitted,
-    /// so either is a compiler defect.
+    /// When read before the seats were derived ([`Plan::with_seats`]): a
+    /// compiler defect.
     pub fn seat(&self, cp: &CheckpointPlan) -> [i32; 3] {
-        self.seats
-            .get()
-            .and_then(|s| s.get(cp.index).copied().flatten())
-            .unwrap_or_else(|| {
-                panic!(
-                    "checkpoint `{}` was emitted with no seat fixed — `DW0316` refuses a \
-                     checkpoint with none before emission, so this is a compiler defect",
-                    cp.anchor
-                )
-            })
+        let seats = self.seats.as_ref().unwrap_or_else(|| {
+            panic!(
+                "checkpoint `{}` was emitted before its seat was derived — a compiler defect",
+                cp.anchor
+            )
+        });
+        seats.get(cp.index).copied().flatten().unwrap_or(cp.at)
     }
 
     /// The collected checkpoint matching a `set-checkpoint` effect (by anchor +

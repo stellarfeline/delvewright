@@ -37,7 +37,7 @@ delvewright_dsl::dw_code! {
     /// `DW1104`: a `record-outcome` whose line no story world can show — in
     /// every enumerated world either the site does not fire or the objective it
     /// names never settles (spec-0137 §8).
-    pub const DW_WAY_UNREACHED: DwCode = DwCode::new("DW1104", ExitTier::Build);
+    pub const DW_WAY_UNREACHED: DwCode = DwCode::new("DW1104", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// One recorded objective (spec-0137 §3).
@@ -68,7 +68,7 @@ pub struct Records<'a> {
 }
 
 /// How a site stands in one world's walk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Firing {
     /// The walk fires it, at this position of the walk's own order.
     At(usize),
@@ -79,7 +79,7 @@ pub enum Firing {
 }
 
 /// How a recorded objective ends in one world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Settles {
     Done,
     Expired,
@@ -100,7 +100,7 @@ impl Settles {
 }
 
 /// One recorded objective in one world.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Finished {
     /// Index into [`Records::objectives`].
     pub objective: usize,
@@ -505,7 +505,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, RecordsBinding) {
                 .iter()
                 .filter(|w| !matches!(w.finished[oi].settles, Settles::Open))
                 .count();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_WAY_UNREACHED,
                 s.stage,
                 s.path.clone(),

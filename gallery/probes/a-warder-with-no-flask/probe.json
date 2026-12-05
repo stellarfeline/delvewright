@@ -1,0 +1,12 @@
+{
+  "code": "DW0476",
+  "patch": [
+    {
+      "doc": "classes.json",
+      "op": "remove",
+      "path": "/content/classes/1/kit/2/flask"
+    }
+  ],
+  "units": [],
+  "why": "The campaign lights a bonfire at the hearth; the Warder's potion stops being his flask (`flask` removed from his kit) and nothing else changes, so one class enters a bonfire campaign with nothing the rest refills. The primary declares `flask-with-bonfire`, so the finding refuses with `DW0476`, a code of that intent (spec-0151 section 8). It declares no unit: `flask` is bound by the Wanderer's kit."
+}

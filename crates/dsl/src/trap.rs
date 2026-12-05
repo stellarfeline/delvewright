@@ -300,14 +300,14 @@ crate::dw_code! {
     /// or a trap whose `disarm.via` collides with its own trigger anchor.
     /// Validation-tier (exit 1). Renumbered off the spec's stale reserved number
     /// (0197 — since taken).
-    pub const TRAP_INVALID: DwCode = DwCode::new("DW0340", ExitTier::Build);
+    pub const TRAP_INVALID: DwCode = DwCode::new("DW0340", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (v0.6) A trap dispense-payload item id is not in the pinned 1.21.11 registry
     /// (spec-0011; mirrors `DW0143`). Validation-tier (exit 1). Renumbered off the
     /// spec's stale reserved number (0198 — since taken).
-    pub const TRAP_PAYLOAD_UNKNOWN: DwCode = DwCode::new("DW0341", ExitTier::Build);
+    pub const TRAP_PAYLOAD_UNKNOWN: DwCode = DwCode::new("DW0341", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -317,7 +317,7 @@ crate::dw_code! {
     /// for (`crates/dsl/data/dispenser-acts-1.21.11.tsv`). Raised for every
     /// trap that declares an `effect`, naming the behaviour class and the
     /// payload verbs that do what that dispenser would. Validation-tier (exit 1).
-    pub const TRAP_DISPENSE_NO_FORM: DwCode = DwCode::new("DW1165", ExitTier::Build);
+    pub const TRAP_DISPENSE_NO_FORM: DwCode = DwCode::new("DW1165", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -325,7 +325,7 @@ crate::dw_code! {
     /// redstone `effect` nor a command `payload`. A trap that does nothing is
     /// mute hardware the completability proofs would nonetheless reason about,
     /// so it is a content mistake, not a no-op. Validation-tier (exit 1).
-    pub const TRAP_NO_CONSEQUENCE: DwCode = DwCode::new("DW0440", ExitTier::Build);
+    pub const TRAP_NO_CONSEQUENCE: DwCode = DwCode::new("DW0440", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -333,7 +333,7 @@ crate::dw_code! {
     /// `then_floor` id is not in the pinned 1.21.11 registry (a `projectile`
     /// must be an ENTITY id, the collapse blocks BLOCK ids).
     /// Validation-tier (exit 1).
-    pub const TRAP_VERB_ID_UNKNOWN: DwCode = DwCode::new("DW0441", ExitTier::Build);
+    pub const TRAP_VERB_ID_UNKNOWN: DwCode = DwCode::new("DW0441", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -342,7 +342,7 @@ crate::dw_code! {
     /// every salvo, so the entity count is `salvos x cells`; and salvos spread
     /// wider than the interval cap stop reading as one trap event.
     /// Validation-tier (exit 1).
-    pub const VOLLEY_CADENCE: DwCode = DwCode::new("DW0443", ExitTier::Build);
+    pub const VOLLEY_CADENCE: DwCode = DwCode::new("DW0443", ExitTier::Build, Kind::Validity);
 }
 
 /// DSL v0.6 trap validation (spec-0011). Each trap binds to a **point anchor**
@@ -377,7 +377,7 @@ pub(crate) fn trap_checks(
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (i, t) in quests.traps.iter().enumerate() {
         if !t.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRAP_INVALID,
                 "quests",
                 format!("/content/traps/{i}/id"),
@@ -389,7 +389,7 @@ pub(crate) fn trap_checks(
             ));
         }
         if !seen.insert(t.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRAP_INVALID,
                 "quests",
                 format!("/content/traps/{i}/id"),
@@ -410,7 +410,7 @@ pub(crate) fn trap_checks(
             d.push(f);
         }
         if !providers.resolvable(t.at.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRAP_INVALID,
                 "quests",
                 format!("/content/traps/{i}/at"),
@@ -441,7 +441,7 @@ pub(crate) fn trap_checks(
                 d.push(f);
             }
             if !providers.resolvable(dis.via.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     TRAP_INVALID,
                     "quests",
                     format!("/content/traps/{i}/disarm/via"),
@@ -456,7 +456,7 @@ pub(crate) fn trap_checks(
                 ));
             }
             if dis.via == t.at {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     TRAP_INVALID,
                     "quests",
                     format!("/content/traps/{i}/disarm/via"),
@@ -474,7 +474,7 @@ pub(crate) fn trap_checks(
         // the completability proofs would still reason about — a content
         // mistake, never a deliberate no-op.
         if t.effect.is_none() && t.payload.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TRAP_NO_CONSEQUENCE,
                 "quests",
                 format!("/content/traps/{i}"),
@@ -503,7 +503,7 @@ pub(crate) fn trap_checks(
                         .as_deref()
                         .unwrap_or(crate::DEFAULT_VOLLEY_PROJECTILE);
                     if !entities.contains(proj) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             TRAP_VERB_ID_UNKNOWN,
                             "quests",
                             format!("{base}/projectile"),
@@ -516,7 +516,7 @@ pub(crate) fn trap_checks(
                     }
                     let n = salvos.unwrap_or(crate::DEFAULT_VOLLEY_SALVOS);
                     if n == 0 || n > crate::MAX_VOLLEY_SALVOS {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             VOLLEY_CADENCE,
                             "quests",
                             format!("{base}/salvos"),
@@ -531,7 +531,7 @@ pub(crate) fn trap_checks(
                     }
                     let iv = interval.unwrap_or(crate::DEFAULT_VOLLEY_INTERVAL);
                     if iv == 0 || iv > crate::MAX_VOLLEY_INTERVAL {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             VOLLEY_CADENCE,
                             "quests",
                             format!("{base}/interval"),
@@ -558,7 +558,7 @@ pub(crate) fn trap_checks(
                     ] {
                         let Some(id) = id else { continue };
                         if !blocks.contains(id) {
-                            d.push(Diagnostic::error(
+                            d.push(Diagnostic::new(
                                 TRAP_VERB_ID_UNKNOWN,
                                 "quests",
                                 format!("{base}/{field}"),
@@ -579,7 +579,7 @@ pub(crate) fn trap_checks(
             ] {
                 for (n, f) in list.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::FLAG_UNKNOWN,
                             "quests",
                             format!("{base}/{kind}/{n}"),
@@ -595,7 +595,7 @@ pub(crate) fn trap_checks(
             if let Some(w) = eff.spawn_wave()
                 && !c.quests.content.waves.iter().any(|x| x.id == *w)
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::WAVE_UNKNOWN,
                     "quests",
                     format!("{base}/wave"),
@@ -605,7 +605,7 @@ pub(crate) fn trap_checks(
             if let Some(item) = eff.give_item()
                 && !items.contains(item)
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ITEM_UNKNOWN,
                     "quests",
                     format!("{base}/item"),
@@ -618,7 +618,7 @@ pub(crate) fn trap_checks(
         });
         if let Some((item, count)) = t.dispense() {
             if !items.contains(item) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     TRAP_PAYLOAD_UNKNOWN,
                     "quests",
                     format!("/content/traps/{i}/effect/dispense/item"),
@@ -647,7 +647,7 @@ pub(crate) fn trap_checks(
                             "`volley`, `damage`, `give-item` or `set-block`",
                         ),
                     };
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         TRAP_DISPENSE_NO_FORM,
                         "quests",
                         format!("/content/traps/{i}/effect/dispense/item"),
@@ -677,7 +677,7 @@ pub(crate) fn trap_checks(
         }
         for (m, f) in t.gate().written().requires_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::FLAG_UNKNOWN,
                     "quests",
                     format!("/content/traps/{i}/requires_flags/{m}"),
@@ -691,7 +691,7 @@ pub(crate) fn trap_checks(
         // Trap `forbids_flags` — same unknown-flag treatment (DW0172).
         for (m, f) in t.gate().written().forbids_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::FLAG_UNKNOWN,
                     "quests",
                     format!("/content/traps/{i}/forbids_flags/{m}"),

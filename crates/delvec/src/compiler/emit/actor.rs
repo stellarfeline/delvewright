@@ -32,6 +32,20 @@ pub(super) fn emit_despawn_actor(
 /// carries, or removes what it replaces; the measure confirms that shape
 /// against the finished tree before it bounds a fork by the count
 /// ([`crate::compiler::chain::populations`]).
+/// [`tag_populations`] as the population each engine tag's fork is measured
+/// at: the derivation the delve's own quota reads (spec-0151 §2), never the
+/// ledger the proving tree carries.
+pub(super) fn tag_populations_of(plan: &Plan) -> crate::compiler::chain::Populations {
+    tag_populations(plan)["tags"]
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .filter_map(|(t, n)| Some((t.clone(), n.as_u64()?)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub(super) fn tag_populations(plan: &Plan) -> Value {
     let tags: serde_json::Map<String, Value> = plan
         .campaign

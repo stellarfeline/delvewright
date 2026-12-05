@@ -353,24 +353,24 @@ use crate::envelope::Campaign;
 
 crate::dw_code! {
     /// Stage-6 dialogue node unreachable from `root`.
-    pub const DIALOGUE_UNREACHABLE: DwCode = DwCode::new("DW0120", ExitTier::Build);
+    pub const DIALOGUE_UNREACHABLE: DwCode = DwCode::new("DW0120", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// Stage-6 dialogue `root`/`next` references an unknown node.
-    pub const DIALOGUE_BAD_REF: DwCode = DwCode::new("DW0121", ExitTier::Build);
+    pub const DIALOGUE_BAD_REF: DwCode = DwCode::new("DW0121", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Stage-6 dialogue effect references an objective that is unknown, not a
     /// `talk-to`, or a `talk-to` on a different NPC (foreign effect).
-    pub const DIALOGUE_BAD_OBJECTIVE: DwCode = DwCode::new("DW0122", ExitTier::Build);
+    pub const DIALOGUE_BAD_OBJECTIVE: DwCode = DwCode::new("DW0122", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// A stage-5 `talk-to` objective has no reachable completing dialogue option
     /// (the static half of the compiler's `DW0203` deadlock guarantee).
-    pub const DIALOGUE_UNCOVERED: DwCode = DwCode::new("DW0123", ExitTier::Build);
+    pub const DIALOGUE_UNCOVERED: DwCode = DwCode::new("DW0123", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -379,17 +379,17 @@ crate::dw_code! {
     /// `forbids_flags` or `requires_state`), so the objective can deadlock the
     /// moment it activates (spec-0008 §1). Keep at least one ungated completing
     /// option.
-    pub const DIALOGUE_GATED_COMPLETION: DwCode = DwCode::new("DW0191", ExitTier::Build);
+    pub const DIALOGUE_GATED_COMPLETION: DwCode = DwCode::new("DW0191", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
     /// Stage-2 NPC has no stage-6 dialogue tree.
-    pub const NPC_WITHOUT_TREE: DwCode = DwCode::new("DW0152", ExitTier::Build);
+    pub const NPC_WITHOUT_TREE: DwCode = DwCode::new("DW0152", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Stage-6 dialogue tree references an NPC not declared in stage 2.
-    pub const TREE_WITHOUT_NPC: DwCode = DwCode::new("DW0153", ExitTier::Build);
+    pub const TREE_WITHOUT_NPC: DwCode = DwCode::new("DW0153", ExitTier::Build, Kind::Validity);
 }
 
 pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
@@ -420,7 +420,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 if let Some(next) = &opt.next
                     && !node_ids.contains(next.as_str())
                 {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DIALOGUE_BAD_REF,
                         "dialogue",
                         format!("/content/dialogues/{i}/nodes/{j}/options/{k}/next"),
@@ -464,7 +464,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                         ))
                     };
                     if let Some(msg) = msg {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             DIALOGUE_BAD_OBJECTIVE,
                             "dialogue",
                             path,
@@ -477,7 +477,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
 
         // Root existence.
         if !node_ids.contains(tree.root.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DIALOGUE_BAD_REF,
                 "dialogue",
                 format!("/content/dialogues/{i}/root"),
@@ -519,7 +519,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let seen = tree.reachable_from(&roots);
         for (j, node) in tree.nodes.iter().enumerate() {
             if !seen.contains(node.id.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DIALOGUE_UNREACHABLE,
                     "dialogue",
                     format!("/content/dialogues/{i}/nodes/{j}"),
@@ -557,7 +557,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     .get(npc.as_str())
                     .is_some_and(|s| s.contains(id.as_str()));
                 if !covered {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DIALOGUE_UNCOVERED,
                         "dialogue",
                         format!("/content/quests/{qi}/objectives/{oi}"),
@@ -586,7 +586,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
             for (k, opt) in node.options.iter().enumerate() {
                 for (m, f) in opt.gate().written().requires_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::FLAG_UNKNOWN,
                             "dialogue",
                             format!(
@@ -610,7 +610,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
             for (k, opt) in node.options.iter().enumerate() {
                 for (m, f) in opt.gate().written().forbids_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::FLAG_UNKNOWN,
                             "dialogue",
                             format!(
@@ -667,7 +667,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
                 // Only when it IS completed somewhere (else DW0123 fires) but every
                 // completing option is gated.
                 if completed && !ungated {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DIALOGUE_GATED_COMPLETION,
                         "quests",
                         format!("/content/quests/{qi}/objectives/{oi}"),
@@ -699,7 +699,7 @@ pub(crate) fn npc_tree_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         .collect();
     for (i, npc) in c.npcs.content.npcs.iter().enumerate() {
         if !tree_npcs.contains(npc.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 NPC_WITHOUT_TREE,
                 "dialogue",
                 format!("/content/npcs/{i}"),
@@ -713,7 +713,7 @@ pub(crate) fn npc_tree_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     }
     for (i, tree) in c.dialogue.content.dialogues.iter().enumerate() {
         if !npc_ids.contains(tree.npc.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TREE_WITHOUT_NPC,
                 "dialogue",
                 format!("/content/dialogues/{i}/npc"),

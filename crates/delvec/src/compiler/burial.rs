@@ -94,7 +94,7 @@ use crate::compiler::registry::PrefabRegistry;
 delvewright_dsl::dw_code! {
     /// `DW0885`: a placed piece's outward solid boundary stands in the air the party
     /// can be in, and neither the world nor the piece answers for it.
-    pub const DW_PIECE_EXPOSED: DwCode = DwCode::new("DW0885", ExitTier::Build);
+    pub const DW_PIECE_EXPOSED: DwCode = DwCode::new("DW0885", ExitTier::Build, Kind::Report(Intent::WorldSeamless));
 }
 
 /// How far outward of the content the party's air is followed before the flood
@@ -111,6 +111,7 @@ const SKIN: i32 = 2;
 
 /// One placed piece, as this check sees it: a box, a document, and the sides
 /// that document says are finished surface.
+#[derive(serde::Serialize)]
 struct Piece {
     area: String,
     prefab: String,
@@ -348,7 +349,7 @@ pub fn check(
                     let Some(local) = dir_vector(side) else {
                         return (
                             binding,
-                            vec![Diagnostic::error(
+                            vec![Diagnostic::new(
                                 DW_PIECE_EXPOSED,
                                 "world",
                                 "/areas",
@@ -469,7 +470,7 @@ pub fn check(
             }
             let at = witness[dir];
             let horizon = binding.horizon;
-            findings.push(Diagnostic::error(
+            findings.push(Diagnostic::new(
                 DW_PIECE_EXPOSED,
                 "world",
                 "/areas",
@@ -513,7 +514,7 @@ pub fn check(
             if piece.own_sides.contains(dir) {
                 continue;
             }
-            findings.push(Diagnostic::error(
+            findings.push(Diagnostic::new(
                 DW_PIECE_EXPOSED,
                 "world",
                 "/areas",

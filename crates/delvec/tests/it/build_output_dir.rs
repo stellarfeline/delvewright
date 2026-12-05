@@ -83,11 +83,7 @@ fn emitted(root: &Path) -> BTreeSet<String> {
 fn without_exit(at: &Path) -> PathBuf {
     let src = common::hello_world_dir();
     let dst = at.join("hello-world-b");
-    std::fs::create_dir_all(&dst).unwrap();
-    for e in std::fs::read_dir(&src).unwrap() {
-        let p = e.unwrap().path();
-        std::fs::copy(&p, dst.join(p.file_name().unwrap())).unwrap();
-    }
+    common::copy_campaign(&src, &dst);
     let qp = dst.join("quests.json");
     let mut q: serde_json::Value = serde_json::from_slice(&std::fs::read(&qp).unwrap()).unwrap();
     let objs = q["content"]["quests"][0]["objectives"]

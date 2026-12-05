@@ -94,8 +94,11 @@ pub const CAMERAS_FILE: &str = "design/cameras.json";
 /// consumes the record and therefore reads all of it. The same code
 /// `delvec cameras` refuses those rules under, at the build's tier, so the two
 /// give one answer (spec-0070 §5).
-pub const DW_RECORD_AT_BUILD: delvewright_dsl::DwCode =
-    delvewright_dsl::DwCode::new(DW_INPUT, delvewright_dsl::ExitTier::Build);
+pub const DW_RECORD_AT_BUILD: delvewright_dsl::DwCode = delvewright_dsl::DwCode::new(
+    DW_INPUT,
+    delvewright_dsl::ExitTier::Build,
+    delvewright_dsl::Kind::Validity,
+);
 
 delvewright_dsl::dw_code! {
     /// `DW1010`: **a camera record states an `exposure`.** A frame's exposure is
@@ -106,7 +109,7 @@ delvewright_dsl::dw_code! {
     /// command that reads the record and `delvec build` refuse it alike. Build
     /// tier; `delvec cameras` and `delvec place-camera` exit 2 on it, as on
     /// `DW0721`.
-    pub const DW_EXPOSURE_STATED: DwCode = DwCode::new("DW1010", ExitTier::Build);
+    pub const DW_EXPOSURE_STATED: DwCode = DwCode::new("DW1010", ExitTier::Build, Kind::Validity);
 }
 
 /// The code a refusal of the record's reader carries at the build's tier:
@@ -424,7 +427,7 @@ pub fn parse_sheet(bytes: &[u8]) -> Result<CameraSheet, Diagnostic> {
         return Err(refusal);
     }
     let sheet: CameraSheet = serde_json::from_slice(bytes).map_err(|e| {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_INPUT,
             format!(
                 "parse {CAMERAS_FILE}: {}",
@@ -435,13 +438,13 @@ pub fn parse_sheet(bytes: &[u8]) -> Result<CameraSheet, Diagnostic> {
     let mut seen = BTreeSet::new();
     for cam in &sheet.cameras {
         cam.check().map_err(|why| {
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_INPUT,
                 format!("{CAMERAS_FILE}: camera `{}`: {why}", cam.name),
             )
         })?;
         if !seen.insert(cam.name.as_str()) {
-            return Err(Diagnostic::error(
+            return Err(Diagnostic::new(
                 DW_INPUT,
                 format!(
                     "{CAMERAS_FILE}: two cameras are named `{}`; a name is a scene's identity",
@@ -451,7 +454,7 @@ pub fn parse_sheet(bytes: &[u8]) -> Result<CameraSheet, Diagnostic> {
         }
     }
     if sheet.cameras.is_empty() {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!("{CAMERAS_FILE} states no camera, so there is nothing to emit"),
         ));
@@ -466,7 +469,7 @@ fn exposure_stated(bytes: &[u8]) -> Option<Diagnostic> {
     let doc: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let cams = doc.get("cameras")?.as_array()?;
     let c = cams.iter().find(|c| c.get("exposure").is_some())?;
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_EXPOSURE_STATED.id(),
         format!(
             "{CAMERAS_FILE}: camera `{}` (answers `{}`) states `exposure` {}. A frame's exposure \
@@ -523,13 +526,13 @@ pub struct ApprovedRow {
 /// the build read the record the same way.
 pub fn reference_rows(design_json: &[u8]) -> Result<Vec<ApprovedRow>, Diagnostic> {
     let doc: serde_json::Value = serde_json::from_slice(design_json)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("parse design.json: {e}")))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("parse design.json: {e}")))?;
     let rows = doc
         .get("content")
         .and_then(|c| c.get("references"))
         .and_then(|r| r.as_array())
         .ok_or_else(|| {
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_INPUT,
                 "design.json carries no `content.references`, so no camera can answer an \
                  approved image",
@@ -575,7 +578,7 @@ pub fn reference_names(design_json: &[u8]) -> Result<Vec<String>, Diagnostic> {
 /// from two ends: a camera whose `answers` names no row is `stray`, and a row no
 /// camera names is `unanswered`. Nothing else in this engine compares the two
 /// documents; [`bind_answers`] is this function, refused at the first stray.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Answers {
     /// How many cameras the record states.
     pub cameras: usize,
@@ -646,7 +649,7 @@ pub fn tally(sheet: &CameraSheet, rows: &[String]) -> Answers {
 pub fn bind_answers(sheet: &CameraSheet, rows: &[String]) -> Result<Vec<String>, Diagnostic> {
     let a = tally(sheet, rows);
     if let Some((name, answers)) = a.stray.first() {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             stray_message(name, answers, rows),
         ));
@@ -691,7 +694,7 @@ pub fn rows_of(campaign: &std::path::Path) -> Result<(Vec<ApprovedRow>, bool), D
         return Ok((Vec::new(), true));
     }
     let bytes = std::fs::read(&path)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("read {}: {e}", path.display())))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))?;
     Ok((reference_rows(&bytes)?, test_level))
 }
 
@@ -1006,7 +1009,7 @@ pub fn camera_stem(campaign_id: &str, name: &str, draft: bool) -> String {
 
 /// A frame of a stated or solved camera: where, which way, how wide, how big,
 /// how many samples. The one thing every showcase frame is drawn from.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Frame {
     pub pos: [f64; 3],
     /// Minecraft yaw: 0 south, 90 west.
@@ -1134,7 +1137,7 @@ pub fn selected(
     bracket: Option<&Bracket>,
 ) -> Result<Vec<Camera>, Diagnostic> {
     if campaign_id != sheet.campaign_id {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "{CAMERAS_FILE} is for `{}` and the build is `{campaign_id}`: a camera's position \
@@ -1146,7 +1149,7 @@ pub fn selected(
     for name in only {
         if !sheet.cameras.iter().any(|c| &c.name == name) {
             let names: Vec<&str> = sheet.cameras.iter().map(|c| c.name.as_str()).collect();
-            return Err(Diagnostic::error(
+            return Err(Diagnostic::new(
                 DW_INPUT,
                 format!(
                     "--only `{name}` names no camera in {CAMERAS_FILE}. Cameras: {}",
@@ -1191,7 +1194,7 @@ pub fn frames_of(
     let cameras = selected(&plan.campaign_id, sheet, &opts.only, opts.bracket.as_ref())?;
     let mut out = Vec::new();
     for c in cameras {
-        let sky = resolve_sky(&c, rows).map_err(|why| Diagnostic::error(DW_INPUT, why))?;
+        let sky = resolve_sky(&c, rows).map_err(|why| Diagnostic::new(DW_INPUT, why))?;
         out.push(CameraFrame {
             stem: camera_stem(&plan.campaign_id, &c.name, opts.draft),
             frame: Frame::of(&c, opts.draft),
@@ -1203,7 +1206,7 @@ pub fn frames_of(
 }
 
 /// What a row of the record is written from.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum Placement {
     /// A camera a tool estimated, taken verbatim from a record-format file
     /// (`candidates.json`): pose, lens and frame. Written as
@@ -1221,7 +1224,7 @@ pub enum Placement {
 }
 
 /// What [`place`] did to the record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Placed {
     /// A new row was appended.
     Added,
@@ -1252,7 +1255,7 @@ pub fn place(
     after: Option<CameraAfter>,
     placement: Placement,
 ) -> Result<(CameraSheet, Placed), Diagnostic> {
-    let refuse = |why: String| Diagnostic::error(DW_INPUT, format!("{CAMERAS_FILE}: {why}"));
+    let refuse = |why: String| Diagnostic::new(DW_INPUT, format!("{CAMERAS_FILE}: {why}"));
     let mut sheet = sheet.unwrap_or_else(|| CameraSheet {
         campaign_id: campaign_id.to_string(),
         cameras: Vec::new(),
@@ -1379,7 +1382,7 @@ pub fn place(
 pub fn delete(mut sheet: CameraSheet, name: &str) -> Result<Option<CameraSheet>, Diagnostic> {
     let Some(i) = sheet.cameras.iter().position(|c| c.name == name) else {
         let names: Vec<&str> = sheet.cameras.iter().map(|c| c.name.as_str()).collect();
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "{CAMERAS_FILE} has no camera `{name}`. Cameras: {}",
@@ -1396,9 +1399,9 @@ pub fn delete(mut sheet: CameraSheet, name: &str) -> Result<Option<CameraSheet>,
 /// with a trailing newline.
 pub fn sheet_bytes(sheet: &CameraSheet) -> Result<Vec<u8>, Diagnostic> {
     let value = serde_json::to_value(sheet)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("serialize {CAMERAS_FILE}: {e}")))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("serialize {CAMERAS_FILE}: {e}")))?;
     let mut bytes = serde_json::to_vec_pretty(&value)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("serialize {CAMERAS_FILE}: {e}")))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("serialize {CAMERAS_FILE}: {e}")))?;
     bytes.push(b'\n');
     Ok(bytes)
 }
@@ -1538,7 +1541,7 @@ pub fn candidates_bytes(campaign_id: &str, cameras: &[Camera]) -> Result<Vec<u8>
         cameras: cameras.to_vec(),
     };
     let mut bytes = serde_json::to_vec_pretty(&sheet)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("serialize candidates: {e}")))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("serialize candidates: {e}")))?;
     bytes.push(b'\n');
     Ok(bytes)
 }

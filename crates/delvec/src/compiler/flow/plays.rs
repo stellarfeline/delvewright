@@ -65,7 +65,7 @@ pub(super) fn rows(c: &Campaign) -> Vec<GatedFlag> {
 }
 
 /// What a step of a path waits on a stated condition for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Owed {
     /// A `when` objective, by id: its own step.
     Objective(String),
@@ -112,24 +112,26 @@ pub struct PlayDebts {
 
 /// One item a play's step names, and the supply that answered it
 /// (spec-0147 §5.4).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ItemSupply {
     /// The play's step, from 0.
     pub step: usize,
     /// The field the item is written in: `with` or `item`.
-    pub field: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub field: crate::compiler::check::statics::Name,
     /// The item, namespaced.
     pub item: String,
     /// The kind of supply, as the binding line counts it: `kit`,
     /// `collect`, `drop`, `give-item` or `yields`.
-    pub source: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub source: crate::compiler::check::statics::Name,
     /// The supply, in words: a kit, a `collect`, a wave's drop, a
     /// `give-item` at its pointer, a `yields` at its step.
     pub from: String,
 }
 
 /// The items one play a path performs reads, each with its supply.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlaySupply {
     /// Index into [`Playthrough::steps`] of the step it is performed in front
     /// of.
@@ -277,7 +279,7 @@ impl Flow<'_> {
     /// **The plays path `p` performs, and the debts no play pays**
     /// (spec-0147 §4.2): in front of each step that waits on a stated
     /// condition — a `when` objective at its own step, a `when` trigger the
-    /// path performs there to pay a flag ([`Self::trigger_debts`]) or as a
+    /// path performs there to pay a flag ([`Self::act_debts`]) or as a
     /// story world's entry deed — the first play, in `plays[]` order, that
     /// names the condition and is performable in the state the walk holds
     /// there. A step the story settles (failed, expired) waits on nothing.
@@ -287,14 +289,14 @@ impl Flow<'_> {
         if self.c.quests.content.plays.is_empty() {
             return out;
         }
-        let debts = self.trigger_debts(p);
+        let debts = self.act_debts(p);
         let mut w = self.walk_for(p);
         for (i, step) in p.steps.iter().enumerate() {
             let ahead = w.with_due_deeds(step);
             let mut triggers: Vec<String> = debts
                 .iter()
                 .filter(|d| d.step == i)
-                .map(|d| d.trigger.clone())
+                .map(|d| d.act.clone())
                 .collect();
             if let Some(ctx) = &p.story {
                 for a in ctx.deeds_before(&step.objective) {

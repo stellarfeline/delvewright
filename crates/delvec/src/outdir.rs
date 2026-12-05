@@ -30,14 +30,14 @@ use std::path::{Component, Path};
 delvewright_dsl::dw_code! {
     /// An output directory holds files no `delvec` tree wrote, or is not a
     /// directory: refused before anything in it is touched.
-    pub const DW_OUTPUT_NOT_OWNED: DwCode = DwCode::new("DW0967", ExitTier::Build);
+    pub const DW_OUTPUT_NOT_OWNED: DwCode = DwCode::new("DW0967", ExitTier::Build, Kind::Validity);
 }
 
 /// The ownership record at the root of every tree this module writes.
 pub const MANIFEST: &str = "manifest.json";
 
 /// Whether a [`Derived`] artifact is a directory or a single file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum DerivedKind {
     Dir,
     File,
@@ -45,7 +45,7 @@ pub enum DerivedKind {
 
 /// A root entry an engine tool writes into a build directory from the build
 /// it holds. A rebuild removes it: it describes the previous build.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct Derived {
     pub name: &'static str,
     pub kind: DerivedKind,
@@ -90,7 +90,7 @@ pub fn outputs_index(tree: &BTreeMap<String, Vec<u8>>) -> serde_json::Value {
 }
 
 /// What a write did to the directory.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize)]
 pub struct Replaced {
     /// Files written.
     pub written: usize,

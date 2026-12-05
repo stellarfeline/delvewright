@@ -113,11 +113,11 @@ delvewright_dsl::dw_code! {
     /// campfire, a lever or a sealed door that no longer answers a right-click —
     /// visible, reachable, inert. It is the same silence `DW0426` and `DW0422` exist
     /// to refuse, arriving from a third direction.
-    pub const DW_TELEPORT_BOUND_AFFORDANCE: DwCode = DwCode::new("DW0542", ExitTier::Build);
+    pub const DW_TELEPORT_BOUND_AFFORDANCE: DwCode = DwCode::new("DW0542", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 /// The binding ledger for the teleport proof.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct TeleportGate {
     /// `teleport` effects the campaign declared, at every nesting depth, of a
     /// box or of the party.
@@ -183,6 +183,7 @@ impl TeleportGate {
 }
 
 /// One declared `teleport`, resolved onto the layout.
+#[derive(serde::Serialize)]
 struct Volume {
     /// The effect's JSON pointer, for the diagnostic.
     path: String,

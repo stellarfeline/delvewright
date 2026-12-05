@@ -31,7 +31,7 @@ delvewright_dsl::dw_code! {
     /// The box it is heard in holds no standable cell, so its farthest ear does
     /// not exist and its reach cannot be derived — the binding would be a zero.
     /// The remedy is the box.
-    pub const DW_PULSE_UNHEARD: DwCode = DwCode::new("DW0994", ExitTier::Build);
+    pub const DW_PULSE_UNHEARD: DwCode = DwCode::new("DW0994", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
     /// live while a route cell lies in its box, so the ladder cannot exercise it
     /// and the bot reports it unheard. A beat the party need never hear is a
     /// design.
-    pub const DW_PULSE_NOT_ON_ROUTE: DwCode = DwCode::new("DW0995", ExitTier::Build);
+    pub const DW_PULSE_NOT_ON_ROUTE: DwCode = DwCode::new("DW0995", ExitTier::Build, Kind::Report(Intent::StagedThingsMet));
 }
 
 /// One gain step in vanilla's range rule: an event's range is 16 blocks times
@@ -49,7 +49,7 @@ pub const BASE_RANGE: f64 = 16.0;
 
 /// A resolved pulse (spec-0102): the declaration with its source and its box
 /// placed in the world.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PulsePlan {
     /// The authored id (`pulse/<kebab>`).
     pub id: String,
@@ -137,7 +137,7 @@ pub fn derived_range(far: f64, floor: f64) -> (f64, f64) {
 }
 
 /// A cell of the forced route where the bot stands to listen.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Station {
     /// The cell the body stands in.
     pub cell: [i32; 3],
@@ -149,7 +149,7 @@ pub struct Station {
 }
 
 /// One pulse, measured.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PulseRow {
     /// The resolved pulse.
     pub plan: PulsePlan,
@@ -174,7 +174,7 @@ pub struct PulseRow {
 }
 
 /// What the pulse proofs examined (spec-0102 §5.1).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct PulseGate {
     /// Pulses declared.
     pub declared: usize,
@@ -221,7 +221,7 @@ impl PulseGate {
             .iter()
             .filter_map(|r| {
                 let why = r.unheard.as_ref()?;
-                Some(Diagnostic::warning(
+                Some(Diagnostic::new(
                     DW_PULSE_NOT_ON_ROUTE,
                     "build",
                     "pulse binding",
@@ -291,7 +291,7 @@ fn standable_in(world: &World, heard: ([i32; 3], [i32; 3])) -> Vec<[i32; 3]> {
     for x in lo[0]..=hi[0] {
         for y in lo[1]..=hi[1] {
             for z in lo[2]..=hi[2] {
-                if world.is_standable([x, y, z]) {
+                if world.rest_kind([x, y, z]) == Some(crate::compiler::nav::RestKind::Standing) {
                     out.push([x, y, z]);
                 }
             }

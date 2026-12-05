@@ -63,7 +63,7 @@ impl Pursuer {
 }
 
 /// When a lifecycle line of one actor fires on the path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 enum When {
     /// At the completion (or performance) of this step.
     At(usize),
@@ -234,7 +234,7 @@ pub(crate) fn check_outrun_loose(
     namespace: &str,
     steps: &[Step],
     firing: &PathFiring,
-) -> Result<(), PlanError> {
+) -> Result<(), PlanShort> {
     let by_step = pursuers_by_step(c, namespace, steps, firing);
     let unleashed = delvewright_dsl::unleashed_actors(c);
     for a in c.quests.content.actors.iter().filter(|a| a.outrun) {
@@ -246,7 +246,7 @@ pub(crate) fn check_outrun_loose(
         if by_step.iter().any(|row| row.iter().any(|p| p.actor == id)) {
             continue;
         }
-        return Err(PlanError::new(
+        return Err(PlanShort::new(
             delvewright_dsl::entrance::DW_FREE_BODY_NEVER_FREED,
             format!(
                 "actor `{id}` declares `outrun`, and no step of the exported critical path \
@@ -277,7 +277,7 @@ pub(crate) fn check_outrun_loose(
 pub(crate) fn check_ridden_vehicles_stand(
     c: &Campaign,
     firing: &PathFiring,
-) -> Result<(), PlanError> {
+) -> Result<(), PlanShort> {
     fn walk<'a>(
         list: &'a [QuestEffect],
         base: &str,
@@ -352,7 +352,7 @@ pub(crate) fn check_ridden_vehicles_stand(
         let by_story =
             decl(vehicle).is_some_and(|v| v.seated == delvewright_dsl::VehicleSeated::ByStory);
         if by_story && !seated_undated && !events.iter().any(|(_, seats)| *seats) {
-            return Err(PlanError::new(
+            return Err(PlanShort::new(
                 crate::compiler::nav::DW_CRITICAL_UNROUTABLE,
                 format!(
                     "objective `{objective}` declares its leg ridden on `{vehicle}`, which is \
@@ -375,7 +375,7 @@ pub(crate) fn check_ridden_vehicles_stand(
                 && !seated_undated
                 && !events.iter().any(|(s, seats)| *seats && *s >= s0)
             {
-                return Err(PlanError::new(
+                return Err(PlanShort::new(
                     crate::compiler::nav::vehicle::DW_VEHICLE_LEFT_ELSEWHERE,
                     format!(
                         "objective `{objective}` declares its leg ridden on `{vehicle}`, which \
@@ -391,7 +391,7 @@ pub(crate) fn check_ridden_vehicles_stand(
         if let Some((s, false)) = events.last().copied()
             && !seated_undated
         {
-            return Err(PlanError::new(
+            return Err(PlanShort::new(
                 crate::compiler::nav::DW_CRITICAL_UNROUTABLE,
                 format!(
                     "objective `{objective}` declares its leg ridden on `{vehicle}`, and the \
@@ -415,7 +415,7 @@ pub(crate) fn check_ridden_vehicles_stand(
 /// path cannot date — a trigger's, a dialogue option's — may fire at any
 /// step, so it starts the race for every step; an `end-race` the path cannot
 /// date, or does not certainly fire, ends nothing.
-pub(crate) fn check_courses_started(c: &Campaign, firing: &PathFiring) -> Result<(), PlanError> {
+pub(crate) fn check_courses_started(c: &Campaign, firing: &PathFiring) -> Result<(), PlanShort> {
     fn walk<'a>(
         list: &'a [QuestEffect],
         base: &str,
@@ -484,7 +484,7 @@ pub(crate) fn check_courses_started(c: &Campaign, firing: &PathFiring) -> Result
             ),
             None => format!("no `start-race` of it fires before step {at}"),
         };
-        return Err(PlanError::new(
+        return Err(PlanShort::new(
             crate::compiler::nav::race::DW_COURSE_NOT_STARTED,
             format!(
                 "objective `{objective}` runs the course of `{race}`, and that race is not \
@@ -523,7 +523,7 @@ pub(crate) struct ModeWalk {
 /// the completion of a quest it keeps, when no kept quest is started and not
 /// complete — at another mode's entry, and at a `leave-mode` the path
 /// certainly fires; a `leave-mode` it cannot date leaves nothing.
-pub(crate) fn walk_modes(c: &Campaign, firing: &PathFiring) -> Result<ModeWalk, PlanError> {
+pub(crate) fn walk_modes(c: &Campaign, firing: &PathFiring) -> Result<ModeWalk, PlanShort> {
     fn walk<'a>(
         list: &'a [QuestEffect],
         base: &str,
@@ -620,7 +620,7 @@ pub(crate) fn walk_modes(c: &Campaign, firing: &PathFiring) -> Result<ModeWalk, 
             for &(quest, objective) in performed.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
                 out.judged += 1;
                 if !m.keeps(quest) {
-                    return Err(PlanError::new(
+                    return Err(PlanShort::new(
                         crate::compiler::mode::DW_PATH_WALKS_HELD,
                         format!(
                             "the path performs objective `{objective}` of quest `{quest}` at \
@@ -714,7 +714,7 @@ pub fn made_key(m: &delvewright_dsl::MadeBody) -> String {
 /// path: from step `from` on (at that step's walk or any later one), and
 /// whether that is exact — the line fires at a performed step's completion and
 /// at no other moment. Only an exact arrival is undone by a later despawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Arrival {
     pub from: usize,
     pub exact: bool,
@@ -855,7 +855,7 @@ delvewright_dsl::dw_code! {
     /// line that places its actor can have fired on that path — the despawn
     /// removes nothing, and a body that arrives after it stays. Names the
     /// actor, the line, the step and the first step an arrival can come.
-    pub const DW_DESPAWN_BEFORE_ARRIVAL: DwCode = DwCode::new("DW1140", ExitTier::Build);
+    pub const DW_DESPAWN_BEFORE_ARRIVAL: DwCode = DwCode::new("DW1140", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// Whether some body of an actor with these arrivals can stand by the

@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Subcommand;
-use delvec::compiler::analyze::analyze_campaign;
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit;
 use delvec::compiler::plan::Plan;
@@ -372,7 +371,7 @@ pub(crate) fn run_edit(
     // DW0314/DW0724, entry anchor DW0345, and the emitted-command validator).
     // Output is discarded — this run exists purely so `edit` can never accept a
     // script `build` would reject.
-    let adiags = analyze_campaign(&v.campaign, &v.prefabs);
+    let adiags = emit::analyze_on_bench(&v.campaign, &v.prefabs);
     if !adiags.is_empty() {
         print_diags(&adiags, json);
         return ExitCode::from(2);

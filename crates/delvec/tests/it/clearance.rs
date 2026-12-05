@@ -67,6 +67,15 @@ fn edits_doc(offset: [i32; 3], note: &str) -> String {
 
 /// Build the fixture campaign; `Ok` carries the advisory diagnostics.
 fn build(base_entity: &str, edits: Option<String>) -> Result<Vec<Diagnostic>, BuildFailure> {
+    build_with(base_entity, edits, &[])
+}
+
+/// [`build`] with `intents` declared (spec-0151 §8).
+fn build_with(
+    base_entity: &str,
+    edits: Option<String>,
+    intents: &[delvewright_dsl::Intent],
+) -> Result<Vec<Diagnostic>, BuildFailure> {
     let raw = RawCampaign {
         world: read_hw("world.json"),
         npcs: npcs_doc(base_entity),
@@ -81,7 +90,8 @@ fn build(base_entity: &str, edits: Option<String>) -> Result<Vec<Diagnostic>, Bu
         detail_plan: None,
         design: None,
     };
-    let campaign = parse_campaign(&raw).expect("campaign parses");
+    let campaign =
+        common::outcome::with_intents(parse_campaign(&raw).expect("campaign parses"), intents);
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
     let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -113,9 +123,21 @@ fn build(base_entity: &str, edits: Option<String>) -> Result<Vec<Diagnostic>, Bu
 /// BODY's size, not about the room being broken.
 #[test]
 fn a_body_taller_than_its_clearance_is_dw0450() {
-    let err = build(
+    // `DW0450` reports under `bodies-true` (spec-0151 §7): undeclared the
+    // build goes on with the finding; declared, it refuses.
+    let reported = build(
         "minecraft:warden",
         Some(edits_doc([0, 2, 0], "stone at the giant's head height")),
+    )
+    .expect("undeclared, the clearance is a report");
+    assert!(
+        reported.iter().any(|d| d.code == "DW0450" && !d.refuses()),
+        "{reported:?}"
+    );
+    let err = build_with(
+        "minecraft:warden",
+        Some(edits_doc([0, 2, 0], "stone at the giant's head height")),
+        &[delvewright_dsl::Intent::BodiesTrue],
     )
     .expect_err("a 2.9-tall body with 2 cells of headroom is inside the block above it");
     let BuildFailure::Diagnostic { code, message } = err else {
@@ -138,6 +160,32 @@ fn a_body_taller_than_its_clearance_is_dw0450() {
         message.contains("summon"),
         "the message must explain that a `summon` does no snapping: {message}"
     );
+}
+
+/// **Criterion 10 for `DW0450`** (`bodies-true`, spec-0151 §7): the warden
+/// keeper under a stone at his head's height, written as a campaign and built
+/// by `delvec build` — refused with the intent declared, a row of the craft
+/// report without it, the player trees equal.
+#[test]
+fn dw0450_a_body_in_the_rock_both_ways() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0450");
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("campaign");
+    common::copy_campaign(&common::hello_world_dir(), &dir);
+    std::fs::write(dir.join("npcs.json"), npcs_doc("minecraft:warden")).unwrap();
+    std::fs::write(
+        dir.join("world-edits.json"),
+        edits_doc([0, 2, 0], "stone at the giant's head height"),
+    )
+    .unwrap();
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &common::prefabs_dir(),
+        "bodies-true",
+        "DW0450",
+        &root.join("builds"),
+    );
+    println!("DW0450 outcome: {n} player file(s) compared");
 }
 
 /// …and the very same geometry is fine for the 1.8-tall body the room was built
@@ -183,7 +231,7 @@ fn a_flush_wide_body_is_a_dw0451_advisory() {
         .iter()
         .find(|d| d.code == DW_BODY_CLEARANCE_ADVISORY)
         .unwrap_or_else(|| panic!("expected a DW0451 warning, got {warnings:#?}"));
-    assert_eq!(w.severity, Severity::Warning);
+    assert_eq!(w.severity(), Severity::Warning);
     assert!(
         w.message.contains("0.2 blocks of it horizontally"),
         "the advisory must name the margin it measured against: {}",

@@ -221,6 +221,23 @@ impl<'a, V: Copy + Eq> Iterator for Iter<'a, V> {
 /// otherwise. Either way it iterates in cell order: a bit's index within the
 /// box is `((x - x0) * ny + (y - y0)) * nz + (z - z0)`, which orders cells
 /// exactly as `[i32; 3]` compares.
+/// A map serializes as what it holds — every `(cell, value)` in cell order —
+/// and never as its shared base and this copy's edits: two copies that hold
+/// the same are one value to a fingerprint (spec-0151 §10.2).
+impl<V: Copy + Eq + serde::Serialize> serde::Serialize for CellMap<V> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.iter())
+    }
+}
+
+/// A set serializes as the cells it holds, in cell order, as serde writes a
+/// `BTreeSet`.
+impl serde::Serialize for CellSet {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct CellSet {
     base: Arc<Base>,

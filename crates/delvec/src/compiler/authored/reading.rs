@@ -19,7 +19,7 @@ use crate::compiler::writes::WriteTable;
 
 /// A line as it is parsed: its text with every name replaced, and where each
 /// name's replacement lies in it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct Line<'a> {
     /// The text the walk parses.
     pub text: &'a str,
@@ -42,7 +42,7 @@ impl<'a> Line<'a> {
 
 /// **The kind of a write's target** (spec-0148 §2.1), in the order of
 /// adversity: a later kind is no better read than an earlier one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum TargetKind {
     /// A `pos` or `box` name standing for the whole position argument or
     /// arguments; a `body` name standing for the whole selector.
@@ -73,7 +73,7 @@ impl TargetKind {
 }
 
 /// One argument that decides a write's target, read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Target {
     /// What the row names as the argument.
     pub arg: TargetArg,
@@ -89,7 +89,7 @@ pub struct Target {
 }
 
 /// One argument of a write's value.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Value {
     /// The argument node's name.
     pub arg: String,

@@ -85,7 +85,7 @@ fn build(dir: &Path) -> Result<(), BuildFailure> {
         &FullEntityRegistry::v1_21_11(),
     );
     assert!(
-        diags.iter().all(|d| d.severity != Severity::Error),
+        diags.iter().all(|d| d.severity() != Severity::Error),
         "the fixture mutation must stay schema-valid: {diags:#?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");

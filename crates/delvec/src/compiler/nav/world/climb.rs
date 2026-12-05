@@ -35,7 +35,7 @@ const HORIZ: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 /// to the cell it leaves from, and the block it climbs. What the waypoint
 /// export carries per leg, so the harness drives the climb the compiler proved
 /// rather than discovering one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClimbRun {
     /// The route cell the body is in just before it takes hold: where it
     /// stands (or holds) before the first climb move.
@@ -59,7 +59,11 @@ impl World {
     ///
     /// A climb cell need not be standable: a body halfway up a ladder stands on
     /// nothing. One that is (the foot of a ladder on a floor) is both.
-    pub(in crate::compiler::nav) fn climb_cell_fp(&self, c: [i32; 3], fp: &Footprint) -> bool {
+    pub(in crate::compiler::nav::world) fn climb_cell_fp(
+        &self,
+        c: [i32; 3],
+        fp: &Footprint,
+    ) -> bool {
         self.climb.contains(&c)
             && !self.meets_lethal_fp(c, fp)
             && fp.cols.iter().all(|&[dx, dz]| {
@@ -70,12 +74,6 @@ impl World {
     /// [`World::climb_cell_fp`] at the player's footprint.
     pub fn is_climb_cell(&self, c: [i32; 3]) -> bool {
         self.climb_cell_fp(c, &Footprint::player())
-    }
-
-    /// **Can a body be in `c` at all** — standing on a floor or holding on a
-    /// climb. Every cell a route proof puts a body in answers yes.
-    pub fn holds_body(&self, c: [i32; 3]) -> bool {
-        self.is_standable(c) || self.is_climb_cell(c)
     }
 
     /// Whether the world holds any climbable at all — the cheap guard that keeps
@@ -430,7 +428,7 @@ impl World {
 mod tests {
     use super::*;
     use crate::compiler::nav::testkit::blocks_world;
-    use crate::compiler::nav::{Premises, World};
+    use crate::compiler::nav::{Premises, RestKind, World};
     use std::collections::BTreeMap;
 
     /// A floor of stone at y = 64 over x 0..=6, z 0..=2, and a solid mass at
@@ -484,10 +482,10 @@ mod tests {
             assert!(w.is_climb_cell([2, y, 1]));
         }
         assert!(
-            !w.is_standable([2, 67, 1]),
+            !w.standable([2, 67, 1]),
             "halfway up a ladder stands on nothing"
         );
-        assert!(w.holds_body([2, 67, 1]));
+        assert_eq!(w.rest_kind([2, 67, 1]), Some(RestKind::Holding));
 
         let bare = world(&cliff(None, "minecraft:stone"));
         assert!(
@@ -667,7 +665,7 @@ mod tests {
             .find_path([0, 65, 1], [5, 73, 1])
             .expect("the stack routes");
         let shared = [3, 69, 1];
-        assert!(w.is_standable(shared) && w.is_climb_cell(shared));
+        assert!(w.standable(shared) && w.is_climb_cell(shared));
         let runs = w.climb_runs(&path);
         assert_eq!(runs.len(), 2, "{path:?} -> {runs:?}");
         for r in &runs {

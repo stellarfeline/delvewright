@@ -34,7 +34,7 @@ crate::dw_code! {
     /// unopened span, no `|`, no style, an unknown or repeated style, a colour
     /// that is neither a vanilla name nor `#rrggbb`, empty text, or a nested
     /// span ([`parse`]).
-    pub const INLINE_STYLE_MALFORMED: DwCode = DwCode::new("DW0975", ExitTier::Build);
+    pub const INLINE_STYLE_MALFORMED: DwCode = DwCode::new("DW0975", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -42,7 +42,7 @@ crate::dw_code! {
     /// A sidecar row drops, adds or restyles a span of the English line it
     /// renders ([`lower_aligned`]): the style rides on the component, the
     /// translation only places and words each span.
-    pub const INLINE_STYLE_UNMATCHED: DwCode = DwCode::new("DW0976", ExitTier::Build);
+    pub const INLINE_STYLE_UNMATCHED: DwCode = DwCode::new("DW0976", ExitTier::Build, Kind::Validity);
 }
 
 /// Opens a span.
@@ -605,7 +605,7 @@ pub fn validate_inline_styles(
     let mut d = Vec::new();
     let inv = inventory(c);
     let malformed = |stage: &str, path: String, key: &str, text: &str, e: MarkupError| {
-        Diagnostic::error(
+        Diagnostic::new(
             INLINE_STYLE_MALFORMED,
             stage,
             path,
@@ -643,7 +643,7 @@ pub fn validate_inline_styles(
                 continue;
             }
             if let Err(why) = lower_aligned(en, text) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     INLINE_STYLE_UNMATCHED,
                     "l10n",
                     path,

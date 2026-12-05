@@ -70,7 +70,7 @@ fn with_plan<T>(dir: &Path, f: impl FnOnce(&Plan, &dyn Fn(&Plan) -> BuildOutput)
     );
     let errors: Vec<_> = diags
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "the fixture must validate: {errors:#?}");
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
@@ -671,7 +671,7 @@ fn path_of(dir: &Path) -> Result<Vec<String>, delvec::compiler::plan::PlanError>
     );
     let errors: Vec<_> = diags
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "the fixture must validate: {errors:#?}");
     Plan::build(&campaign, &prefabs).map(|p| {

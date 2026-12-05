@@ -573,7 +573,11 @@ fn a_palette_inside_a_place_is_derived_under_that_places_biome() {
     let far = build.join("far.json");
     let o = run("node/far", &far);
     let stderr = String::from_utf8_lossy(&o.stderr);
-    assert!(o.status.success(), "{stderr}");
+    // The empty asset source resolves no blockstate: `DW0790`, of the
+    // validity kind (spec-0151 §7), exits with the fidelity status, the
+    // palette written beside it.
+    assert_eq!(o.status.code(), Some(4), "{stderr}");
+    assert!(stderr.contains("DW0790"), "{stderr}");
     assert!(
         stderr.contains("read from the build's datapack"),
         "{stderr}"
@@ -581,7 +585,12 @@ fn a_palette_inside_a_place_is_derived_under_that_places_biome() {
     assert_eq!(scene_json(&far)["biome"], "demo:atmosphere/wrong-place");
     let near = build.join("near.json");
     let o = run("node/near", &near);
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        o.status.code(),
+        Some(4),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     assert_eq!(
         scene_json(&near)["biome"],
         "demo:void",

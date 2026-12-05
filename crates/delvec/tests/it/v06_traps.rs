@@ -161,7 +161,7 @@ fn build_trap_world(
         raw
     };
     let tree = CommandTree::v1_21_11();
-    emit::build(
+    common::build_and_look(
         &plan,
         &loaded.inputs,
         &structures,

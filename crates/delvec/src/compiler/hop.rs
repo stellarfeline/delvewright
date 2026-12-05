@@ -43,12 +43,12 @@ delvewright_dsl::dw_code! {
     /// `DW1103`: a `hop`'s arc passes the body through a solid block at the
     /// cell it is placed on (spec-0136 §3.1). The message names the hop, the
     /// body, the cell and how high the arc carries the top of the body.
-    pub const DW_HOP_THROUGH_A_BLOCK: DwCode = DwCode::new("DW1103", ExitTier::Build);
+    pub const DW_HOP_THROUGH_A_BLOCK: DwCode = DwCode::new("DW1103", ExitTier::Build, Kind::Report(Intent::BodiesTrue));
 }
 
 /// **One resolved hop of one body**: what [`judge`] is asked about, once the
 /// plan has said where the body stands.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Hop {
     /// The JSON pointer the effect was found at.
     pub path: String,

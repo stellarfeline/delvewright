@@ -28,7 +28,7 @@ delvewright_dsl::dw_code! {
     /// `DW1112`: a `fail-objective` in a root no story world dates — a forced
     /// ambient act, or a root fired by an event no walk performs — so the
     /// proofs would hold open a task the delve has lost. Build-tier.
-    pub const DW_FAILURE_UNDATED: DwCode = DwCode::new("DW1112", ExitTier::Build);
+    pub const DW_FAILURE_UNDATED: DwCode = DwCode::new("DW1112", ExitTier::Build, Kind::Validity);
 }
 
 /// What [`check`] examined.
@@ -100,7 +100,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, LossBinding) {
                         "a root no walk fires at a step (a death, a respawn, a loop's crossing, \
                          a strike's landing)"
                     };
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_FAILURE_UNDATED,
                         site.stage,
                         site.path.clone(),

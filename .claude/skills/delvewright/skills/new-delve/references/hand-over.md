@@ -86,6 +86,8 @@ A reference level is served with `--prefabs campaigns/references/<id>/prefabs`.
 
 **`--run-report`, `--written-world` and `--branch-runs` are step 10's records**, and the gate admits only on them: the bot's critical path green, the server's world equal to the engine's model, and — for a build that emitted `validation/branch-plan.json` — every story world the plan names walked to a pass, each for a build with this build's manifest. A build with no branch plan owes no `--branch-runs`. The build this command makes is that build when nothing changed since step 10 — the build is deterministic. A record of another build, a red one, or none is refused, unless `--stage-anyway` overrides it (printed and recorded as an overridden refusal).
 
+**`--stage-anyway` also changes what `up` builds: a look.** The build is a `--look` build, which runs no check, its `manifest.json` carries `look_only`, and the image made from it is kept apart from a proven image of the same campaign. A look is served to be walked and judged by eye, labelled unproven; the gate refuses a look tree first, in one line, and the override prints that as its own `OVERRODE` line. A look is never handed over.
+
 **`--delvec` is optional; this prints it so the command is exact.** Without it the script uses the `delvec` already on `PATH` when that binary IS this engine — its `--version` equal to the engine checkout's `versions.toml` `[engine].version`, which is what Init I3a installed — and otherwise builds from source. Either way it prints, in one line, which binary it chose and why, before it builds anything. Read that line: if it says it is building from source, the `delvec` on `PATH` is a different engine from the checkout at `$ENGINE_REF`, and that disagreement is worth stopping for.
 
 It writes its own build tree wherever `--out` says, so nothing about this path touches the engine's `validation/` directory, and it daemonizes — it prints the connect line and gives you your shell back. `up` also TAKES the host-25565 mutex and holds it until `down`, so no automation can bind the port under the user's feet. Its staging-gate report goes to `<out>.gate/staging-gate.md`, beside the build tree, and it prints that path. The user takes it down with `"$DELVEWRIGHT_ENGINE/tools/creator/playtest-server.sh" down --name <name>`, which also frees the mutex; `--name` defaults to `dw-playtest`.
@@ -137,6 +139,21 @@ To go in anyway on a build the gate refuses, for any reason (red rows, missing p
 `--acknowledge-red <N>` is an optional guard: when given, `<N>` must equal the red count the run above printed.
 
 It prints every refusal it overrode, one line each, records them and the reason, and the server announces it at boot — so anything hit from those classes in that session is the override, not a new finding.
+
+**The craft report goes into the gate's token and refuses nothing.** The gate reads `validation/craft-report.json` and records the count of reports by intent under `proven.craft`, beside `proven.checks` (how many checks the build's proof ledger shows ran and how many kept). Put that count in the report to the user by intent; it is a statement of what the build found that no document declared, and no report stops a hand-over.
+
+**The build that ships is gated with `--cold`.** After the last repair, build `--cold` (step 8), run step 10 on that tree, then run the gate against it with `--cold` added:
+
+```sh
+"$DELVEWRIGHT_PYTHON" "$DELVEWRIGHT_ENGINE/tools/creator/staging-gate.py" --campaign campaigns/<id> \
+    --build "$DELVE_OUTPUT" --cold \
+    --run-report "$DELVEWRIGHT_ENGINE/validation/run-out/dw-<campaign>-r1/run-report.json" \
+    --written-world .out/written-world.json \
+    --branch-runs "$DELVEWRIGHT_ENGINE/validation/run-out/dw-<campaign>-r1/branch-runs.json" \
+    --report .out/ship-gate.md
+```
+
+`--cold` refuses a build whose proof ledger (`campaigns/<id>/.out/proof-ledger.json`) shows a kept check, shows no check, or is absent or another manifest's, and a premise whose green trial row was measured on another manifest; each is repaired by running the build or `delvec trial … --all` again, never by editing a record. A playtest round's staging (`playtest-server.sh up`, the compose pair above) does not pass `--cold`.
 
 ## The report
 
