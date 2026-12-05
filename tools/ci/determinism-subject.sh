@@ -131,6 +131,30 @@ run_tool() {
   fi
 }
 
+# **What a build keeps beside its campaign is not the subject.** `delvec build`
+# writes `<campaign>/.out/` (spec-0151 §10.9): the store of proofs, the proof
+# ledger and the reach bank, each named for and keyed by the SHA-256 of the
+# running executable's own bytes. Two hosts run two executables, so the cache
+# differs by construction, and the spec states that nothing of it enters the
+# build tree. It is moved out of the digested root here, every `.out/` the
+# engine left under it, each one named with its file count, so what is set
+# aside is printed rather than silently skipped; the build tree itself is
+# digested whole.
+set_aside_caches() {
+  root="$1"
+  mkdir -p "$WORK/caches"
+  found=0
+  while IFS= read -r -d '' dir; do
+    rel="${dir#"$root"/}"
+    files="$(find "$dir" -type f | wc -l | tr -d ' ')"
+    echo "determinism-subject: set aside — $rel ($files file(s)), the engine's cache of its own work (spec-0151 §10.9), not output"
+    mkdir -p "$WORK/caches/$(dirname "$rel")"
+    mv "$dir" "$WORK/caches/$rel"
+    found=$((found + 1))
+  done < <(find "$root" -type d -name .out -prune -print0 | sort -z)
+  echo "determinism-subject: set aside $found cache director(y/ies) under the subject"
+}
+
 if [ "$SUBJECT" = "gallery" ]; then
   # The pieces, the materialised primary and its build. The prefab directory,
   # the campaign and the output tree are all digested; the logs are not.
@@ -139,6 +163,7 @@ if [ "$SUBJECT" = "gallery" ]; then
   run_tool materialise "$here/tools/ci/gallery_domain.py" materialise "$WORK/subject/campaign"
   run_verb build --lang en build "$WORK/subject/campaign" -o "$WORK/subject/out" \
     --prefabs "$WORK/subject/prefabs"
+  set_aside_caches "$WORK/subject"
   python3 "$here/tools/ci/tree-digest.py" --root "$WORK/subject" --out "$OUT"
   exit 0
 fi
@@ -172,5 +197,6 @@ run_verb build build "$WORK/campaign" -o "$WORK/out" --prefabs "$WORK/prefabs"
 mkdir -p "$WORK/subject"
 mv "$WORK/campaign" "$WORK/subject/campaign"
 mv "$WORK/out" "$WORK/subject/out"
+set_aside_caches "$WORK/subject"
 
 python3 "$here/tools/ci/tree-digest.py" --root "$WORK/subject" --out "$OUT"
