@@ -714,7 +714,7 @@
           "do": "go",
           "granted": false,
           "stand": [
-            21,
+            20,
             68,
             6
           ]
@@ -729,7 +729,7 @@
           "face": "up",
           "granted": false,
           "stand": [
-            21,
+            20,
             68,
             6
           ],

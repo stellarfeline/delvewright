@@ -635,6 +635,14 @@ pub(in crate::compiler::nav) fn positions_of(
                 shots.and_then(|m| m.get(objective_id.as_str())).copied()
             }
             Step::When { of, .. } => shots.and_then(|m| m.get(of.id())).copied(),
+            // A `collect` got by a use on a body is made from the stance the
+            // click question finds for the use (`nav::gathered_stances`).
+            Step::Collect {
+                objective_id,
+                gathered: true,
+                dropped: None,
+                ..
+            } => shots.and_then(|m| m.get(objective_id.as_str())).copied(),
             _ => None,
         };
         if let Some(pos) = loosed.or_else(|| step.pos()) {
@@ -706,7 +714,10 @@ pub fn check_critical_path_bound(
         &walked_critical_positions(plan),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
-        &Carries::of_plan(plan),
+        &Carries::of_plan(
+            plan,
+            &crate::compiler::click::PressTargets::new(plan, &plan.critical_path),
+        ),
     );
     (b, r.map(|_| ()))
 }
@@ -726,7 +737,10 @@ pub fn take_links(plan: &Plan, world: &World) -> Result<crate::compiler::plan::L
         &walked_critical_positions(plan),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
-        &Carries::of_plan(plan),
+        &Carries::of_plan(
+            plan,
+            &crate::compiler::click::PressTargets::new(plan, &plan.critical_path),
+        ),
     )
     .1
 }
@@ -804,6 +818,7 @@ pub fn take_branch_links(
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses: &crate::compiler::click::PressTargets::new(plan, &cp.steps),
         },
     )
     .1
@@ -1247,6 +1262,7 @@ pub fn check_branch_path(
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses: &crate::compiler::click::PressTargets::new(plan, &cp.steps),
         },
     )
     .1

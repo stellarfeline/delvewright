@@ -339,6 +339,64 @@ fn a_granted_go_has_no_walked_leg_into_it() {
     );
 }
 
+/// **An act made where the body already stands exports no leg** (the gallery
+/// bot's lockstep): the bot walks to an act's stance only when it is not
+/// there yet, and matches each walk against the next waypoint leg in path
+/// order, so a leg of nothing exported for an act it does not walk is the
+/// leg the next walk is matched against — and every walk after it goes
+/// unproven (measured: the gallery bot stuck at the works' door, its leg
+/// never matched). The green play walks to the latch and makes its `look`
+/// and its `use-block` from there: the latch is the end of one leg, the
+/// `go`'s, and no leg runs from the latch to the latch.
+#[test]
+fn an_act_made_where_the_body_stands_exports_no_leg() {
+    let dir = campaign("act-in-place", the_play(), CLAUSE, |_| {});
+    let b = built(&dir);
+    assert!(b.ok, "the build refused: {:#?}\n{}", b.diags, b.text);
+    let wp: Value = serde_json::from_slice(
+        &std::fs::read(
+            dir.with_extension("out")
+                .join("validation/critical-path-waypoints.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let step = b.path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["of"]["play"].is_string())
+        .unwrap_or_else(|| panic!("no play step: {}", b.path));
+    let inputs = step["steps"].as_array().unwrap();
+    let go = &inputs[0];
+    assert_eq!(go["do"], "go");
+    let at = go["stand"].clone();
+    let in_place: Vec<&Value> = inputs[1..]
+        .iter()
+        .filter(|i| i["do"] != "go" && i["stand"] == at)
+        .collect();
+    assert!(
+        !in_place.is_empty(),
+        "the play makes an act at the go's stance {at}: {inputs:?}"
+    );
+    let legs = wp["legs"].as_array().unwrap();
+    let into = legs.iter().filter(|l| l["to"] == at).count();
+    let nothing: Vec<&Value> = legs
+        .iter()
+        .filter(|l| l["from"] == at && l["to"] == at)
+        .collect();
+    println!(
+        "go at {at}; {} act(s) made there; {into} leg(s) into it; legs {}",
+        in_place.len(),
+        wp["legs"]
+    );
+    assert!(
+        nothing.is_empty(),
+        "a leg of nothing at {at} for an act the bot does not walk: {nothing:?}"
+    );
+    assert_eq!(into, 1, "the go's own leg, and no other, ends at {at}");
+}
+
 #[test]
 fn two_builds_name_one_premise() {
     let a = green("twice-a", the_play(), CLAUSE, |_| {});

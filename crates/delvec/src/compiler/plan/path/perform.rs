@@ -834,14 +834,7 @@ impl<'a> Ctx<'a> {
         standing: &[crate::compiler::click::Target],
         aside: Option<&str>,
     ) -> crate::compiler::click::Scene<'w> {
-        use crate::compiler::click::{Scene, Thing};
-        let mut scene = Scene::new(w);
-        for t in standing {
-            if !matches!((&t.thing, aside), (Thing::Box { tag, .. }, Some(a)) if tag == a) {
-                scene.stand(t.thing.clone(), t.bx);
-            }
-        }
-        scene
+        crate::compiler::click::scene_at(w, standing, aside)
     }
 
     /// **Where a press of step `i` is made from, and what its click meets
@@ -908,16 +901,29 @@ impl<'a> Ctx<'a> {
     /// into them** ([`Self::resolve`]), as `(step, stance)` in path order:
     /// the positions the waypoint export walks to in place of those ends
     /// ([`crate::compiler::nav::exported_legs`]).
-    pub fn relocated(&self) -> Vec<(usize, [i32; 3])> {
-        self.walked
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| {
-                let r = self.resolve(i, s)?;
-                let stand = r.stand?;
-                (Some(stand) != self.stance(i) && r.verdict.meets()).then_some((i, stand))
-            })
-            .collect()
+    ///
+    /// **The press proof of the path** (`DW0426`): every press step a walked
+    /// leg or a seat makes — an `interact`, a click trigger, a `collect` got
+    /// by a use on a body — is made from a stance whose click meets its
+    /// target first, the one question the export asks of it; a press from
+    /// whose stance nothing reaches the target, or something else standing
+    /// takes the click first, is one no player can make.
+    pub fn relocated(&self) -> Result<Vec<(usize, [i32; 3])>, Failure> {
+        let mut out = Vec::new();
+        for (i, s) in self.walked.iter().enumerate() {
+            let Some(r) = self.resolve(i, s) else {
+                continue;
+            };
+            if !r.verdict.meets() {
+                return Err(unmade(&self.words(i, r.kind), &r, self.world));
+            }
+            if let Some(stand) = r.stand
+                && Some(stand) != self.stance(i)
+            {
+                out.push((i, stand));
+            }
+        }
+        Ok(out)
     }
 
     /// **A bonfire's press, where its block reports its own** (spec-0117, a
@@ -1083,6 +1089,28 @@ pub fn outline_json(boxes: &[crate::compiler::nav::BodyBox]) -> Value {
             .map(|b| json!({ "lo": round3(b.lo), "hi": round3(b.hi) }))
             .collect(),
     )
+}
+
+/// `DW0426` for a press no player can make: no stance of the walk clicks
+/// its target first — naming the press, the stance tried and what its click
+/// meets.
+fn unmade(words: &str, r: &Resolved, world: &crate::compiler::nav::World) -> Failure {
+    let w = r.world.as_ref().unwrap_or(world);
+    Failure {
+        code: crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE,
+        message: format!(
+            "{words}: no cell the party walks to makes this press on {}. From {} (the eye at \
+             {:?}) the click meets {}, and no other cell the party walks to from there clicks \
+             it first. A player cannot make this press. Prescription: put {} within reach and \
+             sight of a cell the party stands on, or move what stands in front of it",
+            r.target.thing.describe(),
+            r.stand
+                .map_or_else(|| "the seat".to_string(), |c| format!("{c:?}")),
+            round3(r.eye.point(w)),
+            r.verdict.describe(&r.target),
+            r.target.thing.describe(),
+        ),
+    }
 }
 
 /// `DW1179`, naming the press and what the click question answered.
@@ -1731,6 +1759,45 @@ mod tests {
             "w",
         );
         assert_eq!(ok.unwrap(), [5.0, 65.5, 4.5]);
+    }
+
+    /// `DW0426` for a press no stance of the walk makes (the press proof of
+    /// a path, [`Ctx::relocated`]): another body takes the click first, or
+    /// nothing of the target is in reach — the message names the press, the
+    /// stance tried and what its click meets.
+    #[test]
+    fn a_press_no_stance_makes_is_dw0426() {
+        use crate::compiler::click::{BoxOwner, Eye, Target, Thing, Verdict};
+        let world =
+            crate::compiler::nav::World::from_solid_cells((0..9).map(|x| [x, 64, 4]).collect());
+        let taken = Resolved {
+            kind: "interact",
+            target: Target::block([5, 65, 4]),
+            world: None,
+            eye: Eye::Foot([3, 65, 4]),
+            stand: Some([3, 65, 4]),
+            aboard: None,
+            verdict: Verdict::Taken {
+                aim: [5.5, 65.5, 4.5],
+                by: Some(Thing::Box {
+                    tag: "dw_npc_b".into(),
+                    owner: BoxOwner::Dialogue,
+                }),
+            },
+            strike: false,
+        };
+        let f = unmade("step 4 of `critical-path` (interact)", &taken, &world);
+        assert_eq!(f.code, crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE);
+        for want in ["step 4", "[3, 65, 4]", "dw_npc_b", "cannot make this press"] {
+            assert!(f.message.contains(want), "{want}: {}", f.message);
+        }
+        let far = Resolved {
+            verdict: Verdict::OutOfReach,
+            ..taken
+        };
+        let f = unmade("step 4 of `critical-path` (interact)", &far, &world);
+        assert_eq!(f.code, crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE);
+        assert!(f.message.contains("within 4.5 blocks"), "{}", f.message);
     }
 
     /// `DW1179`'s arm of the face rule (spec-0150 §2.1): the press's own proof

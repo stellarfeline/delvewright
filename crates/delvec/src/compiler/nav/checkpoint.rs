@@ -145,11 +145,13 @@ struct TriggerRoot {
 /// cell the trigger fires from; else `None` — no configuration reaches it, and
 /// the caller keeps the entry.
 ///
-/// A trigger fires from every standable cell within its `range` of its anchor
-/// (`approach`), or within [`crate::compiler::crosshair::INTERACTION_REACH`] of
-/// the anchor, the struck NPC's or the struck assembly's cell (`use`, `strike`,
-/// `strike-npc`, `strike-assembly`), or within [`STEP_REACH`] of a plate's cell
-/// (`step`). Flooding from the union of a
+/// A click trigger (`use`, `strike`, `strike-npc`, `strike-assembly`,
+/// `strike-actor`, `use-actor`) fires from every standable cell whose click
+/// meets its target first ([`crate::compiler::click::trigger_target`], the one
+/// click question); any other from every standable cell within its `range`
+/// of its anchor (`approach`, `use-item`), within [`STEP_REACH`] of a plate's
+/// cell (`step`), or within a shot's reach. A click whose target nothing
+/// resolves keeps the radius below. Flooding from the union of a
 /// configuration's route cells can only root EARLIER than flooding from each
 /// step's own cells, which is the conservative direction: a root too early asks
 /// the checkpoint to re-reach more of the path, never less.
@@ -170,6 +172,45 @@ fn trigger_root_step(
             step,
             when: format!("at the path's own `trigger` step #{}", step + 1),
         });
+    }
+    // A click fires from every standable cell whose click meets the
+    // trigger's target first: the one click question.
+    let standing = crate::compiler::click::standing(plan);
+    if let Some((kind, target, aside)) =
+        crate::compiler::click::trigger_target(plan, &standing, trigger)
+    {
+        let span = target.reach().ceil() as i32 + 2;
+        let lo = target.bx.lo.map(|v| v.floor() as i32);
+        let hi = target.bx.hi.map(|v| v.floor() as i32);
+        let presses = crate::compiler::click::PressTargets::from_parts(
+            standing,
+            Vec::new(),
+            [(
+                trigger.to_string(),
+                (target, aside, crate::compiler::click::input_of(kind)),
+            )]
+            .into_iter()
+            .collect(),
+        );
+        let reach = presses.reach(world);
+        let mut fire_cells: BTreeSet<[i32; 3]> = BTreeSet::new();
+        for x in lo[0] - span..=hi[0] + span {
+            for y in lo[1] - span..=hi[1] + span {
+                for z in lo[2] - span..=hi[2] + span {
+                    let cell = [x, y, z];
+                    if world.is_standable(cell) && reach.makes_link(trigger, cell) == Some(true) {
+                        fire_cells.insert(cell);
+                    }
+                }
+            }
+        }
+        return root_of(
+            plan,
+            world,
+            configs,
+            &fire_cells,
+            "whose click meets the trigger's target first",
+        );
     }
     let c = plan.campaign;
     let t = c
@@ -246,10 +287,27 @@ fn trigger_root_step(
             }
         }
     }
+    root_of(
+        plan,
+        world,
+        configs,
+        &fire_cells,
+        &format!("within {radius} of {centre:?}"),
+    )
+}
+
+/// The earliest configuration rooting a trigger that fires from `fire_cells`.
+fn root_of(
+    plan: &Plan,
+    world: &World,
+    configs: &[TriggerRootConfig],
+    fire_cells: &BTreeSet<[i32; 3]>,
+    whence: &str,
+) -> Option<TriggerRoot> {
     if fire_cells.is_empty() {
         return None;
     }
-    let first = earliest_reaching_config(configs, world, &fire_cells)?;
+    let first = earliest_reaching_config(configs, world, fire_cells)?;
     let step = first.saturating_sub(1);
     let next = plan
         .critical_path
@@ -259,10 +317,7 @@ fn trigger_root_step(
         .unwrap_or_else(|| format!("from critical step {first}"));
     Some(TriggerRoot {
         step,
-        when: format!(
-            "{next} ({} firing cell(s) within {radius} of {centre:?})",
-            fire_cells.len()
-        ),
+        when: format!("{next} ({} firing cell(s) {whence})", fire_cells.len()),
     })
 }
 

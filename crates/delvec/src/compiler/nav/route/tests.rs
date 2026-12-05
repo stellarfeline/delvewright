@@ -47,13 +47,29 @@ fn a_press_from_outside_the_volume_is_found() {
         gathered_by: Some("/content/triggers/0/effects/0/steps/0/effects/0".to_string()),
     };
     let all: BTreeSet<[i32; 3]> = (0..12).map(|x| [x, 64, 0]).collect();
-    let cells = press_cells_outside(
-        &w,
-        &link,
-        &all,
-        BodyBox::interaction,
-        crate::compiler::crosshair::INTERACTION_REACH,
+    // The trigger's press as the click question aims it: its box over the
+    // body cell, at the entity reach.
+    let presses = crate::compiler::click::PressTargets::from_parts(
+        Vec::new(),
+        Vec::new(),
+        [(
+            "trigger/t".to_string(),
+            (
+                crate::compiler::click::Target::of(
+                    crate::compiler::click::Thing::Box {
+                        tag: "dw_trig_t".to_string(),
+                        owner: crate::compiler::click::BoxOwner::Press,
+                    },
+                    BodyBox::interaction([3, 64, 0]),
+                ),
+                None,
+                crate::compiler::click::Input::Use,
+            ),
+        )]
+        .into_iter()
+        .collect(),
     );
+    let cells = press_cells_outside(&w, &link, &all, &presses);
     assert!(
         cells.contains(&[4, 64, 0]),
         "beside the body, outside the volume: {cells:?}"
@@ -68,25 +84,12 @@ fn a_press_from_outside_the_volume_is_found() {
     );
     let only_inside: BTreeSet<[i32; 3]> = (0..3).map(|x| [x, 64, 0]).collect();
     assert!(
-        press_cells_outside(
-            &w,
-            &link,
-            &only_inside,
-            BodyBox::interaction,
-            crate::compiler::crosshair::INTERACTION_REACH
-        )
-        .is_empty(),
+        press_cells_outside(&w, &link, &only_inside, &presses).is_empty(),
         "a cell the walk does not reach is no press cell"
     );
     // Widened over every cell the press reaches from, the volume leaves none.
     link.from = ([0, 64, 0], [7, 65, 0]);
-    let wide = press_cells_outside(
-        &w,
-        &link,
-        &all,
-        BodyBox::interaction,
-        crate::compiler::crosshair::INTERACTION_REACH,
-    );
+    let wide = press_cells_outside(&w, &link, &all, &presses);
     assert!(wide.iter().all(|c| c[0] > 7), "{wide:?}");
 }
 
