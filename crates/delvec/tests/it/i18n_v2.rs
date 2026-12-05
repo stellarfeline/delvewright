@@ -1059,6 +1059,13 @@ fn validate(dir: &Path) -> String {
         ])
         .output()
         .expect("run delvec");
+    // A validation the host killed (out of memory, a signal) has no output to
+    // judge: say so, rather than read its silence as a missing diagnostic.
+    assert!(
+        r.status.code().is_some(),
+        "`delvec validate` did not exit; it was ended by a signal: {:?}",
+        r.status
+    );
     String::from_utf8_lossy(&r.stdout).to_string() + &String::from_utf8_lossy(&r.stderr)
 }
 

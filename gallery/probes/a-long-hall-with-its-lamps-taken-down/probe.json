@@ -6,37 +6,33 @@
       "op": "add",
       "path": "/content/batches/-",
       "value": {
-        "id": "batch/lamps-down",
         "area": "area/long-hall",
-        "note": "every lamp the long hall's piece hangs or sets taken down",
         "edits": [
           {
-            "verb": "select",
             "name": "region/the-long-hall",
             "shape": {
-              "kind": "box",
               "frame": {
                 "kind": "piece-local",
                 "piece": 0,
                 "prefab": "prefab/gallery-long-hall"
               },
-              "min": [
-                0,
-                0,
-                0
-              ],
+              "kind": "box",
               "max": [
                 10,
                 6,
                 206
+              ],
+              "min": [
+                0,
+                0,
+                0
               ]
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "select",
             "name": "region/lamps",
             "shape": {
-              "kind": "palette-match",
               "blocks": [
                 "minecraft:lantern",
                 "minecraft:soul_lantern",
@@ -47,14 +43,18 @@
                 "minecraft:soul_torch",
                 "minecraft:soul_wall_torch"
               ],
+              "kind": "palette-match",
               "within": "region/the-long-hall"
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "carve",
-            "region": "region/lamps"
+            "region": "region/lamps",
+            "verb": "carve"
           }
-        ]
+        ],
+        "id": "batch/lamps-down",
+        "note": "every lamp the long hall's piece hangs or sets taken down"
       }
     }
   ],

@@ -6,34 +6,30 @@
       "op": "add",
       "path": "/content/batches/-",
       "value": {
-        "id": "batch/hang-a-slab",
         "area": "area/hall",
-        "note": "one top slab set in the air over the hearth, touching nothing",
         "edits": [
           {
-            "verb": "select",
             "name": "region/hung",
             "shape": {
-              "kind": "box",
               "frame": {
-                "kind": "anchor-relative",
-                "anchor": "anchor/hearth"
+                "anchor": "anchor/hearth",
+                "kind": "anchor-relative"
               },
-              "min": [
-                2,
-                3,
-                2
-              ],
+              "kind": "box",
               "max": [
                 2,
                 3,
                 2
+              ],
+              "min": [
+                2,
+                3,
+                2
               ]
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "fill",
-            "region": "region/hung",
             "recipe": {
               "blocks": [
                 {
@@ -41,9 +37,13 @@
                   "weight": 1.0
                 }
               ]
-            }
+            },
+            "region": "region/hung",
+            "verb": "fill"
           }
-        ]
+        ],
+        "id": "batch/hang-a-slab",
+        "note": "one top slab set in the air over the hearth, touching nothing"
       }
     }
   ],

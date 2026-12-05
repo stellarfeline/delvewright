@@ -8,12 +8,13 @@
 //! the world leaves open to it:
 //!
 //! * **a stance** — a standable cell of the walk a holder's stance is chosen
-//!   in (rooted at every placed anchor), outside the area's own columns, from whose eye a cell of the
-//!   area's top face is within the entity reach
-//!   ([`crate::compiler::crosshair::INTERACTION_REACH`]) along a line no solid
-//!   block stops ([`crate::compiler::click::reaches`], the one click question a press is judged
-//!   by). Of the stances, the one nearest the objective's `anchor` is chosen
-//!   (ties in cell order), with the nearest such top cell from its eye: the
+//!   in (rooted at every placed anchor), outside the area's own columns, from
+//!   which a use on the area meets it first — the one click question
+//!   ([`crate::compiler::click::meets`] on
+//!   [`crate::compiler::click::Target::area`], aimed at the cells of its top
+//!   face within the entity reach along a line no solid block stops), the
+//!   question the export asks of the same press. Of the stances, the one
+//!   nearest the objective's `anchor` is chosen (ties in cell order): the
 //!   route proof's leg to the step ends there ([`super::fix_stances`]), and
 //!   the export hands it to the bot as `stand`, with the cell and the point it
 //!   clicks;
@@ -27,8 +28,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{BodyBox, World, interaction_stances};
-use crate::compiler::click::{Eye, reaches};
+use super::World;
 use crate::compiler::failure::Failure;
 use crate::compiler::plan::Plan;
 
@@ -44,20 +44,8 @@ pub struct AreaClick {
     pub stance: [i32; 3],
     /// The cell of the area's top face the use aims at.
     pub cell: [i32; 3],
-    /// The point aimed at: the centre of that cell's top face.
+    /// The point aimed at: one of that cell's aims, the click question's own.
     pub aim: [f64; 3],
-}
-
-/// The area's whole box, in blocks.
-fn area_box((lo, hi): ([i32; 3], [i32; 3])) -> BodyBox {
-    BodyBox {
-        lo: lo.map(f64::from),
-        hi: [
-            f64::from(hi[0]) + 1.0,
-            f64::from(hi[1]) + 1.0,
-            f64::from(hi[2]) + 1.0,
-        ],
-    }
 }
 
 /// Whether a body standing in `c` stands inside the area's own columns —
@@ -87,68 +75,39 @@ pub fn covered(world: &World, region: ([i32; 3], [i32; 3])) -> Vec<[i32; 3]> {
         .collect()
 }
 
-/// The eye of a body standing in `c`.
-fn eye(world: &World, c: [i32; 3]) -> [f64; 3] {
-    [
-        f64::from(c[0]) + 0.5,
-        world.feet_y(c) + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT,
-        f64::from(c[2]) + 0.5,
-    ]
-}
-
 /// **Where the area over `region` is used from** (see the module docs): the
-/// stance nearest `near` among the walk region's cells (`walk`), with the
-/// nearest top-face cell its eye reaches and sees. `None` when no cell of the
-/// walk region clicks the area.
+/// stance [`crate::compiler::click::stance`] finds for a use on the area
+/// ([`crate::compiler::click::Target::area`], aimed at its top face's cells,
+/// the aims the export's click is made at), nearest `near`, among the walk
+/// region's cells (`walk`) outside the area's own columns, with nothing else
+/// standing; the cell of the top face the click is aimed into. `None` when no
+/// cell of the walk region clicks the area.
 pub fn area_click(
     world: &World,
     walk: &BTreeSet<[i32; 3]>,
     region: ([i32; 3], [i32; 3]),
     near: [i32; 3],
 ) -> Option<AreaClick> {
-    let reach = crate::compiler::crosshair::INTERACTION_REACH;
-    let tops = top_cells(region);
-    let d2 =
-        |a: [i32; 3], b: [i32; 3]| -> i64 { (0..3).map(|i| i64::from(a[i] - b[i]).pow(2)).sum() };
-    let mut best: Option<(i64, AreaClick)> = None;
-    for stance in interaction_stances(world, &area_box(region), walk) {
-        if in_columns(stance, region) {
-            continue;
-        }
-        let e = eye(world, stance);
-        let gap = |c: &[i32; 3]| {
-            (0..3)
-                .map(|i| (f64::from(c[i]) + 0.5 - e[i]).powi(2))
-                .sum::<f64>()
-        };
-        let Some(cell) = tops
-            .iter()
-            .filter(|c| {
-                let b = BodyBox::block(**c);
-                reaches(world, Eye::At(e), &b, reach)
-            })
-            .min_by(|a, b| gap(a).total_cmp(&gap(b)).then(a.cmp(b)))
-            .copied()
-        else {
-            continue;
-        };
-        let click = AreaClick {
-            stance,
-            cell,
-            aim: [
-                f64::from(cell[0]) + 0.5,
-                f64::from(cell[1]) + 1.0,
-                f64::from(cell[2]) + 0.5,
-            ],
-        };
-        let key = d2(stance, near);
-        // `interaction_stances` yields cells in order, so the first at the
-        // least distance is the least cell among them.
-        if best.as_ref().is_none_or(|(k, _)| key < *k) {
-            best = Some((key, click));
-        }
-    }
-    best.map(|(_, c)| c)
+    use crate::compiler::click::{Input, Scene, Target, stance};
+    let outside: BTreeSet<[i32; 3]> = walk
+        .iter()
+        .copied()
+        .filter(|c| !in_columns(*c, region))
+        .collect();
+    let c = stance(
+        &Scene::new(world),
+        &Target::area(region.0, region.1),
+        Input::Use,
+        &outside,
+        near,
+    )
+    .ok()?;
+    let cell = c.aim.map(|v| v.floor() as i32);
+    Some(AreaClick {
+        stance: c.stance,
+        cell,
+        aim: c.aim,
+    })
 }
 
 /// The area `interact`s this build places, as `(objective id, region, the
@@ -323,9 +282,15 @@ mod tests {
         );
         assert!(walk.contains(&c.stance));
         assert!(top_cells(region).contains(&c.cell));
-        let e = eye(&w, c.stance);
+        let area = crate::compiler::click::Target::area(region.0, region.1);
         assert!(
-            reaches(&w, Eye::At(e), &BodyBox::block(c.cell), 3.0),
+            crate::compiler::click::meets(
+                &crate::compiler::click::Scene::new(&w),
+                crate::compiler::click::Eye::Foot(c.stance),
+                &area,
+                crate::compiler::click::Input::Use,
+            )
+            .meets(),
             "{c:?}"
         );
         // The bank cell beside the pond's middle row is as near the anchor as
@@ -333,7 +298,7 @@ mod tests {
         // cell is the pond's own edge in front of it.
         assert_eq!(c.stance, [2, 65, 4]);
         assert_eq!(c.cell, [3, 64, 4]);
-        assert_eq!(c.aim, [3.5, 65.0, 4.5]);
+        assert_eq!(c.aim, [3.5, 64.5, 4.5]);
         assert!(covered(&w, region).is_empty());
     }
 

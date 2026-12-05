@@ -231,6 +231,21 @@ impl Prover<'_> {
         self.walk_into(over, from, to, self.at, words)
     }
 
+    /// **Judge the walk to an act's stance** (anything but a `go`): the
+    /// walked leg `from → to`, exported only when the stance is another cell
+    /// than the one the body stands in. The bot walks to an act's stance only
+    /// when it is not there yet (`harness/src/executor/perform.ts`,
+    /// `reachStance`), and consumes the waypoint legs in path order; a leg of
+    /// nothing exported for an act it does not walk would be the leg it
+    /// matches the next walk against, and every walk after it would go
+    /// unproven. A `go` always walks its leg ([`Self::walk`]).
+    fn walk_act(&self, over: &World, from: Body, to: [i32; 3], words: &str) -> Result<(), Failure> {
+        if to == from.cell {
+            return Ok(());
+        }
+        self.walk(over, from, to, words)
+    }
+
     /// **Judge a granted step's leg and export none** (spec-0147 §2.4: what is
     /// proven of a granted step is its place and its means, its route among
     /// them; spec-0150 §3: the bot puts the body there by command, or applies
@@ -415,7 +430,7 @@ impl Prover<'_> {
                     };
                     let v = &self.plan.vehicles[vi];
                     let board = self.boarding(leg, v, body.cell, &words)?;
-                    self.walk(
+                    self.walk_act(
                         &self.world.with_sealed(&v.body_cells()),
                         body,
                         board,
@@ -502,7 +517,7 @@ impl Prover<'_> {
                             if s.granted {
                                 self.judge_granted(self.world, body, c.stance, &words)?;
                             } else {
-                                self.walk(self.world, body, c.stance, &words)?;
+                                self.walk_act(self.world, body, c.stance, &words)?;
                                 body.cell = c.stance;
                                 body.from_step = self.at;
                             }

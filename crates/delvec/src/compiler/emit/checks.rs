@@ -121,9 +121,10 @@ check!(
     "build/edit-batch",
     e_edit_batch,
     [
-        "DW0210", "DW0311", "DW0313", "DW0316", "DW0317", "DW0318", "DW0322", "DW0352", "DW0353",
-        "DW0354", "DW0510", "DW0546", "DW0864", "DW0891", "DW0932", "DW0943", "DW0945", "DW0946",
-        "DW0947", "DW0948", "DW0991", "DW1041", "DW1042", "DW1097", "DW1099", "DW1180", "DW1191"
+        "DW0210", "DW0211", "DW0311", "DW0313", "DW0315", "DW0316", "DW0317", "DW0318", "DW0322",
+        "DW0352", "DW0353", "DW0354", "DW0510", "DW0546", "DW0864", "DW0891", "DW0932", "DW0943",
+        "DW0945", "DW0946", "DW0947", "DW0948", "DW0991", "DW1041", "DW1042", "DW1097", "DW1098",
+        "DW1099", "DW1180", "DW1191"
     ]
 );
 check!(E_RESOURCE_COST, "build/resource-cost", e_resource_cost, []);
@@ -175,7 +176,8 @@ check!(
     refuse_shortfalls,
     [
         "DW0204", "DW0306", "DW0311", "DW0317", "DW0461", "DW0510", "DW0544", "DW0546", "DW0548",
-        "DW0850", "DW0932", "DW0985", "DW0991", "DW1080", "DW1082", "DW1107", "DW1119", "DW1124"
+        "DW0850", "DW0932", "DW0985", "DW0991", "DW1080", "DW1082", "DW1099", "DW1107", "DW1119",
+        "DW1124"
     ]
 );
 check!(
@@ -215,8 +217,8 @@ check!(
     "build/declarations",
     e_declarations,
     [
-        "DW0359", "DW0360", "DW0362", "DW0422", "DW0425", "DW0489", "DW0542", "DW0878", "DW0896",
-        "DW0897", "DW1110", "DW1181", "DW1182"
+        "DW0325", "DW0359", "DW0360", "DW0362", "DW0422", "DW0425", "DW0489", "DW0542", "DW0878",
+        "DW0896", "DW0897", "DW1110", "DW1181", "DW1182"
     ]
 );
 check!(E_WATCHERS, "build/watchers", e_watchers, ["DW0997"]);
@@ -264,7 +266,7 @@ check!(
     E_PULSES_UNHEARD,
     "build/pulses-unheard",
     e_pulses_unheard,
-    []
+    ["DW0994"]
 );
 check!(E_MUSIC, "build/music", e_music, ["DW0929", "DW1032"]);
 check!(
@@ -302,7 +304,7 @@ check!(
     E_RENDER_PLAN,
     "tree/render-plan",
     e_render_plan,
-    ["DW0721", "DW0724"]
+    ["DW0721", "DW0724", "DW1010"]
 );
 check!(E_SOLO, "tree/packtest-solo", e_solo, []);
 check!(E_HANDBACK, "tree/packtest-handback", e_handback, []);
@@ -314,8 +316,8 @@ check!(
     "tree/content",
     e_content,
     [
-        "DW1146", "DW1148", "DW1150", "DW1168", "DW1169", "DW1170", "DW1174", "DW1175", "DW1177",
-        "DW1178"
+        "DW0929", "DW1145", "DW1146", "DW1147", "DW1148", "DW1150", "DW1168", "DW1169", "DW1170",
+        "DW1174", "DW1175", "DW1177", "DW1178"
     ]
 );
 check!(E_CONDITIONS, "tree/conditions", e_conditions, []);
@@ -340,13 +342,13 @@ check!(
     E_BRANCH_ARTIFACTS,
     "tree/branch-artifacts",
     e_branch_artifacts,
-    []
+    ["DW0300"]
 );
 check!(
     E_BRANCH_PATHS,
     "tree/branch-paths",
     e_branch_paths,
-    ["DW1084"]
+    ["DW0300", "DW1084"]
 );
 check!(E_LEDGERS, "tree/ledgers", e_ledgers, []);
 check!(
@@ -361,7 +363,7 @@ check!(
     e_world_writes,
     ["DW1089"]
 );
-check!(E_PLAYS, "tree/plays", e_plays, []);
+check!(E_PLAYS, "tree/plays", e_plays, ["DW0300"]);
 check!(
     E_UNTRANSLATED,
     "tree/untranslated",
@@ -1277,8 +1279,12 @@ fn e_finished_tree(r: &Reads, s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// spec-0097: the sheets a model's boxes judged, over the bytes the pack
-/// bakes.
+/// spec-0097: the ledger of the sheets a model's boxes judged, over the bytes
+/// the pack bakes. It judges nothing: the one judgement of a sheet is
+/// `document/skins` and `document/textures`, which every build runs before
+/// emission over the same bytes (`delvec build`'s validation stage), so a
+/// refusal raised here as well would be the same finding twice — two rows of
+/// the craft report for one sheet.
 fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
     let plan = r.plan();
     let mut sheets = crate::compiler::skinparts::Binding::default();
@@ -1297,9 +1303,6 @@ fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::skinparts::DW_SKIN_UNSEEN,
         sheets.skins_judged,
     );
-    if let Some((code, message)) = sheets.first_refusal.clone() {
-        s.raise(crate::compiler::failure::Failure::new(code, message));
-    }
     s.put_json("validation/sheet-gate.json", &sheets.to_json());
     Ok(())
 }

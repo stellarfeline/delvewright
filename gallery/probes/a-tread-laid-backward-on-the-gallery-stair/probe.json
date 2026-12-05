@@ -6,35 +6,31 @@
       "op": "add",
       "path": "/content/batches/-",
       "value": {
-        "id": "batch/the-backward-tread",
         "area": "area/hall",
-        "note": "the long gallery stair's second tread relaid as a stair facing back down the flight",
         "edits": [
           {
-            "verb": "select",
             "name": "region/tread",
             "shape": {
-              "kind": "box",
               "frame": {
                 "kind": "piece-local",
                 "piece": 0,
                 "prefab": "prefab/gallery-hall"
               },
-              "min": [
-                22,
-                4,
-                28
-              ],
+              "kind": "box",
               "max": [
                 22,
                 4,
                 28
+              ],
+              "min": [
+                22,
+                4,
+                28
               ]
-            }
+            },
+            "verb": "select"
           },
           {
-            "verb": "fill",
-            "region": "region/tread",
             "recipe": {
               "blocks": [
                 {
@@ -42,9 +38,13 @@
                   "weight": 1.0
                 }
               ]
-            }
+            },
+            "region": "region/tread",
+            "verb": "fill"
           }
-        ]
+        ],
+        "id": "batch/the-backward-tread",
+        "note": "the long gallery stair's second tread relaid as a stair facing back down the flight"
       }
     }
   ],

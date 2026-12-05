@@ -160,6 +160,13 @@ NOT_CONNECTION_EMITTERS = {
         "`pal_entry` before a byte is written, none of them a fence, wall, pane or multiface "
         "block, handed to `emit::build` in memory and never admitted into the library."
     ),
+    "crates/delvec/tests/it/respawn_seat_short.rs": (
+        "test fixture for spec-0151's respawn-seat shortfall: the hello room's footprint as a "
+        "stone floor with a pit beside the exit, whose palette is two plain ids — air and stone "
+        "— each judged against the pinned registry before a byte is written, neither a fence, "
+        "wall, pane or multiface block, handed to the build in memory and never admitted into "
+        "the library."
+    ),
     "crates/delvec/tests/it/water_route.rs": (
         "test fixture for spec-0134's water route: a room with a moat whose palette is air, stone, "
         "glowstone and the moat's one fill (water, or stone for the dry control), each judged against the pinned "

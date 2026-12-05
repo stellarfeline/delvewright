@@ -889,13 +889,15 @@ const ANCHORS: &[Anchor] = &[
     },
     Anchor {
         name: "anchor/ferry-deck",
-        pos: [9, FERRY_DECK_TOP_Y + 1, 21],
+        pos: [10, FERRY_DECK_TOP_Y + 1, 21],
         facing: Some("east"),
         trigger_block: None,
         note: "the centre of the ferry's deck: the link's volume is this cell \
-               \u{b1}[1, 1, 1], and the party stands in its east column to pull \
-               the tiller. Off the patrol lane and clear of both bays' runtime \
-               regions, so nothing the campaign writes moves a deck cell",
+               \u{b1}[1, 1, 1], and the party, put down here by the boarding, pulls \
+               the tiller from where it stands, eight columns east of the landing \
+               so the bot sees the carry. Off the patrol lane and clear of both \
+               bays' runtime regions, so nothing the campaign writes moves a deck \
+               cell",
         role: None,
     },
     Anchor {
@@ -903,9 +905,9 @@ const ANCHORS: &[Anchor] = &[
         pos: [13, FERRY_DECK_TOP_Y + 1, 21],
         facing: Some("west"),
         trigger_block: None,
-        note: "the ferry's tiller: outside the deck's volume and within a strike \
-               of its east column only, so the volume shrunk to its middle column \
-               holds no cell a body pulls it from",
+        note: "the ferry's tiller: outside the deck's volume, a floor lever every \
+               column of the volume pulls within the block reach (4.5); moved onto \
+               the broken plank, it is out of the reach of every cell inside it",
         role: None,
     },
     Anchor {

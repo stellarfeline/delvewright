@@ -646,6 +646,14 @@ pub(in crate::compiler::nav) fn positions_of(
                 shots.and_then(|m| m.get(objective_id.as_str())).copied()
             }
             Step::When { of, .. } => shots.and_then(|m| m.get(of.id())).copied(),
+            // A `collect` got by a use on a body is made from the stance the
+            // click question finds for the use (`nav::gathered_stances`).
+            Step::Collect {
+                objective_id,
+                gathered: true,
+                dropped: None,
+                ..
+            } => shots.and_then(|m| m.get(objective_id.as_str())).copied(),
             _ => None,
         };
         if let Some(pos) = loosed.or_else(|| step.pos()) {
@@ -717,7 +725,10 @@ pub fn check_critical_path_bound(
         &walked_critical_positions_with(plan, Some(&st)),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
-        &Carries::of_plan(plan),
+        &Carries::of_plan(
+            plan,
+            &crate::compiler::click::PressTargets::new(plan, &plan.critical_path),
+        ),
     );
     (b, r.map(|_| ()))
 }
@@ -726,12 +737,13 @@ pub fn check_critical_path_bound(
 /// a leg no walk and no carry crosses (`DW0311`), one only a fluid fill, a
 /// killing volume or an unforced footing closes (`DW0544`, `DW0510`,
 /// `DW0546`), a gate nothing opens (`DW0317`), a climb the world does not keep
-/// (`DW0991`), and a carry whose geometry does not hold (`DW0932`). Held at
+/// (`DW0991`), a carry whose geometry does not hold (`DW0932`), and a ride the
+/// party has no walk around that seats too few (`DW1099`). Held at
 /// the raise site in every build with debug assertions; with the plan's
 /// shortfalls, what the links the route proof takes (`build/links-taken`) can
 /// refuse.
 pub const LINK_ROUTE_CODES: &[&str] = &[
-    "DW0311", "DW0317", "DW0510", "DW0544", "DW0546", "DW0932", "DW0991",
+    "DW0311", "DW0317", "DW0510", "DW0544", "DW0546", "DW0932", "DW0991", "DW1099",
 ];
 
 /// **Which links the default path takes** (spec-0083 §3.4): the walk proof run
@@ -749,7 +761,10 @@ pub fn take_links(plan: &Plan, world: &World) -> Result<crate::compiler::plan::L
         &walked_critical_positions_with(plan, Some(&st)),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
-        &Carries::of_plan(plan),
+        &Carries::of_plan(
+            plan,
+            &crate::compiler::click::PressTargets::new(plan, &plan.critical_path),
+        ),
     )
     .1
 }
@@ -819,6 +834,7 @@ pub fn take_branch_links(
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses: &crate::compiler::click::PressTargets::new(plan, &cp.steps),
         },
     )
     .1
@@ -1258,6 +1274,7 @@ pub fn check_branch_path(
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses: &crate::compiler::click::PressTargets::new(plan, &cp.steps),
         },
     )
     .1
