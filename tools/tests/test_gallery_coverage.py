@@ -986,3 +986,30 @@ def test_trial_codes_reads_the_line_tables_of_the_plan(tmp_path):
     assert mod.gallery_domain.trial_codes(tmp_path) == {"DW1168", "DW1169", "DW1177"}
     (tmp_path / "validation" / "trial-plan.json").write_text(json.dumps({"trials": []}))
     assert mod.gallery_domain.trial_codes(tmp_path) == set(), "a plan with no trial names no code"
+
+
+def test_a_probe_is_seeded_with_hard_links_to_the_primarys_store(tmp_path):
+    """Each proof file of the primary's store is linked, not copied, into the
+    probe's `.out/proofs/`, and a stale store there is replaced whole."""
+    mod = _load_checker()
+    store = tmp_path / "primary" / ".out" / "proofs"
+    store.mkdir(parents=True)
+    for name in ("a-check-1.proof", "a-check-2.proof"):
+        (store / name).write_bytes(name.encode())
+    campaign = tmp_path / "probe"
+    stale = campaign / ".out" / "proofs" / "stale.proof"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"stale")
+    mod.seed_store(store, campaign)
+    seeded = sorted(p.name for p in (campaign / ".out" / "proofs").iterdir())
+    assert seeded == ["a-check-1.proof", "a-check-2.proof"]
+    for name in seeded:
+        assert (campaign / ".out" / "proofs" / name).stat().st_ino == (store / name).stat().st_ino
+
+
+def test_a_store_holding_a_directory_is_refused(tmp_path):
+    mod = _load_checker()
+    store = tmp_path / "proofs"
+    (store / "nested").mkdir(parents=True)
+    with pytest.raises(SystemExit):
+        mod.seed_store(store, tmp_path / "probe")
