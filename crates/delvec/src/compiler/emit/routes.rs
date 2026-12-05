@@ -485,9 +485,9 @@ world_check!(
     "world/exported-paths",
     w_export,
     [
-        "DW0300", "DW0311", "DW0314", "DW0317", "DW0461", "DW0510", "DW0813", "DW0850", "DW0859",
-        "DW0872", "DW0873", "DW0932", "DW0985", "DW0991", "DW1080", "DW1089", "DW1090", "DW1091",
-        "DW1099", "DW1140", "DW1142", "DW1143", "DW1146", "DW1162"
+        "DW0300", "DW0311", "DW0314", "DW0317", "DW0426", "DW0461", "DW0510", "DW0813", "DW0850",
+        "DW0859", "DW0872", "DW0873", "DW0932", "DW0985", "DW0991", "DW1080", "DW1089", "DW1090",
+        "DW1091", "DW1099", "DW1140", "DW1142", "DW1143", "DW1146", "DW1162"
     ]
 );
 world_check!(W_APPROACH, "world/approach", w_approach, ["DW1025"]);

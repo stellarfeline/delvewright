@@ -789,7 +789,7 @@ fn a_press_reach_agrees_with_the_click_question() {
 fn every_press_question_site_is_held_by_an_agreement_case() {
     const TABLE: &[(&str, &str, &str)] = &[
         ("compiler/bodies.rs", "reach_cells", "stances"),
-        ("compiler/emit/routes.rs", "prove_world", "press reach"),
+        ("compiler/emit/routes.rs", "w_link_gather", "press reach"),
         ("compiler/entry.rs", "check", "face rule"),
         ("compiler/holders.rs", "check_stance", "stances"),
         ("compiler/nav/area.rs", "area_click", "area"),
