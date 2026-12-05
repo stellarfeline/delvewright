@@ -347,13 +347,15 @@ fn a_planted_waterline_over_no_water_is_named_and_the_census_moves() {
         n = after.0,
     );
     assert_eq!(
-        text.matches("no water block anywhere in the piece (DW0887)")
-            .count()
-            - before_fictions(&dir),
+        text.matches(FICTION_LINE).count() - before_fictions(&dir),
         planted.len(),
         "exactly the planted fictions, no more and no fewer:\n{text}"
     );
 }
+
+/// How the table names a waterline fiction: the reason, its code, and its
+/// outcome, which for `DW0887` (a `validity` code) is a refusal.
+const FICTION_LINE: &str = "no water block anywhere in the piece (DW0887, refuses)";
 
 /// The waterline census the binding line states: declarations examined, and how
 /// many of them the bytes bear out.
@@ -382,9 +384,7 @@ fn before_fictions(dir: &Path) -> usize {
     // through the same command, before anything was planted in it.
     let pristine = copy_of_library("seating-pristine");
     let _ = dir;
-    log(&seat(&pristine, "ocean"))
-        .matches("no water block anywhere in the piece (DW0887)")
-        .count()
+    log(&seat(&pristine, "ocean")).matches(FICTION_LINE).count()
 }
 
 /// The same rule through the other two doors, and the same numbers: `DW0887`
