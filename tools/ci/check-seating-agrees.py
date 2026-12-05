@@ -91,10 +91,12 @@ SEATING_CODES = {"DW0886", "DW0887", "DW0344"}
 # `areas[]` campaign states none.
 NOT_AN_AREAS_BASE = "DW0855"
 
-# The build's own refusal of a placed piece's outside. It is not a seating code —
-# it judges the assembled world — but it is the refusal the seating command's
-# exposure answer (`DW0886`) exists to reach first, so a pool the command seats
-# must build without it.
+# The build's own finding on a placed piece's outside. It is not a seating code —
+# it judges the assembled world — and it is a `report` under `world-seamless`
+# (spec-0151 §7): the seating command asks the same question of the pool under
+# the same code and lists it as a report, which seats the pool. Only a refusing
+# finding counts (`codes_in` reads `severity: error`), so a pool the command
+# seats must build without it refusing.
 PIECE_EXPOSED = "DW0885"
 
 

@@ -383,6 +383,8 @@ def seed_store(store: "Path | PrimaryStore | None", campaign: Path) -> None:
 
     Hard links: a build replaces a store file by writing a new one and renaming
     it over the old, so a probe's build never writes into the primary's files.
+    The store is flat, one file a check (spec-0151 §10.9); a directory in it is
+    a store this gate does not know how to seed, and is refused.
     """
     if isinstance(store, PrimaryStore):
         store = store.get()
@@ -390,7 +392,11 @@ def seed_store(store: "Path | PrimaryStore | None", campaign: Path) -> None:
         return
     dest = campaign / ".out" / "proofs"
     shutil.rmtree(dest, ignore_errors=True)
-    shutil.copytree(store, dest, copy_function=os.link)
+    dest.mkdir(parents=True)
+    for f in sorted(store.iterdir()):
+        if not f.is_file():
+            die(f"the primary's store holds `{f.name}`, which is not a file: a store is one file a check")
+        os.link(f, dest / f.name)
 
 
 def store_counts(campaign: Path) -> tuple[int, int] | None:

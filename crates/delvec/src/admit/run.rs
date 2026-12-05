@@ -144,6 +144,9 @@ pub fn run(args: PrefabArgs, prefabs_dir: &Path, json: bool) -> ExitCode {
 /// a caller that asked for machine output got a table it could not parse and no
 /// signal that it had not been heard.
 fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
+    fn outcome(r: &crate::compiler::seating::Reason) -> &'static str {
+        if r.refuses() { "refuses" } else { "reports" }
+    }
     let base = match horizon {
         "void" => delvewright_dsl::HorizonBase::Void,
         "ocean" => delvewright_dsl::HorizonBase::Ocean,
@@ -195,10 +198,22 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
         let mut seatable_ids: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
         let mut reasons: Vec<String> = Vec::new();
         let mut reason_json: Vec<serde_json::Value> = Vec::new();
+        // A reason's outcome is its code's kind (spec-0151 §7): a `report`
+        // reason is listed and seats the pool, since a library declares no
+        // intent; the campaign that declares the intent it names is refused
+        // by the build under it.
         let record = |about: &str, r: &crate::compiler::seating::Reason| {
+            let kind = r.code.kind();
+            let intent = match kind {
+                delvewright_dsl::Kind::Report(i) => Some(i.name()),
+                _ => None,
+            };
             serde_json::json!({
                 "about": about,
                 "code": r.code.id(),
+                "kind": kind.name(),
+                "intent": intent,
+                "outcome": outcome(r),
                 "shape": format!("{:?}", r.shape),
                 "sides": r.sides,
                 "short": r.short,
@@ -213,6 +228,7 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
                 reason_json.push(serde_json::json!({
                     "about": id,
                     "code": DW_INPUT,
+                    "outcome": "refuses",
                     "shape": "Unreadable",
                     "short": "no document or no readable `.nbt` in this library",
                     "detail": "no document or no readable `.nbt` in this library",
@@ -223,13 +239,17 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
             if let Some(w) = crate::compiler::seating::waterline_reason(f) {
                 why.push(w);
             }
-            if why.is_empty() {
+            if !why.iter().any(crate::compiler::seating::Reason::refuses) {
                 seatable_ids.insert(id.as_str());
-                continue;
             }
             for r in why {
                 let short = id.strip_prefix("prefab/").unwrap_or(id);
-                reasons.push(format!("  {short:<28} {} ({})", r.short, r.code.id()));
+                reasons.push(format!(
+                    "  {short:<28} {} ({}, {})",
+                    r.short,
+                    r.code.id(),
+                    outcome(&r)
+                ));
                 reason_json.push(record(id, &r));
             }
         }
@@ -253,7 +273,9 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
             ids.iter().filter_map(|id| library.pieces.get(id)).collect();
         set_reasons.extend(crate::compiler::seating::set_exposure(base, pool, &facts));
         if !set_reasons.is_empty() {
-            set_refused = true;
+            set_refused = set_reasons
+                .iter()
+                .any(crate::compiler::seating::Reason::refuses);
             for r in &set_reasons {
                 // A reason about one member names it; a reason about the set
                 // names the pool.
@@ -262,12 +284,17 @@ fn run_seating(horizon: &str, dir: &Path, json: bool) -> ExitCode {
                 } else {
                     r.member.strip_prefix("prefab/").unwrap_or(&r.member)
                 };
-                reasons.push(format!("  {about:<28} {} ({})", r.short, r.code.id()));
+                reasons.push(format!(
+                    "  {about:<28} {} ({}, {})",
+                    r.short,
+                    r.code.id(),
+                    outcome(r)
+                ));
                 reason_json.push(record(&r.member, r));
             }
-            // A member the set's own question names is not seatable, whatever
-            // it was on its own.
-            for r in &set_reasons {
+            // A member a refusing reason of the set's own question names is
+            // not seatable, whatever it was on its own.
+            for r in set_reasons.iter().filter(|r| r.refuses()) {
                 seatable_ids.remove(r.member.as_str());
             }
         }
