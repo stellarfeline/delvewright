@@ -137,6 +137,7 @@ mod gate_views;
 mod gate_world_load_seal;
 mod gated_connection;
 mod gathered_collect;
+mod gathered_reach;
 mod grade;
 mod grammar_arguments;
 mod grammar_audit_cli;

@@ -708,14 +708,9 @@ fn w_link_gather(r: &Reads, s: &mut Sink) -> Verdict {
         (*r.demand(&PARTY_REACH)).clone()
     };
     let mut outside_cells = 0usize;
+    let presses = crate::compiler::click::PressTargets::new(plan, &plan.critical_path);
     for l in &gathered {
-        let cells = crate::compiler::nav::press_cells_outside(
-            world,
-            l,
-            &reachable,
-            crate::compiler::nav::BodyBox::interaction,
-            crate::compiler::crosshair::INTERACTION_REACH,
-        );
+        let cells = crate::compiler::nav::press_cells_outside(world, l, &reachable, &presses);
         outside_cells += cells.len();
         if let Some(first) = cells.first() {
             let listed = cells
@@ -1451,6 +1446,10 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
     s.line(shots.line());
     let areas = crate::compiler::nav::check_areas(plan, world)?;
     s.line(areas.line());
+    // A `collect` got by a use on a body owes a stance the use meets the body
+    // from (`DW0426`).
+    let gathered = crate::compiler::nav::check_gathered(plan, world)?;
+    s.line(gathered.line());
     let census = crate::compiler::nav::check_censuses(plan, world)?;
     s.line(census.binding.line());
     let census_cells = census.cells;
@@ -1532,7 +1531,7 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
                     routes,
                     &plan.path_firing,
                     (m, am),
-                ),
+                )?,
                 vias: &when_row_stances(plan, &plan.critical_path),
             },
             &plan.region_events,
@@ -1542,6 +1541,8 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::nav::verify_exported_routes(world, &legs)?;
         let doc = crate::compiler::waypoints::waypoints_json(
             plan,
+            world,
+            &plan.critical_path,
             &legs,
             &listening,
             &free,
@@ -1757,10 +1758,10 @@ fn moved_stances(
     routes: &[crate::compiler::nav::LegRoute],
     firing: &plan::PathFiring,
     (moves, actor_moves): BodyMoves<'_>,
-) -> Vec<(usize, [i32; 3])> {
+) -> Result<Vec<(usize, [i32; 3])>, crate::compiler::failure::Failure> {
     let mut out = plan::perform::Ctx::new(plan, world, slug, steps, routes)
         .with_story(plan::perform::story_moves(plan, firing, moves, actor_moves))
-        .relocated();
+        .relocated()?;
     for (i, s) in steps.iter().enumerate() {
         let plan::Step::Expire { aboard: None, .. } = s else {
             continue;
@@ -1779,7 +1780,7 @@ fn moved_stances(
         }
     }
     out.sort_by_key(|(i, _)| *i);
-    out
+    Ok(out)
 }
 
 /// The story's planned walks of its NPCs and of its actors.
@@ -2023,7 +2024,8 @@ fn prove_branch_world(
                     &routes,
                     &cp.firing,
                     bodies,
-                ),
+                )
+                .map_err(label)?,
                 vias: &when_row_stances(plan, &cp.steps),
             },
             &region_events,
@@ -2035,6 +2037,8 @@ fn prove_branch_world(
         let free = crate::compiler::waypoints::free_bodies(plan, &cp.steps, &cp.firing, &routes);
         Some(crate::compiler::waypoints::waypoints_json(
             plan,
+            world,
+            &cp.steps,
             &legs,
             listening,
             &free,

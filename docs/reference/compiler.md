@@ -3416,8 +3416,10 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   click from there does not meet the target first, from the stance the click
   question finds nearest it (`click::stance`), among the bodies and boxes the
   engine stands where the story has them at that step
-  (`perform::story_moves`, `perform::standing_at`) — `DW1179` where the click
-  question finds none. Each of `steps` is an input of the
+  (`perform::story_moves`, `perform::standing_at`) — `DW0426` where the click
+  question finds none (`perform::Ctx::relocated`, run on every exported path
+  before it is written: a press no player can make), `DW1179` only where the
+  export and that proof disagree. Each of `steps` is an input of the
   alphabet with `do`, `granted` and the keys its kind takes (`stand`, `target`
   as `{cell}`, `{area, tile}` or `{body, kind, at, box}`, `item` with its
   `match`, `for`, `aboard`, `held`, `all`, `yields` as `{item, count, give}`,
@@ -3469,7 +3471,11 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   holds `item`, acquires a body of kind `on` near `pos` through the crosshair
   ray from a stance the step allows (`harness/src/crosshair.ts`), and
   right-clicks it; a box standing over the body takes the ray and the step fails
-  naming both. A gathered step with no `use` is handed its item by command, and
+  naming both. The route proof's leg into such a step ends at the stance the
+  click question finds for the use (`nav::gathered_stances`, nearest `pos`,
+  over the leg's walk, else the path's, else the walk rooted at every anchor),
+  and a collect with none is `DW0426` (`nav::check_gathered`, its binding
+  printed as `gathered uses (DW0426): …`). A gathered step with no `use` is handed its item by command, and
   the run prints `[collect] gathered acts: P performed; handed, not performed:
   N of M` and carries the count in its `PASSED` line. **A `kill` step may
   carry `unattended`** (format 13): the triggers this path has not performed by that step (a trigger it performs later is still listed: a body may fire it first) whose
@@ -4053,11 +4059,14 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   route (three blocks walked) that the party **must walk** lie within integer
   `distSqr ≤ 49` of it. A route cell the party need not walk is one it could
   stop in: from which it could still be completing the step the leg starts from,
-  or could already complete the step it walks to (`Step::completes_from`: inside
-  a `reach`'s completion volume; within `INTERACTION_REACH` 3 of a talk, an
-  interact hitbox or a click trigger, `BLOCK_INTERACTION_REACH` 4.5 of a lever,
-  button or chest, an `approach` trigger's range, or 1.5 of a plate; never for a
-  fight, a drop pickup or a loop) — such a cell breaks the run
+  or could already complete the step it walks to (`click::PressReach::completes_from`
+  over the path's own steps, in the leg's world: a press — an `interact`, a
+  click trigger, a `collect` got by a use on a body — from a cell whose click
+  meets its target first; anything else by `Step::completes_from`: inside a
+  `reach`'s completion volume; within `INTERACTION_REACH` 3 of a talk,
+  `BLOCK_INTERACTION_REACH` 4.5 of a chest, an `approach` trigger's range, or
+  1.5 of a plate; never for a fight, a drop pickup or a loop) — such a cell
+  breaks the run
   (`sculk::must_walk`). The sensor's earshot is one
   block inside its listener radius — each with no `#dampens_vibrations` block
   (wool, a wool carpet) in its feet cell or under it and no
@@ -6430,7 +6439,8 @@ asserts the trace.
 One question, one module: what a use or a blow from a stance meets first, over the world's blocks, the bodies and the engine's own boxes, on foot (`Eye::Foot`, the eye `PLAYER_EYE_HEIGHT` over the feet cell, which never blocks) or from a seat (`Eye::At`, an eye in no cell of its own). The rule is the pinned client's pick (`docs/reference/authored-content.md`, *Record: what a click reaches*): a block is clicked within `crosshair::BLOCK_INTERACTION_REACH` (4.5), an entity — a body, a box, an area's tiles — within `crosshair::INTERACTION_REACH` (3.0), from the eye to the box's nearest point; the line to the target is the sight rule every press proof reads (the target's centre or a corner pulled inward, sampled each tenth of a block, crossing no solid cell but the eye's feet cell and the target's cells); along it, another thing of the `click::Scene` entered first takes the click — an entity strictly before a block target, or at or before an entity target (a tie between two entities is the client's iteration order, which the campaign cannot decide) — and one entered first beyond the entity reach is a miss.
 
 - `click::meets(scene, eye, target, input)` → `Meets`, `Taken` (by a named thing, or a miss), `OutOfReach`, `Unseen`; `click::stance(scene, target, input, walk, near)` → the stance nearest `near` whose click meets the target, or the nearest one tried and what it met; `click::reaches(world, eye, box, reach)` is `meets` over a scene that holds only the world. The ray, the reach and the sampler are private.
-- `nav::stance_cells`, `nav::interaction_stances` (and through it `bodies::reach_cells` and the holder stance pass), `nav::area_click` and a rider's `nav::vehicle::eye_acts_on` ask `click::reaches`; `tests/it/click_agreement.rs` asks each of them and `click::meets` the same generated cases, red on any difference.
+- `nav::stance_cells`, `nav::interaction_stances` (and through it `bodies::reach_cells` and the holder stance pass) and a rider's `nav::vehicle::eye_acts_on` ask `click::reaches`; `nav::area_click` (an area is aimed at its top-face cells' own aims, in the stance proof and the export alike), `nav::gathered_stance` and `nav::entry_use_stance` (on `click::Target::pressed`, the block the export's `when` row aims at) ask `click::stance`.
+- `click::PressTargets` (what a path's presses and the links' triggers are aimed at: `press_target`, `trigger_target`) and `click::PressReach` (whether a body in a cell, or an eye at a seat, makes one: `click::meets` over `click::scene_at`, everything at its mark, the aside box set aside) are the one answer every reader of "can the party make this press from here" asks: the route proof's keep-out stance and seat act, a link's stand and press cells (`DW0932`), the checkpoint's trigger root, and the waypoint export's sculk `must_walk`. `tests/it/click_agreement.rs` asks each consumer and `click::meets` the same generated cases, red on any difference, and enumerates from the source every site that asks the question (`every_press_question_site_is_held_by_an_agreement_case`), red on a site no case holds.
 - `click::standing(plan)` stands everything the engine stands at its mark: every press's click box and every area's tiles, every NPC's body and dialogue box (`dw_npc_<id>`), every actor's body and answer box (`dw_abody_<id>`), every assembly's hitbox (`dw_asm_<id>`). `click::press_target` names what a press step of a path is aimed at, by the thing the press table says takes it, and the box that stands aside while it is made.
 - **An answer box's window** (`bodies::windows_for(campaign, actor, tool)`): the gathered collects whose open window takes the actor's box aside for a use with `tool`. The window is keyed to the collect (activated, not complete), not to the caller: a caller that is not the collect shares it while one of those collects is open.
 

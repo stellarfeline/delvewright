@@ -227,6 +227,7 @@ pub fn check_bodies_can_leave(
         .iter()
         .map(|(st, _, _, _)| (!st.is_empty()).then(|| world.with_region_state(st)))
         .collect();
+    let presses = crate::compiler::click::PressTargets::new(plan, &plan.critical_path);
     let worlds: Vec<LeaveConfig<'_>> = configs
         .into_iter()
         .zip(&owned)
@@ -235,7 +236,7 @@ pub fn check_bodies_can_leave(
             let exits: BTreeSet<[i32; 3]> = live
                 .iter()
                 .filter_map(|li| plan.links.get(*li))
-                .flat_map(|l| stand_cells(w, l))
+                .flat_map(|l| stand_cells(w, l, &presses))
                 .collect();
             let mut when = plan
                 .critical_path

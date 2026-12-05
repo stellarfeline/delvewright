@@ -345,12 +345,14 @@ pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, F
                 PlayerInput::Touch => None,
                 PlayerInput::Use if e.lapses() && stand.is_some() => {
                     let at = stand.expect("checked");
-                    if !crate::compiler::click::reaches(
-                        world,
+                    if !crate::compiler::click::meets(
+                        &crate::compiler::click::Scene::new(world),
                         crate::compiler::click::Eye::Foot(at),
-                        &crate::compiler::nav::BodyBox::block(e.cell),
-                        BLOCK_INTERACTION_REACH,
-                    ) {
+                        &crate::compiler::click::Target::pressed(e.cell, &e.block),
+                        crate::compiler::click::Input::Use,
+                    )
+                    .meets()
+                    {
                         return Err(Failure::new(
                             crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
                             format!(
