@@ -658,8 +658,9 @@ delvec prefab seating --horizon void|ocean|valley
     # Can this library stand on this base (spec-0060 §6)? Per pool, the verdict
     # and the reason, with a numerator and a denominator at pool, member and
     # declaration level. Opens the `.nbt`: a verdict from declarations alone
-    # reports a library of waterline fictions as seatable. Exits non-zero when
-    # any pool is refused, when it examined no pool, or when it read more
+    # reports a library of waterline fictions as seatable. A reason whose code
+    # is a `report` (`DW0885`, an unanswered outside) is listed with `reports`
+    # and leaves the pool seatable. Exits non-zero when any pool is refused, when it examined no pool, or when it read more
     # documents than it opened `.nbt`. `DW0886`/`DW0887`/`DW0344`
 delvec prefab anchors [--pool pool/<name>]
     # Which anchors does a pool GUARANTEE? Per pool: the members, the `entry`

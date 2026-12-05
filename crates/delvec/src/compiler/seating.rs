@@ -417,6 +417,18 @@ pub struct Reason {
     pub full: String,
 }
 
+impl Reason {
+    /// **Whether this reason refuses a campaign that declares no intent** —
+    /// its code's kind (spec-0151 §7). A `report` reason (`DW0885`'s question
+    /// asked before placement) refuses only under the intent its code names,
+    /// which a campaign declares and a library cannot; `delvec prefab seating`
+    /// reads a library, so it seats a pool past every reason this is false of
+    /// and lists those reasons as reports.
+    pub fn refuses(&self) -> bool {
+        self.code.kind().refuses()
+    }
+}
+
 /// **The waterline claim, checked against the bytes** (`DW0887`).
 ///
 /// Base-independent by construction: a declaration that is a fiction is a
@@ -1517,6 +1529,25 @@ mod tests {
             &[0],
         );
         assert!(set_exposure(HorizonBase::Void, "pool/p", &[&all]).is_empty());
+    }
+
+    /// An unanswered outside is a report (`DW0885`, spec-0151 §7) and seats the
+    /// set when no intent is declared; two walk planes are a refusal on every
+    /// base that asks. `delvec prefab seating` decides its verdict by this.
+    #[test]
+    fn an_unanswered_outside_reports_and_two_walk_planes_refuse() {
+        let open = room(true, &[], &[0]);
+        let r = set_exposure(HorizonBase::Void, "pool/p", &[&open]);
+        assert!(!r.is_empty());
+        assert!(r.iter().all(|r| !r.refuses()), "{r:?}");
+        let declared = [
+            ("prefab/a".to_string(), Some(1)),
+            ("prefab/b".to_string(), Some(4)),
+        ];
+        let SetPlane::Refused(rs) = set_walk_plane(HorizonBase::Ocean, "pool/p", &declared) else {
+            panic!("two walk planes on an ocean are refused");
+        };
+        assert!(!rs.is_empty() && rs.iter().all(Reason::refuses), "{rs:?}");
     }
 
     /// The sea buries what stands under it, at the height the base seats the

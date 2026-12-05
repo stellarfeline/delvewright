@@ -3185,8 +3185,12 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   use. All of them run `compiler::seating`, the implementation the compiler's own
   validation and its origin derivation run, so a library can never be seatable
   according to the tool and refused by the build.
-  That includes the exposure question `DW0885` asks at build (`DW0886`'s
-  *outside unanswered* shape, below). `tools/ci/check-seating-agrees.py` is where
+  That includes the exposure question `DW0885` asks at build (the
+  *outside unanswered* shape), raised under `DW0885` and so a `report` under
+  `world-seamless`: each reason carries its code's kind, and under `--json` its
+  `kind`, `intent` and `outcome`; a reason that reports is listed and leaves
+  the pool seatable, since a library declares no intent, and a campaign that
+  declares `world-seamless` is refused under it by the build. `tools/ci/check-seating-agrees.py` is where
   that sentence is a check: it enumerates every pool of a library against every
   base the schema declares, compares the command's verdict with `analyze` and,
   for a seatable pool, with the build's exposure check, and perturbs toward the
