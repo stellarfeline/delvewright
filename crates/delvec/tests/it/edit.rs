@@ -1475,7 +1475,7 @@ fn scatter_on_non_soil_is_refused_dw1002() {
 /// refused by the support rule, never by the registry.
 #[test]
 fn a_block_with_no_item_form_is_placed_and_judged_by_dw1002() {
-    let dir = edits_copy("edits-flora");
+    let dir = edits_copy("edits-wall-torch");
     set_batches(
         &dir,
         serde_json::json!([{
