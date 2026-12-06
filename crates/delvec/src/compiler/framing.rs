@@ -279,6 +279,68 @@ impl VoxelGrid {
     pub fn block_kinds(&self) -> usize {
         self.palette.len() - 1
     }
+
+    /// **The grid with `cells` rewritten in place** — each cell to its
+    /// block, or out of the map where `None` — answering every question the
+    /// sight rule asks (whether a cell holds a block, and whether that block
+    /// hides) as [`VoxelGrid::build`] answers it of the rewritten map, so
+    /// long as the occupied bounds stay where they are (spec-0152 §8). Returns
+    /// what [`VoxelGrid::restore`] puts back, or `None`, the grid untouched,
+    /// where a cell would move the bounds: a block outside them, or a cell
+    /// taken out on one of their faces. A block a rewrite brings is added to
+    /// the palette; [`VoxelGrid::block_kinds`] counts it while the grid is
+    /// rewritten.
+    pub fn rewrite(&mut self, cells: &[([i32; 3], Option<&str>)]) -> Option<Vec<([i32; 3], u16)>> {
+        let (lo, hi) = self.bounds?;
+        for (c, b) in cells {
+            let outside = (0..3).any(|a| c[a] < lo[a] || c[a] > hi[a]);
+            let on_face = (0..3).any(|a| c[a] == lo[a] || c[a] == hi[a]);
+            if (b.is_some() && outside) || (b.is_none() && on_face) {
+                return None;
+            }
+        }
+        let mut ids: BTreeMap<String, u16> = self
+            .palette
+            .iter()
+            .enumerate()
+            .skip(1)
+            .map(|(i, n)| (n.clone(), i as u16))
+            .collect();
+        let mut undo = Vec::with_capacity(cells.len());
+        for (c, b) in cells {
+            let id = match b {
+                None => 0,
+                Some(name) => match ids.get(*name) {
+                    Some(i) => *i,
+                    None => {
+                        let i = self.palette.len() as u16;
+                        self.palette.push((*name).to_string());
+                        self.hides.push(delvewright_dsl::blockshape::hides(name));
+                        ids.insert((*name).to_string(), i);
+                        i
+                    }
+                },
+            };
+            let (ci, oi) = self
+                .slot(*c)
+                .expect("a cell inside the bounds is inside the chunk box");
+            let chunk = self.chunks[ci].get_or_insert_with(|| Box::new([0u16; CHUNK_CELLS]));
+            undo.push((*c, chunk[oi]));
+            chunk[oi] = id;
+        }
+        Some(undo)
+    }
+
+    /// Put back the cells a [`VoxelGrid::rewrite`] rewrote.
+    pub fn restore(&mut self, undo: Vec<([i32; 3], u16)>) {
+        for (c, id) in undo.into_iter().rev() {
+            if let Some((ci, oi)) = self.slot(c)
+                && let Some(chunk) = self.chunks[ci].as_mut()
+            {
+                chunk[oi] = id;
+            }
+        }
+    }
 }
 
 /// One ray intersection. Private to this module: a ray walk is a building
@@ -1339,6 +1401,98 @@ mod tests {
         let mut m = BTreeMap::new();
         m.insert([0, 0, 0], name.to_string());
         VoxelGrid::build(&crate::compiler::blockstate::interned(m.clone()))
+    }
+
+    /// **A grid rewritten in place answers as the grid built from the
+    /// rewritten map** (spec-0152 §8, the review worlds' sight grid): over a
+    /// generated map — stone, glass, leaves, an explicit air block — and
+    /// generated rewrites inside its bounds (a block changed, a block added,
+    /// a block taken out, a block of a kind the grid has not seen), every cell
+    /// of the bounds and a ring around them holds a block and hides exactly
+    /// as in [`VoxelGrid::build`] of the rewritten map, with the same bounds;
+    /// restored, it answers as before. A rewrite that would move the bounds
+    /// is refused, the grid untouched. Red on any cell.
+    #[test]
+    fn a_rewritten_grid_answers_as_the_grid_built_from_the_rewritten_map() {
+        let mut seed = 0x0bad_5eed_1234_4321u64;
+        let mut next = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let names = [
+            "minecraft:stone",
+            "minecraft:glass",
+            "minecraft:oak_leaves",
+            "minecraft:air",
+        ];
+        let (lo, hi) = ([-20, 0, -9], [37, 30, 25]);
+        let mut m: BTreeMap<[i32; 3], String> = BTreeMap::new();
+        m.insert(lo, names[0].to_string());
+        m.insert(hi, names[0].to_string());
+        for _ in 0..3_000 {
+            let c = std::array::from_fn(|a| lo[a] + next((hi[a] - lo[a] + 1) as u64) as i32);
+            m.insert(c, names[next(4) as usize].to_string());
+        }
+        let answers = |g: &VoxelGrid| -> Vec<(bool, bool)> {
+            let mut out = Vec::new();
+            for x in lo[0] - 2..=hi[0] + 2 {
+                for y in lo[1] - 2..=hi[1] + 2 {
+                    for z in lo[2] - 2..=hi[2] + 2 {
+                        let c = [x, y, z];
+                        out.push((g.solid(c), g.hides[g.at(c) as usize]));
+                    }
+                }
+            }
+            out
+        };
+        let mut grid = VoxelGrid::build(&crate::compiler::blockstate::interned(m.clone()));
+        let before = answers(&grid);
+        let (mut rewritten, mut rounds) = (0usize, 0usize);
+        for round in 0..6 {
+            let mut cells: BTreeMap<[i32; 3], Option<String>> = BTreeMap::new();
+            for _ in 0..400 {
+                let c: [i32; 3] =
+                    std::array::from_fn(|a| lo[a] + 1 + next((hi[a] - lo[a] - 1) as u64) as i32);
+                let b = match next(5) {
+                    0 => None,
+                    1 => Some(format!("minecraft:new_block_{round}")),
+                    k => Some(names[k as usize % 4].to_string()),
+                };
+                cells.insert(c, b);
+            }
+            let mut after = m.clone();
+            for (c, b) in &cells {
+                match b {
+                    Some(b) => after.insert(*c, b.clone()),
+                    None => after.remove(c),
+                };
+            }
+            let list: Vec<([i32; 3], Option<&str>)> =
+                cells.iter().map(|(c, b)| (*c, b.as_deref())).collect();
+            let undo = grid.rewrite(&list).expect("a rewrite inside the bounds");
+            let built = VoxelGrid::build(&crate::compiler::blockstate::interned(after));
+            assert_eq!(grid.bounds(), built.bounds(), "round {round}: bounds");
+            assert!(
+                answers(&grid) == answers(&built),
+                "round {round}: a cell answers otherwise"
+            );
+            grid.restore(undo);
+            assert!(answers(&grid) == before, "round {round}: restored");
+            rewritten += list.len();
+            rounds += 1;
+        }
+        // A block outside the bounds, or a cell taken out on their face, is
+        // refused and moves nothing.
+        assert!(
+            grid.rewrite(&[([hi[0] + 1, 0, 0], Some(names[0]))])
+                .is_none()
+        );
+        assert!(grid.rewrite(&[(lo, None)]).is_none());
+        assert!(answers(&grid) == before, "a refused rewrite moved the grid");
+        eprintln!("rewritten grid: {rewritten} cell(s) over {rounds} round(s)");
+        assert!(rewritten > 1_000, "the rounds bind nothing");
     }
 
     #[test]
