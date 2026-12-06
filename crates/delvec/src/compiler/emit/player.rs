@@ -209,24 +209,19 @@ pub(super) struct Emitted {
 /// overlay, the server's files, the resource pack and its note, from the
 /// campaign and the derivations alone.
 ///
+/// Returns what emission tells the checks, and the player tree's packs as
+/// the chain measure read them when it declared the delve's quota
+/// (spec-0152 §9).
+///
 /// # Errors
 /// `DW0361`, when two emitters write one path with different bytes.
 pub(super) fn emit_player(
     tree: &mut PlayerTree,
     d: &ForEmission<'_, '_>,
-) -> Result<Emitted, BuildFailure> {
+) -> Result<(Emitted, Vec<crate::compiler::chain::PackRead>), BuildFailure> {
     let plan = d.plan;
     let ns = &plan.namespace;
-    tree.put_json(
-        "datapack/pack.mcmeta",
-        &json!({
-            "pack": {
-                "description": format!("Delvewright delve: {ns}"),
-                "min_format": PACK_FORMAT,
-                "max_format": PACK_FORMAT,
-            }
-        }),
-    );
+    tree.put_json("datapack/pack.mcmeta", &datapack_meta(ns));
     tree.put_json(
         "datapack/data/minecraft/tags/function/load.json",
         &json!({ "values": [format!("{ns}:load")] }),
@@ -411,7 +406,7 @@ pub(super) fn emit_player(
     // `load` measures past the game's default quota, the delve's `load`
     // states the one it needs (`crate::compiler::chain`). The PackTest pack
     // states its own (spec-0151 §2).
-    out.write_with(|t| crate::compiler::chain::declare_over(t, d.populations));
+    let chains = out.write_with(|t| crate::compiler::chain::declare_over(t, d.populations));
     // ---- NPC-skin resource pack (spec-0009) and its note ----
     let resource_pack = if d.skins.is_empty() && d.resource.extra_assets.is_empty() {
         None
@@ -437,12 +432,26 @@ pub(super) fn emit_player(
         Some((sha1, overrides))
     };
     crate::compiler::notes::mark("player tree written");
-    Ok(Emitted {
-        functions,
-        ledger,
-        placing_lines,
-        resource_pack,
-        authored_written,
+    Ok((
+        Emitted {
+            functions,
+            ledger,
+            placing_lines,
+            resource_pack,
+            authored_written,
+        },
+        chains,
+    ))
+}
+
+/// The delve's datapack's `pack.mcmeta`, for the name space `ns`.
+pub(super) fn datapack_meta(ns: &str) -> serde_json::Value {
+    json!({
+        "pack": {
+            "description": format!("Delvewright delve: {ns}"),
+            "min_format": PACK_FORMAT,
+            "max_format": PACK_FORMAT,
+        }
     })
 }
 

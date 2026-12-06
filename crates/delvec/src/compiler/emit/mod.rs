@@ -1087,6 +1087,7 @@ fn emit_judged(
     // spec-0104 §6–§8: the compass, the journal and the highlights, derived once
     // over the assembled world every emitter here reads.
     crate::compiler::notes::mark("datapack emission + guidance: start");
+    crate::compiler::chain::reset_derivations();
     let guide = guidance::guide(plan, &assembled.blocks, &owned_holders, &world);
     bench.run(&E_MUSIC, after())?;
     // ---- the conditions (spec-0145 §3) ----
@@ -1100,7 +1101,7 @@ fn emit_judged(
     let authored_files = crate::compiler::authored::content::expansions(plan, input_bytes);
     let populations = actor::tag_populations_of(plan);
     let mut player_tree = PlayerTree::new();
-    let emitted = player::emit_player(
+    let (emitted, player_chains) = player::emit_player(
         &mut player_tree,
         &player::ForEmission {
             plan,
@@ -1165,6 +1166,7 @@ fn emit_judged(
             .with(SPACE_LINES, &space_lines)
             .with(PLACED, &placed)
             .with(EMITTED, &emitted)
+            .with(PLAYER_CHAINS, &player_chains)
             .with(INPUTS, input_bytes)
             .with(TREE, tree)
             .with(HOLDERS, &owned_holders)
@@ -1208,7 +1210,10 @@ fn emit_judged(
     bench.run(&E_LEDGERS, fin())?;
     bench.run(&E_SIGNAL_COVERAGE, fin())?;
     bench.run(&E_WORLD_WRITES, fin())?;
+    bench.run(&E_PLAY_RECORD, fin())?;
     bench.run(&E_PLAYS, fin())?;
+    // spec-0152 §9: each pack the chain measure read, and how often.
+    crate::note!("{}", crate::compiler::chain::measure_line());
     bench.run(&E_UNTRANSLATED, fin())?;
 
     // ---- the index of both trees, written last ----

@@ -66,6 +66,7 @@ const TWO_TIERS: &[(&str, &[&str], &str, &str)] = &[
         &[
             "tree/branch-artifacts",
             "tree/branch-paths",
+            "tree/play-record",
             "tree/plays",
             "world/exported-paths",
         ],
