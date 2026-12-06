@@ -793,6 +793,10 @@ struct Placed {
     sources: CellSet,
     lava: CellSet,
     bounds: ([i32; 3], [i32; 3]),
+    /// The cells the placed world floods by itself (`assembled::flood` of
+    /// its barriers and sources), taken once when a pass first asks.
+    #[serde(skip)]
+    flooded: std::sync::OnceLock<BTreeSet<[i32; 3]>>,
 }
 
 impl Placed {
@@ -822,7 +826,14 @@ impl Placed {
             sources: sources.finish(),
             lava: lava.finish(),
             bounds: (lo, hi),
+            flooded: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The cells the placed world floods by itself.
+    fn flooded(&self) -> &BTreeSet<[i32; 3]> {
+        self.flooded
+            .get_or_init(|| crate::compiler::assembled::flood(&self.barriers, &self.sources))
     }
 }
 
@@ -886,7 +897,7 @@ fn flows(placed: &Placed, writes: &[Write], out: &mut Vec<Derived>) {
         }
     }
     let (water, lava) = (water.finish(), lava.finish());
-    let before = crate::compiler::assembled::flood(&placed.barriers, &placed.sources);
+    let before = placed.flooded();
     let mut reached: Vec<([i32; 3], &str)> = Vec::new();
     for c in crate::compiler::assembled::flood(&barriers, &water) {
         reached.push((c, "minecraft:water"));
@@ -1077,8 +1088,10 @@ fn member_places(
     }
     let mut water: BTreeSet<[i32; 3]> = BTreeSet::new();
     water.extend(
-        crate::compiler::assembled::flood(&placed.barriers, &placed.sources)
-            .into_iter()
+        placed
+            .flooded()
+            .iter()
+            .copied()
             .filter(|c| !placed.lava.contains(c)),
     );
     for w in writes {
