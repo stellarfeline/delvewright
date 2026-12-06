@@ -407,17 +407,71 @@ fn e_gravity(r: &Reads, _s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// One laid edit batch, judged (spec-0017).
+/// One laid edit batch, judged (spec-0017): what it wrote, for every batch,
+/// and the world it leaves where a body can stand in that world — after a
+/// batch applied by an effect (spec-0152 §6). The world the batches applied
+/// at build leave is the built world, which the checks of the final world
+/// judge ([`EDIT_WORLD_CODES`]).
 fn e_edit_batch(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
-    crate::compiler::edit::judge_batch(
-        r.plan_erased(),
-        r.get(EDIT_WORLD),
-        r.get(EDIT_LAID),
-        &mut warnings,
-    )?;
+    let (plan, world, laid) = (r.plan_erased(), r.get(EDIT_WORLD), r.get(EDIT_LAID));
+    if judges_world(laid) {
+        crate::compiler::edit::judge_batch(plan, world, laid, &mut warnings)?;
+    } else {
+        crate::compiler::edit::judge_written(plan, world, laid, &mut warnings)?;
+    }
     s.warn_all(warnings);
     Ok(())
+}
+
+/// **The codes `build/edit-batch` raises over the world after a batch, each
+/// with the check of the final world that lists it** (spec-0152 §6): the
+/// built world is the world the last batch applied at build leaves, and the
+/// check named judges it. A code with no such check (`None`) keeps its
+/// judgement after every batch. Held to both `codes` lists by
+/// `the_edit_batch_table_is_held_to_both_codes_lists`.
+pub(super) static EDIT_WORLD_CODES: &[(&str, Option<&Check>)] = &[
+    ("DW0210", Some(&E_RELIGHT)),
+    ("DW0211", Some(&E_RELIGHT)),
+    ("DW0311", Some(&super::routes::W_ROUTE)),
+    ("DW0315", Some(&super::routes::W_CHECKPOINTS)),
+    ("DW0316", Some(&super::routes::W_CHECKPOINTS)),
+    ("DW0317", Some(&super::routes::W_ROUTE)),
+    ("DW0318", Some(&super::routes::W_FLUID)),
+    ("DW0322", Some(&super::routes::W_BOUNDARY)),
+    ("DW0510", Some(&super::routes::W_ROUTE)),
+    ("DW0546", Some(&super::routes::W_ROUTE)),
+    ("DW0891", Some(&super::routes::W_DANGER)),
+    ("DW0932", Some(&super::routes::W_ROUTE)),
+    ("DW0943", Some(&super::routes::W_BLIND)),
+    ("DW0945", Some(&super::routes::W_LOOP)),
+    ("DW0946", Some(&super::routes::W_LOOP)),
+    ("DW0947", Some(&super::routes::W_LOOP)),
+    ("DW0948", Some(&super::routes::W_LOOP)),
+    ("DW0991", Some(&super::routes::W_ROUTE)),
+    ("DW1041", Some(&super::routes::W_JUMPS)),
+    ("DW1042", Some(&E_RELIGHT)),
+    ("DW1097", Some(&super::routes::W_ROUTE)),
+    ("DW1098", Some(&super::routes::W_ROUTE)),
+    ("DW1099", Some(&super::routes::W_ROUTE)),
+];
+
+/// **Whether `build/edit-batch` judges the world `laid` leaves** (spec-0152
+/// §6): after a batch applied by an effect, which makes a world a body
+/// stands in; after a batch applied at build only while a world code has no
+/// check of the final world to judge it.
+pub(crate) fn judges_world(laid: &crate::compiler::edit::Laid) -> bool {
+    laid.applied == delvewright_dsl::EditApplied::ByEffect
+        || EDIT_WORLD_CODES.iter().any(|(_, by)| by.is_none())
+}
+
+/// **Whether a refusal under `code` is one a batch applied at build may be
+/// named for** (spec-0152 §6): a world code of `build/edit-batch` that a
+/// check of the final world judges in its stead.
+pub(crate) fn names_a_batch(code: delvewright_dsl::DwCode) -> bool {
+    EDIT_WORLD_CODES
+        .iter()
+        .any(|(c, by)| *c == code.id() && by.is_some())
 }
 
 /// The build's cost, written as a ledger that holds nothing measured

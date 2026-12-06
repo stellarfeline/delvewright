@@ -385,13 +385,29 @@ pub fn has_edits(campaign: &delvewright_dsl::Campaign) -> bool {
         .is_some_and(|e| !e.content.batches.is_empty())
 }
 
+/// Whether the campaign's edit script has a batch applied at build
+/// (spec-0134 §6): one whose world is the built world's making.
+pub fn has_built_batch(campaign: &delvewright_dsl::Campaign) -> bool {
+    campaign.world_edits.as_ref().is_some_and(|e| {
+        e.content
+            .batches
+            .iter()
+            .any(|b| b.applied == delvewright_dsl::EditApplied::AtBuild)
+    })
+}
+
 /// Replay the campaign's edit script over the assembled world, judging every
-/// batch as it is laid ([`judge_batch`]). Returns `None` when the campaign has
-/// no (non-empty) edit script — callers then take the unmodified legacy path.
-/// See the module docs for the per-batch invariants. The derivation and the
-/// check composed, for a caller with no bench (`delvec edit --check`, tests);
-/// `delvec build` drives the [`Replay`] itself and judges each batch on its
-/// bench.
+/// batch as it is laid, by the rule `build/edit-batch` judges by (spec-0152
+/// §6): what each batch wrote ([`judge_written`]), and the world a batch
+/// applied by an effect leaves ([`judge_batch`]). The built world, which the
+/// build's checks of the final world judge, is judged here in the world the
+/// last batch applied at build leaves, and a refusal of it names the first
+/// batch whose world the ground's judgement refuses
+/// ([`first_refused_batch`]). Returns `None` when the campaign has no
+/// (non-empty) edit script — callers then take the unmodified legacy path.
+/// The derivation and the check composed, for a caller with no bench
+/// (`delvec edit --check`, tests); `delvec build` drives the [`Replay`]
+/// itself and judges each batch on its bench.
 pub fn replay(
     plan: &Plan,
     prefabs: &crate::compiler::registry::PrefabRegistry,
@@ -400,9 +416,26 @@ pub fn replay(
     let Some(mut r) = Replay::start(plan, prefabs, structures, &mut None) else {
         return Ok(None);
     };
+    let built = r
+        .batches
+        .iter()
+        .rposition(|b| b.applied == delvewright_dsl::EditApplied::AtBuild);
     let mut warnings = Vec::new();
     while r.lay_next()? {
-        judge_batch(plan, r.world(), r.laid(), &mut warnings)?;
+        let last_built = built == Some(r.next - 1);
+        if crate::compiler::emit::judges_world(r.laid()) {
+            judge_batch(plan, r.world(), r.laid(), &mut warnings)?;
+        } else if last_built {
+            judge_batch(plan, r.world(), r.laid(), &mut warnings).map_err(|f| {
+                if crate::compiler::emit::names_a_batch(f.code) {
+                    first_refused_batch(plan, plan, prefabs, structures, None).unwrap_or(f)
+                } else {
+                    f
+                }
+            })?;
+        } else {
+            judge_written(plan, r.world(), r.laid(), &mut warnings)?;
+        }
         r.close_batch();
     }
     let mut done = r.finish();
@@ -436,6 +469,10 @@ pub fn replay_view(
 pub struct Laid {
     /// The batch id.
     pub id: String,
+    /// When the batch is applied: into the built world, or by an effect
+    /// (spec-0134 §6). Which of the two decides whether the world it leaves
+    /// is judged (spec-0152 §6).
+    pub applied: delvewright_dsl::EditApplied,
     /// The world before the batch.
     pub before: Assembled,
     /// Every cell the batch wrote, cell → block.
@@ -740,6 +777,7 @@ impl<'p, 'c> Replay<'p, 'c> {
         }
         self.laid = Some(Laid {
             id: bid.to_string(),
+            applied: batch.applied,
             before,
             writes: batch_writes,
             lost,
@@ -800,11 +838,12 @@ impl<'p, 'c> Replay<'p, 'c> {
     }
 }
 
-/// **The check of one laid batch** (spec-0017): gravity (`DW0313`), each
-/// placement verb's delivery (`DW0864`/`DW1191`), trap-hardware integrity,
-/// relight re-entry, walkability, boundary safety (each failure names the
-/// batch), support validity (`DW0354`/`DW1180`) and the gate regions a batch
-/// writes into (`DW0353`). Advisories go to `warnings`.
+/// **The check of one laid batch, whole** (spec-0017): what the batch wrote
+/// ([`judge_written`]) and the world it leaves — relight re-entry,
+/// walkability, boundary safety, each failure naming the batch — in the
+/// order the ground judged them. `build/edit-batch` judges a batch applied by
+/// an effect by it; [`first_refused_batch`] walks the batches applied at
+/// build with it (spec-0152 §6). Advisories go to `warnings`.
 ///
 /// # Errors
 /// The first refusal, naming the batch.
@@ -813,6 +852,37 @@ pub fn judge_batch(
     world: &Assembled,
     laid: &Laid,
     warnings: &mut Vec<Diagnostic>,
+) -> Result<(), Failure> {
+    judge(plan, world, laid, warnings, true)
+}
+
+/// **What one laid batch wrote, judged** (spec-0017; spec-0152 §6): gravity
+/// (`DW0313`), each placement verb's delivery (`DW0864`/`DW1191`), a write
+/// onto a trap's hardware (`DW0352`), support validity (`DW0354`/`DW1180`)
+/// and the gate regions a batch writes into (`DW0353`) — each read off the
+/// batch's writes and the cells round them, never off the whole world. What
+/// `build/edit-batch` judges of a batch applied at build. Advisories go to
+/// `warnings`.
+///
+/// # Errors
+/// The first refusal, naming the batch.
+pub fn judge_written(
+    plan: &Plan,
+    world: &Assembled,
+    laid: &Laid,
+    warnings: &mut Vec<Diagnostic>,
+) -> Result<(), Failure> {
+    judge(plan, world, laid, warnings, false)
+}
+
+/// [`judge_batch`] (`whole`) or [`judge_written`]: one sequence, so the
+/// written half is judged in the same order by both.
+fn judge(
+    plan: &Plan,
+    world: &Assembled,
+    laid: &Laid,
+    warnings: &mut Vec<Diagnostic>,
+    whole: bool,
 ) -> Result<(), Failure> {
     let bid = laid.id.as_str();
     for (ei, verb, d) in &laid.deliveries {
@@ -830,7 +900,13 @@ pub fn judge_batch(
             ),
         });
     }
-    check_batch_invariants(plan, world, Some(&laid.before), bid, &laid.writes)?;
+    // Trap-hardware integrity first: it is a *structural* clash the geometry
+    // proofs below can never see (they model walkability and light, not
+    // whether a dispenser is still a dispenser).
+    check_trap_hardware(plan, bid, &laid.writes)?;
+    if whole {
+        check_batch_invariants(plan, world, Some(&laid.before), bid)?;
+    }
     check_support(
         world,
         bid,
@@ -842,6 +918,39 @@ pub fn judge_batch(
     Ok(())
 }
 
+/// **The first batch applied at build whose world the ground's judgement
+/// refuses** (spec-0152 §6): the replay laid again over `pristine` (or a
+/// fresh assembly), each batch applied at build judged whole
+/// ([`judge_batch`]) in the world it leaves, and the first refusal, in the
+/// words the ground printed it in. The batches applied at build are judged
+/// by a build in the world the last of them leaves; this walk is what names
+/// the batch when that world is refused, and runs only then. `lay` is the
+/// plan the replay was laid by and `judged` the one its batches were judged
+/// by. `None` when no such batch's world is refused.
+pub fn first_refused_batch(
+    lay: &Plan,
+    judged: &Plan,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    structures: &BTreeMap<String, Vec<u8>>,
+    pristine: Option<Assembled>,
+) -> Option<Failure> {
+    let mut pristine = pristine;
+    let mut r = Replay::start(lay, prefabs, structures, &mut pristine)?;
+    loop {
+        match r.lay_next() {
+            Ok(true) => {}
+            Ok(false) => return None,
+            Err(f) => return Some(f),
+        }
+        if r.laid().applied == delvewright_dsl::EditApplied::AtBuild
+            && let Err(f) = judge_batch(judged, r.world(), r.laid(), &mut Vec::new())
+        {
+            return Some(f);
+        }
+        r.close_batch();
+    }
+}
+
 /// Re-prove the post-edit invariants over the current assembled world, naming
 /// `bid` in any failure. Mirrors the final build's pass order: relight first
 /// (its fixtures join the nav world, classified by the collision table), then
@@ -851,12 +960,7 @@ fn check_batch_invariants(
     assembled: &Assembled,
     before: Option<&Assembled>,
     bid: &str,
-    batch_writes: &BTreeMap<[i32; 3], String>,
 ) -> Result<(), Failure> {
-    // Trap-hardware integrity first: it is a *structural* clash the geometry
-    // proofs below can never see (they model walkability and light, not whether
-    // a dispenser is still a dispenser).
-    check_trap_hardware(plan, bid, batch_writes)?;
     // The world the final build's proofs judge (`Assembled::judged_within`,
     // the boundary's playable region grown by its margin), here as there:
     // ground past it is placed and judged by nothing, and a re-check over the

@@ -1475,7 +1475,7 @@ fn scatter_on_non_soil_is_refused_dw1002() {
 /// refused by the support rule, never by the registry.
 #[test]
 fn a_block_with_no_item_form_is_placed_and_judged_by_dw1002() {
-    let dir = edits_copy("edits-flora");
+    let dir = edits_copy("edits-wall-torch");
     set_batches(
         &dir,
         serde_json::json!([{
@@ -1787,4 +1787,162 @@ fn prefabs_with_a_yaw_invariant_piece() -> PathBuf {
     )
     .expect("write");
     dir
+}
+
+/// A batch that selects `region` in `prefab/hello-room`'s own frame over
+/// `min..=max` and does `verb` to it.
+fn box_batch(id: &str, min: [i32; 3], max: [i32; 3], verb: serde_json::Value) -> serde_json::Value {
+    let mut verb = verb;
+    verb["region"] = "region/box".into();
+    serde_json::json!({
+        "id": id,
+        "area": "area/keep",
+        "edits": [
+            { "verb": "select", "name": "region/box", "shape": {
+                "kind": "box",
+                "frame": { "kind": "piece-local", "piece": 0, "prefab": "prefab/hello-room" },
+                "min": min, "max": max
+            }},
+            verb
+        ]
+    })
+}
+
+/// The breach `edit_breaching_the_outer_wall_is_dw0322` carves.
+fn breach(id: &str) -> serde_json::Value {
+    box_batch(
+        id,
+        [4, 1, 0],
+        [6, 2, 0],
+        serde_json::json!({ "verb": "carve" }),
+    )
+}
+
+/// The ground's judgement of the copy at `dir`: its replay walked with every
+/// batch applied at build judged whole, and the first refusal
+/// (`edit::first_refused_batch`).
+fn grounds_refusal(dir: &Path) -> Option<delvec::compiler::failure::Failure> {
+    use delvec::compiler::load::load_campaign_dir;
+    use delvec::compiler::plan::Plan;
+    use delvec::compiler::registry::PrefabRegistry;
+    let loaded = load_campaign_dir(dir).unwrap();
+    let c = delvewright_dsl::parse_campaign(&loaded.raw).expect("parses");
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let plan = Plan::build(&c, &prefabs).expect("plan builds");
+    let mut structures = BTreeMap::new();
+    for area in &plan.areas {
+        for piece in &area.pieces {
+            for t in &piece.templates {
+                let bytes = std::fs::read(common::prefabs_dir().join(&t.structure_file)).unwrap();
+                structures.insert(t.structure_file.clone(), bytes);
+            }
+        }
+    }
+    delvec::compiler::edit::first_refused_batch(&plan, &plan, &prefabs, &structures, None)
+}
+
+/// **The declared loosening of spec-0152 §6**: a batch applied at build that
+/// breaches the outer wall, and a later batch applied at build that mends
+/// it. The ground judged the world after every batch and refused the first
+/// (`DW0322`, naming it); the world after it is one no body stands in, and
+/// the built world — the one the checks of the final world judge — is whole,
+/// so the build admits it.
+#[test]
+fn a_breach_a_later_batch_at_build_mends_builds_where_the_ground_refused_it() {
+    let dir = edits_copy("edits-breach-mended");
+    let mend = box_batch(
+        "batch/mend-wall",
+        [4, 1, 0],
+        [6, 2, 0],
+        serde_json::json!({ "verb": "fill", "recipe": { "blocks": [
+            { "block": "minecraft:stone_bricks", "weight": 2.0 },
+            { "block": "minecraft:mossy_stone_bricks", "weight": 1.0 }
+        ]}}),
+    );
+    set_batches(&dir, serde_json::json!([breach("batch/breach-wall"), mend]));
+    let ground = grounds_refusal(&dir).expect("the ground's judgement refuses the breach");
+    assert_eq!(ground.code.to_string(), "DW0322", "{}", ground.message);
+    assert!(
+        ground
+            .message
+            .starts_with("after world-edits batch `batch/breach-wall`: "),
+        "{}",
+        ground.message
+    );
+    let out = tmp("edits-breach-mended-out");
+    let r = delvec(&[
+        "build",
+        dir.to_str().unwrap(),
+        "-o",
+        out.to_str().unwrap(),
+        "--prefabs",
+        &prefabs_arg(),
+    ]);
+    let err = String::from_utf8_lossy(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "the mended script builds:\n{err}");
+    let line = err
+        .lines()
+        .find(|l| l.starts_with("proofs: "))
+        .unwrap_or_else(|| panic!("the build prints its `proofs:` line:\n{err}"));
+    assert!(
+        line.contains("; 2 edit batch(es) laid, the world judged after 0; "),
+        "the `proofs:` line counts the batches laid and the worlds judged: {line}"
+    );
+}
+
+/// **A second batch applied at build that opens the floor to the void is
+/// refused naming that batch, in the ground's words** (spec-0152 §6): the
+/// world after it is the built world, a check of the final world refuses
+/// it, and the bench walks the replay with the ground's judgement — the
+/// refusal the build prints is the one the ground printed.
+#[test]
+fn a_second_batch_that_opens_a_void_is_refused_naming_it_in_the_grounds_words() {
+    let dir = edits_copy("edits-second-void");
+    let dress = box_batch(
+        "batch/dress-floor",
+        [1, 0, 1],
+        [9, 0, 9],
+        serde_json::json!({ "verb": "replace", "matching": ["minecraft:stone"], "recipe": {
+            "blocks": [
+                { "block": "minecraft:stone", "weight": 3.0 },
+                { "block": "minecraft:cobblestone", "weight": 1.0 }
+            ]
+        }}),
+    );
+    let void = box_batch(
+        "batch/open-void",
+        [4, 0, 4],
+        [6, 0, 6],
+        serde_json::json!({ "verb": "carve" }),
+    );
+    set_batches(&dir, serde_json::json!([dress, void]));
+    let ground = grounds_refusal(&dir).expect("the ground's judgement refuses the void");
+    assert!(
+        ground
+            .message
+            .starts_with("after world-edits batch `batch/open-void`: "),
+        "{}",
+        ground.message
+    );
+    let out = tmp("edits-second-void-out");
+    let r = delvec(&[
+        "build",
+        dir.to_str().unwrap(),
+        "-o",
+        out.to_str().unwrap(),
+        "--prefabs",
+        &prefabs_arg(),
+    ]);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&r.stdout),
+        String::from_utf8_lossy(&r.stderr)
+    );
+    assert_eq!(r.status.code(), Some(3), "build-tier refusal:\n{said}");
+    assert!(
+        said.contains(&format!("{}", ground.code)) && said.contains(&ground.message),
+        "the build's refusal is the ground's ({}: {}):\n{said}",
+        ground.code,
+        ground.message
+    );
 }
