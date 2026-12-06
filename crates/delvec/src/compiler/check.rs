@@ -686,12 +686,12 @@ impl<'f, 'c> Reads<'f, 'c> {
             return print();
         };
         if varies {
-            return print();
+            return timed_print(name, print);
         }
         if let Some(p) = lent.prints.borrow().get(name).copied() {
             return p;
         }
-        let p = print();
+        let p = timed_print(name, print);
         lent.prints.borrow_mut().insert(name, p);
         p
     }
@@ -943,6 +943,19 @@ impl<'f, 'c> Reads<'f, 'c> {
     pub fn asked(&self) -> Vec<String> {
         self.asked.borrow().iter().map(|r| r.id.clone()).collect()
     }
+}
+
+/// **A fact's fingerprint, timed** (spec-0152 §3): the phase log gains one
+/// line a fingerprint that takes over 100 ms, `fact <id> fingerprinted in N
+/// ms`.
+fn timed_print(name: &str, print: impl Fn() -> Print) -> Print {
+    let started = std::time::Instant::now();
+    let p = print();
+    let ms = started.elapsed().as_millis();
+    if ms > 100 {
+        crate::compiler::notes::mark(&format!("fact {name} fingerprinted in {ms} ms"));
+    }
+    p
 }
 
 impl Default for Reads<'_, '_> {
