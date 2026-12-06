@@ -853,7 +853,7 @@ pub fn judge_batch(
     laid: &Laid,
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<(), Failure> {
-    judge(plan, world, laid, warnings, true)
+    judge_laid(plan, world, laid, warnings, true)
 }
 
 /// **What one laid batch wrote, judged** (spec-0017; spec-0152 §6): gravity
@@ -872,12 +872,12 @@ pub fn judge_written(
     laid: &Laid,
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<(), Failure> {
-    judge(plan, world, laid, warnings, false)
+    judge_laid(plan, world, laid, warnings, false)
 }
 
 /// [`judge_batch`] (`whole`) or [`judge_written`]: one sequence, so the
 /// written half is judged in the same order by both.
-fn judge(
+fn judge_laid(
     plan: &Plan,
     world: &Assembled,
     laid: &Laid,

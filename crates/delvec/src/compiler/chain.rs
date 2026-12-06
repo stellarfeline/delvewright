@@ -1125,8 +1125,10 @@ pub fn derivations() -> (BTreeMap<String, usize>, usize) {
         .clone()
 }
 
-/// **The `chain measure:` line a build prints** (spec-0152 §9): how many
-/// times each pack's read was derived, one a pack.
+/// **The `chain measure:` clause that ends a build's `proofs:` line**
+/// (spec-0152 §9): how many times each pack's read was derived in this
+/// build, one a pack. A pack whose readers were all kept is not derived,
+/// and is not counted, as a kept check is not counted as ran.
 pub fn measure_line() -> String {
     let (packs, reread) = derivations();
     let n: usize = packs.values().sum();
@@ -2055,7 +2057,7 @@ pub fn check(
     out: &BuildOutput,
     authored: &crate::compiler::finished::Authored,
 ) -> Result<ChainLedger, ChainRefusal> {
-    judge(measure(out), authored, || std::borrow::Cow::Borrowed(out))
+    judge_ledger(measure(out), authored, || std::borrow::Cow::Borrowed(out))
 }
 
 /// **Judge a measure** (`DW0984`): [`check`] over a measure already composed
@@ -2064,7 +2066,7 @@ pub fn check(
 ///
 /// # Errors
 /// The first refused function, an authored one first.
-pub fn judge<'t>(
+pub fn judge_ledger<'t>(
     ledger: ChainLedger,
     authored: &crate::compiler::finished::Authored,
     tree: impl FnOnce() -> std::borrow::Cow<'t, BuildOutput>,

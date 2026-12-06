@@ -1985,7 +1985,7 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         .chain(trials.iter())
         .collect();
     let judged = chain::measure_reads(&reads, &declared);
-    chain::judge(judged, authored, || {
+    chain::judge_ledger(judged, authored, || {
         let mut view: BuildOutput = r.player().clone();
         view.extend(s.proving().iter().map(|(k, v)| (k.clone(), v.clone())));
         view.extend(files.iter().map(|(k, v)| (k.clone(), v.clone())));

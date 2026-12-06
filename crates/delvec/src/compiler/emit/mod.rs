@@ -1212,8 +1212,6 @@ fn emit_judged(
     bench.run(&E_WORLD_WRITES, fin())?;
     bench.run(&E_PLAY_RECORD, fin())?;
     bench.run(&E_PLAYS, fin())?;
-    // spec-0152 §9: each pack the chain measure read, and how often.
-    crate::note!("{}", crate::compiler::chain::measure_line());
     bench.run(&E_UNTRANSLATED, fin())?;
 
     // ---- the index of both trees, written last ----
