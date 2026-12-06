@@ -254,7 +254,12 @@ fn removes(line: &str, tag: &str) -> bool {
 fn unkept(tag: &str, body: &[&str]) -> Option<String> {
     let quoted = format!("\"{tag}\"");
     for (i, line) in body.iter().enumerate() {
-        if line.starts_with('$') && line.contains(tag) {
+        // Every reason below needs the line to name the tag: a token is the
+        // line's own text, so a line without it is passed unparsed.
+        if !line.contains(tag) {
+            continue;
+        }
+        if line.starts_with('$') {
             return Some(format!("the macro line `{line}` names it"));
         }
         let parses = CommandTree::pinned().parse_line(line).unwrap_or_default();
@@ -934,9 +939,9 @@ pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
 /// [`measure`] over the populations `declared` states, rather than the ledger
 /// a tree carries: the measure of the player tree, which carries none.
 pub fn measure_with(out: &BuildOutput, declared: &Populations) -> ChainLedger {
-    let mut l = measured(out, PARTY, populations_of(out, declared));
-    l.solo_longest = longest(&measured(out, 1, populations_of(out, declared)).chains)
-        .map(|(f, n)| (f.to_string(), n));
+    let pops = populations_of(out, declared);
+    let mut l = measured(out, PARTY, pops.clone());
+    l.solo_longest = longest(&measured(out, 1, pops).chains).map(|(f, n)| (f.to_string(), n));
     l
 }
 
