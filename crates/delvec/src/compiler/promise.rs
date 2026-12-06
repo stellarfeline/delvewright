@@ -82,7 +82,7 @@ delvewright_dsl::dw_code! {
     /// `(arming offset − prompt offset) + grace_ticks`, in ticks, on the arming's own
     /// timeline. `needed` is [`READ_LEAD_TICKS`] plus [`READ_TICKS_PER_CHAR`] per
     /// character of that prompt.
-    pub const DW_CLOCK_UNREAD: DwCode = DwCode::new("DW0860", ExitTier::Build);
+    pub const DW_CLOCK_UNREAD: DwCode = DwCode::new("DW0860", ExitTier::Build, Kind::Report(Intent::RulesExplained));
 }
 
 delvewright_dsl::dw_code! {
@@ -96,7 +96,7 @@ delvewright_dsl::dw_code! {
     /// objective activates, whereas an adopted container is — in
     /// [`Objective::Collect::container`]'s own words — *scenery the player has been
     /// walking past since minute one*.
-    pub const DW_ADOPTED_CONTAINER_UNMARKED: DwCode = DwCode::new("DW0861", ExitTier::Build);
+    pub const DW_ADOPTED_CONTAINER_UNMARKED: DwCode = DwCode::new("DW0861", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 delvewright_dsl::dw_code! {
@@ -106,7 +106,7 @@ delvewright_dsl::dw_code! {
     /// An announced objective's hint is the second line of its announcement;
     /// a hidden task's hint is shown on its journal page, under its title, once
     /// it has started (spec-0137 §3). An objective with no title has neither.
-    pub const DW_PROMPT_UNSHOWN: DwCode = DwCode::new("DW0862", ExitTier::Build);
+    pub const DW_PROMPT_UNSHOWN: DwCode = DwCode::new("DW0862", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -130,7 +130,7 @@ delvewright_dsl::dw_code! {
     /// the clue rule (`DW1137`, [`crate::compiler::clue`]) judges it instead.
     ///
     /// Judged at the build, where places and blocks exist (`emit::build`).
-    pub const DW_FIGHT_UNSIGNED: DwCode = DwCode::new("DW0863", ExitTier::Build);
+    pub const DW_FIGHT_UNSIGNED: DwCode = DwCode::new("DW0863", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 delvewright_dsl::dw_code! {
@@ -141,7 +141,7 @@ delvewright_dsl::dw_code! {
     /// the emitter could print, so the declaration binds to nothing. It is refused
     /// rather than ignored because an inert opt-in is the vacuous shape: the author
     /// believes the party is told, and the party is not.
-    pub const DW_ANNOUNCEMENT_EMPTY: DwCode = DwCode::new("DW0961", ExitTier::Build);
+    pub const DW_ANNOUNCEMENT_EMPTY: DwCode = DwCode::new("DW0961", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -151,7 +151,7 @@ delvewright_dsl::dw_code! {
     /// `when` trigger (a place, a plate's cell, an assembly the engine lights
     /// as no one body, or a condition). An inert declaration is refused, never
     /// ignored.
-    pub const DW_HIGHLIGHT_INERT: DwCode = DwCode::new("DW1016", ExitTier::Build);
+    pub const DW_HIGHLIGHT_INERT: DwCode = DwCode::new("DW1016", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -159,7 +159,7 @@ delvewright_dsl::dw_code! {
     /// no `title`, or a resolved `announcement` of `hidden` (spec-0104 §6.6).
     /// The compass would point at a thing the player has no name for, and the
     /// line that names what is followed would have nothing to say.
-    pub const DW_COMPASS_UNTOLD: DwCode = DwCode::new("DW1017", ExitTier::Build);
+    pub const DW_COMPASS_UNTOLD: DwCode = DwCode::new("DW1017", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Ticks allowed for a line to appear and the eye to reach it, before any of it
@@ -233,7 +233,7 @@ fn check_trigger_props(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if t.on.places_prop() {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_TRIGGER_PROP_INERT,
             "quests",
             format!("/content/triggers/{ti}/prop"),
@@ -275,7 +275,7 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
             // a title shows its hint on its journal page once it has started
             // (spec-0137 §3); with no title there is no page to put it on.
             if hint.is_some() && title.is_none() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_PROMPT_UNSHOWN,
                     "quests",
                     format!("{path}/hint"),
@@ -294,7 +294,7 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
 
             // DW0961 — an announcement asked for with nothing to announce.
             if title.is_none() && o.announcement() == Some(delvewright_dsl::Visibility::Shown) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_ANNOUNCEMENT_EMPTY,
                     "quests",
                     format!("{path}/announcement"),
@@ -328,7 +328,7 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
                     (false, false) => None,
                 };
                 if let Some(missing) = missing {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_ADOPTED_CONTAINER_UNMARKED,
                         "quests",
                         path.clone(),
@@ -357,7 +357,7 @@ delvewright_dsl::dw_code! {
     /// a `use`, a `strike` and a `shot` do. The
     /// field would place a block nothing reads, which is refused rather than
     /// ignored.
-    pub const DW_TRIGGER_PROP_INERT: DwCode = DwCode::new("DW0964", ExitTier::Build);
+    pub const DW_TRIGGER_PROP_INERT: DwCode = DwCode::new("DW0964", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------
@@ -375,7 +375,7 @@ pub const SIGHT_BLOCKS: f64 = 64.0;
 const EYE_HEIGHT: f64 = 1.62;
 
 /// What [`check_acts_found`] examined, stated whichever way it went.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActBinding {
     /// Acts judged, counted once per walk they stand on.
     pub acts: usize,
@@ -545,8 +545,9 @@ pub fn unseen(
 pub fn check_acts_found(
     plan: &crate::compiler::plan::Plan,
     world: &crate::compiler::nav::World,
+    walks: &crate::compiler::acts::ActWalks,
 ) -> (ActBinding, Vec<crate::compiler::failure::Failure>) {
-    judge_acts(plan, world, crate::compiler::acts::walks(plan))
+    judge_acts(plan, world, walks)
 }
 
 /// [`check_acts_found`] over the walks it is handed — the plan's own, or a
@@ -1201,7 +1202,7 @@ struct Prompt {
 }
 
 /// A failure clock found in a bundle.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 struct Clock {
     at: u32,
     ord: usize,
@@ -1282,7 +1283,7 @@ fn check_failure_clocks(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut PromiseBi
                 .filter(|p| p.at < clock.at || (p.at == clock.at && p.ord < clock.ord))
                 .max_by_key(|p| (p.at, p.ord));
             let Some(prompt) = last else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLOCK_UNREAD,
                     site.stage,
                     clock.path.clone(),
@@ -1304,7 +1305,7 @@ fn check_failure_clocks(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut PromiseBi
             let needed = read_ticks(&prompt.text);
             if available < needed {
                 let chars = prompt.text.chars().count();
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLOCK_UNREAD,
                     site.stage,
                     clock.path.clone(),
@@ -1422,7 +1423,7 @@ pub fn check_compass(c: &Campaign) -> (Vec<Diagnostic>, CompassBinding) {
             } else {
                 "falls under the campaign's `guidance.announcements: hidden`"
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_COMPASS_UNTOLD,
                 "quests",
                 format!("/content/quests/{qi}/objectives/{oi}/compass"),
@@ -1496,7 +1497,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                 } => {
                     b.refused += 1;
                     let id = o.id().as_str();
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_HIGHLIGHT_INERT,
                         "quests",
                         format!("/content/quests/{qi}/objectives/{oi}/highlight"),
@@ -1513,7 +1514,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                 Objective::Collect { gathered: true, .. } => {
                     b.refused += 1;
                     let id = o.id().as_str();
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_HIGHLIGHT_INERT,
                         "quests",
                         format!("/content/quests/{qi}/objectives/{oi}/highlight"),
@@ -1558,7 +1559,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
             }
         };
         b.refused += 1;
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_HIGHLIGHT_INERT,
             "quests",
             format!("/content/triggers/{ti}/highlight"),

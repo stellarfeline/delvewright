@@ -1,0 +1,19 @@
+{
+  "code": "DW0378",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/timed_gates/0/open_ticks",
+      "value": 4
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/timed_gates/0/closed_ticks",
+      "value": 196
+    }
+  ],
+  "units": [],
+  "why": "The side door's clock is made four ticks open in two hundred, and nothing else changes: no entry phase lets a sprinting body clear the span before it shuts often enough to be read, so crossing is a coin flip. The primary declares `timing-not-luck`, so the build refuses with `DW0378`, a code of that intent (spec-0151 section 8). It declares no unit: `open_ticks` and `closed_ticks` are bound by the primary's three timed gates."
+}

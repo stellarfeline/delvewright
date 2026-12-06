@@ -407,7 +407,7 @@ crate::dw_code! {
     /// shot with no `subject`, in either spelling. A cutscene must resolve to
     /// at least one shot, every shot to at least one camera position, and every
     /// shot to the thing it shows.
-    pub const CUTSCENE_SHAPE: DwCode = DwCode::new("DW0199", ExitTier::Build);
+    pub const CUTSCENE_SHAPE: DwCode = DwCode::new("DW0199", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -419,7 +419,7 @@ crate::dw_code! {
     /// `"landscape"` subject under a style, or as `subject_b` — a style builds
     /// its dolly from a subject's geometry and a landscape has none.
     /// Validation-tier (exit 1).
-    pub const SHOT_STYLE_INVALID: DwCode = DwCode::new("DW0348", ExitTier::Build);
+    pub const SHOT_STYLE_INVALID: DwCode = DwCode::new("DW0348", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -429,10 +429,11 @@ crate::dw_code! {
     /// the same effect group or the same `sequence` timeline (an `anchor`
     /// subject can never move). Validation-tier (exit 1). Use `locked-off` /
     /// `push-in` for a static subject instead.
-    pub const SHOT_SUBJECT_UNMOVED: DwCode = DwCode::new("DW0349", ExitTier::Build);
+    pub const SHOT_SUBJECT_UNMOVED: DwCode = DwCode::new("DW0349", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The ids a shot subject may name, by kind (`DW0112`).
+#[derive(serde::Serialize)]
 struct Known<'a> {
     npcs: &'a BTreeSet<&'a str>,
     actors: &'a BTreeSet<&'a str>,
@@ -459,7 +460,7 @@ pub(crate) fn check_cutscene_shape(eff: &QuestEffect, base_path: &str, d: &mut V
     };
     let single = !path.is_empty() || seconds.is_some() || subject.is_some();
     let err = |d: &mut Vec<Diagnostic>, field: &str, msg: String| {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             CUTSCENE_SHAPE,
             "quests",
             format!("{base_path}/{field}"),
@@ -619,7 +620,7 @@ pub(crate) fn cutscene_style_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ),
         };
         if !set.contains(id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("{path}/{field}"),
@@ -651,7 +652,7 @@ pub(crate) fn cutscene_style_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for (i, shot) in shots.iter().enumerate() {
             let spath = format!("{path}/shots/{i}");
             let err = |d: &mut Vec<Diagnostic>, field: &str, msg: String| {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     SHOT_STYLE_INVALID,
                     "quests",
                     format!("{spath}/{field}"),
@@ -776,7 +777,7 @@ pub(crate) fn cutscene_style_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     None => true,
                 };
                 if !moved {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         SHOT_SUBJECT_UNMOVED,
                         "quests",
                         format!("{spath}/subject"),

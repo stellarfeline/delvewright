@@ -3,7 +3,7 @@ use crate::compiler::nav::world::{Premises, Sea};
 use std::collections::BTreeSet;
 
 /// A synthetic world: full cubes, barriers and water, under `ambient`.
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub(in crate::compiler::nav) struct Build {
     pub solid: BTreeSet<[i32; 3]>,
     pub tall: BTreeSet<[i32; 3]>,
@@ -270,7 +270,7 @@ fn the_two_escapes_are_seen() {
     let yard = bell_yard();
     let route: Vec<[i32; 3]> = (2..=12)
         .flat_map(|x| (2..=12).map(move |z| [x, 1, z]))
-        .filter(|c| yard.is_standable(*c))
+        .filter(|c| yard.standable(*c))
         .collect();
     let ways: BTreeSet<[i32; 3]> = route.iter().copied().collect();
     let old = old_reach(&yard, &route);
@@ -436,7 +436,7 @@ pub(in crate::compiler::nav) fn corner_cell() -> World {
 fn a_landing_is_never_credited_across_a_corner() {
     let w = corner_cell();
     let shut = [2, 1, 1];
-    assert!(w.is_standable(shut), "the shut cell is a rest state");
+    assert!(w.standable(shut), "the shut cell is a rest state");
     let r = w.body_reach(&[[-1, 1, 4]]);
     assert!(r.states.contains_key(&[1, 1, 2]), "the yard's corner cell");
     assert!(

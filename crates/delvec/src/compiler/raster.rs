@@ -17,7 +17,7 @@ pub const GLYPH_ROWS: i64 = 7;
 /// A rectangle in whole pixels, origin top-left. Doubles as a target's
 /// screen-space bbox in the scene manifest and as a label's occupancy box in
 /// the collision-avoiding label placer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct ScreenBox {
     /// Left edge (px).
     pub x: i64,

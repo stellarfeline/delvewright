@@ -9,7 +9,7 @@ pub(super) fn fill(c: &Campaign, plan: &SitePlanContent, d: &mut Vec<Diagnostic>
     let blocks = crate::blocks::BlockRegistry::v1_21_11();
     let block = |state: &str, path: String, what: &str, d: &mut Vec<Diagnostic>| {
         if let Err(e) = blocks.validate_state_string(state) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::BLOCK_UNKNOWN,
                 "site-plan",
                 path,
@@ -77,7 +77,7 @@ pub(super) fn fill(c: &Campaign, plan: &SitePlanContent, d: &mut Vec<Diagnostic>
     for (i, v) in plan.volumes.iter().enumerate() {
         let Some(b) = &v.block else { continue };
         if v.role == VolumeRole::Clearance {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::BLOCK_UNKNOWN,
                 "site-plan",
                 format!("/content/volumes/{i}/block"),
@@ -103,7 +103,7 @@ fn terrain_check(c: &Campaign, plan: &SitePlanContent, terrain: &Terrain, d: &mu
     match terrain {
         Terrain::Flat { datum } => {
             if !plan.datums.iter().any(|x| &x.id == datum) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::codes::DANGLING_REF,
                     "site-plan",
                     "/content/fill/terrain/datum",
@@ -123,7 +123,7 @@ fn terrain_check(c: &Campaign, plan: &SitePlanContent, terrain: &Terrain, d: &mu
             let path = "/content/fill/terrain/heightmap";
             let (w, dz) = (plan.region.extent[0].get(), plan.region.extent[2].get());
             match c.heightmap.as_ref() {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     DW_BOX_LEAVES_REGION,
                     "site-plan",
                     path,
@@ -134,7 +134,7 @@ fn terrain_check(c: &Campaign, plan: &SitePlanContent, terrain: &Terrain, d: &mu
                          from its directory, where the loader reads the image."
                     ),
                 )),
-                Some(HeightmapRead::Unreadable { path: p, why }) => d.push(Diagnostic::error(
+                Some(HeightmapRead::Unreadable { path: p, why }) => d.push(Diagnostic::new(
                     DW_BOX_LEAVES_REGION,
                     "site-plan",
                     path,
@@ -151,7 +151,7 @@ fn terrain_check(c: &Campaign, plan: &SitePlanContent, terrain: &Terrain, d: &mu
                     grey,
                 }) => {
                     if *width != w || *depth != dz || p != heightmap {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             DW_BOX_LEAVES_REGION,
                             "site-plan",
                             path,
@@ -176,7 +176,7 @@ fn terrain_check(c: &Campaign, plan: &SitePlanContent, terrain: &Terrain, d: &mu
                         .unwrap_or(*base_y);
                     let (rlo, rhi) = (plan.region.min[1], plan.region.max()[1]);
                     if top > rhi || low < rlo {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             DW_BOX_LEAVES_REGION,
                             "site-plan",
                             path,
@@ -219,7 +219,7 @@ pub(super) fn claims(c: &Campaign, plan: &SitePlanContent, d: &mut Vec<Diagnosti
         if (0..3).all(|a| lo[a] >= rlo[a] && hi[a] <= rhi[a]) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BOX_LEAVES_REGION,
             "site-plan",
             format!(
@@ -279,7 +279,7 @@ pub(super) fn claims(c: &Campaign, plan: &SitePlanContent, d: &mut Vec<Diagnosti
             .map(|n| format!("`{n}`"))
             .collect::<Vec<_>>()
             .join(" and ");
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BOXES_OVERLAP,
             "site-plan",
             format!(

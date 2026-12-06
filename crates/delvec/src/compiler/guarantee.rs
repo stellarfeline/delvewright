@@ -82,7 +82,7 @@ delvewright_dsl::dw_code! {
     ///
     /// `ExitTier::Build` states what happens if this rule ever refuses with a build
     /// under way; as a warning it never does.
-    pub const DW_UNGUARANTEED_ANCHOR: DwCode = DwCode::new("DW0889", ExitTier::Build);
+    pub const DW_UNGUARANTEED_ANCHOR: DwCode = DwCode::new("DW0889", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 // ---------------------------------------------------------------------------
@@ -90,7 +90,7 @@ delvewright_dsl::dw_code! {
 // ---------------------------------------------------------------------------
 
 /// One member of a pool, as this answer needs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Member {
     /// The member prefab id (`prefab/<name>`).
     pub prefab: String,
@@ -344,7 +344,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (GuaranteeBinding, Vec<D
         binding.guaranteed += area.guaranteed.len();
         binding.outside += area.outside.len();
         for anchor in &area.outside {
-            diags.push(Diagnostic::warning(
+            diags.push(Diagnostic::new(
                 DW_UNGUARANTEED_ANCHOR,
                 "world",
                 format!("/content/areas/{}", area.area),

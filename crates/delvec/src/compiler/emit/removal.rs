@@ -3,7 +3,7 @@
 use super::*;
 
 /// How a body the compiler removes leaves the scene.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) enum Exit {
     /// The body leaves where no player can see it go: no death animation, no
     /// red flash, no death particles in the room. Every removal the story makes

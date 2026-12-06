@@ -193,6 +193,13 @@ fn effect_strings_deep(eff: &mut QuestEffect, keybase: &str, f: &mut dyn FnMut(&
     }
 }
 
+/// **Every player-visible string of one effect and of every effect nested in
+/// it**, the walk [`each_string`] takes over an effect, for a copy of an
+/// effect held outside the campaign (a plan's checkpoint bundle).
+pub fn each_effect_string(eff: &mut QuestEffect, f: &mut dyn FnMut(&str, &mut String)) {
+    effect_strings_deep(eff, "", f);
+}
+
 /// The l10n inventory key of `containers.decoration_notice` (spec-0105).
 pub const DECORATION_NOTICE_KEY: &str = "containers.decoration_notice";
 
@@ -233,7 +240,7 @@ pub fn validate_marker_channel(
     let mut d = Vec::new();
     let mut flag = |where_: String, key: &str, text: &str| {
         if text.contains(MARKER_SIGIL) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::MARKER_RESERVED,
                 "l10n",
                 where_,
@@ -709,7 +716,7 @@ fn entity_name_key(claimed: &mut BTreeMap<String, String>, text: &str, own: Stri
 /// **when a widening reaches strings that OLDER surfaces already emitted**, the
 /// inventory grows for campaigns of every declared version at once, and
 /// [`L10N_MISSING`](crate::codes::L10N_MISSING) (`DW0180`) is
-/// `Diagnostic::error`. A campaign that was complete and green stops building
+/// a refusing kind. A campaign that was complete and green stops building
 /// on the next engine, with no deprecation window and nothing in its own
 /// document changed.
 ///
@@ -1842,7 +1849,7 @@ pub fn validate_tr_sigil(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> 
         let Some(bad) = text.chars().find(|ch| PUA.contains(ch)) else {
             return;
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::TR_SIGIL_RESERVED,
             "l10n",
             where_,
@@ -1875,7 +1882,7 @@ pub fn declared_mc_codes(c: &Campaign) -> Result<Vec<(String, &'static str)>, Di
         match crate::mclang::mc_lang_code(lang) {
             Some(mc) => out.push((lang.clone(), mc)),
             None => {
-                return Err(Diagnostic::error(
+                return Err(Diagnostic::new(
                     codes::LANG_CODE_UNMAPPED,
                     "world",
                     format!("/content/languages/{lang}"),
@@ -1933,7 +1940,7 @@ pub fn validate_l10n_provenance(
         for (key, was) in &doc.source {
             match inv.get(key) {
                 Some(now) if now == was => {}
-                Some(now) => d.push(Diagnostic::error(
+                Some(now) => d.push(Diagnostic::new(
                     codes::L10N_STALE,
                     "l10n",
                     format!("l10n/{lang}.json#/source/{key}"),
@@ -1947,7 +1954,7 @@ pub fn validate_l10n_provenance(
                          to another"
                     ),
                 )),
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     codes::L10N_STALE,
                     "l10n",
                     format!("l10n/{lang}.json#/source/{key}"),
@@ -1968,7 +1975,7 @@ pub fn validate_l10n_provenance(
             .count();
         if unguarded > 0 {
             let total = doc.content.len();
-            d.push(Diagnostic::warning(
+            d.push(Diagnostic::new(
                 codes::L10N_PROVENANCE_MISSING,
                 "l10n",
                 format!("l10n/{lang}.json"),
@@ -2006,7 +2013,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
 
     for lang in declared {
         if lang == CANONICAL_LANG {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_MISSING,
                 "l10n",
                 format!("/world/languages/{lang}"),
@@ -2018,7 +2025,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
             continue;
         }
         let Some(doc) = sidecars.get(lang) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{lang}.json"),
@@ -2033,7 +2040,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
         // Envelope consistency (folded into DW0180 — the sidecar does not correctly
         // cover the declared language).
         if doc.campaign_id.as_str() != campaign_id {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{lang}.json"),
@@ -2045,7 +2052,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
             ));
         }
         if doc.lang != *lang {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{lang}.json"),
@@ -2057,7 +2064,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
             ));
         }
         if doc.dsl_version != DSL_VERSION {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{lang}.json"),
@@ -2072,7 +2079,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
         // orphan (DW0181) against the whole inventory.
         let side_keys: BTreeSet<&str> = doc.content.keys().map(String::as_str).collect();
         for missing in required_keys.difference(&side_keys) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{lang}.json"),
@@ -2083,7 +2090,7 @@ pub fn validate_l10n(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<
             ));
         }
         for orphan in side_keys.difference(&inv_keys) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::L10N_ORPHAN,
                 "l10n",
                 format!("l10n/{lang}.json#/content/{orphan}"),

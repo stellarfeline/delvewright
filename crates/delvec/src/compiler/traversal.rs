@@ -243,20 +243,20 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0452`: a walked leg's route contains a move the body cannot make — today,
     /// passing through a closed fence gate with no capability to open one.
-    pub const DW_TRAVERSAL_IMPOSSIBLE: DwCode = DwCode::new("DW0452", ExitTier::Build);
+    pub const DW_TRAVERSAL_IMPOSSIBLE: DwCode = DwCode::new("DW0452", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0453`: a walked leg's route goes **over** a barrier line by stepping onto a
     /// full-cube course of it. Advisory: the step is physically legal, and whether
     /// the course is a kerb or an enclosure is a content judgement.
-    pub const DW_BARRIER_SURMOUNTED: DwCode = DwCode::new("DW0453", ExitTier::Build);
+    pub const DW_BARRIER_SURMOUNTED: DwCode = DwCode::new("DW0453", ExitTier::Build, Kind::Report(Intent::BodiesTrue));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0454`: a body's `traversal` declaration is **inert** — it changed no
     /// rule's verdict, so nothing in this build holds the body to it (spec-0034).
-    pub const DW_TRAVERSAL_DECLARATION_INERT: DwCode = DwCode::new("DW0454", ExitTier::Build);
+    pub const DW_TRAVERSAL_DECLARATION_INERT: DwCode = DwCode::new("DW0454", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// How many route steps after a rise still count as "and came down the other
@@ -513,6 +513,7 @@ impl TraversalGate {
 }
 
 /// One walked leg, flattened out of the two plan kinds.
+#[derive(serde::Serialize)]
 pub(crate) struct Leg<'a> {
     /// `move-npc` or `move-actor`.
     pub(crate) verb: &'static str,
@@ -935,7 +936,7 @@ fn surmount_advisory(
          the route to really make the move, and refuses a declaration that buys nothing \
          ({DW_TRAVERSAL_DECLARATION_INERT})."
     );
-    Diagnostic::warning(DW_BARRIER_SURMOUNTED, leg.stage, leg.path.clone(), text)
+    Diagnostic::new(DW_BARRIER_SURMOUNTED, leg.stage, leg.path.clone(), text)
 }
 
 /// Whether the campaign plans any walked leg at all — the cheap gate that keeps a

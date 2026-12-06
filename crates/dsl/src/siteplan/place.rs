@@ -17,7 +17,7 @@ use super::*;
 /// neighbours, `extent` is therefore the interior footprint the author
 /// declared, and two connected places sit exactly
 /// [`SHARED_FACE_GAP_CELLS`] apart on the face they share (`DW0828`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct Placed<'a> {
     pub(super) index: usize,
     pub(super) plan: &'a PlanBox,
@@ -72,7 +72,7 @@ impl Placed<'_> {
 /// against the plan. Two of those computing "where is this box" independently is
 /// how a builder and its observer come to agree about a world neither of them
 /// describes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PlacedBox {
     /// The place this embeds.
     pub node: NodeId,
@@ -170,7 +170,7 @@ impl PlacedBox {
 }
 
 /// One side a place declares open (spec-0123 §5.3), in world cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct OpenSide {
     /// The face.
     pub face: super::Face,
@@ -210,7 +210,7 @@ impl OpenSide {
 
 /// One connection, resolved into world cells: the wall the two places share and
 /// the hole the plan cut in it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PlacedSeam {
     /// The connection this allocates.
     pub edge: EdgeId,

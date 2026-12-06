@@ -303,7 +303,7 @@ pub fn check(c: &Campaign, reads: &mut Reads, d: &mut Vec<Diagnostic>) {
     // place nothing declared.
     let brief_missing = c.geometry_brief.is_none();
     if brief_missing {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_PLAN_AGREEMENT,
             "site-plan",
             "",
@@ -316,7 +316,7 @@ pub fn check(c: &Campaign, reads: &mut Reads, d: &mut Vec<Diagnostic>) {
         ));
     }
     let Some(graph) = c.layout_graph.as_ref().map(|g| &g.content) else {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_PLAN_AGREEMENT,
             "site-plan",
             "",
@@ -377,7 +377,7 @@ pub fn plots_cannot_hold(
         let all: Vec<&crate::layout::Part> = n.holds.iter().collect();
         match b.ceiling {
             Ceiling::Clearance(c) => {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_PLOT_CANNOT_HOLD,
                     "site-plan",
                     format!("/content/boxes/{bi}/ceiling"),
@@ -401,7 +401,7 @@ pub fn plots_cannot_hold(
                 {
                     let Some(h) = p.height else { continue };
                     if h > air.get() {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             DW_PLOT_CANNOT_HOLD,
                             "site-plan",
                             format!("/content/boxes/{bi}/ceiling/open"),
@@ -424,7 +424,7 @@ pub fn plots_cannot_hold(
         let sum: u64 = n.holds.iter().map(|p| u64::from(p.cells)).sum();
         let area = u64::from(b.extent[0].get()) * u64::from(b.extent[1].get());
         if sum > area {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PLOT_CANNOT_HOLD,
                 "site-plan",
                 format!("/content/boxes/{bi}/extent"),
@@ -455,7 +455,7 @@ fn one_authority(c: &Campaign, d: &mut Vec<Diagnostic>) {
     if n == 0 {
         return;
     }
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         DW_TWO_AUTHORITIES,
         "world",
         "/content/areas",
@@ -506,7 +506,7 @@ fn openers(
         }
         let want = seam_anchor(e.id());
         let terms = e.gating().map(|g| g.words()).unwrap_or_default();
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_GATED_UNOPENED,
             "quests",
             "/content",
@@ -530,7 +530,7 @@ fn ids(plan: &SitePlanContent, d: &mut Vec<Diagnostic>) {
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut check_id = |ok: bool, id: String, kind: &str, path: String, d: &mut Vec<Diagnostic>| {
         if !ok {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::ID_SYNTAX,
                 "site-plan",
                 path.clone(),
@@ -538,7 +538,7 @@ fn ids(plan: &SitePlanContent, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !seen.insert(format!("{kind}:{id}")) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::codes::ID_DUPLICATE,
                 "site-plan",
                 path,
@@ -599,7 +599,7 @@ fn agreement(
     d: &mut Vec<Diagnostic>,
 ) {
     let fault = |path: String, msg: String, d: &mut Vec<Diagnostic>| {
-        d.push(Diagnostic::error(DW_PLAN_AGREEMENT, "site-plan", path, msg));
+        d.push(Diagnostic::new(DW_PLAN_AGREEMENT, "site-plan", path, msg));
     };
 
     // -------------------------------------------------------------- places
@@ -921,7 +921,7 @@ fn lighting(plan: &SitePlanContent, d: &mut Vec<Diagnostic>) {
     if (1..=14).contains(&l.min_light) {
         return;
     }
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         crate::codes::LIGHTING_RANGE,
         "site-plan",
         "/content/lighting/min_light",

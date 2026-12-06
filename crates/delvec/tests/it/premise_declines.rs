@@ -48,6 +48,11 @@ fn premise_declines_are_enumerated() {
         // which no horizon, volume or gate of the campaign changes.
         ("compiler/nav/census.rs", 1),
         ("compiler/nav/width.rs", 1),
+        // `compiler/nav/world/courses.rs`: a course of the one-answer
+        // agreement is a few blocks laid in a vacuum and asked where a body
+        // rests, through the real classifier — no horizon, volume or gate is
+        // in the question.
+        ("compiler/nav/world/courses.rs", 1),
         // `compiler/nav/world/mod.rs`: the synthetic constructors' own door
         // (`from_solid_and_flooded`), which every unit-test world goes
         // through; and `World::of_piece`, ONE piece's own blocks judged before

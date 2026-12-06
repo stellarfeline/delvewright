@@ -54,14 +54,14 @@ delvewright_dsl::dw_code! {
     /// an id the node does not declare, a walked part holds no cell the
     /// piece's own flood reaches, or a part's built play space is outside a
     /// quarter of its declared `cells`. Detail tier.
-    pub const DW_PART_NOT_BUILT: DwCode = DwCode::new("DW1074", ExitTier::Build);
+    pub const DW_PART_NOT_BUILT: DwCode = DwCode::new("DW1074", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The stage every diagnostic here carries.
 const STAGE: &str = "detail-plan";
 
 /// One contract space or out-of-walk region bound to a part.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct BoundRegion {
     /// The region's name in the contract.
     pub name: String,
@@ -84,7 +84,7 @@ impl BoundRegion {
 }
 
 /// One declared part and what the piece binds to it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PartBuilt<'a> {
     /// The declaration.
     pub part: &'a Part,
@@ -151,7 +151,7 @@ impl Binding<'_> {
 }
 
 /// A plot's parts, bound from a piece's contract.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Binding<'a> {
     /// The place.
     pub node: &'a NodeId,
@@ -288,7 +288,7 @@ pub fn judge(
                     .join(", ")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_PART_NOT_BUILT,
             STAGE,
             at.clone(),
@@ -302,7 +302,7 @@ pub fn judge(
     for p in &b.parts {
         let (id, use_) = (&p.part.id, &p.part.r#use);
         if p.regions.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PART_NOT_BUILT,
                 STAGE,
                 at.clone(),
@@ -326,7 +326,7 @@ pub fn judge(
             if is_walked(p, walked) {
                 n.walked += 1;
             } else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_PART_NOT_BUILT,
                     STAGE,
                     at.clone(),
@@ -346,7 +346,7 @@ pub fn judge(
             }
         }
         if !p.in_size() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PART_NOT_BUILT,
                 STAGE,
                 at.clone(),
@@ -428,7 +428,7 @@ pub fn check_bound(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, 
 }
 
 /// One part's entry in the ledger.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PartEntry {
     /// `part/<id>`.
     pub id: String,
@@ -462,7 +462,7 @@ pub struct PartEntry {
 }
 
 /// One plot's entry in the ledger.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PlotEntry {
     /// The place.
     pub node: String,
@@ -475,7 +475,7 @@ pub struct PlotEntry {
 }
 
 /// A built plot's shares of its play space.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct PlotShares {
     /// Structure parts' built cells over the play space.
     pub coverage: f64,
@@ -488,7 +488,7 @@ pub struct PlotShares {
 }
 
 /// `validation/plot-program.json` and its line.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Ledger {
     /// One entry per plot, in graph order.
     pub plots: Vec<PlotEntry>,

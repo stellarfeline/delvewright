@@ -139,7 +139,7 @@ pub mod palette {
 /// module: the battery reads the declaration and the bytes, and if it read a
 /// declaration this module had computed for itself it would be judging the
 /// derivation against the derivation's own opinion.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct Blockout {
     /// The synthesized spatial vocabulary, by anchor name — see
     /// [`Blockout::anchors`].
@@ -164,7 +164,7 @@ pub struct Blockout {
 /// **One stair run as the derivation laid it** (spec-0120 §1.3): which seam it
 /// climbs, which place hosts it, the axis it walks and the one across it,
 /// where each course stands and the cell a body stands in over each tread.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LaidStair {
     /// The connection the run climbs.
     pub edge: delvewright_dsl::ids::EdgeId,
@@ -196,7 +196,7 @@ pub struct LaidStair {
 /// cell. The derivation produces its anchors before there is a plan to put them
 /// in, so it carries the *description* and [`Blockout::anchors`] is where each
 /// becomes exactly one resolved anchor.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 enum AnchorSpec {
     /// A place to stand.
     Point([i32; 3]),
@@ -287,7 +287,7 @@ impl Blockout {
 /// What a run's derivation bound to — stated on every build, per the standing
 /// rule that a count only means something when the run that found nothing prints
 /// it too.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Places the plan resolved — the denominator, not the number massed.
     ///
@@ -1824,12 +1824,12 @@ pub fn seam_cells(seams: &[PlacedSeam]) -> BTreeSet<[i32; 3]> {
 
 delvewright_dsl::dw_code! {
     /// `DW0836`: a built seam disagrees with its allocation.
-    pub const DW_SEAM_BUILT: DwCode = DwCode::new("DW0836", ExitTier::Build);
+    pub const DW_SEAM_BUILT: DwCode = DwCode::new("DW0836", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0837`: a node's floor is unreached.
-    pub const DW_NODE_UNREACHED: DwCode = DwCode::new("DW0837", ExitTier::Build);
+    pub const DW_NODE_UNREACHED: DwCode = DwCode::new("DW0837", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
@@ -1855,7 +1855,7 @@ delvewright_dsl::dw_code! {
     /// in the compiler taken under different physics.
     ///
     /// Build tier (exit 3).
-    pub const DW_CONTACT_UNCROSSABLE: DwCode = DwCode::new("DW0877", ExitTier::Build);
+    pub const DW_CONTACT_UNCROSSABLE: DwCode = DwCode::new("DW0877", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
@@ -1881,7 +1881,7 @@ delvewright_dsl::dw_code! {
     /// the low side.
     ///
     /// Build tier (exit 3).
-    pub const DW_PORTAL_UNCROSSABLE: DwCode = DwCode::new("DW0986", ExitTier::Build);
+    pub const DW_PORTAL_UNCROSSABLE: DwCode = DwCode::new("DW0986", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -1890,17 +1890,26 @@ delvewright_dsl::dw_code! {
     /// writes a fixed ring cell (read off its own `.nbt` at validation, beside
     /// `DW0987`), and a crack along a claim boundary (measured over the
     /// assembled bytes in this battery).
-    pub const DW_PLOT_UNSTITCHED: DwCode = DwCode::new("DW0990", ExitTier::Build);
+    pub const DW_PLOT_UNSTITCHED: DwCode = DwCode::new("DW0990", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0838`: a connection nothing allocated.
-    pub const DW_CROSSING_UNALLOCATED: DwCode = DwCode::new("DW0838", ExitTier::Build);
+    pub const DW_CROSSING_UNALLOCATED: DwCode = DwCode::new("DW0838", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
-    /// `DW0821`: a sightline is blocked. Warning in the slice — see [`sightlines`].
-    pub const DW_SIGHTLINE_BLOCKED: DwCode = DwCode::new("DW0821", ExitTier::Build);
+    /// `DW0821`: a sightline is blocked and every place on the map is detailed, so
+    /// nothing is left to carve: a refusal. While a box is still massing the
+    /// same line is [`DW_SIGHTLINE_MASSING`].
+    pub const DW_SIGHTLINE_BLOCKED: DwCode = DwCode::new("DW0821", ExitTier::Build, Kind::Claim(Claim::Declared));
+}
+delvewright_dsl::dw_code! {
+    /// `DW0821`'s shape while any box of the plan is still derived massing: a vista
+    /// blocked by the shells themselves, which the detail pass will carve a landform
+    /// for. A warning (exit 0); once `details[]` binds every node the same line is
+    /// `DW0821` and refuses.
+    pub const DW_SIGHTLINE_MASSING: DwCode = DwCode::new("DW1189", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// What the battery examined. Stated on every build, zero or not.
@@ -2083,7 +2092,7 @@ impl Battery {
     pub fn refusals(&self) -> impl Iterator<Item = &(DwCode, Diagnostic)> {
         self.findings
             .iter()
-            .filter(|(_, d)| d.severity == delvewright_dsl::Severity::Error)
+            .filter(|(_, d)| d.severity() == delvewright_dsl::Severity::Error)
     }
 
     /// The advisories, for the build's own warning list.
@@ -2091,7 +2100,7 @@ impl Battery {
     pub fn advisories(&self) -> Vec<Diagnostic> {
         self.findings
             .iter()
-            .filter(|(_, d)| d.severity != delvewright_dsl::Severity::Error)
+            .filter(|(_, d)| d.severity() != delvewright_dsl::Severity::Error)
             .map(|(_, d)| d.clone())
             .collect()
     }
@@ -2274,7 +2283,7 @@ fn hatch_refusals(
     findings: &mut Vec<(DwCode, Diagnostic)>,
 ) {
     let refusing = |f: &(DwCode, Diagnostic)| {
-        f.1.severity == delvewright_dsl::Severity::Error && STOPPED.contains(&f.0.id())
+        f.1.severity() == delvewright_dsl::Severity::Error && STOPPED.contains(&f.0.id())
     };
     if !open.has_leaves() || !findings.iter().any(refusing) {
         return;
@@ -2312,7 +2321,7 @@ fn hatch_refusals(
         0,
         (
             code,
-            Diagnostic::error(
+            Diagnostic::new(
                 code,
                 "build",
                 "/content/seams".to_string(),
@@ -2566,7 +2575,7 @@ fn seams_built(
                 raise(
                     d,
                     DW_CONTACT_UNCROSSABLE,
-                    Diagnostic::error(
+                    Diagnostic::new(
                         DW_CONTACT_UNCROSSABLE,
                         "site-plan",
                         format!("/content/seams[{}]", s.edge),
@@ -2619,7 +2628,7 @@ fn seams_built(
             raise(
                 d,
                 DW_SEAM_BUILT,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_SEAM_BUILT,
                     "site-plan",
                     format!("/content/seams[{}]", s.edge),
@@ -2669,7 +2678,7 @@ fn seams_built(
             raise(
                 d,
                 DW_SEAM_BUILT,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_SEAM_BUILT,
                     "site-plan",
                     format!("/content/seams[{}]", s.edge),
@@ -2711,7 +2720,7 @@ fn seams_built(
         raise(
             d,
             DW_SEAM_BUILT,
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_SEAM_BUILT,
                 "site-plan",
                 "/content/seams",
@@ -2785,7 +2794,11 @@ fn portal_crossing(
     let climb = s.class == "climb";
     let seeds: Vec<[i32; 3]> = cells_of(lo, hi)
         .map(narrow)
-        .filter(|c| world.is_standable(*c) || (climb && world.holds_body(*c)))
+        .filter(|c| match world.rest_kind(*c) {
+            Some(crate::compiler::nav::RestKind::Standing) => true,
+            Some(crate::compiler::nav::RestKind::Holding) => climb,
+            _ => false,
+        })
         .collect();
     let floor = world.body_flood(&seeds, &crate::compiler::nav::Confinement::cells(&in_wall));
     let (mut onto_a, mut onto_b) = (0usize, 0usize);
@@ -2803,7 +2816,7 @@ fn portal_crossing(
                 let over = [c[0], c[1] + high_off, c[2]];
                 [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|(dx, dz)| {
                     let beside = narrow([over[0] + dx, over[1], over[2] + dz]);
-                    world.is_standable(beside)
+                    world.rest_kind(beside) == Some(crate::compiler::nav::RestKind::Standing)
                         && steps_out(world, beside)
                             .iter()
                             .any(|x| side_of(x) == -high_off)
@@ -2835,7 +2848,7 @@ fn portal_crossing(
     raise(
         d,
         DW_PORTAL_UNCROSSABLE,
-        Diagnostic::error(
+        Diagnostic::new(
             DW_PORTAL_UNCROSSABLE,
             "site-plan",
             format!("/content/seams[{}]", s.edge),
@@ -2971,9 +2984,10 @@ fn stairwell_of(
         .min();
     let used = |c: [i64; 3]| -> bool {
         let at = |dy: i64| narrow([c[0], c[1] - dy, c[2]]);
-        world.is_standable(at(0))
-            || world.is_standable(at(1))
-            || (world.is_standable(at(2)) && plane.is_some_and(|p| c[1] - 2 > p))
+        world.rest_kind(at(0)) == Some(crate::compiler::nav::RestKind::Standing)
+            || world.rest_kind(at(1)) == Some(crate::compiler::nav::RestKind::Standing)
+            || (world.rest_kind(at(2)) == Some(crate::compiler::nav::RestKind::Standing)
+                && plane.is_some_and(|p| c[1] - 2 > p))
     };
     let candidates: BTreeSet<[i64; 3]> = open.iter().copied().filter(|c| used(*c)).collect();
     let mut well: BTreeSet<[i64; 3]> = BTreeSet::new();
@@ -3037,7 +3051,7 @@ fn built_plane(
     // flush with it would be.
     let standable = |c: [i64; 3]| {
         !owned_by_other(boxes, b, c)
-            && (world.is_standable(narrow(c))
+            && (world.rest_kind(narrow(c)) == Some(crate::compiler::nav::RestKind::Standing)
                 || world.rest_kind(narrow([c[0], c[1] - 1, c[2]]))
                     == Some(crate::compiler::nav::RestKind::Afloat))
     };
@@ -3178,7 +3192,7 @@ fn nodes_reached(
             raise(
                 d,
                 DW_NODE_UNREACHED,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_NODE_UNREACHED,
                     "site-plan",
                     format!("/content/boxes[{}]", x.node),
@@ -3200,12 +3214,14 @@ fn nodes_reached(
         }
         let (lo, hi) = x.space();
         let footing = cells_of(lo, hi)
-            .filter(|cell| world.is_standable(narrow(*cell)))
+            .filter(|cell| {
+                world.rest_kind(narrow(*cell)) == Some(crate::compiler::nav::RestKind::Standing)
+            })
             .count();
         raise(
             d,
             DW_NODE_UNREACHED,
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_NODE_UNREACHED,
                 "site-plan",
                 format!("/content/boxes[{}]", x.node),
@@ -3311,7 +3327,9 @@ fn seat_in(
     // and an edit that filled the derived footing used to be a `DW0837`. Letting
     // the search run there would silently relocate the seat and turn a finding
     // into a pass, on a campaign that has no detail plan at all.
-    if world.is_standable(want) || !bound.contains(x.node.0.as_str()) {
+    if world.rest_kind(want) == Some(crate::compiler::nav::RestKind::Standing)
+        || !bound.contains(x.node.0.as_str())
+    {
         return want;
     }
     standable_near(x, world, want).unwrap_or(want)
@@ -3342,7 +3360,9 @@ fn standable_near(
                         .abs()
                         .max((y - want[1]).abs())
                         .max((z - want[2]).abs());
-                    if d != r || !world.is_standable(cell) {
+                    if d != r
+                        || world.rest_kind(cell) != Some(crate::compiler::nav::RestKind::Standing)
+                    {
                         continue;
                     }
                     if best.is_none_or(|bst| cell < bst) {
@@ -3583,7 +3603,7 @@ fn crossings(
         if seam.contains(&cell) {
             continue;
         }
-        if world.is_standable(cell) {
+        if world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing) {
             open.insert(cell);
         } else if world.holds_water(cell) {
             wet.insert(cell);
@@ -3845,7 +3865,7 @@ fn crossings(
             raise(
                 d,
                 DW_CROSSING_UNALLOCATED,
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_CROSSING_UNALLOCATED,
                     "site-plan",
                     "/content/boxes",
@@ -3877,7 +3897,7 @@ fn crossings(
                 raise(
                     d,
                     DW_CROSSING_UNALLOCATED,
-                    Diagnostic::error(
+                    Diagnostic::new(
                         DW_CROSSING_UNALLOCATED,
                         "site-plan",
                         "/content/seams",
@@ -3924,7 +3944,11 @@ fn floor_made(
     walls
         .iter()
         .map(|c| [c[0], c[1] + 1, c[2]])
-        .filter(|t| !walls.contains(t) && deleted.is_standable(*t) && !world.is_standable(*t))
+        .filter(|t| {
+            !walls.contains(t)
+                && deleted.rest_kind(*t) == Some(crate::compiler::nav::RestKind::Standing)
+                && world.rest_kind(*t) != Some(crate::compiler::nav::RestKind::Standing)
+        })
         .collect()
 }
 
@@ -3964,7 +3988,10 @@ fn stitches(
         let bottom = site.bottom(i);
         let top = p.top();
         let surface = |x: i64, z: i64| -> Option<i64> {
-            (bottom + 1..=top + 1).find(|y| world.is_standable(narrow([x, *y, z])))
+            (bottom + 1..=top + 1).find(|y| {
+                world.rest_kind(narrow([x, *y, z]))
+                    == Some(crate::compiler::nav::RestKind::Standing)
+            })
         };
         let seam_column = |x: i64, z: i64| {
             b.seams.iter().any(|s| {
@@ -4024,7 +4051,7 @@ fn stitches(
         raise(
             d,
             DW_PLOT_UNSTITCHED,
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_PLOT_UNSTITCHED,
                 "site-plan",
                 format!("/content/boxes[{}]", p.node),
@@ -4135,16 +4162,16 @@ fn sightlines(
              refusal the moment `details[]` binds every node, which is a fact computed from the \
              campaign rather than a severity anyone selects."
         };
-        let make = if owed {
-            Diagnostic::error
+        let code = if owed {
+            DW_SIGHTLINE_BLOCKED
         } else {
-            Diagnostic::warning
+            DW_SIGHTLINE_MASSING
         };
         raise(
             d,
-            DW_SIGHTLINE_BLOCKED,
-            make(
-                DW_SIGHTLINE_BLOCKED,
+            code,
+            Diagnostic::new(
+                code,
                 "site-plan",
                 format!("/content/sightlines[{}]", s.edge),
                 format!(
@@ -4279,7 +4306,7 @@ fn identities(
         raise(
             d,
             delvewright_dsl::siteplan::DW_IDENTITY_FALSE,
-            Diagnostic::error(
+            Diagnostic::new(
                 delvewright_dsl::siteplan::DW_IDENTITY_FALSE,
                 "site-plan",
                 format!("/content/identities[{}]", id.fact),
@@ -4467,7 +4494,10 @@ pub fn built_centre(
     let plane = built_plane(b, boxes, world)?;
     let (lo, hi) = b.space();
     let floor: Vec<[i64; 3]> = cells_of([lo[0], plane, lo[2]], [hi[0], plane, hi[2]])
-        .filter(|c| !owned_by_other(boxes, b, *c) && world.is_standable(narrow(*c)))
+        .filter(|c| {
+            !owned_by_other(boxes, b, *c)
+                && world.rest_kind(narrow(*c)) == Some(crate::compiler::nav::RestKind::Standing)
+        })
         .collect();
     let mid = |axis: usize| -> Option<f64> {
         let lo = floor.iter().map(|c| c[axis]).min()?;
@@ -4559,7 +4589,7 @@ fn pacing(
     raise(
         d,
         delvewright_dsl::layout::DW_PACING,
-        Diagnostic::warning(
+        Diagnostic::new(
             delvewright_dsl::layout::DW_PACING,
             "site-plan",
             "/content/boxes",
@@ -4633,7 +4663,7 @@ fn pacing(
 /// parser refuses `--out` beside `--perturb` — so the demonstration cannot
 /// produce a tree, cannot produce a `manifest.json`, and therefore cannot be
 /// bound to a staging admission token, whatever the observer says.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Perturb {
     /// Cut every seam's opening this many cells along its face's first in-plane
     /// axis, without telling the plan. Reddens `DW0836` from both directions at
@@ -5000,7 +5030,7 @@ mod hatch_refusal_tests {
     }
 
     fn refusal(code: DwCode, path: &str) -> (DwCode, Diagnostic) {
-        (code, Diagnostic::error(code, "build", path, "refused"))
+        (code, Diagnostic::new(code, "build", path, "refused"))
     }
 
     /// **The battery's `DW1066` arm**: a refusal the lifted world does not

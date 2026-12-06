@@ -96,7 +96,7 @@ fn verify_optional_elites(
             aggroed.find_path(a2, b2).is_none()
         });
         if let Some(pair) = blocked {
-            out.push(Diagnostic::warning(
+            out.push(Diagnostic::new(
                 DW_OPTIONAL_ELITE_UNAVOIDABLE,
                 "quests",
                 format!("/content/waves/{id}"),
@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(diags.len(), 1, "expected one finding: {diags:#?}");
         assert_eq!(diags[0].code, DW_OPTIONAL_ELITE_UNAVOIDABLE); // DW0380
         assert_eq!(
-            diags[0].severity,
+            diags[0].severity(),
             delvewright_dsl::Severity::Warning,
             "spec-0016 §7 is the design-contract section: this measures, it does not gate"
         );

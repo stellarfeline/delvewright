@@ -37,7 +37,7 @@ delvewright_dsl::dw_code! {
     /// — the cell holds no sign, a second text names the same sign, or a line,
     /// in the English or a declared translation, is wider than the board that
     /// sign draws.
-    pub const DW_SIGN_CANNOT_SHOW: DwCode = DwCode::new("DW1075", ExitTier::Build);
+    pub const DW_SIGN_CANNOT_SHOW: DwCode = DwCode::new("DW1075", ExitTier::Build, Kind::Validity);
 }
 
 /// The block entity a standing or wall sign carries.

@@ -116,7 +116,7 @@ fn a_body_audience_takes_the_bodys_tag_and_composes_with_in() {
     let d = diags(&c);
     let errors: Vec<_> = d
         .iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
     let lines = all_lines(&build(&c, &inputs));

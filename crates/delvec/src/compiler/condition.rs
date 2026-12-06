@@ -35,7 +35,7 @@ pub const IF: [&str; 2] = ["execute", "if"];
 pub const UNLESS: [&str; 2] = ["execute", "unless"];
 
 /// What a row says a clause ending at its node may be.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Reading {
     /// A flag or a datum of the story, read by its score.
     Story,
@@ -96,7 +96,7 @@ pub struct AtomTable {
 }
 
 /// How the table covers the clause ends under `execute if`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Census {
     /// Every clause end under `execute if`, as its path under it, in the
     /// tree's order.
@@ -230,7 +230,7 @@ pub fn clause_ends_under(tree: &CommandTree, root: &[&str]) -> Vec<Vec<String>> 
 }
 
 /// Who a condition is a fact about (spec-0145 §1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Subject {
     /// One value for the party, tested with no executor and at no position the
     /// format promises.
@@ -240,7 +240,7 @@ pub enum Subject {
 }
 
 /// A clause's polarity: its root literal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Polarity {
     /// `if`.
     If,
@@ -273,7 +273,7 @@ pub trait Names {
 
 /// An integer range as `matches` takes it: both bounds inclusive, either
 /// absent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct IntRange {
     /// The least value admitted.
     pub min: Option<i32>,
@@ -321,7 +321,7 @@ impl IntRange {
 }
 
 /// Whose body a `place` or `holding` atom reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Who {
     /// `@a`: any member.
     Anyone,
@@ -330,7 +330,7 @@ pub enum Who {
 }
 
 /// The slots a `holding` atom reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Slots {
     /// `weapon.mainhand`: the held stack.
     Mainhand,
@@ -339,7 +339,7 @@ pub enum Slots {
 }
 
 /// Why an atom is opaque.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Opacity {
     /// No row of the table names its clause end.
     NoRow,
@@ -353,7 +353,7 @@ pub enum Opacity {
 }
 
 /// The form an atom is read in.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Form {
     /// `if|unless score <holder> <objective> matches <range>`, the holder and
     /// objective a `{{score:flag/…}}` or `{{score:state/…}}` name. An `unless`
@@ -833,6 +833,7 @@ fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
 /// read by the one reading ([`read_clause`]), kept where it is an entry atom
 /// an act attains — in property and value order.
 pub fn entry_clauses(anchor: &str, state: &str) -> Vec<(String, delvewright_dsl::EntryAtom)> {
+    #[derive(serde::Serialize)]
     struct One<'a>(&'a str);
     impl Names for One<'_> {
         fn story(&self, _: &str, _: &str) -> Option<String> {
@@ -1175,32 +1176,32 @@ pub fn install(c: &mut delvewright_dsl::Campaign) {
 delvewright_dsl::dw_code! {
     /// `DW1154` (spec-0145 §9): a clause that is not one test — two clauses, a
     /// modifier, a `run`, `if function` or `unless function`.
-    pub const DW_CLAUSE_NOT_ONE_TEST: DwCode = DwCode::new("DW1154", ExitTier::Build);
+    pub const DW_CLAUSE_NOT_ONE_TEST: DwCode = DwCode::new("DW1154", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1155` (spec-0145 §9): a `party` condition that reads an executor or a
     /// position (§2).
-    pub const DW_PARTY_CONDITION_READS_PLACE: DwCode = DwCode::new("DW1155", ExitTier::Build);
+    pub const DW_PARTY_CONDITION_READS_PLACE: DwCode = DwCode::new("DW1155", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1156` (spec-0145 §9): a declared condition nothing reads — no gate
     /// requires it, no `when` names it, no function reads it by name.
-    pub const DW_CONDITION_INERT: DwCode = DwCode::new("DW1156", ExitTier::Build);
+    pub const DW_CONDITION_INERT: DwCode = DwCode::new("DW1156", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1157` (spec-0145 §9): an objective that rests on a condition the
     /// engine cannot lean on — the gate arm: an objective whose gate requires a
     /// condition that is not story-only.
-    pub const DW_OBJECTIVE_ON_UNLEANED_CONDITION: DwCode = DwCode::new("DW1157", ExitTier::Build);
+    pub const DW_OBJECTIVE_ON_UNLEANED_CONDITION: DwCode = DwCode::new("DW1157", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1158` (spec-0145 §9): a flag read by a range other than `matches 1`,
     /// in a condition's `story` atom.
-    pub const DW_FLAG_READ_AS_NUMBER: DwCode = DwCode::new("DW1158", ExitTier::Build);
+    pub const DW_FLAG_READ_AS_NUMBER: DwCode = DwCode::new("DW1158", ExitTier::Build, Kind::Validity);
 }
 
 /// The stage a condition lives in.
@@ -1239,7 +1240,7 @@ fn site_of(c: &delvewright_dsl::Campaign, site: &delvewright_dsl::GateSite) -> S
 }
 
 /// What the conditions of a campaign bound, zeroes included (spec-0145 §10).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Conditions declared.
     pub conditions: usize,
@@ -1444,7 +1445,7 @@ pub fn check(
                 };
                 if let Some(why) = why {
                     named = false;
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_NAME_UNRESOLVED,
                         STAGE,
                         at.clone(),
@@ -1456,7 +1457,7 @@ pub fn check(
                 continue;
             }
             if clause.contains("$(") {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_AUTHORED_LINE_INVALID,
                     STAGE,
                     at,
@@ -1481,7 +1482,7 @@ pub fn check(
             ) {
                 Ok(r) => r,
                 Err(e) => {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_AUTHORED_LINE_INVALID,
                         STAGE,
                         at,
@@ -1514,7 +1515,7 @@ pub fn check(
                          of `test`, which is their conjunction"
                     ),
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLAUSE_NOT_ONE_TEST,
                     STAGE,
                     at,
@@ -1524,7 +1525,7 @@ pub fn check(
             }
             if subject == Subject::Party && !reads_members_datum(c, &r) {
                 for p in &r.party_reads {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_PARTY_CONDITION_READS_PLACE,
                         STAGE,
                         at.clone(),
@@ -1543,7 +1544,7 @@ pub fn check(
             }
             for fd in crate::compiler::authored::content::judge_line(c, content, &line_of(&line)) {
                 if fd.code.id() == crate::compiler::authored::DW_AUTHORED_ID_UNKNOWN.id() {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         fd.code,
                         STAGE,
                         at.clone(),
@@ -1558,7 +1559,7 @@ pub fn check(
                 && var.starts_with("flag/")
                 && (range.min, range.max) != (Some(1), Some(1))
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_FLAG_READ_AS_NUMBER,
                     STAGE,
                     at,
@@ -1598,7 +1599,7 @@ pub fn check(
             } else {
                 ""
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_OBJECTIVE_ON_UNLEANED_CONDITION,
                 STAGE,
                 format!("{}/requires_conditions/{k}", site.path),
@@ -1631,7 +1632,7 @@ pub fn check(
             if table.standing(id) != Some(delvewright_dsl::Standing::Opaque) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_OBJECTIVE_ON_UNLEANED_CONDITION,
                 STAGE,
                 format!("/content/quests/{qi}/objectives/{oi}/condition"),
@@ -1662,7 +1663,7 @@ pub fn check(
         if required.contains(cd.id.as_str()) || reads.contains(cd.id.as_str()) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_CONDITION_INERT,
             STAGE,
             format!("/content/conditions/{i}"),

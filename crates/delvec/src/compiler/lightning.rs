@@ -48,13 +48,13 @@ use crate::compiler::plan::Plan;
 delvewright_dsl::dw_code! {
     /// `DW0958`: a lightning strike's reach holds a place the campaign posts a
     /// body (spec-0092 §5).
-    pub const DW_LIGHTNING_POST_IN_REACH: DwCode = DwCode::new("DW0958", ExitTier::Build);
+    pub const DW_LIGHTNING_POST_IN_REACH: DwCode = DwCode::new("DW0958", ExitTier::Build, Kind::Protection);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0959`: a lightning strike's struck block is one the game rewrites — a
     /// lightning rod, or weathering copper (spec-0092 §5).
-    pub const DW_LIGHTNING_REWRITES_BLOCK: DwCode = DwCode::new("DW0959", ExitTier::Build);
+    pub const DW_LIGHTNING_REWRITES_BLOCK: DwCode = DwCode::new("DW0959", ExitTier::Build, Kind::Validity);
 }
 
 /// What one strike's proof examined.
@@ -176,7 +176,7 @@ pub fn declares_one(plan: &Plan) -> bool {
 
 /// **One resolved strike**: what [`judge`] is asked about, once the plan has
 /// said where the mark is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Strike {
     /// The JSON pointer the effect was found at.
     pub path: String,

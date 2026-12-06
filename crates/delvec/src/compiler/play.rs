@@ -32,7 +32,7 @@ use crate::compiler::flow::Flow;
 delvewright_dsl::dw_code! {
     /// `DW1161` (spec-0147 §11): a play no exported path performs — nothing
     /// awaits its condition, or its `given` holds at no step where it is owed.
-    pub const DW_PLAY_UNPERFORMED: DwCode = DwCode::new("DW1161", ExitTier::Analysis);
+    pub const DW_PLAY_UNPERFORMED: DwCode = DwCode::new("DW1161", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 /// The stage a play lives in.
@@ -67,7 +67,7 @@ pub fn check(c: &Campaign, offers: &Offers) -> Vec<Diagnostic> {
                 continue;
             };
             if let Err(why) = resolves(offers, aim) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     STAGE,
                     format!("/content/plays/{i}/steps/{j}/{field}"),
@@ -85,7 +85,7 @@ pub fn check(c: &Campaign, offers: &Offers) -> Vec<Diagnostic> {
 
 /// **How a step's `yields` stands** (spec-0147 §3.2): read from the table,
 /// stated by the author, or applied by a grant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum YieldStanding {
     /// A performed `use-body` whose `with`, whose body's kind and whose
     /// `yields` item are a row of [`crate::compiler::bodies::BODY_USES`]: no
@@ -150,7 +150,7 @@ pub fn yield_standing(c: &Campaign, s: &PlayStep) -> Option<YieldStanding> {
 
 /// **What the plays of a campaign bound with no world** (spec-0147 §8),
 /// zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Plays declared.
     pub plays: usize,
@@ -319,7 +319,7 @@ pub fn judge_performances(
             if !named.insert((steps[*i].as_str(), why.as_str())) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::compiler::flow::DW_PATH_INCOHERENT,
                 STAGE,
                 objective_path(c, &steps[*i]),
@@ -402,7 +402,7 @@ pub fn judge_performances(
                 waiting.join(", ")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_PLAY_UNPERFORMED,
             STAGE,
             format!("/content/plays/{i}"),
@@ -420,13 +420,13 @@ delvewright_dsl::dw_code! {
     /// `DW1162` (spec-0147 §11): an act of a play with no stance its click
     /// holds from, or whose click meets something other than its target
     /// first.
-    pub const DW_PLAY_CLICK: DwCode = DwCode::new("DW1162", ExitTier::Build);
+    pub const DW_PLAY_CLICK: DwCode = DwCode::new("DW1162", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 /// **What a step of a play acts on, resolved in the built world** (spec-0147
 /// §9): a block's cell, a cell of an area's box that takes the click, or a
 /// body by the selector the engine writes it with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Aimed {
     /// A block.
     Cell([i32; 3]),
@@ -461,7 +461,7 @@ impl Aimed {
 /// where the body stands, what it acts on, the vehicle it is made on, and
 /// the block state of every cell the stance and the target occupy in the
 /// world as it stands at that step.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Resolved {
     /// The stance, for a kind that stands somewhere.
     pub stand: Option<[i32; 3]>,
@@ -474,6 +474,7 @@ pub struct Resolved {
     pub window: Option<String>,
     /// The cells the stance and the target occupy, each with its block
     /// state in the step's world (`air` for none), in cell order.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub cells: BTreeMap<[i32; 3], String>,
     /// The point the proven click is aimed at, in thousandths of a block
     /// (spec-0149 §4: where a trial's `use block` is made). Read by no
@@ -485,7 +486,8 @@ pub struct Resolved {
     /// Where the proven click lands on its target's box, in thousandths of
     /// a block, and the face it lands on (spec-0150 §3: the exported `aim`
     /// and `face`). Read by no premise and by no trial.
-    pub lands: Option<([i64; 3], &'static str)>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::opt_cell_str")]
+    pub lands: Option<([i64; 3], crate::compiler::check::statics::Name)>,
     /// A block target's outline, each box in thousandths of a block
     /// (spec-0150 §2.1: `target.outline`, what the click meets). Read by no
     /// premise and by no trial.
@@ -502,7 +504,7 @@ pub struct Resolved {
 /// **One performance of a play, proven** (spec-0147 §5): on which path, in
 /// front of which step, each of its steps resolved, where the party goes on
 /// from, and what the proofs counted.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Performance {
     /// The path's slug: `critical-path` or `world-<k>`.
     pub path: String,

@@ -46,7 +46,7 @@ delvewright_dsl::dw_code! {
     /// neighbours in the world at load, or in a configuration the critical path
     /// passes. The message names the block, the cell, each neighbour that could
     /// hold it, what that neighbour must give, and what stands there.
-    pub const DW_BLOCK_DROPPED: DwCode = DwCode::new("DW1002", ExitTier::Build);
+    pub const DW_BLOCK_DROPPED: DwCode = DwCode::new("DW1002", ExitTier::Build, Kind::Validity);
 }
 
 /// How many dropped cells a refusal names.
@@ -120,7 +120,7 @@ impl Surround {
 pub type Want = (Rule, [i32; 3], String);
 
 /// One dropped block.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Dropped {
     /// Where.
     pub cell: [i32; 3],
@@ -134,7 +134,7 @@ pub struct Dropped {
 }
 
 /// What the judgement bound to, and what it found.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize)]
 pub struct Binding {
     /// Non-air cells of the load world.
     pub cells: usize,
@@ -530,7 +530,7 @@ fn state_of(token: &str) -> String {
 /// Where a `fill` lays its block: `replace <filter>` only over the filter's
 /// block (its id alone, or the exact state when it names properties); `keep`
 /// only over air; no mode, or `replace` alone, everywhere.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 enum Lays {
     Everywhere,
     Over(String),
@@ -583,12 +583,14 @@ pub type TemplateIndex = BTreeMap<(String, [i32; 3]), (String, crate::compiler::
 
 /// One block write a command lays: each cell it reaches with the state it
 /// leaves there, over the cells its filter admits.
+#[derive(serde::Serialize)]
 struct Laid {
     shape: Shape,
     filter: Lays,
 }
 
 /// The cells a block write reaches, before they are laid.
+#[derive(serde::Serialize)]
 enum Shape {
     /// A `fill`: every cell of the inclusive box `lo..=hi`, one state.
     Box([i32; 3], [i32; 3], crate::compiler::blockstate::BlockState),
@@ -676,6 +678,7 @@ impl Shape {
 }
 
 /// What reading one command line gave.
+#[derive(serde::Serialize)]
 enum Read {
     /// Not a block write.
     Other,

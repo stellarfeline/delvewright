@@ -98,22 +98,22 @@ pub use way::*;
 
 crate::dw_code! {
     /// `DW0824`: the graph and the plan do not agree exactly.
-    pub const DW_PLAN_AGREEMENT: DwCode = DwCode::new("DW0824", ExitTier::Build);
+    pub const DW_PLAN_AGREEMENT: DwCode = DwCode::new("DW0824", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0826`: a box leaves the region.
-    pub const DW_BOX_LEAVES_REGION: DwCode = DwCode::new("DW0826", ExitTier::Build);
+    pub const DW_BOX_LEAVES_REGION: DwCode = DwCode::new("DW0826", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0827`: two boxes overlap.
-    pub const DW_BOXES_OVERLAP: DwCode = DwCode::new("DW0827", ExitTier::Build);
+    pub const DW_BOXES_OVERLAP: DwCode = DwCode::new("DW0827", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0828`: a seam is not on a shared face.
-    pub const DW_SEAM_NOT_SHARED: DwCode = DwCode::new("DW0828", ExitTier::Build);
+    pub const DW_SEAM_NOT_SHARED: DwCode = DwCode::new("DW0828", ExitTier::Build, Kind::Validity);
 }
 
 /// **How many cells stand between two connected boxes: the wall they share.**
@@ -134,23 +134,31 @@ pub const SHARED_FACE_GAP_CELLS: i64 = 1;
 
 crate::dw_code! {
     /// `DW0829`: a seam's opening is not a standard, or does not fit.
-    pub const DW_SEAM_OPENING: DwCode = DwCode::new("DW0829", ExitTier::Build);
+    pub const DW_SEAM_OPENING: DwCode = DwCode::new("DW0829", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 crate::dw_code! {
     /// `DW0992`: a climb that climbs nothing (spec-0098 §2c).
-    pub const DW_CLIMB_RISES_NOTHING: DwCode = DwCode::new("DW0992", ExitTier::Build);
+    pub const DW_CLIMB_RISES_NOTHING: DwCode = DwCode::new("DW0992", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
-    /// `DW0830`: a stair seam cannot be built at standard pitch.
-    pub const DW_STAIR_PITCH: DwCode = DwCode::new("DW0830", ExitTier::Build);
+    /// `DW0830`: a stair seam cannot be built: no stated host, a stair that climbs
+    /// nothing, or a host that is the higher place. The stand-in's own pitch is
+    /// [`DW_STAIR_STAND_IN`].
+    pub const DW_STAIR_PITCH: DwCode = DwCode::new("DW0830", ExitTier::Build, Kind::Validity);
+}
+crate::dw_code! {
+    /// `DW0830`'s finding about the STAND-IN, never a refusal of the plan: no standard
+    /// pitch fits inside the host, so the stand-in cannot lay its treads. A piece bound
+    /// to the host carries its own stair, which the byte observers judge. A warning.
+    pub const DW_STAIR_STAND_IN: DwCode = DwCode::new("DW1190", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 crate::dw_code! {
     /// `DW0831`: a drop seam falls the wrong way, past the survivable fall, or
     /// past the plan's declared `max_drop`.
-    pub const DW_DROP_POLICY: DwCode = DwCode::new("DW0831", ExitTier::Build);
+    pub const DW_DROP_POLICY: DwCode = DwCode::new("DW0831", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 crate::dw_code! {
@@ -169,7 +177,7 @@ crate::dw_code! {
     /// shape the engine has — and because a seam exhibiting one of them has no
     /// crossing for any rule below to judge. A contact's width is the author's:
     /// a front one cell wide is as legal as one fifty-five wide.
-    pub const DW_CONTACT: DwCode = DwCode::new("DW0876", ExitTier::Build);
+    pub const DW_CONTACT: DwCode = DwCode::new("DW0876", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -178,7 +186,7 @@ crate::dw_code! {
     /// is smaller than the parts' declared cells, or whose `open` courses are
     /// fewer than a structure's declared `height`. Validation tier, judged on
     /// the author's declarations against each other.
-    pub const DW_PLOT_CANNOT_HOLD: DwCode = DwCode::new("DW1073", ExitTier::Build);
+    pub const DW_PLOT_CANNOT_HOLD: DwCode = DwCode::new("DW1073", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -186,55 +194,55 @@ crate::dw_code! {
     /// that do not meet whose banks cannot share a column or change the
     /// ground at the other's foot, or a cut beside a declared fluid.
     /// Validation tier, from the plan and the terrain alone.
-    pub const DW_GRADE_NO_ROOM: DwCode = DwCode::new("DW1108", ExitTier::Build);
+    pub const DW_GRADE_NO_ROOM: DwCode = DwCode::new("DW1108", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW1064`: a portal seam is cut in a side its place declares open
     /// (spec-0123 §5.4). An open side stands no wall, so there is nothing to
     /// cut an opening in; the side's crossing is a `contact`.
-    pub const DW_DOOR_IN_OPEN_SIDE: DwCode = DwCode::new("DW1064", ExitTier::Build);
+    pub const DW_DOOR_IN_OPEN_SIDE: DwCode = DwCode::new("DW1064", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW1027`: a gated connection's seam is a front (spec-0107 §8.1). A
     /// contact has no opening to stand a bar in, and a bar across a front is a
     /// wall the plan did not draw.
-    pub const DW_GATED_FRONT: DwCode = DwCode::new("DW1027", ExitTier::Build);
+    pub const DW_GATED_FRONT: DwCode = DwCode::new("DW1027", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW1028`: a gated connection nothing opens (spec-0107 §8.2) — no
     /// `open-gate`, `shortcuts[].gate` or `timed_gates[].gate` names its
     /// `anchor/seam-<edge>`, so it is shut from world load and shut forever.
-    pub const DW_GATED_UNOPENED: DwCode = DwCode::new("DW1028", ExitTier::Build);
+    pub const DW_GATED_UNOPENED: DwCode = DwCode::new("DW1028", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// `DW0833`: a brief identity does not hold.
-    pub const DW_IDENTITY_FALSE: DwCode = DwCode::new("DW0833", ExitTier::Build);
+    pub const DW_IDENTITY_FALSE: DwCode = DwCode::new("DW0833", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// `DW0834`: the identity gate binds nothing. Warning — see [`identities`].
-    pub const DW_IDENTITY_EMPTY: DwCode = DwCode::new("DW0834", ExitTier::Build);
+    pub const DW_IDENTITY_EMPTY: DwCode = DwCode::new("DW0834", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 crate::dw_code! {
     /// `DW0835`: a whole-owned volume enters a box.
-    pub const DW_VOLUME_IN_BOX: DwCode = DwCode::new("DW0835", ExitTier::Build);
+    pub const DW_VOLUME_IN_BOX: DwCode = DwCode::new("DW0835", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0839`: two placement authorities in one campaign — a `site-plan.json` and
     /// a non-empty `areas[]` both present.
-    pub const DW_TWO_AUTHORITIES: DwCode = DwCode::new("DW0839", ExitTier::Build);
+    pub const DW_TWO_AUTHORITIES: DwCode = DwCode::new("DW0839", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW0988`: a roof the plan has no room for (spec-0098 §7) — declared on
     /// a sky-open box, or rising into another place.
-    pub const DW_ROOF_NO_ROOM: DwCode = DwCode::new("DW0988", ExitTier::Build);
+    pub const DW_ROOF_NO_ROOM: DwCode = DwCode::new("DW0988", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -242,7 +250,7 @@ crate::dw_code! {
     /// claim: a connected component of the seam graph in which no box is pinned, so
     /// nothing places it; and a pinned box the packing also reaches, at a different
     /// corner, so two things place it.
-    pub const DW_UNPLACED: DwCode = DwCode::new("DW0883", ExitTier::Build);
+    pub const DW_UNPLACED: DwCode = DwCode::new("DW0883", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------

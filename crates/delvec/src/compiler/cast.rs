@@ -55,50 +55,50 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
     /// A live NPC is unaccounted for in a quest's `cast` ledger (proof 1).
-    pub const DW_CAST_UNACCOUNTED: DwCode = DwCode::new("DW0460", ExitTier::Build);
+    pub const DW_CAST_UNACCOUNTED: DwCode = DwCode::new("DW0460", ExitTier::Build, Kind::Report(Intent::CastAccounted));
 }
 delvewright_dsl::dw_code! {
     /// A declared `at` contradicts the position the effect history produces (proof 2).
-    pub const DW_CAST_PLACEMENT: DwCode = DwCode::new("DW0461", ExitTier::Build);
+    pub const DW_CAST_PLACEMENT: DwCode = DwCode::new("DW0461", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 delvewright_dsl::dw_code! {
     /// A branch-divergent NPC carries a single flat declaration (proof 4).
-    pub const DW_CAST_BRANCH: DwCode = DwCode::new("DW0462", ExitTier::Build);
+    pub const DW_CAST_BRANCH: DwCode = DwCode::new("DW0462", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 delvewright_dsl::dw_code! {
     /// A cast placement omits the forcing-function fields, or declares them for a
     /// body that is not in the world.
-    pub const DW_CAST_INCOMPLETE: DwCode = DwCode::new("DW0463", ExitTier::Build);
+    pub const DW_CAST_INCOMPLETE: DwCode = DwCode::new("DW0463", ExitTier::Build, Kind::Report(Intent::CastAccounted));
 }
 delvewright_dsl::dw_code! {
     /// A cast entry names something that does not exist (unknown NPC, a dialogue root
     /// that is not a node of that NPC's tree, an empty bark pool).
-    pub const DW_CAST_DANGLING: DwCode = DwCode::new("DW0464", ExitTier::Build);
+    pub const DW_CAST_DANGLING: DwCode = DwCode::new("DW0464", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `"unchanged"` at an NPC's first appearance: nothing to carry forward.
-    pub const DW_CAST_UNCHANGED_FIRST: DwCode = DwCode::new("DW0466", ExitTier::Build);
+    pub const DW_CAST_UNCHANGED_FIRST: DwCode = DwCode::new("DW0466", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// An NPC's dialogue never changes across the whole story (warning).
-    pub const DW_CAST_STALE: DwCode = DwCode::new("DW0467", ExitTier::Build);
+    pub const DW_CAST_STALE: DwCode = DwCode::new("DW0467", ExitTier::Build, Kind::Report(Intent::DialogueMovesOn));
 }
 delvewright_dsl::dw_code! {
     /// A `talk-to` objective whose NPC opens nothing that can complete it, at any
     /// scene the ledger can present while that objective is live (see
     /// [`check_talk_answerable`]).
-    pub const DW_CAST_UNANSWERABLE: DwCode = DwCode::new("DW0858", ExitTier::Build);
+    pub const DW_CAST_UNANSWERABLE: DwCode = DwCode::new("DW0858", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 delvewright_dsl::dw_code! {
     /// A cast row names an anchor that BOTH the beat's area and the NPC's own area
     /// answer to, so the name alone does not say which building the body is in.
-    pub const DW_CAST_ANCHOR_SHARED: DwCode = DwCode::new("DW0884", ExitTier::Build);
+    pub const DW_CAST_ANCHOR_SHARED: DwCode = DwCode::new("DW0884", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// A cast clause no runtime state can select: at every state satisfying its own
     /// gate, a later clause of the same quest also passes and overrides it, so its
     /// scene is unreachable by construction (see [`check_clause_liveness`]).
-    pub const DW_CAST_DEAD_CLAUSE: DwCode = DwCode::new("DW0846", ExitTier::Build);
+    pub const DW_CAST_DEAD_CLAUSE: DwCode = DwCode::new("DW0846", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What an NPC's right-click does during one scene.
@@ -261,7 +261,7 @@ pub fn selects(
 
 /// Where the ledger stations one NPC at one beat, once a branch's flags are
 /// known.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Station<'a> {
     /// On stage at this mark: the anchor and the offset from it (spec-0066).
     At(&'a str, [i32; 3]),
@@ -363,7 +363,7 @@ pub fn check_cast(c: &Campaign) -> Vec<Diagnostic> {
             if !live {
                 continue;
             }
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_UNACCOUNTED,
                 "quests",
                 format!("/content/quests/{qi}/cast"),
@@ -383,7 +383,7 @@ pub fn check_cast(c: &Campaign) -> Vec<Diagnostic> {
 
             // --- dangling: the NPC itself ------------------------------------
             if !npc_ids.contains(npc_s) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_CAST_DANGLING,
                     "quests",
                     path.clone(),
@@ -405,7 +405,7 @@ pub fn check_cast(c: &Campaign) -> Vec<Diagnostic> {
             if let Some(reason) = indeterminate
                 && placements.len() < 2
             {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_CAST_BRANCH,
                     "quests",
                     path.clone(),
@@ -755,7 +755,7 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                         || tree_at.as_deref().is_some_and(|t| site.path.starts_with(t))
                 }),
             );
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_UNANSWERABLE,
                 "quests",
                 format!("/content/quests/{qi}/objectives/{oi}"),
@@ -1140,7 +1140,7 @@ fn check_clause_liveness(c: &Campaign) -> Vec<Diagnostic> {
                 .map(|j| format!("placement {} ({})", j.placement, scene_label(j.scene)))
                 .collect();
             let qi = quest_index(c, &k.quest);
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_DEAD_CLAUSE,
                 "quests",
                 format!("/content/quests/{qi}/cast/{npc}/{}", k.placement),
@@ -1172,7 +1172,7 @@ fn check_placement_shape(
 ) {
     if p.at.anchor().is_some() {
         if p.doing.is_none() {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_INCOMPLETE,
                 "quests",
                 path.to_string(),
@@ -1185,7 +1185,7 @@ fn check_placement_shape(
             ));
         }
         if p.dialogue.is_none() {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_INCOMPLETE,
                 "quests",
                 path.to_string(),
@@ -1200,7 +1200,7 @@ fn check_placement_shape(
             ));
         }
     } else if p.doing.is_some() || p.dialogue.is_some() {
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_CAST_INCOMPLETE,
             "quests",
             path.to_string(),
@@ -1230,7 +1230,7 @@ fn check_placement_refs(
                 .tree_for(npc)
                 .is_some_and(|t| t.nodes.iter().any(|n| n.id.as_str() == root.as_str()));
             if !known {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_CAST_DANGLING,
                     "quests",
                     path.to_string(),
@@ -1243,7 +1243,7 @@ fn check_placement_refs(
             }
         }
         Some(CastDialogue::Barks(b)) if b.barks.is_empty() => {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_DANGLING,
                 "quests",
                 path.to_string(),
@@ -1275,7 +1275,7 @@ fn check_placement_position(
     };
     match (p.at.mark(), actual) {
         (Some(declared), NpcWhere::At(real)) if declared != real.mark() => {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_PLACEMENT,
                 "quests",
                 path.to_string(),
@@ -1283,7 +1283,7 @@ fn check_placement_position(
             ));
         }
         (Some(declared), NpcWhere::Offstage) => {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CAST_PLACEMENT,
                 "quests",
                 path.to_string(),
@@ -1402,7 +1402,7 @@ pub fn check_shared_cast_anchor(
                     .filter_map(|a| providers.get_key_value(*a))
                     .map(|(a, p)| (a.clone(), p.clone()))
                     .collect();
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_CAST_ANCHOR_SHARED,
                     "quests",
                     ppath,
@@ -1490,7 +1490,7 @@ fn check_absence_position(
     diags: &mut Vec<Diagnostic>,
 ) {
     if let Some(NpcWhere::At(real)) = here.and_then(|m| m.get(npc)) {
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_CAST_PLACEMENT,
             "quests",
             path.to_string(),
@@ -1522,7 +1522,7 @@ fn check_unchanged_and_staleness(c: &Campaign, order: &[String]) -> Vec<Diagnost
             let log = seen.entry(npc.as_str()).or_default();
             if matches!(d, CastDialogue::Keyword(CastDialogueKeyword::Unchanged)) && log.is_empty()
             {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_CAST_UNCHANGED_FIRST,
                     "quests",
                     format!("/content/quests/{qi}/cast/{}", npc.as_str()),
@@ -1571,7 +1571,7 @@ fn check_unchanged_and_staleness(c: &Campaign, order: &[String]) -> Vec<Diagnost
             CastDialogue::Root(r) => format!("the same root `{}`", r.as_str()),
             _ => "no reaction at all".to_string(),
         };
-        diags.push(Diagnostic::warning(
+        diags.push(Diagnostic::new(
             DW_CAST_STALE,
             "quests",
             format!("/content/quests/{}/cast/{npc}", quest_index(c, log[0].0)),

@@ -205,7 +205,7 @@ crate::dw_code! {
     /// declared count; with no flask the rest interaction's whole recovery half
     /// is a no-op and the souls loop has no consumable to spend, so this is a
     /// build error rather than a design choice.
-    pub const BONFIRE_NO_FLASK: DwCode = DwCode::new("DW0476", ExitTier::Build);
+    pub const BONFIRE_NO_FLASK: DwCode = DwCode::new("DW0476", ExitTier::Build, Kind::Report(Intent::FlaskWithBonfire));
 }
 
 crate::dw_code! {
@@ -220,7 +220,7 @@ crate::dw_code! {
     /// cannot press. Quantified over EVERY class for the same reason
     /// [`BONFIRE_NO_FLASK`] is: one class that cannot bring it is as broken as
     /// none, because a solo player of that class is a supported party.
-    pub const ITEM_GATE_UNBRINGABLE: DwCode = DwCode::new("DW0849", ExitTier::Build);
+    pub const ITEM_GATE_UNBRINGABLE: DwCode = DwCode::new("DW0849", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 crate::dw_code! {
@@ -231,14 +231,14 @@ crate::dw_code! {
     /// duration outside the field vanilla stores it in, a lasting effect with no
     /// `duration`, an instantaneous one *with* a duration, or a malformed
     /// `color`.
-    pub const KIT_POTION_INVALID: DwCode = DwCode::new("DW0486", ExitTier::Build);
+    pub const KIT_POTION_INVALID: DwCode = DwCode::new("DW0486", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0016 §1) A potion-bearing kit item
     /// declares no `contents` at `dsl_version` 0.8.0 — the Uncraftable Potion, a
     /// bottle that pours nothing. The placeholder flask, as a build error.
-    pub const KIT_POTION_MISSING: DwCode = DwCode::new("DW0487", ExitTier::Build);
+    pub const KIT_POTION_MISSING: DwCode = DwCode::new("DW0487", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Normalise an authored item id to its namespaced form, so `stripped_oak_log`
@@ -435,7 +435,7 @@ pub(crate) fn item_gate_class_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     cannot.join(", ")
                 )
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ITEM_GATE_UNBRINGABLE,
                 "quests",
                 format!("/content/quests/{i}/objectives/{j}/requires_item"),
@@ -479,7 +479,7 @@ pub(crate) fn check_potion_contents(
             let Some(contents) = &item.contents else {
                 // The placeholder flask, as a build error.
                 if bearing {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         KIT_POTION_MISSING,
                         stage,
                         format!("{path}/contents"),
@@ -501,7 +501,7 @@ pub(crate) fn check_potion_contents(
             // `contents` on an item with no such component: the data would be
             // dropped on the floor, silently.
             if !bearing {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     KIT_POTION_INVALID,
                     stage,
                     format!("{path}/contents"),
@@ -517,7 +517,7 @@ pub(crate) fn check_potion_contents(
                 return;
             }
             if contents.potion.is_none() && contents.effects.is_empty() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     KIT_POTION_INVALID,
                     stage,
                     format!("{path}/contents"),
@@ -530,7 +530,7 @@ pub(crate) fn check_potion_contents(
             if let Some(p) = &contents.potion
                 && !crate::registry::is_potion_id(p)
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     KIT_POTION_INVALID,
                     stage,
                     format!("{path}/contents/potion"),
@@ -546,7 +546,7 @@ pub(crate) fn check_potion_contents(
             if let Some(col) = &contents.color
                 && !is_hex_color(col)
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     KIT_POTION_INVALID,
                     stage,
                     format!("{path}/contents/color"),
@@ -560,7 +560,7 @@ pub(crate) fn check_potion_contents(
             for (e, eff) in contents.effects.iter().enumerate() {
                 let epath = format!("{path}/contents/effects/{e}");
                 if !effects.contains(&eff.effect) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         KIT_POTION_INVALID,
                         stage,
                         format!("{epath}/effect"),
@@ -574,7 +574,7 @@ pub(crate) fn check_potion_contents(
                 if let Some(amp) = eff.amplifier
                     && amp > crate::MAX_POTION_AMPLIFIER
                 {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         KIT_POTION_INVALID,
                         stage,
                         format!("{epath}/amplifier"),
@@ -588,7 +588,7 @@ pub(crate) fn check_potion_contents(
                 match (eff.is_instant(), eff.duration) {
                     // An instantaneous effect is applied once on drinking; a
                     // duration on it is a sentence the game never reads.
-                    (true, Some(dur)) => d.push(Diagnostic::error(
+                    (true, Some(dur)) => d.push(Diagnostic::new(
                         KIT_POTION_INVALID,
                         stage,
                         format!("{epath}/duration"),
@@ -600,7 +600,7 @@ pub(crate) fn check_potion_contents(
                             eff.effect
                         ),
                     )),
-                    (false, None) => d.push(Diagnostic::error(
+                    (false, None) => d.push(Diagnostic::new(
                         KIT_POTION_INVALID,
                         stage,
                         format!("{epath}/duration"),
@@ -612,7 +612,7 @@ pub(crate) fn check_potion_contents(
                         ),
                     )),
                     (false, Some(dur)) if dur == 0 || dur > crate::MAX_POTION_DURATION_TICKS => {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             KIT_POTION_INVALID,
                             stage,
                             format!("{epath}/duration"),
@@ -658,7 +658,7 @@ pub(crate) fn bonfire_flask_checks(c: &Campaign, has_bonfire: bool, d: &mut Vec<
             .map(|cl| cl.id.as_str())
             .collect();
         if !flaskless.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 BONFIRE_NO_FLASK,
                 "classes",
                 "/content/classes".to_string(),

@@ -128,7 +128,7 @@ pub struct Envelope<T> {
 
 /// The parsed stage documents that make up one campaign: the six required
 /// stages plus the optional stage-7 edit script (spec-0017).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Campaign {
     /// Stage 1.
     pub world: Envelope<WorldContent>,
@@ -196,7 +196,7 @@ pub struct Campaign {
 
 /// **An undated line's story effect** (spec-0148 §8.3): the effect the line
 /// is read as, and the line.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct BoundedEffect {
     /// The effect, as the story's own verb.
     pub effect: crate::QuestEffect,
@@ -206,7 +206,7 @@ pub struct BoundedEffect {
 
 /// **A body an authored `summon` makes** (spec-0148 §8.3 `make`): its type,
 /// the place it is made at, and the line that makes it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct MadeBody {
     /// The entity type, namespaced.
     pub entity: String,
@@ -262,7 +262,7 @@ fn parse_stage<T: for<'de> Deserialize<'de>>(
         Ok(env) => *out = Ok(env),
         Err(e) => {
             *out = Err(());
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage.name(),
                 "",
@@ -426,12 +426,12 @@ pub fn check_campaign(raw: &RawCampaign) -> Vec<Diagnostic> {
 
 crate::dw_code! {
     /// Envelope `stage` does not match the document's slot.
-    pub const STAGE_MISMATCH: DwCode = DwCode::new("DW0101", ExitTier::Build);
+    pub const STAGE_MISMATCH: DwCode = DwCode::new("DW0101", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Inconsistent `campaign_id` across stages.
-    pub const CAMPAIGN_ID_MISMATCH: DwCode = DwCode::new("DW0103", ExitTier::Build);
+    pub const CAMPAIGN_ID_MISMATCH: DwCode = DwCode::new("DW0103", ExitTier::Build, Kind::Validity);
 }
 
 /// The envelope of every stage document: its `stage` (`DW0101`), its
@@ -493,7 +493,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         .collect();
     for (expected, actual, version) in stages {
         if actual != expected {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STAGE_MISMATCH,
                 expected.name(),
                 "/stage",
@@ -508,7 +508,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if version != DSL_VERSION {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DSL_VERSION,
                 expected.name(),
                 "/dsl_version",
@@ -561,7 +561,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let canonical = c.world.campaign_id.as_str();
     for (stage, id) in ids {
         if !id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 stage.name(),
                 "/campaign_id",
@@ -569,7 +569,7 @@ pub(crate) fn envelope_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if id.as_str() != canonical {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CAMPAIGN_ID_MISMATCH,
                 stage.name(),
                 "/campaign_id",

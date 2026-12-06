@@ -394,6 +394,9 @@ fn the_build_proves_every_showcase_camera_photographs_the_scene() {
                 "hero", source, floor, 0.0, 10.0
             )])),
         );
+        // A showcase eye in a block reports under `shots-read` (spec-0151
+        // §7): declared, it refuses.
+        common::outcome::declare_intents(&camp, &["shots-read"]);
         let (code, out, _) = build(&format!("buried-{source}"), &camp);
         assert_eq!(code, 3, "{source}: {out}");
         assert!(out.contains("DW0724"), "{source}: {out}");
@@ -409,6 +412,15 @@ fn the_build_proves_every_showcase_camera_photographs_the_scene() {
             "hero", "hand", sky, 0.0, -45.0
         )])),
     );
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &common::prefabs_dir(),
+        "shots-read",
+        "DW0724",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0724"),
+    );
+    println!("DW0724 outcome: {n} player file(s) compared");
+    common::outcome::declare_intents(&camp, &["shots-read"]);
     let (code, out, _) = build("sky", &camp);
     assert_eq!(code, 3, "{out}");
     assert!(

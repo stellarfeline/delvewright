@@ -71,7 +71,7 @@ delvewright_dsl::dw_code! {
     /// Both are compiler defects, never authoring ones: no campaign JSON can cause
     /// either, and no campaign JSON can fix either. That is why the message is
     /// addressed to whoever is changing the engine.
-    pub const DW_FIXTURE_REACHABLE: DwCode = DwCode::new("DW0545", ExitTier::Build);
+    pub const DW_FIXTURE_REACHABLE: DwCode = DwCode::new("DW0545", ExitTier::Build, Kind::Engine);
 }
 
 /// The class tag on every engine-summoned entity whose position **is** engine

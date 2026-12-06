@@ -167,7 +167,7 @@ pub struct Inputs<'a> {
 
 /// **What the generator writes**: every file of every pack, the plan, and
 /// the binding counts.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize)]
 pub struct Written {
     /// Every file, by its path in the build tree.
     pub files: BTreeMap<String, Vec<u8>>,
@@ -179,7 +179,7 @@ pub struct Written {
 
 /// **What the packs bind to** (spec-0149 §7's `trial binding:` counts that
 /// need no run).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Plays stated.
     pub stated: usize,
@@ -502,7 +502,7 @@ fn neighbours(c: [i32; 3]) -> [[i32; 3]; 6] {
 }
 
 /// **Why a watched cell is not compared** (spec-0149 §5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Excluded {
     /// The input sets it.
     Entry,
@@ -515,6 +515,7 @@ pub enum Excluded {
 /// **The watched cells of one performance**: per box (one a step), its
 /// corners; and every cell of their union, with the box that first holds it
 /// and why it is not compared, where it is not.
+#[derive(serde::Serialize)]
 pub struct Watch {
     /// Each step's box, inclusive corners.
     pub boxes: Vec<([i32; 3], [i32; 3])>,

@@ -100,7 +100,7 @@ pub fn clear_arc_through(world: &World, eye: [f64; 3], target: [i32; 3], point: 
         return false;
     };
     for seg in path.windows(2) {
-        match super::walk_cells(seg[0], seg[1], |c| c == target || world.is_occupied(c)) {
+        match super::walk_cells(seg[0], seg[1], |c| c == target || !world.is_clear(c)) {
             Some(c) => return c == target,
             None => continue,
         }
@@ -295,45 +295,59 @@ fn distance(cell: [i32; 3], target: [i32; 3]) -> f64 {
         .sqrt()
 }
 
-/// **Every shot's stance, fixed once per plan** (spec-0134 §2), and every
-/// area `interact`'s ([`super::fix_area_clicks`]): the first
-/// proof over a world that asks — the route proof's legs, the relight pass's
-/// required cells, the shot proof — chooses each `shot` trigger's
+/// **Every shot's stance, and every area `interact`'s click** (spec-0134 §2),
+/// derived over `world` (spec-0151 §2: a derivation's result, carried by the
+/// plan it makes, [`Plan::with_stances`]): each `shot` trigger's
 /// [`shot_stance`] over that world's [`stance_walk`], and every later reader
 /// (the legs, the export's `stand`, the binding) reads the same cells. A
 /// target with no stance is left out, for `DW1091` to name.
+pub fn stances(
+    plan: &Plan,
+    world: &World,
+) -> (
+    std::collections::BTreeMap<String, [i32; 3]>,
+    std::collections::BTreeMap<String, super::AreaClick>,
+) {
+    let clicks = super::area::clicks(plan, world);
+    // An area `interact` is used from its own stance (`nav::area`).
+    let mut m: std::collections::BTreeMap<String, [i32; 3]> = clicks
+        .iter()
+        .map(|(id, c)| (id.clone(), c.stance))
+        .collect();
+    // A `shot` trigger is loosed from a stance chosen by the one rule an
+    // act at a block is placed by ([`act_stance`]), in path order, each
+    // leg starting where the one before it ended.
+    let shots = shot_trigger_stances(plan, world, &m);
+    m.extend(shots);
+    // A `when` with a place is waited on from a standable cell of the box
+    // its places share (spec-0145 §5.2), chosen in the world the leg to
+    // it is walked in.
+    let whens = when_stances(plan, world, &m);
+    m.extend(whens);
+    // spec-0148 §7.2: each block a `when` step sets by a use or a shot
+    // is set from a stance of its own, except a value that lapses where
+    // the step has a stand: that one is pressed from the stand.
+    let entries = entry_stances(plan, world, &m);
+    m.extend(entries);
+    // A `collect` got by a use on a body is made from the stance the click
+    // question finds for that use ([`gathered_stances`]).
+    let gathers = gathered_stances(plan, world, &m);
+    m.extend(gathers);
+    (m, clicks)
+}
+
+/// **The stances a reader of `plan` over `world` reads**: the plan's own, once
+/// the build derived them ([`stances`]); derived over `world` otherwise, for a
+/// reader handed a plan the build never derived them for (a view, an edit
+/// batch's re-check).
 pub fn fix_stances<'p>(
     plan: &'p Plan,
     world: &World,
-) -> &'p std::collections::BTreeMap<String, [i32; 3]> {
-    plan.act_stances.get_or_init(|| {
-        // An area `interact` is used from its own stance (`nav::area`).
-        let mut m: std::collections::BTreeMap<String, [i32; 3]> =
-            super::fix_area_clicks(plan, world)
-                .iter()
-                .map(|(id, c)| (id.clone(), c.stance))
-                .collect();
-        // A `shot` trigger is loosed from a stance chosen by the one rule an
-        // act at a block is placed by ([`act_stance`]), in path order, each
-        // leg starting where the one before it ended.
-        let shots = shot_trigger_stances(plan, world, &m);
-        m.extend(shots);
-        // A `when` with a place is waited on from a standable cell of the box
-        // its places share (spec-0145 §5.2), chosen in the world the leg to
-        // it is walked in.
-        let whens = when_stances(plan, world, &m);
-        m.extend(whens);
-        // spec-0148 §7.2: each block a `when` step sets by a use or a shot
-        // is set from a stance of its own, except a value that lapses where
-        // the step has a stand: that one is pressed from the stand.
-        let entries = entry_stances(plan, world, &m);
-        m.extend(entries);
-        // A `collect` got by a use on a body is made from the stance the
-        // click question finds for that use ([`gathered_stances`]).
-        let gathers = gathered_stances(plan, world, &m);
-        m.extend(gathers);
-        m
-    })
+) -> std::borrow::Cow<'p, std::collections::BTreeMap<String, [i32; 3]>> {
+    match &plan.act_stances {
+        Some(m) => std::borrow::Cow::Borrowed(m),
+        None => std::borrow::Cow::Owned(stances(plan, world).0),
+    }
 }
 
 /// **Where each `collect` got by a use on a body is made from**, keyed by
@@ -505,7 +519,7 @@ pub fn check_gathered(plan: &Plan, world: &World) -> Result<GatheredBinding, Fai
             });
             let nearest = walk
                 .iter()
-                .filter(|c| world.is_standable(**c))
+                .filter(|c| world.rest_kind(**c) == Some(crate::compiler::nav::RestKind::Standing))
                 .map(|c| (eye_gap(world, Eye::Foot(*c), &g.target.bx), *c))
                 .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let nearest = nearest.map_or_else(
@@ -814,7 +828,7 @@ pub fn when_stances(
             for x in lo[0]..=hi[0] {
                 for y in lo[1]..=hi[1] {
                     for z in lo[2]..=hi[2] {
-                        if w.is_standable([x, y, z]) {
+                        if w.walk_stands([x, y, z]) {
                             cells.push([x, y, z]);
                         }
                     }
@@ -875,7 +889,7 @@ mod tests {
         let w = floored(50, 3, 65, walls);
         let walk = (0..48)
             .flat_map(|x| (0..3).map(move |z| [x, 65, z]))
-            .filter(|c| w.is_standable(*c))
+            .filter(|c| w.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
             .collect();
         (w, walk)
     }
@@ -928,7 +942,7 @@ mod tests {
             let eye = eye_of(*c);
             let centre = [40.5, 66.5, 1.5];
             let line =
-                crate::compiler::nav::walk_cells(eye, centre, |q| q != target && w.is_occupied(q));
+                crate::compiler::nav::walk_cells(eye, centre, |q| q != target && !w.is_clear(q));
             assert_eq!(line, None, "{c:?}: the straight line is clear");
         }
         assert!(shot_stance(&w, &walk, target).is_none());
@@ -948,7 +962,7 @@ mod tests {
         let target = [40, 66, 1];
         for c in &walk {
             let line = crate::compiler::nav::walk_cells(eye_of(*c), [40.5, 66.5, 1.5], |q| {
-                q != target && w.is_occupied(q)
+                q != target && !w.is_clear(q)
             });
             assert_eq!(
                 line,

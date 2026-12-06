@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
 /// One block state, e.g. `minecraft:oak_stairs[facing=east,half=top]`.
-#[derive(Clone, Copy, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialOrd, Ord, serde::Serialize)]
 pub struct BlockState(&'static str);
 
 /// Two states are equal exactly when their texts are: every text is interned

@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
     /// whose block a macro argument decides. A declared thing that binds
     /// nothing. Validation tier, over every `frames[]` entry, and at the
     /// build over the shipped content.
-    pub const DW_FRAME_BINDS_NOTHING: DwCode = DwCode::new("DW1173", ExitTier::Build);
+    pub const DW_FRAME_BINDS_NOTHING: DwCode = DwCode::new("DW1173", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The stage a frame is declared in.
@@ -153,7 +153,7 @@ pub fn check(c: &Campaign, own: &dyn OwnResources, expanded: &Expanded) -> Vec<D
         let at = |tail: &str| format!("/content/frames/{i}{tail}");
         for (j, p) in f.within.iter().enumerate() {
             if let Some(msg) = p.ambiguity() {
-                out.push(Diagnostic::error(
+                out.push(Diagnostic::new(
                     crate::compiler::atmosphere::DW_ATMOSPHERE_PAINT,
                     STAGE,
                     at(&format!("/within/{j}")),
@@ -167,7 +167,7 @@ pub fn check(c: &Campaign, own: &dyn OwnResources, expanded: &Expanded) -> Vec<D
             }
         }
         if !own.holds("function", &f.function) {
-            out.push(Diagnostic::error(
+            out.push(Diagnostic::new(
                 super::DW_AUTHORED_ID_UNKNOWN,
                 STAGE,
                 at("/function"),
@@ -194,7 +194,7 @@ pub fn check(c: &Campaign, own: &dyn OwnResources, expanded: &Expanded) -> Vec<D
             )
         });
         if covered_lines(lines, tree).is_empty() {
-            out.push(Diagnostic::error(
+            out.push(Diagnostic::new(
                 DW_FRAME_BINDS_NOTHING,
                 STAGE,
                 at("/function"),

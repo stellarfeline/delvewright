@@ -192,6 +192,21 @@ pub struct WorldContent {
     /// record step 4 writes when its design was approved with pictures.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test_level: bool,
+    /// **The intents this campaign declares** (spec-0151 §8): members of the
+    /// engine's closed vocabulary ([`crate::Intent`]), each a property the
+    /// creator wants held — `play-in-light`, `tasks-findable`, … A check of
+    /// a declared intent refuses what it finds; a check of an undeclared one
+    /// writes a row of `validation/craft-report.json` and the build goes on.
+    /// Absent or empty: every such check reports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intents: Vec<crate::Intent>,
+}
+
+impl WorldContent {
+    /// The intents this world declares, as the outcome of a finding reads them.
+    pub fn declared_intents(&self) -> crate::Intents {
+        crate::Intents::of(&self.intents)
+    }
 }
 
 /// One declared jump (spec-0113 §6).
@@ -425,6 +440,7 @@ impl Serialize for WorldTime {
 
 impl<'de> Deserialize<'de> for WorldTime {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<WorldTime, D::Error> {
+        #[derive(serde::Serialize)]
         struct V;
         impl<'de> serde::de::Visitor<'de> for V {
             type Value = WorldTime;
@@ -625,7 +641,7 @@ impl WorldTime {
 
 /// Where a time value is written, which decides the day a keyword names
 /// ([`WorldTime::clock`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TimeSite {
     /// A statement of a sky: the world's own time, a design row, a camera.
     Sky,
@@ -1156,12 +1172,12 @@ use crate::registry::AnchorRegistry;
 crate::dw_code! {
     /// Area binds neither or both of `prefab` / `prefab_pool` (exactly one
     /// required).
-    pub const PREFAB_BINDING: DwCode = DwCode::new("DW0160", ExitTier::Build);
+    pub const PREFAB_BINDING: DwCode = DwCode::new("DW0160", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Area `prefab_pool` references a pool absent from `prefabs/` metadata.
-    pub const POOL_UNKNOWN: DwCode = DwCode::new("DW0161", ExitTier::Build);
+    pub const POOL_UNKNOWN: DwCode = DwCode::new("DW0161", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1171,7 +1187,7 @@ crate::dw_code! {
     /// contributes no anchor set at all, so every per-area anchor proof over it
     /// is SKIPPED rather than failed: a misspelling here is strictly less
     /// checked than a correct name.
-    pub const PREFAB_UNKNOWN: DwCode = DwCode::new("DW0856", ExitTier::Build);
+    pub const PREFAB_UNKNOWN: DwCode = DwCode::new("DW0856", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1180,19 +1196,19 @@ crate::dw_code! {
     /// an authoring error. Grouped in the DW032x world/region family by domain;
     /// unlike the compiler-tier DW030x geometry codes it is raised at DSL
     /// validation, so it exits 1.
-    pub const OCEAN_NO_BOUNDARY: DwCode = DwCode::new("DW0320", ExitTier::Build);
+    pub const OCEAN_NO_BOUNDARY: DwCode = DwCode::new("DW0320", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 crate::dw_code! {
     /// (v0.6) `boundary.margin` outside the `0..=64` range (spec-0013):
     /// validation-tier (exit 1).
-    pub const BOUNDARY_MARGIN: DwCode = DwCode::new("DW0321", ExitTier::Build);
+    pub const BOUNDARY_MARGIN: DwCode = DwCode::new("DW0321", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// A stage-1 `horizon` param is out of range, or is a param of a base other
     /// than the one declared (spec-0026): validation-tier (exit 1).
-    pub const HORIZON_PARAM: DwCode = DwCode::new("DW0853", ExitTier::Build);
+    pub const HORIZON_PARAM: DwCode = DwCode::new("DW0853", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1205,14 +1221,14 @@ crate::dw_code! {
     /// whatever gets placed is not a substitute: it is an artifact of the
     /// compiler's fixed area stride, mostly the void between areas, so ringing
     /// it builds a mountain range around empty space.
-    pub const SURROUND_NO_REGION: DwCode = DwCode::new("DW0855", ExitTier::Build);
+    pub const SURROUND_NO_REGION: DwCode = DwCode::new("DW0855", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (v0.6, spec-0018) `world.min_players` outside the `1..=4` range. A delve is
     /// played by ONE party of 1–4 (ADR/CLAUDE.md product definition), so a declared
     /// mandatory party size can never sit outside it. Validation-tier (exit 1).
-    pub const PARTY_SIZE: DwCode = DwCode::new("DW0356", ExitTier::Build);
+    pub const PARTY_SIZE: DwCode = DwCode::new("DW0356", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1224,7 +1240,7 @@ crate::dw_code! {
     /// a wait needs, two ways to break it. Validation-tier (exit 1). The build's
     /// own self-check that a shipped selector cannot read a waiter is `DW0926`.
     /// Prescription: a value in `1..=120`, or a checkpoint, or drop the field.
-    pub const RESPAWN_WAIT_INVALID: DwCode = DwCode::new("DW0925", ExitTier::Build);
+    pub const RESPAWN_WAIT_INVALID: DwCode = DwCode::new("DW0925", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1234,7 +1250,7 @@ crate::dw_code! {
     /// is one in which every wave, every hostile actor and every ambush silently
     /// ceases to exist. There is no delve that wants that, so the keyword is
     /// refused rather than honoured. Validation-tier (exit 1).
-    pub const DIFFICULTY_INVALID: DwCode = DwCode::new("DW0468", ExitTier::Build);
+    pub const DIFFICULTY_INVALID: DwCode = DwCode::new("DW0468", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1244,7 +1260,7 @@ crate::dw_code! {
     /// two rows replace one texture. Judged against the census vendored from the
     /// pinned client jar (`delvec::compiler::textures`); the duplicate half is
     /// judged in validation, where no census is needed.
-    pub const TEXTURE_PATH: DwCode = DwCode::new("DW0939", ExitTier::Build);
+    pub const TEXTURE_PATH: DwCode = DwCode::new("DW0939", ExitTier::Build, Kind::Validity);
 }
 
 /// **How far this campaign is from being one piece**, in a clause — the half of
@@ -1291,7 +1307,7 @@ pub(crate) fn horizon_param_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             }
         }
         for name in foreign {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 HORIZON_PARAM,
                 "world",
                 format!("/content/horizon/{name}"),
@@ -1313,7 +1329,7 @@ pub(crate) fn horizon_param_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     // is a fact about the documents: nothing has to be placed to know that
     // nothing states an extent.
     if r.base.has_surround() && !crate::placement::Extent::of(c).is_stated() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             SURROUND_NO_REGION,
             "world",
             "/content/horizon/base",
@@ -1343,7 +1359,7 @@ pub(crate) fn horizon_param_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if !(horizon_defaults::RATIO_MIN..=horizon_defaults::RATIO_MAX).contains(&r.ratio)
             || !r.ratio.is_finite()
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 HORIZON_PARAM,
                 "world",
                 "/content/horizon/ratio",
@@ -1365,7 +1381,7 @@ pub(crate) fn horizon_param_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if !(horizon_defaults::RIM_HEIGHT_MIN..=horizon_defaults::RIM_HEIGHT_MAX)
             .contains(&r.rim_height)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 HORIZON_PARAM,
                 "world",
                 "/content/horizon/rim_height",
@@ -1396,7 +1412,7 @@ fn texture_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let mut replaced: BTreeMap<&str, usize> = BTreeMap::new();
     for (i, t) in c.world.content.textures.iter().enumerate() {
         if !is_kebab(&t.id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SKIN_INVALID,
                 "world",
                 format!("/content/textures/{i}/id"),
@@ -1407,7 +1423,7 @@ fn texture_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 ),
             ));
         } else if !ids.insert(t.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SKIN_INVALID,
                 "world",
                 format!("/content/textures/{i}/id"),
@@ -1419,7 +1435,7 @@ fn texture_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if let Some(first) = replaced.insert(t.replaces.as_str(), i) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TEXTURE_PATH,
                 "world",
                 format!("/content/textures/{i}/replaces"),
@@ -1431,7 +1447,7 @@ fn texture_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         for reason in crate::license::image_license_refusals(&t.license) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::LICENSE_REFUSED,
                 "world",
                 format!("/content/textures/{i}/license"),
@@ -1454,7 +1470,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     if let Some(n) = c.world.content.min_players
         && !(1..=4).contains(&n)
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             PARTY_SIZE,
             "world",
             "/content/min_players".to_string(),
@@ -1468,7 +1484,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     // checkpoint respawn edge, so it needs a checkpoint or bonfire to exist.
     if let Some(w) = c.world.content.respawn_wait {
         if !(1..=120).contains(&w.seconds) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RESPAWN_WAIT_INVALID,
                 "world",
                 "/content/respawn_wait/seconds".to_string(),
@@ -1480,7 +1496,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         if !crate::declares_checkpoint(c) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RESPAWN_WAIT_INVALID,
                 "world",
                 "/content/respawn_wait".to_string(),
@@ -1501,7 +1517,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         c.world.content.difficulty,
         Some(crate::WorldDifficulty::Peaceful)
     ) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DIFFICULTY_INVALID,
             "world",
             "/content/difficulty".to_string(),
@@ -1535,7 +1551,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     if let Some((base, why)) = entered_base
         && c.world.content.boundary.is_none()
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             OCEAN_NO_BOUNDARY,
             "world",
             "/content/horizon".to_string(),
@@ -1549,7 +1565,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     if let Some(b) = &c.world.content.boundary
         && !(0..=64).contains(&b.margin)
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             BOUNDARY_MARGIN,
             "world",
             "/content/boundary/margin".to_string(),
@@ -1570,7 +1586,7 @@ pub(crate) fn lighting_range_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if let Some(lighting) = &area.lighting
             && !(1..=14).contains(&lighting.min_light)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::LIGHTING_RANGE,
                 "world",
                 format!("/content/areas/{i}/lighting/min_light"),
@@ -1588,7 +1604,7 @@ pub(crate) fn prefab_binding(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut
     for (i, a) in c.world.content.areas.iter().enumerate() {
         // Exactly one of `prefab` / `prefab_pool`.
         match (&a.prefab, &a.prefab_pool) {
-            (Some(_), Some(_)) => d.push(Diagnostic::error(
+            (Some(_), Some(_)) => d.push(Diagnostic::new(
                 PREFAB_BINDING,
                 "world",
                 format!("/content/areas/{i}"),
@@ -1597,7 +1613,7 @@ pub(crate) fn prefab_binding(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut
                     a.id
                 ),
             )),
-            (None, None) => d.push(Diagnostic::error(
+            (None, None) => d.push(Diagnostic::new(
                 PREFAB_BINDING,
                 "world",
                 format!("/content/areas/{i}"),
@@ -1627,7 +1643,7 @@ pub(crate) fn prefab_binding(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut
             && prefab.is_valid_syntax()
             && anchors.has_prefab(prefab) == Some(false)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PREFAB_UNKNOWN,
                 "world",
                 format!("/content/areas/{i}/prefab"),
@@ -1649,7 +1665,7 @@ pub(crate) fn prefab_binding(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut
             && pool.is_valid_syntax()
             && !anchors.has_pool(pool)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 POOL_UNKNOWN,
                 "world",
                 format!("/content/areas/{i}/prefab_pool"),
@@ -1845,7 +1861,7 @@ pub(crate) fn jump_checks(
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (i, j) in jumps.iter().enumerate() {
         if !j.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "world",
                 format!("/content/jumps/{i}/id"),
@@ -1857,7 +1873,7 @@ pub(crate) fn jump_checks(
             ));
         }
         if !seen.insert(j.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "world",
                 format!("/content/jumps/{i}/id"),
@@ -1866,7 +1882,7 @@ pub(crate) fn jump_checks(
         }
         for (end, anchor) in [("from", &j.from), ("to", &j.to)] {
             if !providers.resolvable(anchor.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "world",
                     format!("/content/jumps/{i}/{end}"),

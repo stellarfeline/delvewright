@@ -71,7 +71,10 @@ fn build(camp: &Path, out: &Path) -> (i32, String) {
 #[test]
 fn a_dolly_across_a_gate_shut_at_its_step_is_refused_naming_the_world() {
     let dir = tmp("rfe-through");
-    let (code, log) = build(&campaign(&dir, false), &dir.join("build"));
+    let camp = campaign(&dir, false);
+    // `DW0308` refuses under `shots-read` (spec-0151 §8).
+    common::outcome::declare_intents(&camp, &["shots-read"]);
+    let (code, log) = build(&camp, &dir.join("build"));
     assert_eq!(code, 3, "{log}");
     let line = log
         .lines()

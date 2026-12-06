@@ -32,7 +32,7 @@ delvewright_dsl::dw_code! {
     /// of the stack owns — `custom_name` (`name`), `enchantments` and
     /// `stored_enchantments` (`enchantments`), `potion_contents` (`contents`),
     /// `fireworks` (`fireworks`). One fact has one home.
-    pub const DW_COMPONENT_OWNED_BY_FIELD: DwCode = DwCode::new("DW1152", ExitTier::Build);
+    pub const DW_COMPONENT_OWNED_BY_FIELD: DwCode = DwCode::new("DW1152", ExitTier::Build, Kind::Validity);
 }
 
 /// The registry a key is held to.
@@ -55,7 +55,7 @@ pub const OWNED: &[(&str, &str)] = &[
 
 /// A `components` key, read: the component it names and whether it removes
 /// it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Key {
     /// The component id, namespaced.
     pub id: String,
@@ -120,7 +120,7 @@ pub fn class_of(id: &str) -> WriteClass {
 /// (spec-0144 §7): the one judgement of a key that a document's stack
 /// ([`check`]) and a command's stack (an authored `give`, spec-0148 §9) both
 /// take, so one key keeps one answer whichever door wrote it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Verdict {
     /// Not a component of the pinned registry (`DW1148`).
     Unknown,
@@ -166,7 +166,7 @@ fn registry() -> &'static BTreeSet<String> {
 }
 
 /// What the component check examined, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Stacks examined, at every site.
     pub stacks: usize,
@@ -235,7 +235,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             let k = key(raw);
             let what = format!("{} `{}`", at.kind.word(), s.item);
             if let Some(first) = seen.insert(k.id.clone(), raw) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     at.stage,
                     &path,
@@ -255,7 +255,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             let v = verdict(&k, &cd_keys);
             if v == Verdict::Unknown {
                 let near = nearest(&k.id);
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_AUTHORED_ID_UNKNOWN,
                     at.stage,
                     &path,
@@ -269,7 +269,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 continue;
             }
             if let Verdict::Owned(field) = v {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_COMPONENT_OWNED_BY_FIELD,
                     at.stage,
                     &path,
@@ -288,7 +288,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 } else {
                     format!("no row of `{TABLE}` classes it, so it is `any`")
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_AUTHORED_WRITE_REACHES_PROOFS,
                     at.stage,
                     &path,
@@ -308,7 +308,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             // engine's own state.
             if let Verdict::EngineKeys(engines) = &v {
                 for key in engines {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         super::DW_AUTHORED_ENGINE_STATE,
                         at.stage,
                         format!("{path}/{}", segment(key)),
@@ -326,7 +326,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 }
             }
             if k.removed && value != &Value::Object(serde_json::Map::new()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     at.stage,
                     &path,
@@ -339,7 +339,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 continue;
             }
             if holds_null(value) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     at.stage,
                     &path,

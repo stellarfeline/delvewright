@@ -477,8 +477,9 @@ fn overlong_title_is_dw0330_warning() {
     );
     let d = textfit::check_text_fits(&c, &BTreeMap::new());
     assert!(
-        d.iter()
-            .any(|x| x.code == textfit::DW_TEXT_OVERRUNS_SCREEN && x.severity == Severity::Warning),
+        d.iter().any(
+            |x| x.code == textfit::DW_TEXT_OVERRUNS_SCREEN && x.severity() == Severity::Warning
+        ),
         "an over-long title must be a DW0330 warning: {d:#?}"
     );
 }

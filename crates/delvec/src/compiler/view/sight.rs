@@ -99,7 +99,7 @@ use crate::schem::nav;
 delvewright_dsl::dw_code! {
     /// **`DW0893`: an eye-level frame is blind** — more than half of it is a surface
     /// across the view within arm's reach. A report, never a refusal (module note).
-    pub const DW_BLIND_FRAME: &str = "DW0893";
+    pub const DW_BLIND_FRAME: &str = bare("DW0893", Kind::Report(Intent::None));
 }
 
 /// A player's reach, in blocks: the vanilla default of the
@@ -167,7 +167,7 @@ pub fn level_camera(eye: [f64; 3], step: [i32; 3]) -> Camera {
 }
 
 /// What one frame's sampled rays met.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Sight {
     /// Rays cast — the denominator.
     pub rays: u32,
@@ -200,7 +200,7 @@ impl Sight {
 }
 
 /// Why [`stand_back`] went no further.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Stop {
     /// The next column back has no cell a body can stand in within one course —
     /// a wall, a drop, or the edge of the piece.
@@ -238,7 +238,7 @@ impl Stop {
 }
 
 /// Where a room camera stands for one anchor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Stand {
     /// The cell a body on the anchor stands in: the anchor's own, or the one
     /// course above or below it where the anchor cell is the floor itself.
@@ -496,7 +496,7 @@ pub fn blind_diagnostic(
                  a standing body"
             .to_string(),
     };
-    Diagnostic::warning(
+    Diagnostic::new(
         DW_BLIND_FRAME,
         format!(
             "{frame}: BLIND — {}% of the frame ({} of {} sampled rays) is a surface turned toward \

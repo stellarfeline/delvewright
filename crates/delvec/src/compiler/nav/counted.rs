@@ -288,7 +288,7 @@ pub(in crate::compiler::nav) fn box_stands(
     let (lo, hi) = region;
     let centre2 = [lo[0] + hi[0], lo[2] + hi[2]];
     let mut cells: Vec<[i32; 3]> = crate::compiler::assembled::region_cells(lo, hi)
-        .filter(|cell| fps.iter().all(|fp| world.standable_fp(*cell, fp)))
+        .filter(|cell| fps.iter().all(|fp| world.walk_stands_fp(*cell, fp)))
         .collect();
     cells.sort_by_key(|cell| {
         let dx = 2 * cell[0] - centre2[0];

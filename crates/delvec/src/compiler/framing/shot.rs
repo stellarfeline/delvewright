@@ -55,7 +55,7 @@ delvewright_dsl::dw_code! {
     /// reference point outside the action-safe rectangle of the proof frame)
     /// or occluded (all nine sight lines blocked). Never fires on
     /// `"landscape"`.
-    pub const DW_SHOT_UNFRAMED: DwCode = DwCode::new("DW1033", ExitTier::Build);
+    pub const DW_SHOT_UNFRAMED: DwCode = DwCode::new("DW1033", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -64,7 +64,7 @@ delvewright_dsl::dw_code! {
     /// cutscene, or an unconditional removal between), not sent to the viewer
     /// at some tick (farther than its type's tracking range), or, for an NPC or
     /// actor, not drawn at the proof frame (farther than its cull radius).
-    pub const DW_SUBJECT_ABSENT: DwCode = DwCode::new("DW1034", ExitTier::Build);
+    pub const DW_SUBJECT_ABSENT: DwCode = DwCode::new("DW1034", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// The proof frame's vertical field of view, degrees: `options.fov`'s default.
@@ -103,7 +103,7 @@ pub const UNCHECKED: [&str; 8] = [
 
 /// A camera pose in Minecraft degrees: `yaw 0` faces +Z, pitch positive looks
 /// down.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Pose {
     /// The lens.
     pub pos: [f64; 3],
@@ -114,7 +114,7 @@ pub struct Pose {
 }
 
 /// What one camera sees of one subject.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Sight {
     /// The reference point lies in front of the near plane and inside the
     /// action-safe rectangle.
@@ -391,6 +391,7 @@ fn body_entity(plan: &Plan, subject: &CameraSubject) -> Option<String> {
 /// A subject resolved over one shot window: per tick (`len == ticks + 1`, or
 /// one entry for a fixed subject), its reference point, its sight box and —
 /// for a body — the position its entity stands at.
+#[derive(serde::Serialize)]
 struct Track {
     reference: Vec<[f64; 3]>,
     boxes: Vec<CellBox>,
@@ -462,12 +463,14 @@ fn track_of(
 // ---------------------------------------------------------------------------
 
 /// One judged subject of one shot: what the ledger keeps.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SubjectRecord {
     /// `subject` or `subject_b`.
-    pub field: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub field: crate::compiler::check::statics::Name,
     /// The subject's kind token.
-    pub kind: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub kind: crate::compiler::check::statics::Name,
     /// The subject's canonical rendering.
     pub canon: String,
     /// Its reference point at tick 0.
@@ -494,7 +497,7 @@ pub struct SubjectRecord {
 }
 
 /// One judged shot.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ShotRecord {
     /// Shot index within its cutscene.
     pub index: usize,
@@ -505,11 +508,12 @@ pub struct ShotRecord {
     /// The subjects judged (empty for a `"landscape"`).
     pub subjects: Vec<SubjectRecord>,
     /// The declared subject's kind token.
-    pub kind: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub kind: crate::compiler::check::statics::Name,
 }
 
 /// One cutscene's shots.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CutsceneRecord {
     /// JSON pointer of the `cutscene` effect.
     pub path: String,
@@ -523,7 +527,7 @@ pub struct CutsceneRecord {
 }
 
 /// Every judged cutscene, plus what the assemblies' `view_range` reads from it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct ShotLedger {
     /// The cutscenes, in emission order.
     pub cutscenes: Vec<CutsceneRecord>,
@@ -533,7 +537,7 @@ pub struct ShotLedger {
 }
 
 /// One assembly's emitted `view_range` and the terms it is the maximum of.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct AssemblyRange {
     /// The assembly id.
     pub id: String,
@@ -692,7 +696,7 @@ impl ShotLedger {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 struct Counts {
     cutscenes: usize,
     shots: usize,
@@ -710,6 +714,60 @@ struct Counts {
     body_subjects: usize,
     farthest: f64,
     slack: Option<f64>,
+}
+
+/// **How far each assembly a cutscene frames stands from the camera**
+/// (spec-0110 §5.8; spec-0151 §2): per assembly subject, the greatest
+/// distance from a shot's camera to its body over every tick of every shot
+/// that frames it — the reach its `view_range` is derived from
+/// ([`ShotLedger::assembly_reach`] is the same number, as [`judge`] records
+/// it). A derivation: it judges nothing.
+pub fn assembly_reach(
+    plan: &Plan,
+    moves: &[MovePlan],
+    actor_moves: &[ActorMovePlan],
+) -> BTreeMap<String, f64> {
+    let mut out: BTreeMap<String, f64> = BTreeMap::new();
+    for (eff, ctx) in crate::compiler::camera::cutscene_units(plan.campaign) {
+        let Some(shots) = eff.cutscene_shots() else {
+            continue;
+        };
+        let mut offset: i32 = 0;
+        for shot in &shots {
+            let ex = expand_shot(plan, moves, actor_moves, shot, &ctx, offset);
+            let shot_offset = offset;
+            offset += ex.ticks + 1;
+            let poses = ex.client_poses();
+            for subject in [&shot.subject, &shot.subject_b].into_iter().flatten() {
+                let CameraSubject::Assembly(a) = subject else {
+                    continue;
+                };
+                let Some(track) = track_of(
+                    plan,
+                    moves,
+                    actor_moves,
+                    subject,
+                    &ctx,
+                    shot_offset,
+                    ex.ticks,
+                ) else {
+                    continue;
+                };
+                let entity = body_entity(plan, subject).unwrap_or_default();
+                if entity_body(&entity).is_none() {
+                    continue;
+                }
+                let mut far: f64 = 0.0;
+                for (t, (pos, ..)) in poses.iter().enumerate() {
+                    let b = Track::at(&track.body, t as i32);
+                    far = far.max(distances(*pos, b).1);
+                }
+                let e = out.entry(a.assembly.as_str().to_string()).or_insert(0.0);
+                *e = e.max(far);
+            }
+        }
+    }
+    out
 }
 
 /// Judge every cutscene shot (spec-0110 §5): returns the ledger, and every

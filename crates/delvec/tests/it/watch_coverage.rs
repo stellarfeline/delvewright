@@ -311,7 +311,7 @@ fn a_claim_the_suite_only_partly_discharges_is_dw0811() {
     let d = watch::claim_finding(&binding, &breaches).expect("DW0811 fires");
     assert_eq!(d.code, watch::DW_CLAIM_NOT_DISCHARGED);
     assert_eq!(
-        d.severity,
+        d.severity(),
         delvewright_dsl::Severity::Error,
         "refusal tier, not a warning"
     );

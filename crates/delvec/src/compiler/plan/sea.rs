@@ -137,7 +137,7 @@ pub fn check_ocean_walk_plane(
             let meta = prefabs.get(&piece.prefab_id);
             let file = meta.map_or_else(|| piece.prefab_id.clone(), |m| m.base().to_string());
             let walk_y = meta.and_then(|m| m.walk_y);
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_OCEAN_WATERLINE,
                 "world",
                 format!("/content/areas/{}", area.area_id),
@@ -170,7 +170,7 @@ pub fn check_ocean_walk_plane(
 }
 
 /// How much of the world the ocean-datum invariant's first arm examined.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct WaterlineBinding {
     /// **The base the campaign declared** — not the ambient it resolves to. A
     /// reader cannot tell an unbound check from a mislabelled one, so every

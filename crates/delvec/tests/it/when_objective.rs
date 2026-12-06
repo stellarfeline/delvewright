@@ -502,7 +502,7 @@ fn a_when_is_waited_on_from_a_cell_its_leg_reaches_with_the_door_shut() {
             "the box's centre column at its floor is the door's western cell"
         );
         assert!(
-            world.is_standable(pos),
+            world.rest_kind(pos) == Some(delvec::compiler::nav::RestKind::Standing),
             "the premise: with every gate open the door's cell is one a body stands in"
         );
         let stances =
@@ -528,9 +528,10 @@ fn a_stance_the_walk_stops_short_of_is_dw0850() {
         let (ix, lo, _, _) = porch_step(plan);
         let stance = lo;
         let short = [lo[0] + 1, lo[1], lo[2]];
-        plan.act_stances
-            .set(BTreeMap::from([("obj/porch".to_string(), stance)]))
-            .unwrap();
+        let plan = &plan.clone().with_stances(
+            BTreeMap::from([("obj/porch".to_string(), stance)]),
+            BTreeMap::new(),
+        );
         // Floor under each reach's anchor, so the reaches beside the `when`
         // have footing.
         let floor: BTreeSet<[i32; 3]> = delvec::compiler::reach::sites(plan)

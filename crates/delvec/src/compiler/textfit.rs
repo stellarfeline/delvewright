@@ -92,14 +92,14 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0330`: an on-screen `narrate` string (`title` / `subtitle` / `art`), in the
     /// English source or a sidecar translation, is wider than the screen renders.
-    pub const DW_TEXT_OVERRUNS_SCREEN: DwCode = DwCode::new("DW0330", ExitTier::Build);
+    pub const DW_TEXT_OVERRUNS_SCREEN: DwCode = DwCode::new("DW0330", ExitTier::Build, Kind::Report(Intent::TextFits));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0331`: a dialogue option label, in the English source or a sidecar
     /// translation, is wider than the dialog button vanilla draws it on, so the caption
     /// scrolls instead of sitting still.
-    pub const DW_OPTION_LABEL_SCROLLS: DwCode = DwCode::new("DW0331", ExitTier::Build);
+    pub const DW_OPTION_LABEL_SCROLLS: DwCode = DwCode::new("DW0331", ExitTier::Build, Kind::Report(Intent::TextFits));
 }
 
 // ---------------------------------------------------------------------------
@@ -379,7 +379,7 @@ fn over_budget(stage: &str, path: String, style: NarrateStyle, text: &str) -> Op
     }
     let scale = style_scale(style);
     let token = style.token();
-    Some(Diagnostic::warning(
+    Some(Diagnostic::new(
         DW_TEXT_OVERRUNS_SCREEN,
         stage,
         path,
@@ -456,7 +456,7 @@ fn label_over_budget(stage: &str, path: String, text: &str) -> Option<Diagnostic
     if width <= BUTTON_LABEL_BUDGET {
         return None;
     }
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_OPTION_LABEL_SCROLLS,
         stage,
         path,
@@ -717,7 +717,7 @@ pub fn check_book_pages(
         }
         for (page, n) in pages {
             if n > BOOK_LINES {
-                d.push(Diagnostic::warning(
+                d.push(Diagnostic::new(
                     DW_TEXT_OVERRUNS_SCREEN,
                     if doc.is_some() { "l10n" } else { "quests" },
                     format!("{lang}: {page}"),

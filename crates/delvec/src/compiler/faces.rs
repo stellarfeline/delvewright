@@ -93,17 +93,17 @@ delvewright_dsl::dw_code! {
     /// `DW0780`: two placed pieces whose declared exterior faces do not mate — a way
     /// out that the piece on the other side of it does not answer, or a pair that
     /// touches and declares nothing at all across the plane it shares.
-    pub const DW_FACE_MISMATCH: DwCode = DwCode::new("DW0780", ExitTier::Build);
+    pub const DW_FACE_MISMATCH: DwCode = DwCode::new("DW0780", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0781` (advisory): no two placed pieces touch, so the mating check had no
     /// pair to examine.
-    pub const DW_FACE_UNBOUND: DwCode = DwCode::new("DW0781", ExitTier::Build);
+    pub const DW_FACE_UNBOUND: DwCode = DwCode::new("DW0781", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// Which of the piece's two declarations a [`PlacedFace`] was read from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum FaceSource {
     /// `spatial_contract.faces` — carries a class.
     Contract,
@@ -113,7 +113,7 @@ enum FaceSource {
 }
 
 /// One declared way in or out, resolved to where it actually is in the world.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 struct PlacedFace {
     /// The space the way belongs to, for a contract face; the socket's jigsaw
     /// `name`, for a socket.
@@ -234,6 +234,7 @@ struct Abutment {
 }
 
 /// One placed piece's world AABB and the faces it declares.
+#[derive(serde::Serialize)]
 struct Piece {
     area: String,
     prefab: String,
@@ -329,7 +330,7 @@ impl Piece {
 /// The verdict of the mating check, over the denominator the placement itself
 /// supplies: how many pairs of placed pieces touch, how many of those any piece
 /// declared a face across, and how many declared faces met another piece.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct FaceBinding {
     /// Declared faces that abut another placed piece.
     pub bound: usize,
@@ -435,7 +436,7 @@ impl FaceBinding {
         } else {
             "Nothing here proves that the pieces of this world fit together."
         };
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_FACE_UNBOUND,
             "world",
             "/areas",

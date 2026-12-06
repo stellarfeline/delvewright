@@ -61,7 +61,7 @@ delvewright_dsl::dw_code! {
     /// `detail`, before the program is expanded — naming the parameter and every
     /// name the allocation hands this place, so the repair is a rename in the
     /// program and never a number.
-    const DW_NOT_HANDED: DwCode = DwCode::new("DW0882", ExitTier::Build);
+    const DW_NOT_HANDED: DwCode = DwCode::new("DW0882", ExitTier::Build, Kind::Validity);
 }
 
 /// Where a campaign keeps its detail programs: `<campaign>/programs/<place
@@ -442,7 +442,7 @@ fn prepare(
         && canonical != text
     {
         let shown = program_path.display().to_string();
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             delvewright_dsl::fmt::DW_FMT_UNFORMATTED,
             STAGE,
             shown.clone(),
@@ -479,7 +479,7 @@ fn prepare(
         .collect();
     for name in &declared {
         let Some(value) = handed.get(name) else {
-            let d = Diagnostic::error(
+            let d = Diagnostic::new(
                 DW_NOT_HANDED,
                 STAGE,
                 program_path.display().to_string(),
@@ -884,7 +884,7 @@ fn judge_run(
     let (diags, binding) = engine::check(&judged, &registry);
     let errors: Vec<&Diagnostic> = diags
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     if errors.is_empty() {
         return Ok(binding.line());
@@ -1424,7 +1424,6 @@ fn battery(
     count_for: Option<(&Path, &Path)>,
 ) -> Result<(), u8> {
     let check = count_for.is_some();
-    use delvec::compiler::analyze::analyze_campaign;
     use delvec::compiler::commands::CommandTree;
     use delvec::compiler::emit;
     use delvec::compiler::plan::Plan;
@@ -1441,7 +1440,7 @@ fn battery(
         );
         return Err(1);
     }
-    let adiags = analyze_campaign(&v.campaign, &v.prefabs);
+    let adiags = delvec::compiler::emit::analyze_on_bench(&v.campaign, &v.prefabs);
     if !adiags.is_empty() {
         print_diags(&adiags, json);
         return Err(2);

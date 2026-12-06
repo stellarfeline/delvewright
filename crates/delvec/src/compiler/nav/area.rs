@@ -38,7 +38,7 @@ use super::DW_AREA_UNCLICKABLE;
 pub type AreaBox = ([i32; 3], [i32; 3]);
 
 /// Where an area `interact` is used from, as the build proved it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct AreaClick {
     /// The feet cell the party stands in.
     pub stance: [i32; 3],
@@ -150,12 +150,17 @@ pub(super) fn clicks(plan: &Plan, world: &World) -> BTreeMap<String, AreaClick> 
         .collect()
 }
 
-/// **Every area's click, fixed once per plan**: the first proof over a world
-/// that asks (the route proof's legs through [`super::fix_stances`], the area
-/// proof) chooses each, and every later reader — the legs, the export, the
-/// binding — reads the same cells.
-pub fn fix_area_clicks<'p>(plan: &'p Plan, world: &World) -> &'p BTreeMap<String, AreaClick> {
-    plan.area_clicks.get_or_init(|| clicks(plan, world))
+/// **Every area's click, as a reader of `plan` over `world` reads it**: the
+/// plan's own, once the build derived them ([`super::shot::stances`]); derived
+/// over `world` otherwise.
+pub fn fix_area_clicks<'p>(
+    plan: &'p Plan,
+    world: &World,
+) -> std::borrow::Cow<'p, BTreeMap<String, AreaClick>> {
+    match &plan.area_clicks {
+        Some(m) => std::borrow::Cow::Borrowed(m),
+        None => std::borrow::Cow::Owned(clicks(plan, world)),
+    }
 }
 
 /// What the area proof examined, stated whichever way it went.

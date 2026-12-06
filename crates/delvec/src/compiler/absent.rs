@@ -37,13 +37,13 @@ delvewright_dsl::dw_code! {
     /// `DW1126`: a shipped command writes lasting state onto every present
     /// player and nothing names what reaches a member who was absent. An
     /// **engine self-check**: the campaign cannot cause or repair it.
-    pub const DW_ABSENT_UNSERVED: DwCode = DwCode::new("DW1126", ExitTier::Build);
+    pub const DW_ABSENT_UNSERVED: DwCode = DwCode::new("DW1126", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1127`: a shipped command picks one player among several and nothing
     /// names which and why. An **engine self-check**.
-    pub const DW_PICK_UNNAMED: DwCode = DwCode::new("DW1127", ExitTier::Build);
+    pub const DW_PICK_UNNAMED: DwCode = DwCode::new("DW1127", ExitTier::Build, Kind::Engine);
 }
 
 /// A coded refusal of [`check`].

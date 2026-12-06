@@ -1317,6 +1317,16 @@ impl<'a, V: Copy + Eq> IntoIterator for &'a SectionMap<V> {
     }
 }
 
+/// A map serializes as what it holds — every `(cell, value)` in cell order,
+/// as serde writes a `BTreeMap` — and never as the sections, palettes and
+/// scratch-file records it holds them in: two maps that hold the same are
+/// one value to a fingerprint (spec-0151 §10.2).
+impl<V: Copy + Eq + serde::Serialize> serde::Serialize for SectionMap<V> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.iter())
+    }
+}
+
 impl<V: Copy + Eq> PartialEq for SectionMap<V> {
     fn eq(&self, other: &Self) -> bool {
         self.len == other.len && self.iter().eq(other.iter())

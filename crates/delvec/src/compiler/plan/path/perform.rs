@@ -76,7 +76,7 @@ impl BodyAt {
 /// **One input** (spec-0150 §3; the alphabet of spec-0147 §2.1): the kind
 /// and every key its kind takes that the build resolved. `None` is a key
 /// left out.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Input {
     /// The kind (`go`, `use-block`, …).
     pub kind: &'static str,
@@ -238,7 +238,7 @@ pub fn term_json(t: &GateTerm) -> Value {
 }
 
 /// **What a `perform` step performs** (spec-0150 §3).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Of {
     /// A play: its id, its premise hash, and what it is for.
     Play {
@@ -417,16 +417,18 @@ pub const FORMS: &[&str] = &[
 /// **What the export wrote** (spec-0150 §9): per collapsed form, the steps
 /// that are that form; the plays performed; the inputs by kind; the presses
 /// asked of the click question (`DW1179`'s denominator).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Paths written.
     pub paths: usize,
     /// Steps, per form of [`FORMS`].
-    pub forms: BTreeMap<&'static str, usize>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::map")]
+    pub forms: BTreeMap<crate::compiler::check::statics::Name, usize>,
     /// `perform` steps of a play.
     pub plays: usize,
     /// Inputs written, by kind.
-    pub inputs: BTreeMap<&'static str, usize>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::map")]
+    pub inputs: BTreeMap<crate::compiler::check::statics::Name, usize>,
     /// Presses of a collapsed verb asked of the click question.
     pub presses: usize,
 }
@@ -499,7 +501,7 @@ delvewright_dsl::dw_code! {
     /// collapsed verb's own proof passes, and the click question finds, from
     /// the stance the route proof's leg ends at, a click that meets something
     /// else first, or no point of its target in reach.
-    pub const DW_PRESS_DISAGREES: DwCode = DwCode::new("DW1179", ExitTier::Build);
+    pub const DW_PRESS_DISAGREES: DwCode = DwCode::new("DW1179", ExitTier::Build, Kind::Engine);
 }
 
 /// **Where the story has moved or removed a body, step by step** (spec-0150
@@ -989,6 +991,7 @@ impl<'a> Ctx<'a> {
 }
 
 /// What [`Ctx::resolve`] answers of one press step.
+#[derive(serde::Serialize)]
 struct Resolved {
     kind: &'static str,
     target: crate::compiler::click::Target,
@@ -1002,7 +1005,7 @@ struct Resolved {
 
 /// **A press, as the export makes it**: the act, with its stance, target,
 /// point and face; the stance it is walked to, where it is walked to.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Press {
     /// The act.
     pub act: Input,

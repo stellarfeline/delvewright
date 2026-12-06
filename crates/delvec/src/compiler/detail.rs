@@ -55,17 +55,17 @@ const STAGE: &str = "detail-plan";
 
 delvewright_dsl::dw_code! {
     /// `DW0842`: the binding does not bind.
-    pub const DW_BINDING: DwCode = DwCode::new("DW0842", ExitTier::Build);
+    pub const DW_BINDING: DwCode = DwCode::new("DW0842", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0843`: the piece is not the shape of its allocation.
-    pub const DW_NOT_THE_FRAME: DwCode = DwCode::new("DW0843", ExitTier::Build);
+    pub const DW_NOT_THE_FRAME: DwCode = DwCode::new("DW0843", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0844`: the piece's openings are not the plan's seams.
-    pub const DW_FACES: DwCode = DwCode::new("DW0844", ExitTier::Build);
+    pub const DW_FACES: DwCode = DwCode::new("DW0844", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -76,7 +76,7 @@ delvewright_dsl::dw_code! {
     /// iron bars, an iron door, an iron trapdoor or a solid. Validation tier,
     /// over the contract's declared block; the derivation's own bars are iron
     /// and are counted, not judged.
-    pub const DW_BAR_BY_HAND: DwCode = DwCode::new("DW1063", ExitTier::Build);
+    pub const DW_BAR_BY_HAND: DwCode = DwCode::new("DW1063", ExitTier::Build, Kind::Claim(Claim::Shut));
 }
 
 /// The `DW1063` refusal for one barred edge of `piece` whose bar is `block`,
@@ -93,7 +93,7 @@ pub fn bar_a_hand_opens(
     path: String,
 ) -> Option<Diagnostic> {
     delvewright_dsl::blockshape::opens_by_hand(block).then(|| {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_BAR_BY_HAND,
             stage,
             path,
@@ -110,12 +110,12 @@ pub fn bar_a_hand_opens(
 
 delvewright_dsl::dw_code! {
     /// `DW0845`: an owed anchor has no standing.
-    pub const DW_ANCHOR_STANDING: DwCode = DwCode::new("DW0845", ExitTier::Build);
+    pub const DW_ANCHOR_STANDING: DwCode = DwCode::new("DW0845", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0987`: a piece paints a cell it does not own (spec-0098 §7).
-    pub const DW_PAINTS_NEIGHBOUR: DwCode = DwCode::new("DW0987", ExitTier::Build);
+    pub const DW_PAINTS_NEIGHBOUR: DwCode = DwCode::new("DW0987", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------
@@ -1473,7 +1473,7 @@ fn check_owed(
     let owed = delvewright_dsl::owed_anchors_in(c, &row.place, plan);
     for key in row.anchors.keys() {
         if !owed.contains(key) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BINDING,
                 STAGE,
                 format!("{path}/anchors/{key}"),
@@ -1498,7 +1498,7 @@ fn check_owed(
     for name in &owed {
         binding.owed += 1;
         let Some(bound_to) = row.anchors.get(name) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ANCHOR_STANDING,
                 STAGE,
                 format!("{path}/anchors"),
@@ -1518,7 +1518,7 @@ fn check_owed(
             continue;
         };
         let Some(anchor) = meta.anchors.get(bound_to) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BINDING,
                 STAGE,
                 format!("{path}/anchors/{name}"),
@@ -1567,7 +1567,7 @@ fn check_owed(
                     i64::from(r.from[2].max(r.to[2])),
                 ];
                 if (lo, hi) != *want {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_BINDING,
                         STAGE,
                         format!("{path}/anchors/{name}"),
@@ -1587,7 +1587,7 @@ fn check_owed(
                 }
             }
             if anchor.region.is_none() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BINDING,
                     STAGE,
                     format!("{path}/anchors/{name}"),
@@ -1610,7 +1610,7 @@ fn check_owed(
         }
         // DW0845's second half: bound to somewhere a body cannot be.
         if anchor.pos.is_none() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ANCHOR_STANDING,
                 STAGE,
                 format!("{path}/anchors/{name}"),
@@ -1661,7 +1661,7 @@ fn check_owed(
             } else {
                 String::new()
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ANCHOR_STANDING,
                 STAGE,
                 format!("{path}/anchors/{name}"),
@@ -1702,7 +1702,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
 
     // The limiting case, named rather than inferred: a detail plan needs a plan.
     let Some(_) = c.site_plan.as_ref() else {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BINDING,
             STAGE,
             "/content/details",
@@ -1758,7 +1758,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
             " The site plan places no box at all, so there is no place for any row to name; the \
              plan is what has to gain them."
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BINDING,
             STAGE,
             "/content/details",
@@ -1780,7 +1780,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
         binding.rows += 1;
         let path = format!("/content/details[{i}]");
         if !seen.insert(row.place.0.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BINDING,
                 STAGE,
                 format!("{path}/place"),
@@ -1801,7 +1801,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
         }
         let Some(b) = by_node.get(row.place.0.as_str()).copied() else {
             let known: Vec<&str> = boxes.iter().map(|b| b.node.0.as_str()).collect();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BINDING,
                 STAGE,
                 format!("{path}/place"),
@@ -1825,7 +1825,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
         let frame = Frame::of(&site, b);
 
         let Some(meta) = prefabs.get(row.piece.as_str()) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BINDING,
                 STAGE,
                 format!("{path}/piece"),
@@ -1863,7 +1863,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
                     )
                 })
                 .collect();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_NOT_THE_FRAME,
                 STAGE,
                 format!("{path}/piece"),
@@ -1896,7 +1896,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
         // ---- DW0843, second half: a detail piece owes a contract ----
         let contract = meta.spatial_contract.as_ref();
         if contract.is_none() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_NOT_THE_FRAME,
                 STAGE,
                 format!("{path}/piece"),
@@ -1981,7 +1981,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
                 }
                 Some(idx) => {
                     answered.insert(idx);
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_FACES,
                         STAGE,
                         format!("{path}/piece"),
@@ -2013,7 +2013,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
                             )
                         })
                         .collect();
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_FACES,
                         STAGE,
                         format!("{path}/piece"),
@@ -2063,7 +2063,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
                 binding.open_side_faces += 1;
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_FACES,
                 STAGE,
                 format!("{path}/piece"),
@@ -2264,7 +2264,7 @@ pub fn check_voids(
                 .join("; ")
         };
         if !painted.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PAINTS_NEIGHBOUR,
                 STAGE,
                 path.clone(),
@@ -2290,7 +2290,7 @@ pub fn check_voids(
             ));
         }
         if !written.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::compiler::blockout::DW_PLOT_UNSTITCHED,
                 STAGE,
                 path,
@@ -2396,7 +2396,7 @@ pub fn check_aloft(c: &Campaign) -> (Vec<Diagnostic>, AloftBinding) {
             .take(6)
             .map(|h| format!("[{}, {}] at y {}", h[0], h[1], h[2]))
             .collect();
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             crate::compiler::blockout::DW_PLOT_UNSTITCHED,
             "site-plan",
             format!(

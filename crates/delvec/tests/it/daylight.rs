@@ -89,17 +89,21 @@ fn campaign_with(
     std::fs::write(&quests_path, serde_json::to_string_pretty(&quests).unwrap()).unwrap();
 }
 
-/// Build a materialized campaign directory; `Ok` carries the advisory
+/// Build a materialized campaign directory with `fights-land` declared, the
+/// intent `DW0496` reports under (spec-0151 §8); `Ok` carries the advisory
 /// diagnostics.
 fn build(dir: &Path) -> Result<Vec<Diagnostic>, BuildFailure> {
     let loaded = load_campaign_dir(dir).unwrap();
-    let campaign = parse_campaign(&loaded.raw).expect("fixture parses");
+    let campaign = common::outcome::with_intents(
+        parse_campaign(&loaded.raw).expect("fixture parses"),
+        &[delvewright_dsl::Intent::FightsLand],
+    );
     let prefabs = PrefabRegistry::load_dir(&common::shown_prefabs_dir("daylight")).unwrap();
     let items = FullItemRegistry::v1_21_11();
     let entities = FullEntityRegistry::v1_21_11();
     let diags = validate_campaign_with(&campaign, &items, &prefabs, &entities);
     assert!(
-        diags.iter().all(|d| d.severity != Severity::Error),
+        diags.iter().all(|d| d.severity() != Severity::Error),
         "the fixture mutation must stay schema-valid: {diags:#?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
@@ -144,6 +148,25 @@ fn message_of(err: &BuildFailure) -> String {
 }
 
 // --- red -------------------------------------------------------------------
+
+/// **The outcome is the kind's** (spec-0151 criterion 10): the incident's
+/// campaign built by `delvec build` reports `DW0496` and ships with no intent
+/// declared, and is refused with `fights-land` declared; the two player trees
+/// are equal.
+#[test]
+fn dw0496_reports_undeclared_and_refuses_under_fights_land() {
+    let tmp = TempCampaign::new("outcome");
+    campaign_with(tmp.path(), true, |_, _| {});
+    let scratch = TempCampaign::new("outcome-builds");
+    let n = common::outcome::outcome_by_kind(
+        tmp.path(),
+        &common::shown_prefabs_dir("daylight"),
+        "fights-land",
+        "DW0496",
+        scratch.path(),
+    );
+    println!("DW0496 outcome: {n} player file(s) compared");
+}
 
 /// The incident's shape: sky over the arena, noon pinned, a bare-headed zombie
 /// the party is required to kill. The build stops.
@@ -364,6 +387,46 @@ fn a_night_world_is_silent() {
         world["content"]["time"] = serde_json::json!("midnight");
     });
     build(tmp.path()).expect("nothing burns at midnight");
+}
+
+/// **Criterion 10 for `DW0885`** (`world-seamless`, spec-0151 §7): the yard
+/// at midnight, open to the sky, on a library whose pieces declare none of
+/// their sides — the party's air reaches a piece's outer face, and no
+/// document says that face is finished. Built by `delvec build`: refused
+/// with the intent declared, a row of the craft report without it, the
+/// player trees equal.
+#[test]
+fn dw0885_an_undeclared_face_in_the_open_both_ways() {
+    let tmp = TempCampaign::new("dw0885");
+    campaign_with(tmp.path(), true, |world, _| {
+        world["content"]["time"] = serde_json::json!("midnight");
+    });
+    let prefabs = common::shown_prefabs_dir("dw0885");
+    let mut stripped = 0usize;
+    for entry in std::fs::read_dir(&prefabs).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if let Some(obj) = doc.as_object_mut()
+            && obj.remove("shown_faces").is_some()
+        {
+            stripped += 1;
+            std::fs::write(&path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+        }
+    }
+    assert!(stripped > 0, "no piece declared a side to strip");
+    let scratch = TempCampaign::new("dw0885-builds");
+    let n = common::outcome::outcome_by_kind(
+        tmp.path(),
+        &prefabs,
+        "world-seamless",
+        "DW0885",
+        scratch.path(),
+    );
+    println!("DW0885 outcome: {n} player file(s) compared, {stripped} piece(s) stripped");
 }
 
 /// Rain protects only where it falls. The burn tick skips a body that is "in

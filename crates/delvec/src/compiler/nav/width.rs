@@ -69,7 +69,7 @@ delvewright_dsl::dw_code! {
     /// the stand-in's own blocks, an engine-seated object or a runtime write —
     /// in some state its cells can take, while other columns of the same
     /// station stay clear. Nothing excuses it. Build tier.
-    pub const DW_WAY_NARROWED: DwCode = DwCode::new("DW1057", ExitTier::Build);
+    pub const DW_WAY_NARROWED: DwCode = DwCode::new("DW1057", ExitTier::Build, Kind::Report(Intent::WaysFullWidth));
 }
 
 delvewright_dsl::dw_code! {
@@ -78,7 +78,7 @@ delvewright_dsl::dw_code! {
     /// side open in the plan and walled in the piece, a hedge along the whole
     /// ring, or an open side at the region's edge with nothing beyond it.
     /// Build tier.
-    pub const DW_OPEN_SIDE_SHUT: DwCode = DwCode::new("DW1065", ExitTier::Build);
+    pub const DW_OPEN_SIDE_SHUT: DwCode = DwCode::new("DW1065", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// An inclusive region of world cells.
@@ -95,7 +95,7 @@ const CELL_LIST_LIMIT: usize = 8;
 // ---------------------------------------------------------------------------
 
 /// Which of the five declared objects a way is (spec-0120 §1.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum WayKind {
     /// A `walk`, `stair`, `climb` or `drop` seam with an `opening`.
     Portal,
@@ -122,7 +122,7 @@ impl WayKind {
 }
 
 /// Which side of a seam an approach stands on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Side {
     /// The approach in the connection's `a` place (on a stair, the host's
     /// approach is the run's foot).
@@ -132,7 +132,7 @@ pub enum Side {
 }
 
 /// Where along a way a station stands.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum StationKey {
     /// An approach, by the side it is on.
     Side(Side),
@@ -150,7 +150,7 @@ pub enum StationKey {
 
 /// One column of a station: the world column it stands in, the cells a body
 /// may be in there and the body cell the way's walk plane puts it at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Column {
     /// Its place across the way, from the way's low corner (`across`).
     pub index: usize,
@@ -171,7 +171,7 @@ pub struct Column {
 
 /// One station of a way: a cross-section a body passes, judged column by
 /// column.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Station {
     /// Its place in the way's frame.
     pub key: StationKey,
@@ -184,7 +184,7 @@ pub struct Station {
 }
 
 /// Where a piece way's cells are in its own piece's frame, for the refusal.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PieceFrame {
     /// The prefab.
     pub prefab: String,
@@ -195,7 +195,7 @@ pub struct PieceFrame {
 }
 
 /// Where a stair seam's run came from (spec-0120 §1.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Run {
     /// Not a stair.
     None,
@@ -208,7 +208,7 @@ pub enum Run {
 }
 
 /// One way, built from the plan, ready to judge.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Way {
     /// Which kind.
     pub kind: WayKind,
@@ -512,7 +512,8 @@ fn lowest_body(w: &World, c: &Column) -> Option<i32> {
 fn lowest_floor(w: &World, c: &Column) -> Option<i32> {
     (c.ylo..=c.yhi + 1).find(|y| {
         let cell = [c.x, *y, c.z];
-        w.is_standable(cell) && !w.is_climb_cell(cell)
+        w.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing)
+            && !w.is_climb_cell(cell)
     })
 }
 
@@ -1004,7 +1005,7 @@ fn narrowed_refusal(way: &Way, s: &Station, v: &StationVerdict) -> Failure {
 // ---------------------------------------------------------------------------
 
 /// The denominators and the counts the population carries before judgement.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Census {
     /// Traversal seams the plan resolves.
     pub seams: usize,

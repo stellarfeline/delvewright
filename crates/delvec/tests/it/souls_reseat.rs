@@ -115,7 +115,7 @@ fn assert_only_boss_advisories(c: &Campaign, diags: &[delvewright_dsl::Diagnosti
     assert!(
         diags
             .iter()
-            .all(|d| d.code == "DW0912" && d.severity == delvewright_dsl::Severity::Warning),
+            .all(|d| d.code == "DW0912" && d.severity() == delvewright_dsl::Severity::Warning),
         "the fixture must validate clean but for the boss advisory: {diags:#?}"
     );
     assert_eq!(diags.len(), owed, "{diags:#?}");

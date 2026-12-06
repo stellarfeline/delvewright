@@ -327,7 +327,7 @@ pub(super) fn emit_packtest(
     // the proofs read as their reach (`nav::follow`). Emits nothing for a campaign with
     // no hostile wave; the binding is printed either way.
     {
-        let b = engage::emit_engagement_packtests(plan, out);
+        let b = engage::emit_engagement_packtests(plan, out, waves.placements);
         crate::note!("{}", b.line());
     }
 
@@ -571,6 +571,7 @@ fn settle_loads(ns: &str, out: &mut BuildOutput) {
 }
 
 /// Where [`fast_forward_walk`] left a walk.
+#[derive(serde::Serialize)]
 pub(super) enum Reached {
     /// The driver ran its arrival tick: the last teleport, the watch hand-back
     /// and the `on_arrive` bundle.
@@ -795,7 +796,7 @@ fn act_terms_drive(plan: &Plan, terms: &plan::ActTerms, satisfy: bool) -> Vec<St
 /// no template can bring about ([`packtest_gate_drive`]). The build counts
 /// every one on the `condition binding:` line and lists each in
 /// `validation/conditions.json`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Skip {
     /// The template's name (its file under `test/`, without the extension),
     /// or the template and the part of it left out (`dlg_mask_x: option 2`).

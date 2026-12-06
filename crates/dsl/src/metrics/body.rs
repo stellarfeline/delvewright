@@ -41,7 +41,7 @@
 //! body keeps the faster speed, which is the over-approximating direction.
 
 /// An axis-aligned box, in blocks.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Aabb {
     /// The least corner.
     pub min: [f64; 3],
@@ -130,7 +130,7 @@ impl Aabb {
 /// What a block is to a moving body beyond its collision shape: the blocks
 /// whose friction, speed, jump or bounce differs from the default, and the
 /// non-colliding blocks a body is held or slowed by (`body-movement.md` §3.1, §7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
 pub enum Material {
     /// Any block with the default friction `0.6`, speed and jump factor `1.0`.
     #[default]
@@ -332,7 +332,7 @@ pub enum Rules {
 }
 
 /// One tick's controls: the keys held and where the body faces.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize)]
 pub struct Input {
     /// `+1` forward, `-1` back, `0` neither.
     pub forward: i8,
@@ -368,7 +368,7 @@ impl Input {
 }
 
 /// The body's state between ticks.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct State {
     /// Feet centre.
     pub pos: [f64; 3],
@@ -1289,6 +1289,7 @@ fn saturated_state(
     material: Material,
     input: &Input,
 ) -> (State, State) {
+    #[derive(serde::Serialize)]
     struct Floor(Material);
     impl CollisionWorld for Floor {
         fn shapes(&self, c: [i32; 3], out: &mut Vec<Aabb>) {

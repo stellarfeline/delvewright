@@ -39,7 +39,7 @@ use crate::schem::nav::{self, RefusedStep, StepRefusal, Voxels};
 delvewright_dsl::dw_code! {
     /// **`DW0895`: floor under a roof that no body can walk to, and the step the
     /// walk was turned back at.** A report, never a refusal — see the module note.
-    pub const DW_ENCLOSED_UNREACHED: &str = "DW0895";
+    pub const DW_ENCLOSED_UNREACHED: &str = bare("DW0895", Kind::Report(Intent::None));
 }
 
 // ---------------------------------------------------------------------------
@@ -51,6 +51,7 @@ delvewright_dsl::dw_code! {
 /// Cells the template does not mention are air: a vanilla structure template is
 /// sparse, and absent means nothing is there. Shared with
 /// [`crate::compiler::view::sight`], which stands a room camera by the same rule.
+#[derive(serde::Serialize)]
 pub struct Cells<'a> {
     size: [i32; 3],
     names: Vec<&'a str>,
@@ -113,7 +114,7 @@ impl Voxels for Cells<'_> {
 // ---------------------------------------------------------------------------
 
 /// One lump of floor the walk never entered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Pocket {
     /// How many standable cells it holds.
     pub cells: usize,
@@ -362,7 +363,7 @@ impl Enclosure {
                 named.join("; ")
             )
         };
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_ENCLOSED_UNREACHED,
             format!(
                 "`{id}`: {} standable cell(s) UNDER A ROOF have no walking route from the {} grade \

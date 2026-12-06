@@ -198,7 +198,9 @@ fn trigger_root_step(
             for y in lo[1] - span..=hi[1] + span {
                 for z in lo[2] - span..=hi[2] + span {
                     let cell = [x, y, z];
-                    if world.is_standable(cell) && reach.makes_link(trigger, cell) == Some(true) {
+                    if world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing)
+                        && reach.makes_link(trigger, cell) == Some(true)
+                    {
                         fire_cells.insert(cell);
                     }
                 }
@@ -281,7 +283,9 @@ fn trigger_root_step(
             for dz in -r..=r {
                 let cell = [centre[0] + dx, centre[1] + dy, centre[2] + dz];
                 let d2 = f64::from(dx * dx + dy * dy + dz * dz);
-                if d2 <= r2 && world.is_standable(cell) {
+                if d2 <= r2
+                    && world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing)
+                {
                     fire_cells.insert(cell);
                 }
             }
@@ -342,17 +346,18 @@ pub(crate) fn earliest_reaching_config(
     })
 }
 
-/// **Fix every checkpoint's seat for the emitter** ([`Plan::fix_seats`]) from
-/// the build's final world, refusing a checkpoint with none (`DW0316`) before
-/// anything reads its seat.
-pub fn fix_seats(plan: &Plan, world: &World) -> Result<(), Failure> {
-    for c in &plan.checkpoints {
-        if world.rest_seat_of(c).is_none() {
-            return Err(unseated(&c.anchor, c.at, None));
-        }
-    }
-    plan.fix_seats(world.rest_seats());
-    Ok(())
+/// **Every checkpoint's seat** (spec-0151 §2), derived over the build's final
+/// world for the emitter ([`Plan::with_seats`]): a checkpoint with none is a
+/// shortfall (`DW0316`), refused by the build's check before anything reads
+/// its seat.
+pub fn seats(plan: &Plan, world: &World) -> crate::compiler::check::Derived<Vec<Option<[i32; 3]>>> {
+    let short: Vec<Failure> = plan
+        .checkpoints
+        .iter()
+        .filter(|c| world.rest_seat_of(c).is_none())
+        .map(|c| unseated(&c.anchor, c.at, None))
+        .collect();
+    crate::compiler::check::Derived::with_short(world.rest_seats(), short)
 }
 
 /// `DW0316`: checkpoint `anchor`, whose rest object is at `at`, has no safe
@@ -571,7 +576,7 @@ fn verify_retry_cost(
         };
         let ticks = blocks * SPRINT_TICKS_PER_BLOCK;
         if ticks > RETRY_BUDGET_TICKS {
-            out.push(Diagnostic::warning(
+            out.push(Diagnostic::new(
                 DW_RETRY_COST,
                 "quests",
                 format!("/content/quests/checkpoint/{}", cp.anchor),
@@ -636,7 +641,7 @@ mod tests {
         assert_eq!(diags.len(), 1, "one finding expected: {diags:#?}");
         assert_eq!(diags[0].code, DW_RETRY_COST); // DW0379
         assert_eq!(
-            diags[0].severity,
+            diags[0].severity(),
             delvewright_dsl::Severity::Warning,
             "retry cost is a judgement the compiler measures but must not overrule"
         );

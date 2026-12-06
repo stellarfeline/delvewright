@@ -252,7 +252,7 @@ use crate::{Objective, QuestEffect};
 crate::dw_code! {
     /// (v0.4) A dialogue `talk-to` or `interact` objective targets an NPC after a
     /// `despawn-npc` removes it on a reachable path (spec-0008 §5).
-    pub const NPC_DESPAWNED_REF: DwCode = DwCode::new("DW0195", ExitTier::Build);
+    pub const NPC_DESPAWNED_REF: DwCode = DwCode::new("DW0195", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -263,7 +263,7 @@ crate::dw_code! {
     ///
     /// (0197/0198 were *reserved* by spec-0011's draft and released when that spec
     /// renumbered to `DW0340`/`DW0341`; they were never emitted by any code.)
-    pub const NPC_NEVER_SPAWNED: DwCode = DwCode::new("DW0197", ExitTier::Build);
+    pub const NPC_NEVER_SPAWNED: DwCode = DwCode::new("DW0197", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -271,7 +271,7 @@ crate::dw_code! {
     /// every `spawn-npc` for it sits in a quest that is a strict *descendant* of the
     /// objective's quest on the stage-4 DAG (and none fires from a trigger or
     /// dialogue), so the objective provably activates on an empty anchor.
-    pub const NPC_SPAWNED_LATE: DwCode = DwCode::new("DW0198", ExitTier::Build);
+    pub const NPC_SPAWNED_LATE: DwCode = DwCode::new("DW0198", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 /// DW0195: a `talk-to` targeting an NPC that a removal certain to run before
@@ -322,7 +322,7 @@ pub(crate) fn despawned_ref_check(
                     })
             });
             if gone {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     NPC_DESPAWNED_REF,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}/npc"),
@@ -390,7 +390,7 @@ pub(crate) fn deferred_npc_checks(c: &Campaign, npc_ids: &BTreeSet<&str>, d: &mu
                         continue;
                     };
                     if !npc_ids.contains(npc.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::DANGLING_REF,
                             "dialogue",
                             format!("/content/dialogues/{i}/nodes/{j}/options/{k}/effects/{m}/npc"),
@@ -416,7 +416,7 @@ pub(crate) fn deferred_npc_checks(c: &Campaign, npc_ids: &BTreeSet<&str>, d: &mu
         if quest_spawns.contains_key(id) || loose_spawns.contains(id) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             NPC_NEVER_SPAWNED,
             "npcs",
             format!("/content/npcs/{i}/deferred"),
@@ -470,7 +470,7 @@ pub(crate) fn deferred_npc_checks(c: &Campaign, npc_ids: &BTreeSet<&str>, d: &mu
                 continue;
             }
             let names: Vec<&str> = sqs.iter().map(|s| s.as_str()).collect();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 NPC_SPAWNED_LATE,
                 "quests",
                 format!("/content/quests/{qi}/objectives/{oi}/npc"),
@@ -500,7 +500,7 @@ pub(crate) fn npc_skin_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if let Some(skin) = &npc.skin
             && !is_kebab(&skin.texture_id)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SKIN_INVALID,
                 "npcs",
                 format!("/content/npcs/{i}/skin/texture_id"),
@@ -518,7 +518,7 @@ crate::dw_code! {
     /// (spec-0097 §5) A body's `skin.hidden_layers` names one layer twice. The
     /// list is the set of overlay layers the mannequin does not draw; a
     /// repeat says nothing a single entry does not, and is a mistake.
-    pub const SKIN_LAYER_TWICE: DwCode = DwCode::new("DW0980", ExitTier::Build);
+    pub const SKIN_LAYER_TWICE: DwCode = DwCode::new("DW0980", ExitTier::Build, Kind::Validity);
 }
 
 /// spec-0097 §5: a skinned body's `hidden_layers` names each layer at most once
@@ -528,7 +528,7 @@ pub(crate) fn skin_layer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let mut seen = BTreeSet::new();
         for (k, layer) in site.skin.hidden_layers.iter().enumerate() {
             if !seen.insert(*layer) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     SKIN_LAYER_TWICE,
                     site.body.stage(),
                     format!("{}/hidden_layers/{k}", site.path),
@@ -572,7 +572,7 @@ pub(crate) fn npc_anchor_checks(
                  Anchor names come from prefab metadata; do NOT invent one",
                 npc.anchor
             );
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "npcs",
                 format!("/content/npcs/{i}/anchor"),

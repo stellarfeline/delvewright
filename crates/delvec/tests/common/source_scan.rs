@@ -233,3 +233,106 @@ pub fn production_sources(src: &Path) -> Vec<(String, String)> {
         })
         .collect()
 }
+
+/// `text` with every comment and the contents of every string, byte-string,
+/// raw-string and character literal blanked to spaces, lines kept: the code
+/// alone, at the offsets it has in `text`. A lifetime (`'a`) is code; a
+/// character literal (`'x'`, `'\n'`, `'"'`) is a literal.
+pub fn code_only(text: &str) -> String {
+    let b: Vec<char> = text.chars().collect();
+    let mut out: Vec<char> = b.clone();
+    let blank = |out: &mut Vec<char>, from: usize, to: usize| {
+        for c in out.iter_mut().take(to.min(b.len())).skip(from) {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+    };
+    let at = |k: usize| b.get(k).copied();
+    let mut k = 0;
+    while k < b.len() {
+        let c = b[k];
+        if c == '/' && at(k + 1) == Some('/') {
+            let start = k;
+            while k < b.len() && b[k] != '\n' {
+                k += 1;
+            }
+            blank(&mut out, start, k);
+            continue;
+        }
+        if c == '/' && at(k + 1) == Some('*') {
+            let start = k;
+            let mut nest = 1;
+            k += 2;
+            while k < b.len() && nest > 0 {
+                if b[k] == '/' && at(k + 1) == Some('*') {
+                    nest += 1;
+                    k += 1;
+                } else if b[k] == '*' && at(k + 1) == Some('/') {
+                    nest -= 1;
+                    k += 1;
+                }
+                k += 1;
+            }
+            blank(&mut out, start, k);
+            continue;
+        }
+        let ident_before = k > 0 && is_ident(b[k - 1]);
+        if c == 'r'
+            && (!ident_before || (b[k - 1] == 'b' && (k < 2 || !is_ident(b[k - 2]))))
+            && matches!(at(k + 1), Some('"') | Some('#'))
+        {
+            let mut j = k + 1;
+            let mut hashes = 0;
+            while at(j) == Some('#') {
+                hashes += 1;
+                j += 1;
+            }
+            if at(j) == Some('"') {
+                let open = j + 1;
+                j += 1;
+                while j < b.len() {
+                    if b[j] == '"' && (1..=hashes).all(|h| at(j + h) == Some('#')) {
+                        break;
+                    }
+                    j += 1;
+                }
+                blank(&mut out, open, j);
+                k = j + 1 + hashes;
+                continue;
+            }
+        }
+        if c == '"' {
+            let open = k + 1;
+            let mut j = open;
+            while j < b.len() && b[j] != '"' {
+                if b[j] == '\\' {
+                    j += 1;
+                }
+                j += 1;
+            }
+            blank(&mut out, open, j);
+            k = j + 1;
+            continue;
+        }
+        if c == '\'' {
+            // A character literal: `'\…'`, or one character and a quote.
+            if at(k + 1) == Some('\\') {
+                let mut j = k + 2;
+                while j < b.len() && b[j] != '\'' {
+                    j += 1;
+                }
+                blank(&mut out, k + 1, j);
+                k = j + 1;
+                continue;
+            }
+            if at(k + 2) == Some('\'') {
+                blank(&mut out, k + 1, k + 2);
+                k += 3;
+                continue;
+            }
+        }
+        k += 1;
+    }
+    out.into_iter().collect()
+}

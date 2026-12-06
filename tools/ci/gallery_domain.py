@@ -756,7 +756,35 @@ def main(argv: list[str] | None = None) -> int:
     m = sub.add_parser("materialise", help="write the campaign for one point to DEST")
     m.add_argument("dest", type=Path)
     m.add_argument("--point", default="primary", help="`primary` or an overlay name (default `primary`)")
+    p = sub.add_parser(
+        "probes",
+        help="write the campaign of every refusal probe to DEST/<probe> (spec-0151 criterion 6)",
+    )
+    p.add_argument("dest", type=Path)
+    p.add_argument("names", nargs="*", help="only these probes (default: every one)")
     args = ap.parse_args(argv)
+    if args.cmd == "probes":
+        names = probes()
+        if not names:
+            raise SystemExit(f"error: `{GALLERY / 'probes'}` holds ZERO probes")
+        unknown = [n for n in args.names if n not in names]
+        if unknown:
+            raise SystemExit(f"error: no probe is named {', '.join(unknown)}")
+        names = args.names or names
+        args.dest.mkdir(parents=True, exist_ok=True)
+        files = 0
+        for name in names:
+            try:
+                n = materialise(args.dest / name, GALLERY / "probes" / name)
+            except PatchError as e:
+                raise SystemExit(f"error: probe `{name}` {e}") from None
+            if n == 0:
+                raise SystemExit(f"error: materialising probe `{name}` wrote ZERO files")
+            files += n
+        print(
+            f"gallery_domain: {len(names)} probe(s) materialised, {files} file(s) into `{args.dest}`"
+        )
+        return 0
     if args.point == "primary":
         point = None
     elif args.point in overlays():

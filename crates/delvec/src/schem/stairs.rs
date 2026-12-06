@@ -42,11 +42,11 @@ use std::fmt;
 
 delvewright_dsl::dw_code! {
     /// A stair whose `shape` disagrees with the shape vanilla derives at its cell.
-    pub const DW_STAIR_SHAPE_DERIVED: &str = "DW0801";
+    pub const DW_STAIR_SHAPE_DERIVED: &str = bare("DW0801", Kind::Validity);
 }
 
 /// The four horizontal directions, in vanilla's own vocabulary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Facing {
     North,
     South,
@@ -123,7 +123,7 @@ impl fmt::Display for Facing {
 }
 
 /// Which half of the cell the solid part of a stair occupies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Half {
     Bottom,
     Top,
@@ -155,7 +155,7 @@ impl fmt::Display for Half {
 }
 
 /// The five values of a stair's `shape`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Shape {
     Straight,
     InnerLeft,
@@ -197,7 +197,7 @@ impl fmt::Display for Shape {
 
 /// The two properties of a neighbouring stair the derivation reads. It reads
 /// nothing else — not the block, not the neighbour's own `shape`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Stair {
     pub facing: Facing,
     pub half: Half,

@@ -45,7 +45,7 @@ delvewright_dsl::dw_code! {
     /// `present` cutscene that places none, places them after the party left
     /// its bodies, or does not remove them at its end; or an `absent` cutscene
     /// that places some (spec-0095 §5). An engine defect, never an authoring one.
-    pub const DW_STANDIN_LIFETIME: DwCode = DwCode::new("DW0971", ExitTier::Build);
+    pub const DW_STANDIN_LIFETIME: DwCode = DwCode::new("DW0971", ExitTier::Build, Kind::Engine);
 }
 
 /// The shared function that places one stand-in for `@s`, at `@s`.

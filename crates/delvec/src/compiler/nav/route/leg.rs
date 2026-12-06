@@ -356,7 +356,7 @@ pub(in crate::compiler::nav) fn stand_cells(
         for y in lo[1]..=hi[1] {
             for z in lo[2]..=hi[2] {
                 let c = [x, y, z];
-                if !w.is_standable(c) {
+                if !w.walk_stands(c) {
                     continue;
                 }
                 let reaches = match l.range {
@@ -379,7 +379,7 @@ pub(in crate::compiler::nav) fn stand_cells(
 
 /// **A body's box**, in world coordinates: what an eye must see and reach to
 /// act on the body (spec-0111 §5.2).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct BodyBox {
     /// The box's low corner.
     pub lo: [f64; 3],
@@ -450,7 +450,7 @@ pub fn press_cells_outside(
             for y in b[1] - span..=b[1] + span {
                 for z in b[2] - span..=b[2] + span {
                     let c = [x, y, z];
-                    if l.contains(c) || !reachable.contains(&c) || !w.is_standable(c) {
+                    if l.contains(c) || !reachable.contains(&c) || !w.walk_stands(c) {
                         continue;
                     }
                     let presses = match l.range {
@@ -491,7 +491,7 @@ pub fn stance_cells(
         for y in lo[1] - span..=hi[1] + span {
             for z in lo[2] - span..=hi[2] + span {
                 let c = [x, y, z];
-                if !reachable.contains(&c) || !w.is_standable(c) {
+                if !reachable.contains(&c) || !w.walk_stands(c) {
                     continue;
                 }
                 if eye_within(w, c, body, reach) {
@@ -590,7 +590,7 @@ pub(in crate::compiler::nav) fn to_standable(
         owned = w.with_region_state(&st);
         &owned
     };
-    at.is_standable(l.to)
+    at.walk_stands(l.to)
 }
 
 /// Why one link did not carry a leg, for `DW0311`'s message.
@@ -1150,7 +1150,7 @@ fn keep_out_stance(
         for y in pos[1] - r..=pos[1] + r {
             for z in pos[2] - r..=pos[2] + r {
                 let c = [x, y, z];
-                if !leg.is_standable(c)
+                if !leg.walk_stands(c)
                     || !presses.completes_from(carries.steps, step, c)
                     || bodies.contains(&c)
                 {
@@ -1696,6 +1696,14 @@ pub(in crate::compiler::nav) fn route_with_links(
     }
     b.live = live.len().min(b.links);
     b.taken = taken.len();
+    if let Err(e) = &result {
+        debug_assert!(
+            super::LINK_ROUTE_CODES.contains(&e.code.id()),
+            "the walk proof with links refused under `{}`, which `LINK_ROUTE_CODES` does not \
+             list: the links the route proof takes (`build/links-taken`) list what it raises",
+            e.code
+        );
+    }
     (b, result.map(|()| takes))
 }
 

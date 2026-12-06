@@ -39,14 +39,14 @@ delvewright_dsl::dw_code! {
     /// `DW0914`: `fires: every-kill` on a fight that never comes back — the two
     /// values coincide there, so the declaration binds to nothing. Validation-tier
     /// (exit 1).
-    pub const DW_ON_KILL_EVERY_INERT: DwCode = DwCode::new("DW0914", ExitTier::Build);
+    pub const DW_ON_KILL_EVERY_INERT: DwCode = DwCode::new("DW0914", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0915`: an `on_kill` with no `fires` on a fight that comes back — whether a
     /// body that comes back pays again is the creator's judgement. Validation-tier
     /// (exit 1).
-    pub const DW_ON_KILL_FIRES_OWED: DwCode = DwCode::new("DW0915", ExitTier::Build);
+    pub const DW_ON_KILL_FIRES_OWED: DwCode = DwCode::new("DW0915", ExitTier::Build, Kind::Validity);
 }
 
 /// Why a fight comes back after the party has met it.
@@ -258,7 +258,7 @@ pub fn check_on_kill_fires(c: &Campaign) -> Vec<Diagnostic> {
         };
         let back = fight_comes_back(c, rests, fight);
         match (&back, ok.fires) {
-            (Some(why), None) => d.push(Diagnostic::error(
+            (Some(why), None) => d.push(Diagnostic::new(
                 DW_ON_KILL_FIRES_OWED,
                 "quests",
                 format!("{path}/on_kill"),
@@ -272,7 +272,7 @@ pub fn check_on_kill_fires(c: &Campaign) -> Vec<Diagnostic> {
                     why.describe()
                 ),
             )),
-            (None, Some(KillFires::EveryKill)) => d.push(Diagnostic::error(
+            (None, Some(KillFires::EveryKill)) => d.push(Diagnostic::new(
                 DW_ON_KILL_EVERY_INERT,
                 "quests",
                 format!("{path}/on_kill/fires"),

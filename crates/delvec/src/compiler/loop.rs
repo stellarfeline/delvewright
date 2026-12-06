@@ -53,7 +53,7 @@ delvewright_dsl::dw_code! {
     /// does not clear it, a slab too thin for the one-tick poll along its axis, a
     /// slab overlapping another loop's slab or landing, a `teleport` volume or a
     /// lethal keep-out, or a slab cell a body cannot be in. Build tier.
-    pub const DW_LOOP_SLAB: DwCode = DwCode::new("DW0945", ExitTier::Build);
+    pub const DW_LOOP_SLAB: DwCode = DwCode::new("DW0945", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -61,27 +61,27 @@ delvewright_dsl::dw_code! {
     /// under the loop's offset (spec-0086 §4.4–§4.6), in any configuration the
     /// route passes through, or a declared volume in the span without its image.
     /// Build tier.
-    pub const DW_LOOP_TILING: DwCode = DwCode::new("DW0946", ExitTier::Build);
+    pub const DW_LOOP_TILING: DwCode = DwCode::new("DW0946", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0947`: **the view out of the landing is open** (spec-0086 §4.3): the
     /// periodic span grows [`SPAN_REACH`] cells on some face, or into open sky,
     /// without geometry or the eye's fog closing it. Build tier.
-    pub const DW_LOOP_OPEN_VIEW: DwCode = DwCode::new("DW0947", ExitTier::Build);
+    pub const DW_LOOP_OPEN_VIEW: DwCode = DwCode::new("DW0947", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0948`: **a compiler-placed body inside the periodic span** (spec-0086
     /// §4.6): a body has an identity the move cannot repeat. Build tier.
-    pub const DW_LOOP_BODY: DwCode = DwCode::new("DW0948", ExitTier::Build);
+    pub const DW_LOOP_BODY: DwCode = DwCode::new("DW0948", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0950`: **advisory — the forced route never meets the loop while it
     /// holds** (spec-0086 §5.2). A declared mechanism nobody is made to experience
     /// is reported, not refused.
-    pub const DW_LOOP_UNMET: DwCode = DwCode::new("DW0950", ExitTier::Build);
+    pub const DW_LOOP_UNMET: DwCode = DwCode::new("DW0950", ExitTier::Build, Kind::Report(Intent::StagedThingsMet));
 }
 
 /// `R`: how far the periodic span may grow from the landing slab on any face
@@ -211,7 +211,7 @@ pub fn fog_end_at(fog: &Fog, state: usize, eye: [f64; 3]) -> f64 {
 
 /// One resolved loop: its slab, where its anchor cell lands, the offset that
 /// moves it there, its gate, its count and its answer.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LoopPlan {
     /// The authored id (`loop/<kebab>`).
     pub id: String,
@@ -480,7 +480,7 @@ fn resolve_one(
 /// The party's state at one point of a path, as the loop gate reads it: the
 /// flags held and every declared datum's value, `None` where no ordered walk
 /// can name it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct GateState {
     /// Flags held.
     pub flags: BTreeSet<String>,
@@ -829,7 +829,7 @@ impl LoopReplay {
 
 /// The exercise step's record, carried on the critical path beside the step
 /// itself so the route proof and the ledger read one answer.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ExerciseRecord {
     /// The loop exercised.
     pub r#loop: String,
@@ -1251,7 +1251,7 @@ fn eyes(l: &LoopPlan, world: &crate::compiler::nav::World) -> Vec<[f64; 3]> {
         for y in lo[1]..=hi[1] {
             for z in lo[2]..=hi[2] {
                 let c = [x, y, z];
-                if !world.is_standable(c) {
+                if world.rest_kind(c) != Some(crate::compiler::nav::RestKind::Standing) {
                     continue;
                 }
                 let ey = world.feet_y(c) + PLAYER_EYE_HEIGHT;
@@ -1305,7 +1305,7 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 /// How an eye sees a cell.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
 enum Sight {
     /// No sightline reaches it.
     Hidden,
@@ -1946,7 +1946,7 @@ fn check_one(
             }
         }
     }
-    if !world.is_standable(l.cross()) {
+    if world.rest_kind(l.cross()) != Some(crate::compiler::nav::RestKind::Standing) {
         return Err(slab_fault(format!(
             "its lowest course in its anchor's column, {}, is not a cell a body stands in, and \
              the exercise step crosses the slab there — draw the slab down to the passage floor",

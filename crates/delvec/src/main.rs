@@ -116,6 +116,20 @@ enum Command {
         /// the flag would have decided.
         #[arg(long, value_name = "PLACE")]
         perturb_place: Option<String>,
+        /// Build a look (spec-0151 §4): the derivations and emission, and no
+        /// check. The player tree alone is written, its manifest marked
+        /// `look_only`, and the build says it is unproven — how many checks it
+        /// did not run and how many shortfalls its derivations left
+        /// unrefused. Refused beside `--perturb`, whose whole point is a check.
+        #[arg(long, conflicts_with = "perturb")]
+        look: bool,
+        /// Build from nothing (spec-0151 §10.10): read no proof the store
+        /// under `<campaign>/.out/proofs/` keeps and no node the reach bank
+        /// under `<campaign>/.out/reach-bank/` keeps, run every check, and
+        /// overwrite both. The build a release is made from. Refused beside
+        /// `--look`, which runs no check, and beside `--perturb`.
+        #[arg(long, conflicts_with_all = ["look", "perturb"])]
+        cold: bool,
     },
     /// Emit the l10n key inventory (key → canonical English) as JSON, each row
     /// with its kind of text, speaker, situation and the existing `--lang`
@@ -369,11 +383,15 @@ fn main() -> ExitCode {
             out,
             perturb,
             perturb_place,
+            look,
+            cold,
         } => run_build(
             campaign_dir,
             out.as_deref(),
             perturb,
             perturb_place.as_deref(),
+            *look,
+            *cold,
             &cli.prefabs,
             &cli.lang,
             cli.json,

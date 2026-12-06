@@ -83,18 +83,18 @@ delvewright_dsl::dw_code! {
     /// `DW0936`: an assembly's hitbox is out of vanilla's attack-detection bounds,
     /// does not meet the footprint of what spawns, or is absent where a
     /// `strike-assembly` needs it.
-    pub const DW_ASSEMBLY_HITBOX: DwCode = DwCode::new("DW0936", ExitTier::Build);
+    pub const DW_ASSEMBLY_HITBOX: DwCode = DwCode::new("DW0936", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0937`: a `strike-assembly` the critical path performs has no cell of the
     /// party's population within a strike of the hitbox.
-    pub const DW_ASSEMBLY_REACH: DwCode = DwCode::new("DW0937", ExitTier::Build);
+    pub const DW_ASSEMBLY_REACH: DwCode = DwCode::new("DW0937", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0938`: a blow lands where it was not announced, or where the limb is not.
-    pub const DW_ASSEMBLY_STRIKE: DwCode = DwCode::new("DW0938", ExitTier::Build);
+    pub const DW_ASSEMBLY_STRIKE: DwCode = DwCode::new("DW0938", ExitTier::Build, Kind::Protection);
 }
 
 delvewright_dsl::dw_code! {
@@ -102,7 +102,7 @@ delvewright_dsl::dw_code! {
     /// strike — a standable cell of its lock region no strike clip comes down
     /// on at the turn that faces it with its whole blow inside `while_in` — or
     /// its lock region reaches outside `while_in`, or holds no standable cell.
-    pub const DW_ASSEMBLY_LOCK: DwCode = DwCode::new("DW0968", ExitTier::Build);
+    pub const DW_ASSEMBLY_LOCK: DwCode = DwCode::new("DW0968", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The widest hitbox vanilla detects an attack on across its whole face: an
@@ -151,6 +151,7 @@ const NAME_LIMIT: usize = 24;
 pub const STORAGE: &str = "dw:asm";
 
 /// One assembly whose mark resolved and whose rig the build holds.
+#[derive(serde::Serialize)]
 pub struct Placed<'a> {
     /// Index in `assemblies[]`.
     pub index: usize,
@@ -337,7 +338,7 @@ fn in_box(c: [i32; 3], (lo, hi): ([i32; 3], [i32; 3])) -> bool {
 // ---------------------------------------------------------------------------
 
 /// One landing: a `damage` inside a step's `on_land`, at any depth.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Landing {
     /// JSON pointer to the effect.
     pub path: String,
@@ -354,7 +355,7 @@ pub struct Landing {
 }
 
 /// One strike step, as the judgement reads it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct StepSubject<'a> {
     /// The step's index in the pattern.
     pub index: usize,
@@ -373,7 +374,7 @@ pub struct StepSubject<'a> {
 }
 
 /// A locked step's lock, as the judgement reads it (spec-0094).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LockSubject<'a> {
     /// The lock region, resolved; `None` when its anchor does not resolve
     /// (that is `DW0360`'s, and nothing is judged here).
@@ -394,6 +395,7 @@ pub type Reaches<'r> = dyn Fn(&str, [f64; 3], [f64; 3]) -> bool + 'r;
 
 /// What [`judge`] reads of one assembly: resolved, so it can be built by hand
 /// in a test.
+#[derive(serde::Serialize)]
 pub struct Subject<'a> {
     /// The assembly id.
     pub id: &'a str,
@@ -762,7 +764,7 @@ pub fn yaw_for_turn(turn: f64, base: f64) -> f64 {
 }
 
 /// One cell a locked step can lock onto, proved (spec-0094 §4.2).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LockedCell {
     /// The standable cell a body's feet stand in.
     pub cell: [i32; 3],
@@ -781,7 +783,7 @@ pub struct LockedCell {
 
 /// **A locked step's plan** (spec-0094 §4.2): every cell it can lock onto,
 /// proved, and the cell each cell of the lock region resolves to at run time.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LockPlan {
     /// The lock region.
     pub within: Option<CellBox>,
@@ -918,7 +920,7 @@ pub fn lock_plan(
 pub type Locks = BTreeMap<(usize, usize), LockPlan>;
 
 /// One step's record, for the staging artifact.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StepRecord {
     /// The assembly.
     pub assembly: String,
@@ -946,7 +948,7 @@ pub struct StepRecord {
 }
 
 /// One facing of one step, for the staging artifact and the bot.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FacingRecord {
     /// The facing's index, `0..facing_count`.
     pub k: u32,
@@ -965,7 +967,7 @@ pub struct FacingRecord {
 }
 
 /// What one [`judge`] examined.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Judged {
     /// Hitboxes examined.
     pub hitboxes: usize,
@@ -1684,7 +1686,7 @@ pub fn subject<'a>(plan: &'a Plan<'a>, p: &Placed<'a>) -> Subject<'a> {
 
 /// What the assembly rules examined on one build (spec-0082 §5.6), printed on
 /// every build, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AssemblyBinding {
     /// Assemblies declared.
     pub declared: usize,
@@ -1702,6 +1704,7 @@ pub struct AssemblyBinding {
     /// Cells locked steps can lock onto, each proved (spec-0094).
     pub locks: usize,
     /// Every locked step's plan — what the emitter writes is what was proved.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub plans: Locks,
     /// Refusals.
     pub refused: usize,
@@ -1793,6 +1796,30 @@ impl AssemblyBinding {
             "witnessed": self.witnessed,
         })
     }
+}
+
+/// **Every locked strike step's plan** (spec-0094; spec-0151 §2): what the
+/// emitter writes for each lock, derived over the walked population `P` by
+/// the one rule the assembly check proves ([`judge`] reads the same plans),
+/// keyed by `(placed assembly, step)`.
+pub fn locks(plan: &Plan<'_>, population: &BTreeSet<[i32; 3]>) -> Locks {
+    let within = |c: [i32; 3]| population.contains(&c);
+    let mut out = Locks::new();
+    for p in placed(plan) {
+        let s = subject(plan, &p);
+        if let Some((arming, steps)) = &s.strikes {
+            let base = rig::facing_angle(s.facing);
+            for st in steps {
+                if let Some(l) = &st.lock {
+                    out.insert(
+                        (p.index, st.index),
+                        lock_plan(s.mark, base, s.rig, l, *arming, &within),
+                    );
+                }
+            }
+        }
+    }
+    out
 }
 
 /// **Judge every assembly in the build** and return what was examined beside

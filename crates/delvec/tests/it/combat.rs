@@ -84,7 +84,7 @@ fn build(dir: &Path) -> Result<(BuildOutput, Vec<Diagnostic>), BuildFailure> {
     assert!(
         diags
             .iter()
-            .all(|d| d.severity != delvewright_dsl::Severity::Error),
+            .all(|d| d.severity() != delvewright_dsl::Severity::Error),
         "the fixture mutation must stay schema-valid: {diags:#?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");

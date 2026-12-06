@@ -244,7 +244,7 @@ impl CompareOp {
 
 /// What one of the DSL v0.10 state verbs does to a datum — the value half of
 /// [`QuestEffect::writes_state`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StateWrite {
     /// `set-state`: the datum becomes this value.
     Set(i32),
@@ -319,7 +319,7 @@ crate::dw_code! {
     /// screen). One rule about what the slot can draw, two ways to ask for what
     /// it cannot — the `DW0520` shape. Validation-tier (exit 1). Prescription:
     /// keep one `display`, or give the datum a `name`.
-    pub const STATE_DISPLAY_UNDRAWABLE: DwCode = DwCode::new("DW0919", ExitTier::Build);
+    pub const STATE_DISPLAY_UNDRAWABLE: DwCode = DwCode::new("DW0919", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -334,7 +334,7 @@ crate::dw_code! {
     /// rounds. Validation-tier (exit 1). Prescription: write the datum somewhere
     /// (`set-state`/`add-state`/`clear-state`), or drop the comparison and say
     /// what you meant unconditionally.
-    pub const STATE_NEVER_WRITTEN: DwCode = DwCode::new("DW0501", ExitTier::Build);
+    pub const STATE_NEVER_WRITTEN: DwCode = DwCode::new("DW0501", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -345,7 +345,7 @@ crate::dw_code! {
     /// datum with no reader is bookkeeping no player can ever observe.
     /// Validation-tier (exit 1). Prescription: gate something on it with
     /// `requires_state`, or delete the declaration and its writes.
-    pub const STATE_NEVER_READ: DwCode = DwCode::new("DW0502", ExitTier::Build);
+    pub const STATE_NEVER_READ: DwCode = DwCode::new("DW0502", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -362,14 +362,14 @@ crate::dw_code! {
     /// the datum `party`-scoped if the whole party shares it, or move the
     /// read/write onto a site a player drives (a dialogue option, a cast
     /// placement, an effect on a beat a player completes).
-    pub const STATE_SCOPE_UNREACHABLE: DwCode = DwCode::new("DW0503", ExitTier::Build);
+    pub const STATE_SCOPE_UNREACHABLE: DwCode = DwCode::new("DW0503", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §1) A counted datum is derived — the census writes it — so
     /// an author's `set-state`/`add-state`/`clear-state` naming one, or a
     /// `player` scope on one, is refused.
-    pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build);
+    pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -389,9 +389,13 @@ crate::dw_code! {
     /// reading effect before the writing one** — which is why this is a warning
     /// naming the earlier write rather than a refusal.
     ///
-    /// Warning-tier (exit 0). Prescription: move the gated effect ahead of the
-    /// write, or gate it on something the bundle does not itself change.
-    pub const STATE_READ_AFTER_WRITE: DwCode = DwCode::new("DW0527", ExitTier::Build);
+    /// A report naming no intent (spec-0151 §7): a bundle whose transitions are
+    /// mutually exclusive — a valve that resets on a wrong press and advances on
+    /// a right one — writes its datum and reads it again with no hazard, and the
+    /// rule cannot tell that bundle from the shop's. Prescription: move the
+    /// gated effect ahead of the write, or gate it on something the bundle does
+    /// not itself change.
+    pub const STATE_READ_AFTER_WRITE: DwCode = DwCode::new("DW0527", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 crate::dw_code! {
@@ -406,7 +410,7 @@ crate::dw_code! {
     /// of the gate, never of the verb that first needed the question answered.
     ///
     /// Error tier, validation (exit 1).
-    pub const GATE_NEVER_OPENS: DwCode = DwCode::new("DW0847", ExitTier::Build);
+    pub const GATE_NEVER_OPENS: DwCode = DwCode::new("DW0847", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 /// DSL v0.10 runtime-state checks (spec-0031): every reference resolves, every
@@ -431,7 +435,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let mut declared: BTreeMap<&str, &crate::StateDecl> = BTreeMap::new();
     for (i, s) in decls.iter().enumerate() {
         if !s.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("/content/state/{i}/id"),
@@ -443,7 +447,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         }
         if declared.insert(s.id.as_str(), s).is_some() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("/content/state/{i}/id"),
@@ -473,7 +477,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let slot = display.slot();
         let path = format!("/content/state/{i}/display");
         if s.name.is_none() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_DISPLAY_UNDRAWABLE,
                 "quests",
                 path.clone(),
@@ -488,7 +492,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
         match standing {
             None => standing = Some(s),
-            Some(first) => d.push(Diagnostic::error(
+            Some(first) => d.push(Diagnostic::new(
                 STATE_DISPLAY_UNDRAWABLE,
                 "quests",
                 path,
@@ -510,7 +514,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             let path = format!("{}/requires_state/{k}", site.path);
             let stage = site.consumer.stage();
             match declared.get(cmp.state.as_str()) {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     codes::STATE_UNDECLARED,
                     stage,
                     path,
@@ -539,7 +543,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                         // gate, with the volume's own code and remedy
                         // (spec-0088 §3.2): one check site, the code chosen by
                         // the consumer.
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::LETHAL_STAGE_GATE,
                             stage,
                             path,
@@ -560,7 +564,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     {
                         // The same fault, with the pulse's own code (spec-0102
                         // §6.1): one check site, the code chosen by the consumer.
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             crate::pulse::PULSE_DECL,
                             stage,
                             path,
@@ -580,7 +584,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                         && site.consumer.evaluates_per_player() == Some(false)
                         && site.consumer != crate::gate::GateConsumer::Loop
                     {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             STATE_SCOPE_UNREACHABLE,
                             stage,
                             path,
@@ -616,7 +620,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             };
             let Some(decl) = declared.get(var.as_str()) else {
                 if var.starts_with("state/") {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::STATE_UNDECLARED,
                         "quests",
                         format!("/content/conditions/{i}/test/{j}"),
@@ -631,7 +635,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             };
             read.insert(var.clone());
             if decl.scope == crate::StateScope::Player && cd.subject == crate::StateScope::Party {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     STATE_SCOPE_UNREACHABLE,
                     "quests",
                     format!("/content/conditions/{i}/test/{j}"),
@@ -653,7 +657,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             return;
         };
         match declared.get(id.as_str()) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 codes::STATE_UNDECLARED,
                 "quests",
                 format!("{path}/state"),
@@ -664,7 +668,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     id.as_str()
                 ),
             )),
-            Some(decl) if decl.counts.is_some() => d.push(Diagnostic::error(
+            Some(decl) if decl.counts.is_some() => d.push(Diagnostic::new(
                 STATE_CENSUS,
                 "quests",
                 format!("{path}/state"),
@@ -731,7 +735,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         }
         if read.contains(id) && !written.contains(id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_NEVER_WRITTEN,
                 "quests",
                 format!("/content/state/{i}"),
@@ -751,7 +755,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             } else {
                 "nothing touches it at all"
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_NEVER_READ,
                 "quests",
                 format!("/content/state/{i}"),
@@ -798,7 +802,7 @@ fn check_player_state_not_scheduled(
         if scheduled {
             for cmp in e.gate().written().requires_state {
                 if is_player(cmp.state.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         STATE_SCOPE_UNREACHABLE,
                         stage,
                         path.to_string(),
@@ -823,7 +827,7 @@ fn check_player_state_not_scheduled(
                     .iter()
                     .any(|cd| cd.id == *id && cd.subject == crate::StateScope::Player)
                 {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         STATE_SCOPE_UNREACHABLE,
                         stage,
                         path.to_string(),
@@ -844,7 +848,7 @@ fn check_player_state_not_scheduled(
             && let Some((id, _)) = e.writes_state()
             && is_player(id.as_str())
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_SCOPE_UNREACHABLE,
                 stage,
                 path.to_string(),
@@ -873,7 +877,7 @@ fn check_player_state_not_scheduled(
                 }
             )
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_SCOPE_UNREACHABLE,
                 stage,
                 format!("{path}/by"),
@@ -886,7 +890,7 @@ fn check_player_state_not_scheduled(
             ));
         }
         if scheduled && e.audience == Some(crate::EffectAudience::Actor) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_SCOPE_UNREACHABLE,
                 stage,
                 path.to_string(),
@@ -986,7 +990,7 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
                 let Some(at) = written.get(cmp.state.as_str()) else {
                     continue;
                 };
-                d.push(Diagnostic::warning(
+                d.push(Diagnostic::new(
                     STATE_READ_AFTER_WRITE,
                     site.stage,
                     format!("{}/{i}/when/requires_state", site.path),
@@ -1048,7 +1052,7 @@ pub(crate) fn gate_contradiction_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             return;
         };
         let what = contradiction_words(&contra);
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             GATE_NEVER_OPENS,
             site.consumer.stage(),
             site.path.clone(),
@@ -1103,7 +1107,7 @@ fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         };
         if s.scope == crate::StateScope::Player {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 STATE_CENSUS,
                 "quests",
                 format!("/content/state/{i}/scope"),
@@ -1129,7 +1133,7 @@ fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ),
         };
         if !known {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("/content/state/{i}/counts/of/{}", counts.of.key()),

@@ -112,7 +112,14 @@ delvewright_dsl::dw_code! {
     /// the time — that is the failure mode, not a mitigation. A template whose
     /// verdict depends on batch order is not a proof, and re-running it discards the
     /// finding.
-    pub const DW_PACKTEST_UNOWNED_GATE: DwCode = DwCode::new("DW0807", ExitTier::Build);
+    pub const DW_PACKTEST_UNOWNED_GATE: DwCode = DwCode::new("DW0807", ExitTier::Build, Kind::Engine);
+}
+delvewright_dsl::dw_code! {
+    /// The batch-state ownership invariant judged none of the generated PackTest
+    /// templates that drive the outcome they assert on, so no template was compared
+    /// against any gate (a warning stating the count). A template that drives its
+    /// outcome without owning the party state it reads refuses under `DW0807`.
+    pub const DW_PACKTEST_BATCH_UNBOUND: DwCode = DwCode::new("DW1195", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// The batch-global progression holder every gate term is read from
@@ -140,11 +147,11 @@ pub struct BatchStateBinding {
 impl BatchStateBinding {
     /// The zero-binding finding: templates tick, yet none of their assertions
     /// resolved to a gated dispatch, so nothing was compared. Reported as a
-    /// `DW0807` warning rather than passed over in silence.
+    /// `DW1195` warning rather than passed over in silence.
     pub fn finding(&self) -> Option<delvewright_dsl::Diagnostic> {
         (self.driving > 0 && self.judged == 0).then(|| {
-            delvewright_dsl::Diagnostic::warning(
-                DW_PACKTEST_UNOWNED_GATE,
+            delvewright_dsl::Diagnostic::new(
+                DW_PACKTEST_BATCH_UNBOUND,
                 "build",
                 "packtest batch-state binding",
                 format!(
@@ -236,6 +243,7 @@ fn writes_of(body: &str) -> BTreeSet<(String, String)> {
 /// the emitter hoisted into a function for atomicity (`pt_camp_drive`,
 /// `pt_camp_run_<i>`) — a baseline does not stop belonging to the template
 /// because it was moved, so those are inlined back before anything is judged.
+#[derive(serde::Serialize)]
 struct Tree<'a> {
     ns: &'a str,
     campaign: BTreeMap<String, String>,
@@ -243,7 +251,7 @@ struct Tree<'a> {
 }
 
 /// One gated dispatch line, reduced to the two things this check needs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 struct Gate {
     /// The campaign function whose body holds the line.
     holder: String,
@@ -431,6 +439,7 @@ fn asserted_scores(after: &[String], flat: &[String]) -> BTreeSet<(String, Strin
 }
 
 /// The analysis of one finished tree, resolved once and asked per template.
+#[derive(serde::Serialize)]
 struct Analysis<'a> {
     tree: Tree<'a>,
     /// What each campaign function records, transitively.
@@ -440,6 +449,7 @@ struct Analysis<'a> {
 }
 
 /// What [`Analysis::judge`] found in one template.
+#[derive(serde::Serialize)]
 enum Verdict {
     /// The template drives nothing it asserts on.
     NotDriving,
@@ -1179,6 +1189,39 @@ mod tests {
             driving: 3,
             judged: 0,
         };
-        assert_eq!(vacuous.finding().unwrap().code, "DW0807");
+        assert_eq!(vacuous.finding().unwrap().code, "DW1195");
+    }
+}
+
+#[cfg(test)]
+mod batch_binding_tests {
+    use super::*;
+
+    /// Templates that drive their outcome and none judged: the zero binding is
+    /// the `DW1195` warning with the count; a judged one, or none driving,
+    /// states nothing.
+    #[test]
+    fn a_zero_binding_is_the_dw1195_warning_and_a_bound_check_is_silent() {
+        let f = BatchStateBinding {
+            templates: 5,
+            driving: 4,
+            judged: 0,
+        }
+        .finding()
+        .expect("four drive and none judged");
+        assert_eq!(f.code, "DW1195");
+        assert_eq!(f.severity(), delvewright_dsl::Severity::Warning);
+        assert!(f.message.contains("0 of 4"), "{}", f.message);
+        for (driving, judged) in [(4, 1), (0, 0)] {
+            assert!(
+                BatchStateBinding {
+                    templates: 5,
+                    driving,
+                    judged,
+                }
+                .finding()
+                .is_none()
+            );
+        }
     }
 }

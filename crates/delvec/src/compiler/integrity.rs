@@ -59,7 +59,7 @@ delvewright_dsl::dw_code! {
     /// Build-tier (exit 3). The call compiles, the datapack loads, and the verb
     /// simply never happens — the failure shape that cost the island round 21 two of
     /// its three storm waves.
-    pub const DW_DANGLING_FUNCTION_CALL: DwCode = DwCode::new("DW0497", ExitTier::Build);
+    pub const DW_DANGLING_FUNCTION_CALL: DwCode = DwCode::new("DW0497", ExitTier::Build, Kind::Validity);
 }
 
 /// Which emitted datapack a function belongs to. Determines what it may call:

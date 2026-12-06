@@ -1,0 +1,15 @@
+{
+  "code": "DW0995",
+  "patch": [
+    {
+      "doc": "world.json",
+      "op": "add",
+      "path": "/content/intents/-",
+      "value": "staged-things-met"
+    }
+  ],
+  "units": [
+    "Intent::staged-things-met"
+  ],
+  "why": "The primary with `staged-things-met` added to `world.intents`, and nothing else changed. The primary reports the pulse the forced route never hears live in its box under `DW0995`, a code of that intent, and ships: no document declared the property. Declared, the same finding refuses (spec-0151 §7, §8), naming `DW0995`. It declares `Intent::staged-things-met`: the primary declares every other member of the vocabulary, and this is where this one is written."
+}

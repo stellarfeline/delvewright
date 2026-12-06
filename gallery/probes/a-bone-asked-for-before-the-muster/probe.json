@@ -1,0 +1,15 @@
+{
+  "code": "DW0493",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/quests/1/objectives/2/after",
+      "value": [
+        "obj/answer-the-marshal"
+      ]
+    }
+  ],
+  "units": [],
+  "why": "The muster's bone is a prize the muster drops (`dropped_by: wave/muster`); its `collect` is ordered after the Marshal's report instead of after the fight that drops it, and nothing else changes. The objective could then be asked for while the bone is still on a living zombie. The primary declares `prizes-after-fights`, so the finding refuses with `DW0493`, a code of that intent (spec-0151 section 8). It declares no unit: `after` and `dropped_by` are bound by the primary."
+}

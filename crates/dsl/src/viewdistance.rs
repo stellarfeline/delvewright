@@ -79,7 +79,7 @@ pub fn distance_f(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 /// What the document-tier check examined, stated on every run, zeroes included.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// The served view distance, in chunks.
     pub chunks: u8,
@@ -130,7 +130,7 @@ pub fn checks(c: &Campaign, d: &mut Vec<Diagnostic>) -> Binding {
     };
     match declared {
         Some(n) if (FLOOR..=CEILING).contains(&n) => b.chunks = n,
-        Some(n) => d.push(Diagnostic::error(
+        Some(n) => d.push(Diagnostic::new(
             crate::diagnostic::codes::VIEW_BEYOND_SERVED,
             "world",
             "/content/view_distance".to_string(),
@@ -152,7 +152,7 @@ pub fn checks(c: &Campaign, d: &mut Vec<Diagnostic>) -> Binding {
         let len = distance(s.from, s.to);
         if len > radius {
             b.beyond += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::diagnostic::codes::VIEW_BEYOND_SERVED,
                 "site-plan",
                 format!("/content/sightlines/{i}"),
@@ -170,7 +170,7 @@ pub fn checks(c: &Campaign, d: &mut Vec<Diagnostic>) -> Binding {
         let len = distance_f(v.eye, v.look_at);
         if len > radius {
             b.beyond += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::diagnostic::codes::VIEW_BEYOND_SERVED,
                 "site-plan",
                 format!("/content/views/{i}"),

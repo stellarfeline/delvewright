@@ -237,6 +237,17 @@ fn a_batch_that_takes_the_lamps_is_dw0210_though_it_waits() {
         }));
     });
     defer(&dir, None, Some("batch/lights-out"));
+    // `DW0210` reports under `play-in-light` (spec-0151 §7): undeclared the
+    // dark batch ships with a row; declared, it is refused naming the batch.
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &common::prefabs_dir(),
+        "play-in-light",
+        "DW0210",
+        &dir.with_extension("outcome"),
+    );
+    println!("DW0210 outcome: {n} player file(s) compared");
+    common::outcome::declare_intents(&dir, &["play-in-light"]);
     let out = dir.with_extension("out");
     let r = build_dir(&dir, &out);
     let err = String::from_utf8_lossy(&r.stderr).to_string();

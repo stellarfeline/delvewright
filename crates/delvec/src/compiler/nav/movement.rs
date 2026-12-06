@@ -33,7 +33,7 @@ use serde_json::Value;
 use crate::compiler::plan::Step;
 
 /// What an item or an effect does to the body the reach graph flies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum Kind {
     /// A movement the graph does not fly.
     Unmodelled,
@@ -42,7 +42,7 @@ enum Kind {
 }
 
 /// One item or effect a body may hold that changes how it moves.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct MovementItem {
     /// The item or effect, as written.
     pub item: String,
@@ -59,7 +59,7 @@ pub struct MovementItem {
 }
 
 /// Every item and effect the campaign gives, read for how it moves a body.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct MovementItems {
     /// Items and effects read.
     pub examined: usize,
@@ -151,7 +151,7 @@ impl MovementItems {
                         m.stage
                     )
                 };
-                Diagnostic::warning(
+                Diagnostic::new(
                     super::DW_MOVEMENT_UNMODELLED,
                     "build",
                     "",
@@ -654,7 +654,7 @@ mod tests {
             let f = m.findings(1);
             assert_eq!(f.len(), 1);
             assert_eq!(f[0].code, "DW1043");
-            assert_eq!(f[0].severity, delvewright_dsl::Severity::Warning);
+            assert_eq!(f[0].severity(), delvewright_dsl::Severity::Warning);
             assert!(f[0].message.contains(item), "{name}: {}", f[0].message);
         }
     }

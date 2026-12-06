@@ -87,10 +87,10 @@ impl World {
         &self,
         plan: &Plan,
     ) -> Vec<(LegRoute, BTreeSet<[i32; 3]>)> {
-        crate::compiler::nav::shot::fix_stances(plan, self);
+        let st = crate::compiler::nav::shot::fix_stances(plan, self);
         route_walked_legs(
             self,
-            &critical_positions(plan),
+            &critical_positions_with(plan, Some(&st)),
             &plan.region_events,
             &|g, s| plan.gate_fired_before(g, s),
         )
@@ -197,9 +197,9 @@ impl World {
         for (dx, dz) in HORIZ {
             let up = [c[0] + dx, c[1] + rise, c[2] + dz];
             let headroom = (c[1] + 1..=c[1] + rise + 1)
-                .all(|y| !self.is_occupied([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
+                .all(|y| self.is_clear([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
             if headroom
-                && self.standable_fp(up, fp)
+                && self.walk_stands_fp(up, fp)
                 && self.feet_16_fp(up, fp) <= band_top_16
                 && self.climbs_out_onto(c, up)
             {
@@ -213,7 +213,7 @@ impl World {
     /// feet (never lava, never a lethal volume) and water or air at the head.
     pub fn swims_in(&self, c: [i32; 3]) -> bool {
         let head = [c[0], c[1] + 1, c[2]];
-        self.is_water(c) && (self.is_water(head) || !self.is_occupied(head))
+        self.is_water(c) && (self.is_water(head) || self.is_clear(head))
     }
 
     /// A body in `c` with water over its head too: a submerged cell, the run
@@ -248,16 +248,15 @@ impl World {
             for (dx, dz) in HORIZ {
                 for rise in 0..=AFLOAT_CLIMB_OUT_CELLS {
                     let up = [c[0] + dx, c[1] + rise, c[2] + dz];
-                    let headroom = (c[1] + 1..=c[1] + rise + 1).all(|y| {
-                        !self.is_occupied([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]])
-                    });
-                    if headroom && self.standable_fp(up, fp) {
+                    let headroom = (c[1] + 1..=c[1] + rise + 1)
+                        .all(|y| self.is_clear([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
+                    if headroom && self.walk_stands_fp(up, fp) {
                         out.push(up);
                         break;
                     }
                 }
             }
-        } else if self.standable_fp(c, fp) {
+        } else if self.walk_stands_fp(c, fp) {
             for (dx, dz) in HORIZ {
                 for dy in [0, -1] {
                     let n = [c[0] + dx, c[1] + dy, c[2] + dz];
@@ -310,9 +309,9 @@ impl World {
             return None;
         }
         if start == goal {
-            return self.standable_fp(start, fp).then(|| vec![start]);
+            return self.walk_stands_fp(start, fp).then(|| vec![start]);
         }
-        if !self.standable_fp(start, fp) || !self.standable_fp(goal, fp) {
+        if !self.walk_stands_fp(start, fp) || !self.walk_stands_fp(goal, fp) {
             return None;
         }
         let h =
@@ -455,23 +454,35 @@ pub fn critical_leg_count(plan: &Plan) -> usize {
 }
 
 pub(in crate::compiler::nav) fn critical_positions(plan: &Plan) -> Vec<VisitedPos> {
+    critical_positions_with(plan, plan.act_stances.as_ref())
+}
+
+/// [`critical_positions`] with the act stances `stances`.
+pub(in crate::compiler::nav) fn critical_positions_with(
+    plan: &Plan,
+    stances: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
     positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,
         &plan.critical_path_transport,
-        plan.act_stances.get(),
+        stances,
         false,
     )
 }
 
 /// [`critical_positions`] as the walk proof and the exported route read
-/// them: with every landing ([`walked_positions_of`]).
-pub(in crate::compiler::nav) fn walked_critical_positions(plan: &Plan) -> Vec<VisitedPos> {
+/// them: with every landing ([`walked_positions_of`]), and the act stances
+/// `stances`.
+pub(in crate::compiler::nav) fn walked_critical_positions_with(
+    plan: &Plan,
+    stances: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
     walked_positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,
         &plan.critical_path_transport,
-        plan.act_stances.get(),
+        stances,
     )
 }
 
@@ -708,10 +719,10 @@ pub fn check_critical_path_bound(
     plan: &Plan,
     world: &World,
 ) -> (RouteBinding, Result<(), Failure>) {
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     let (b, r) = route_with_links(
         world,
-        &walked_critical_positions(plan),
+        &walked_critical_positions_with(plan, Some(&st)),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
         &Carries::of_plan(
@@ -722,6 +733,19 @@ pub fn check_critical_path_bound(
     (b, r.map(|_| ()))
 }
 
+/// **The codes the walk proof with links refuses under** (`route_with_links`):
+/// a leg no walk and no carry crosses (`DW0311`), one only a fluid fill, a
+/// killing volume or an unforced footing closes (`DW0544`, `DW0510`,
+/// `DW0546`), a gate nothing opens (`DW0317`), a climb the world does not keep
+/// (`DW0991`), a carry whose geometry does not hold (`DW0932`), and a ride the
+/// party has no walk around that seats too few (`DW1099`). Held at
+/// the raise site in every build with debug assertions; with the plan's
+/// shortfalls, what the links the route proof takes (`build/links-taken`) can
+/// refuse.
+pub const LINK_ROUTE_CODES: &[&str] = &[
+    "DW0311", "DW0317", "DW0510", "DW0544", "DW0546", "DW0932", "DW0991", "DW1099",
+];
+
 /// **Which links the default path takes** (spec-0083 §3.4): the walk proof run
 /// over the plan's path, handing back each leg a walk could not cross and the
 /// links that carry it, keyed by the plan's own step indices — what
@@ -731,10 +755,10 @@ pub fn take_links(plan: &Plan, world: &World) -> Result<crate::compiler::plan::L
     // A shot's leg ends at its stance on this proof as on every other
     // (`shot::fix_stances`): the links and rides a campaign declares are taken
     // over the same legs the walk proof walks.
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &walked_critical_positions(plan),
+        &walked_critical_positions_with(plan, Some(&st)),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
         &Carries::of_plan(
@@ -767,12 +791,9 @@ pub fn with_links_taken<'a>(
     // One stance per shot, whichever plan of the lineage asks: the relinked
     // plan is this plan with carries spliced in, and its shots are loosed from
     // where this plan's are.
-    if let Some(m) = plan.act_stances.get() {
-        let _ = relinked.act_stances.set(m.clone());
-    }
-    if let Some(m) = plan.area_clicks.get() {
-        let _ = relinked.area_clicks.set(m.clone());
-    }
+    let mut relinked = relinked;
+    relinked.act_stances.clone_from(&plan.act_stances);
+    relinked.area_clicks.clone_from(&plan.area_clicks);
     // The relinked path is the proof's own decision: a second pass over it
     // must take nothing more, or the path and the proof disagree.
     if !take_links(&relinked, world)?.is_empty() {
@@ -798,15 +819,10 @@ pub fn take_branch_links(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<crate::compiler::plan::LinkTakes, Failure> {
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &walked_positions_of(
-            start,
-            &cp.steps,
-            &cp.transport_by_step,
-            plan.act_stances.get(),
-        ),
+        &walked_positions_of(start, &cp.steps, &cp.transport_by_step, Some(&st)),
         region_events,
         ancestor,
         &Carries {
@@ -890,6 +906,7 @@ pub fn world_while_next(plan: &Plan, world: &World, step: usize) -> Option<World
 /// One quest configuration the critical path passes (spec-0088 §5): the first
 /// critical step that arrives under it, its region state, and every staged
 /// lethal volume's [`Liveness`] there.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Configuration {
     /// The first critical-path step whose arrival is judged under it.
     pub step: usize,
@@ -1127,7 +1144,7 @@ pub fn configurations_along(
 /// `critical-path.json` step positions, so the harness can key a leg by its
 /// destination); `cells` is the standable-cell polyline between their snapped floor
 /// endpoints, inclusive of both.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct LegRoute {
     /// The raw visited anchor the leg walks FROM (the previous critical position).
     pub from: [i32; 3],
@@ -1242,15 +1259,10 @@ pub fn check_branch_path(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<(), Failure> {
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &walked_positions_of(
-            start,
-            &cp.steps,
-            &cp.transport_by_step,
-            plan.act_stances.get(),
-        ),
+        &walked_positions_of(start, &cp.steps, &cp.transport_by_step, Some(&st)),
         region_events,
         ancestor,
         &Carries {
@@ -1490,8 +1502,10 @@ pub fn verify_exported_routes(world: &World, routes: &[LegRoute]) -> Result<(), 
             // A cell a route holds a body in on a climb (spec-0099) is a cell the
             // body can be in, though it stands on nothing.
             // A water cell of a route (spec-0134 §10) holds a body afloat.
-            if !leg_world.holds_body(cell)
-                && !(leg.water.contains(&cell) && leg_world.swims_in(cell))
+            if !matches!(
+                leg_world.rest_kind(cell),
+                Some(super::RestKind::Standing | super::RestKind::Holding)
+            ) && !(leg.water.contains(&cell) && leg_world.swims_in(cell))
             {
                 return Err(Failure {
                     code: DW_WAYPOINT_NOT_STANDABLE,

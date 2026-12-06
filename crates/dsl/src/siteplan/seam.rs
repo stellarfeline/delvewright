@@ -255,7 +255,7 @@ pub(super) fn seams(
         // bar across one is a wall the plan did not draw.
         if s.contact.is_some() && ctx.edge.shuts() {
             let g = ctx.edge.gating().map(|g| g.words()).unwrap_or_default();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_GATED_FRONT,
                 "site-plan",
                 format!("/content/seams/{}", ctx.index),
@@ -282,7 +282,7 @@ pub(super) fn seams(
             let mut refused = false;
             for (place, face) in [(ctx.a, s.face), (ctx.b, s.face.opposite())] {
                 if place.plan.side_open(face) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_DOOR_IN_OPEN_SIDE,
                         "site-plan",
                         format!("/content/seams/{}", ctx.index),
@@ -337,7 +337,7 @@ pub(super) fn seams(
             Edge::Carry { .. } | Edge::Vision { .. } => {}
         }
         if matches!(edge, Edge::Stair { .. }) && s.stair_in.is_none() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_STAIR_PITCH,
                 "site-plan",
                 format!("/content/seams/{i}"),
@@ -397,7 +397,7 @@ fn not_shared(
              so the face they share has no area to cut an opening in"
         ),
     };
-    Diagnostic::error(
+    Diagnostic::new(
         DW_SEAM_NOT_SHARED,
         "site-plan",
         format!("/content/seams/{i}/face"),
@@ -435,7 +435,7 @@ fn not_shared(
 fn contact_declaration(ctx: &SeamCtx<'_>, table: &Metrics, d: &mut Vec<Diagnostic>) -> bool {
     let (i, s) = (ctx.index, ctx.seam);
     let mut refuse = |what: String, remedy: String| {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_CONTACT,
             "site-plan",
             format!("/content/seams/{i}"),
@@ -555,7 +555,7 @@ fn opening_fits(ctx: &SeamCtx<'_>, opening: crate::metrics::Opening, d: &mut Vec
     let anchor_in =
         at[0] >= face.u.0 && at[0] <= face.u.1 && at[1] >= face.v.0 && at[1] <= face.v.1;
     if !anchor_in {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_SEAM_NOT_SHARED,
             "site-plan",
             format!("/content/seams/{i}/at"),
@@ -585,7 +585,7 @@ fn opening_fits(ctx: &SeamCtx<'_>, opening: crate::metrics::Opening, d: &mut Vec
     if u_hi <= face.u.1 && v_hi <= face.v.1 {
         return;
     }
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         DW_SEAM_OPENING,
         "site-plan",
         format!("/content/seams/{i}/opening"),
@@ -625,7 +625,7 @@ fn sill(ctx: &SeamCtx<'_>, opening: crate::metrics::Opening, d: &mut Vec<Diagnos
         let rise = (b.floor - a.floor).abs();
         let max_rise = MAX_JUMP_RISE_16 / crate::metrics::FULL_16;
         if rise > max_rise {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_SEAM_OPENING,
                 "site-plan",
                 format!("/content/seams/{i}"),
@@ -658,7 +658,7 @@ fn sill(ctx: &SeamCtx<'_>, opening: crate::metrics::Opening, d: &mut Vec<Diagnos
         if rise <= max_rise {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_SEAM_OPENING,
             "site-plan",
             format!("/content/seams/{i}/at"),
@@ -691,7 +691,7 @@ fn climb(ctx: &SeamCtx<'_>, d: &mut Vec<Diagnostic>) {
     if b.floor != a.floor {
         return;
     }
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         DW_CLIMB_RISES_NOTHING,
         "site-plan",
         format!("/content/seams/{i}"),
@@ -715,7 +715,7 @@ fn stair(ctx: &SeamCtx<'_>, table: &Metrics, reads: &mut Reads, d: &mut Vec<Diag
     let (i, s, edge, a, b, face) = (ctx.index, ctx.seam, ctx.edge, ctx.a, ctx.b, &ctx.face);
     let rise = b.floor - a.floor;
     if rise == 0 {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_STAIR_PITCH,
             "site-plan",
             format!("/content/seams/{i}"),
@@ -757,7 +757,7 @@ fn stair(ctx: &SeamCtx<'_>, table: &Metrics, reads: &mut Reads, d: &mut Vec<Diag
         (edge.b(), edge.a())
     };
     if host_id == high {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_STAIR_PITCH,
             "site-plan",
             format!("/content/seams/{i}/stair_in"),
@@ -820,8 +820,8 @@ fn stair(ctx: &SeamCtx<'_>, table: &Metrics, reads: &mut Reads, d: &mut Vec<Diag
     // bound to the host carries its own stair, which the byte observers judge
     // (`DW0836`, `DW0837`); an unbound host whose stand-in cannot lay a standard
     // run lays none, and the place it leads to is unreached (`DW0837`).
-    d.push(Diagnostic::warning(
-        DW_STAIR_PITCH,
+    d.push(Diagnostic::new(
+        DW_STAIR_STAND_IN,
         "site-plan",
         format!("/content/seams/{i}"),
         format!(
@@ -861,7 +861,7 @@ fn drop_seam(
     };
     let depth = from_p.floor - to_p.floor;
     if depth <= 0 {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_DROP_POLICY,
             "site-plan",
             format!("/content/seams/{i}"),
@@ -886,7 +886,7 @@ fn drop_seam(
     // deeper than an unarmoured body survives lands a body nowhere.
     let physical = crate::metrics::unarmoured_survivable_fall_blocks() as i64;
     if depth > physical {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_DROP_POLICY,
             "site-plan",
             format!("/content/seams/{i}"),
@@ -908,7 +908,7 @@ fn drop_seam(
     if depth <= i64::from(cap) {
         return;
     }
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         DW_DROP_POLICY,
         "site-plan",
         format!("/content/seams/{i}"),

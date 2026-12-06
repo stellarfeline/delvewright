@@ -1526,7 +1526,7 @@ pub fn validate_chrome_namespace(sidecars: &BTreeMap<String, L10nDoc>) -> Vec<Di
             if !key.starts_with(RESERVED_PREFIX) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::CHROME_RESERVED,
                 "l10n",
                 format!("l10n/{lang}.json#/content/{key}"),

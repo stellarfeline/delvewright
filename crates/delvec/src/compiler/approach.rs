@@ -66,7 +66,7 @@ delvewright_dsl::dw_code! {
     /// body does not watch the party from there. Names the body, the
     /// objective, the configuration, both bearings, and the `watch` that turns
     /// it.
-    pub const DW_BACK_TO_THE_PARTY: DwCode = DwCode::new("DW1025", ExitTier::Build);
+    pub const DW_BACK_TO_THE_PARTY: DwCode = DwCode::new("DW1025", ExitTier::Build, Kind::Report(Intent::CastFacesParty));
 }
 
 /// The widest angle, in degrees, between a body's yaw and the bearing to the
@@ -118,6 +118,7 @@ impl ApproachBinding {
 }
 
 /// One yaw a body can hold at a talk beat, and where it came from.
+#[derive(serde::Serialize)]
 struct Stance {
     feet: [f64; 3],
     cell: [i32; 3],

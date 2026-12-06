@@ -15,8 +15,8 @@ and compared cell by cell inside the build's `layout_aabb`
 (`render-plan.json`).
 
 A differing cell is either one of the classes named below — each a measured
-count, printed with its cells, never an allowlist of cells — or it reds as
-`DW0955`:
+count, printed with its cells under `DW1192` (a report: it refuses nothing),
+never an allowlist of cells — or it reds as `DW0955`:
 
 - **gravity** — a gravity block (sand, gravel, concrete powder, an anvil, a
   dragon egg) on either side: the server settled it.
@@ -107,6 +107,9 @@ import anvil  # noqa: E402
 import falling  # noqa: E402
 
 CODE = "DW0955"
+# A class a server's physics or clock explains: counted, never red (`DW0955` is the
+# difference no class explains).
+EXPLAINED_CODE = "DW1192"
 
 # The blocks `SpreadingSnowyDirtBlock.randomTick` turns into dirt, or spreads
 # onto dirt as (grass block and mycelium are its two subclasses).
@@ -301,7 +304,8 @@ def compare(build: Path, written: Path, server: Path) -> tuple[int, list[str], d
     )
     for k in CLASSES:
         n = sum(classes[k].values())
-        lines.append(f"  {k}: {n} differing cell(s) of {len(union)}")
+        tag = f"{EXPLAINED_CODE} " if n and k != "model" else ""
+        lines.append(f"  {tag}{k}: {n} differing cell(s) of {len(union)}")
         for (x, y), cnt in classes[k].most_common():
             cells = where[(k, x, y)]
             more = f" (+{len(cells) - SHOWN} more)" if len(cells) > SHOWN else ""

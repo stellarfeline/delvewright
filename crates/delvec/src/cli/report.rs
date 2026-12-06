@@ -30,16 +30,27 @@ pub(crate) fn print_one_diag(d: &Diagnostic, json: bool) {
 /// the spec-0002 one-object-per-line JSON shape used for validation diagnostics.
 pub(crate) fn print_build_error(code: DwCode, message: &str, json: bool) {
     if json {
-        let d = serde_json::json!({
+        let mut d = serde_json::json!({
             "code": code,
             "severity": "error",
+            "kind": code.kind().name(),
+            "outcome": "refuses",
             "stage": "build",
             "path": "",
             "message": message,
         });
+        if let Some(c) = code.kind().claim() {
+            d["claim"] = c.name().into();
+        }
+        if let Some(i) = code.kind().intent() {
+            d["intent"] = i.name().into();
+        }
         println!("{d}");
     } else {
-        eprintln!("{code} [error] build: {message}");
+        eprintln!(
+            "{code} [error] build: {message} [refuses: {}]",
+            code.kind().name()
+        );
     }
 }
 
@@ -192,12 +203,14 @@ pub(crate) fn print_diags(diags: &[Diagnostic], json: bool) {
             println!("{}", g.heading(n));
             heading = Some(g);
         }
-        let sev = match d.severity {
-            delvewright_dsl::Severity::Error => "error",
-            delvewright_dsl::Severity::Warning => "warning",
+        let (sev, kind) = match d.severity() {
+            delvewright_dsl::Severity::Error => {
+                ("error", format!(" [refuses: {}]", d.kind().name()))
+            }
+            delvewright_dsl::Severity::Warning => ("warning", String::new()),
         };
         println!(
-            "{} [{sev}] {}{}: {}",
+            "{} [{sev}] {}{}: {}{kind}",
             d.code,
             d.stage,
             if d.path.is_empty() {

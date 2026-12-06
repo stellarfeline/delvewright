@@ -67,7 +67,10 @@ fn prefabs() -> PrefabRegistry {
     PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap()
 }
 
+/// The refusals of `c` with `shots-read` declared, the intent `DW0944`
+/// reports under (spec-0151 §8).
 fn codes(c: &Campaign) -> Vec<(String, String)> {
+    let c = &common::outcome::with_intents(c.clone(), &[delvewright_dsl::Intent::ShotsRead]);
     validate_campaign_with(
         c,
         &FullItemRegistry::v1_21_11(),
@@ -75,7 +78,7 @@ fn codes(c: &Campaign) -> Vec<(String, String)> {
         &FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+    .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
     .map(|d| (d.code.to_string(), d.message))
     .collect()
 }
@@ -916,6 +919,27 @@ fn a_sight_grant_that_ends_under_a_camera_is_dw0944() {
         let c = at_talk(vec![sight_timeline(s)]);
         assert_eq!(has(&c, "DW0944"), red, "{s} s: {:#?}", codes(&c));
     }
+    let n = common::outcome::outcome_of(
+        &at_talk(vec![sight_timeline(3)]),
+        &common::prefabs_dir(),
+        "shots-read",
+        "DW0944",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0944"),
+    );
+    println!("DW0944 outcome: {n} player file(s) compared");
+    // Undeclared, the same grant is a report (spec-0151 §7).
+    let undeclared = validate_campaign_with(
+        &at_talk(vec![sight_timeline(3)]),
+        &FullItemRegistry::v1_21_11(),
+        &prefabs(),
+        &FullEntityRegistry::v1_21_11(),
+    );
+    assert!(
+        undeclared
+            .iter()
+            .any(|d| d.code == "DW0944" && !d.refuses()),
+        "{undeclared:#?}"
+    );
     // A bundle fires all at once: a timeline of one step at tick 0.
     let bundle = at_talk(vec![
         json!({"type":"give-effect","effect":"minecraft:night_vision","seconds":3}),
@@ -1080,7 +1104,7 @@ fn a_box_over_no_standable_cell_is_refused_with_zero() {
                     .collect();
             let open = world.without_exclusions().with_extra_solid(&wall);
             assert!(
-                !open.is_standable(cell),
+                open.rest_kind(cell) != Some(delvec::compiler::nav::RestKind::Standing),
                 "the box's one cell is no place to stand"
             );
             let (b, v) =

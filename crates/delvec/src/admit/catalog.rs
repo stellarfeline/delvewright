@@ -148,7 +148,7 @@ impl CatalogCard {
     pub fn validate(&self) -> Vec<Diagnostic> {
         let mut diags = Vec::new();
         if !(1..=5).contains(&self.quality) {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CATALOG,
                 format!(
                     "catalog card `quality` {} is out of range — set it to an integer in 1..=5",
@@ -157,13 +157,13 @@ impl CatalogCard {
             ));
         }
         if self.description.trim().is_empty() {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CATALOG,
                 "catalog card `description` is empty — add a one-line description of the asset",
             ));
         }
         if self.style_fit.rationale.trim().is_empty() {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_CATALOG,
                 "style_fit.rationale is empty (a verdict needs a reason)",
             ));
@@ -178,7 +178,7 @@ impl CatalogCard {
         if self.style_fit.verdict != Verdict::Reject {
             // License allowlist (ADR-0013).
             if let Err(reason) = license_allowed(&self.license.spdx) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_LICENSE,
                     format!(
                         "license `{}` rejected: {reason} — only CC0, CC-BY, MIT, Apache-2.0, \
@@ -192,7 +192,7 @@ impl CatalogCard {
             let original = self.license.spdx.eq_ignore_ascii_case("original")
                 || self.license.source.eq_ignore_ascii_case("original");
             if !original && self.license.url.as_deref().unwrap_or("").trim().is_empty() {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_LICENSE,
                     "non-original license has no `url` — a license must be verifiable, not just \
                      'free to download'; add a `license.url` pointing at the license/source, or \

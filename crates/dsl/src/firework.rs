@@ -247,7 +247,7 @@ pub(crate) fn firework_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
     });
     for (path, stage, message) in found {
-        d.push(Diagnostic::error(codes::SCHEMA, stage, path, message));
+        d.push(Diagnostic::new(codes::SCHEMA, stage, path, message));
     }
 }
 

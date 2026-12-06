@@ -41,7 +41,7 @@ pub const STEP_REACH: f64 = 1.5;
 /// it a step could only be checked positionally — arriving somewhere is not
 /// completing anything — which is how a run once passed 22/22 on a path whose
 /// campaign had in fact completed at step 12.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub enum Step {
     /// Select a class by chatting `command`.
     SelectClass {
@@ -156,7 +156,8 @@ pub enum Step {
         trigger_id: String,
         /// The event, as its kebab tag (`strike` / `use` / `approach` /
         /// `strike-npc` / `strike-assembly`) — what the harness does.
-        on: &'static str,
+        #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+        on: crate::compiler::check::statics::Name,
         /// The watched anchor (absent for `strike-npc` and `strike-assembly`).
         anchor_id: Option<String>,
         /// The watched NPC (`strike-npc` only).
@@ -252,7 +253,8 @@ pub enum Step {
         /// The `vehicle/<id>` ridden.
         vehicle_id: String,
         /// Its kind token (`boat`, `minecart`, `mount`).
-        kind: &'static str,
+        #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+        kind: crate::compiler::check::statics::Name,
         /// The boarding cell.
         pos: [i32; 3],
         /// The medium cells ridden, the seat first.
@@ -314,7 +316,7 @@ pub enum Step {
 /// how the value holds. A `use` or a `shot` is made from a stance the build
 /// fixes ([`EntrySet::stance_key`]); a `touch` is made by standing in the
 /// step's place, which the cell's box is part of.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EntrySet {
     /// The anchor the clause names.
     pub anchor: String,
@@ -347,7 +349,7 @@ impl EntrySet {
 
 /// **What a `when` step waits for** (spec-0145 §5.2, §5.3): one objective
 /// it proves complete, or one trigger it performs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WhenOf {
     /// A `when` objective, `obj/<id>`.
     Objective(String),
@@ -588,6 +590,7 @@ fn choices_before(
     area: &str,
     begun: &BTreeSet<String>,
     journal: &[crate::compiler::flow::JournalStep],
+    short: &mut ShortSink,
 ) -> Result<Vec<Step>, PlanError> {
     let Some(ctx) = &path.story else {
         return Ok(Vec::new());
@@ -636,7 +639,9 @@ fn choices_before(
         let Some((_, pos)) =
             triggers::npc_beat_cell(campaign, anchors, &c.npc, qid, area, begun, &held)
         else {
-            return Err(PlanError::new(
+            // Derived past: the path takes no step for a choice with no
+            // body to take it from.
+            short.push(PlanShort::new(
                 crate::compiler::flow::DW_PATH_INCOHERENT,
                 format!(
                     "a story world's path takes option #{} of `{}` in front of its step for \
@@ -644,6 +649,7 @@ fn choices_before(
                     c.n, c.npc, path.steps[si].objective, c.npc
                 ),
             ));
+            continue;
         };
         out.push(Step::TalkTo {
             objective_id: None,
@@ -874,7 +880,10 @@ impl<'a> Plan<'a> {
         path: &crate::compiler::flow::Playthrough,
         takes: &LinkTakes,
     ) -> Result<CriticalPath, PlanError> {
-        build_critical_path(
+        // A branch's path is judged where it is built: the first claim it
+        // cannot derive is its refusal, as the refusal met first.
+        let mut short: ShortSink = Vec::new();
+        let cp = build_critical_path(
             self.campaign,
             &self.areas,
             &self.anchors,
@@ -886,7 +895,12 @@ impl<'a> Plan<'a> {
                 links: &self.links,
                 takes,
             },
-        )
+            &mut short,
+        );
+        match (cp, short.first()) {
+            (_, Some(s)) => Err(s.refusal()),
+            (cp, None) => cp,
+        }
     }
 
     /// The gate/seal model of ONE branch's exported path (spec-0025):
@@ -1122,7 +1136,7 @@ impl Plan<'_> {
 }
 
 /// One entry of an exported path ([`Plan::exported_layout`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Exported {
     /// Step `i` of the walked path.
     Step(usize),
@@ -1136,7 +1150,7 @@ pub enum Exported {
 }
 
 /// An exported path's entries, in the order `critical-path.json` carries them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ExportedLayout {
     pub entries: Vec<Exported>,
 }
@@ -1199,7 +1213,7 @@ pub struct CriticalPath {
 
 /// **What one path fires, and at which of its steps** — everything
 /// [`firing_of`] reads, for one path (the exported one, or one branch's).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub(crate) struct PathFiring {
     /// Objective id → its `critical_path` step index (v0.6): roots the checkpoint
     /// no-stranding proof (DW0315) and the stealth-zone reachability proof
@@ -1214,11 +1228,12 @@ pub(crate) struct PathFiring {
     /// because it is the same kind of step to the ancestry — a party act no DAG
     /// orders, which precedes every step after it on this path.
     pub trigger_step: BTreeMap<String, usize>,
-    /// Trigger id → the objective whose `requires_flags` (or taken option's
-    /// `requires`) first reads a flag only that trigger pays on this path
-    /// ([`crate::compiler::flow::Flow::trigger_debts`]) — the step that needs
-    /// the trigger performed. A trigger absent here is performed for the way it
-    /// opens, or not at all. Read by the threshold proof (`DW1044`).
+    /// Act id → the objective whose `requires_flags` (or taken option's
+    /// `requires`) first reads a flag only that act pays on this path
+    /// ([`crate::compiler::flow::Flow::act_debts`]) — the step that needs
+    /// the act performed: a trigger, or an act a `mock` step performs. A
+    /// trigger absent here is performed for the way it opens, or not at all.
+    /// Read by the threshold proof (`DW1044`).
     /// Each entry is `(objective, flag)`.
     pub trigger_debts: BTreeMap<String, (String, String)>,
     /// The quests this path completes. A quest's `on_complete` fires on this
@@ -1310,6 +1325,7 @@ fn when_box(
     of: &WhenOf,
     places: &[String],
     plates: &[(String, [i32; 3])],
+    short: &mut ShortSink,
 ) -> Result<Option<crate::compiler::region_fill::Region>, PlanError> {
     let what = when_words(of);
     let mut acc: Option<crate::compiler::region_fill::Region> = None;
@@ -1346,7 +1362,9 @@ fn when_box(
     if let Some((lo, hi)) = acc
         && (0..3).any(|i| lo[i] > hi[i])
     {
-        return Err(PlanError::new(
+        // Derived past: the condition has no box one body stands in, so the
+        // step waits at no place.
+        short.push(PlanShort::new(
             crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
             format!(
                 "{what} happens only while a member stands in every one of {}, and those boxes \
@@ -1363,6 +1381,7 @@ fn when_box(
                     .join(", ")
             ),
         ));
+        return Ok(None);
     }
     Ok(acc)
 }
@@ -1386,15 +1405,16 @@ pub(super) fn when_step(
     anchors: &AnchorTable,
     of: WhenOf,
     condition: &delvewright_dsl::ConditionId,
+    short: &mut ShortSink,
 ) -> Result<Step, PlanError> {
     let places = crate::compiler::condition::places_of(campaign, Some(condition));
-    let sets = entry_sets(campaign, anchors, &of, condition)?;
+    let sets = entry_sets(campaign, anchors, &of, condition, short)?;
     let plates: Vec<(String, [i32; 3])> = sets
         .iter()
         .filter(|s| s.input == delvewright_dsl::blockshape::PlayerInput::Touch)
         .map(|s| (s.anchor.clone(), s.cell))
         .collect();
-    let place = when_box(campaign, areas, anchors, &of, &places, &plates)?;
+    let place = when_box(campaign, areas, anchors, &of, &places, &plates, short)?;
     Ok(Step::When {
         of,
         place,
@@ -1424,6 +1444,7 @@ fn entry_sets(
     anchors: &AnchorTable,
     of: &WhenOf,
     condition: &delvewright_dsl::ConditionId,
+    short: &mut ShortSink,
 ) -> Result<Vec<EntrySet>, PlanError> {
     let Some(read) = delvewright_dsl::Conditions::of(campaign).get(condition) else {
         return Ok(Vec::new());
@@ -1461,7 +1482,8 @@ fn entry_sets(
     }
     let lapsing: Vec<&EntrySet> = out.iter().filter(|s| s.lapses()).collect();
     if lapsing.len() > 1 {
-        return Err(PlanError::new(
+        // Derived past: the step sets every block the condition names.
+        short.push(PlanShort::new(
             crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
             format!(
                 "{} needs {} at once, and each holds its value only for a few ticks after it is \
@@ -1490,6 +1512,7 @@ pub(super) fn build_critical_path(
     path: &crate::compiler::flow::Playthrough,
     start: Option<&(String, [i32; 3])>,
     carry: PathLinks<'_>,
+    short: &mut ShortSink,
 ) -> Result<CriticalPath, PlanError> {
     let PathLinks { links, takes } = carry;
     let vehicles = crate::compiler::nav::vehicle::vehicle_plans(campaign, anchors);
@@ -1585,25 +1608,27 @@ pub(super) fn build_critical_path(
 
     // Which objective needs each flag-paying trigger: the first reader of the
     // flag it pays, by the same withheld replay `path_triggers` performs it for.
-    let debts = flow.trigger_debts(path);
+    let debts = flow.act_debts(path);
     let mut trigger_debts: BTreeMap<String, (String, String)> = BTreeMap::new();
     for d in &debts {
         if let Some(st) = path.steps.get(d.step) {
             trigger_debts
-                .entry(d.trigger.clone())
+                .entry(d.act.clone())
                 .or_insert_with(|| (st.objective.clone(), d.flag.clone()));
         }
     }
     // The environment triggers this path performs, keyed by the path step each
     // is performed in front of. See [`path_triggers`].
-    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun)?;
+    let due = path_triggers(
+        campaign, areas, anchors, flow, path, &flags_at, &begun, short,
+    )?;
     // Every flag each trigger is performed to pay, and the objective that
     // reads it: a flag whose `set-flag` waits on a numeric term is credited
     // only once the presses that make the term hold are on the path (`DW1080`).
     let mut owed: BTreeMap<String, Vec<drive::Owed>> = BTreeMap::new();
     for d in debts {
         if let Some(st) = path.steps.get(d.step) {
-            owed.entry(d.trigger).or_default().push(drive::Owed {
+            owed.entry(d.act).or_default().push(drive::Owed {
                 flag: d.flag,
                 reader: st.objective.clone(),
             });
@@ -1622,7 +1647,8 @@ pub(super) fn build_critical_path(
             &due,
             &owed,
             &before.data_before,
-        )?;
+            short,
+        );
         // A flag another declared trigger came to pay is recorded against the
         // trigger the path performs for it.
         for (flag, payer) in schedule.repaid {
@@ -1682,7 +1708,12 @@ pub(super) fn build_critical_path(
                 guaranteed.gate_open_triggers().into_iter().collect();
             let before_unattended: BTreeSet<String> =
                 guaranteed.unattended_triggers().into_iter().collect();
-            for t in due.get(&si).into_iter().flatten().filter_map(Step::trigger) {
+            // A trigger due here, and an act a debt performs by mock
+            // ([`triggers::acts_owed`]), in the order the path performs them.
+            for t in due.get(&si).into_iter().flatten().filter_map(|s| match s {
+                Step::Mock { act, .. } => Some(act.as_str()),
+                s => s.trigger(),
+            }) {
                 guaranteed = guaranteed.performing(t);
             }
             let ahead = guaranteed.with_due_deeds(st);
@@ -1722,7 +1753,9 @@ pub(super) fn build_critical_path(
         // A story world's choices due here (`flow::StoryCtx::choices`): each
         // option taken as a `talk-to` with no objective, before the triggers
         // due here, whose gates a choice may be what opens.
-        for step in choices_before(campaign, anchors, npcs, path, si, area, &begun, &journal)? {
+        for step in choices_before(
+            campaign, anchors, npcs, path, si, area, &begun, &journal, short,
+        )? {
             if let Some(pos) = step.pos()
                 && !loops.is_empty()
             {
@@ -1947,7 +1980,9 @@ pub(super) fn build_critical_path(
                                                 (ha, hp),
                                             )
                                         };
-                                        return Err(PlanError::new(
+                                        // Derived past: the step stands where
+                                        // the ledger stations the body.
+                                        short.push(PlanShort::new(
                                             crate::compiler::cast::DW_CAST_PLACEMENT,
                                             message,
                                         ));
@@ -2167,6 +2202,7 @@ pub(super) fn build_critical_path(
                         anchors,
                         WhenOf::Objective(id.as_str().to_string()),
                         condition,
+                        short,
                     )?);
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }
@@ -2845,6 +2881,12 @@ fn path_fired_lines(
     let mut walk = flow.walk_performing();
     for (si, step) in path.steps.iter().enumerate() {
         for performed in due.get(&si).into_iter().flatten() {
+            // An act a debt performs by mock ([`triggers::acts_owed`]): its
+            // bundle fired by the one gate test, its writes held from here.
+            if let Step::Mock { act, .. } = performed {
+                walk = walk.performing(act);
+                continue;
+            }
             let Some(trigger_id) = performed.trigger() else {
                 continue;
             };

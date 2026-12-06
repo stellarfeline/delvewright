@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// off" is the shape the capability had while `close-gate` owned it privately, and
 /// it is why the other half — "what is now open" — had no answer for anything but a
 /// gate, whose cells the assembled model happens to hold open unconditionally.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct RegionState {
     /// Cells a runtime fill has made solid by this point.
     pub(in crate::compiler::nav) solid: BTreeSet<[i32; 3]>,
@@ -80,10 +80,12 @@ pub(in crate::compiler::nav) struct RegionState {
     /// ([`delvewright_dsl::blockshape::measured_thin_floor_16`]: a lily pad, a
     /// carpet) — with the lowest such top: what a proof of closure lays
     /// there ([`RegionState::frames_open`]).
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) framed_floors: BTreeMap<[i32; 3], u8>,
     /// The thin floors a proof of closure reads as laid, each with its top
     /// in sixteenths ([`RegionState::frames_open`]); empty to every other
     /// proof.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) floors_laid: BTreeMap<[i32; 3], u8>,
     /// The cells of every opening a line of the campaign's own would make
     /// that no proof leans on (spec-0148 §3.1, `RegionEvents::unleaned`): to
@@ -113,6 +115,7 @@ pub(in crate::compiler::nav) struct RegionState {
     /// ([`delvewright_dsl::blockshape::server_footprint`]). A world-load seal
     /// carries the footprints its bytes hold ([`crate::compiler::assembled::GateSeal`]).
     /// Absent = a full cube, as every fill was before footprints were read.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) fill_footprints:
         BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
     /// The cells in `solid` whose fill block **hides** what stands behind it
@@ -126,7 +129,7 @@ pub(in crate::compiler::nav) struct RegionState {
 /// The step each laid write fires at, beside [`RegionState::laid`]. Provenance,
 /// never state: two states that lay the same blocks over the same regions are
 /// one state whichever steps laid them, so this compares equal to any other.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct FiredAt(pub(in crate::compiler::nav) Vec<usize>);
 
 impl PartialEq for FiredAt {
@@ -1214,7 +1217,7 @@ mod tests {
         // The half that was wrong. Judged against the bare world these cells have
         // no floor; judged against the world the leg was proven over, they do.
         assert!(
-            !world.is_standable([2, 65, 0]),
+            world.rest_kind([2, 65, 0]) != Some(crate::compiler::nav::RestKind::Standing),
             "the bare assembled world really does lack the floor — otherwise this \
              test proves nothing"
         );
@@ -1333,7 +1336,7 @@ mod tests {
         // anything that stands at [2,65,0] is standing on something a runtime
         // write laid.
         assert!(
-            !world.is_standable([2, 65, 0]),
+            world.rest_kind([2, 65, 0]) != Some(crate::compiler::nav::RestKind::Standing),
             "the chasm must really be a chasm, or neither verdict below means anything"
         );
 

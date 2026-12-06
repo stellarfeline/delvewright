@@ -66,32 +66,32 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
     /// A flag forks casts / staging / structure but belongs to no declared branch point.
-    pub const DW_FORK_UNDECLARED: DwCode = DwCode::new("DW0480", ExitTier::Build);
+    pub const DW_FORK_UNDECLARED: DwCode = DwCode::new("DW0480", ExitTier::Build, Kind::Report(Intent::BranchesDeclared));
 }
 delvewright_dsl::dw_code! {
     /// A story node carries no `happening` declaration (DSL v0.8+).
-    pub const DW_HAPPENING_MISSING: DwCode = DwCode::new("DW0481", ExitTier::Build);
+    pub const DW_HAPPENING_MISSING: DwCode = DwCode::new("DW0481", ExitTier::Build, Kind::Report(Intent::HappeningsWritten));
 }
 delvewright_dsl::dw_code! {
     /// A declared branch reaches no ending — or not the one it declares.
-    pub const DW_BRANCH_TERMINAL: DwCode = DwCode::new("DW0482", ExitTier::Build);
+    pub const DW_BRANCH_TERMINAL: DwCode = DwCode::new("DW0482", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 delvewright_dsl::dw_code! {
     /// A quest's cast selector does not resolve to exactly one placement on a branch.
-    pub const DW_BRANCH_CAST: DwCode = DwCode::new("DW0483", ExitTier::Build);
+    pub const DW_BRANCH_CAST: DwCode = DwCode::new("DW0483", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 delvewright_dsl::dw_code! {
     /// Branch-exclusive content is reachable under a sibling branch's assignment.
-    pub const DW_BRANCH_LEAKAGE: DwCode = DwCode::new("DW0484", ExitTier::Build);
+    pub const DW_BRANCH_LEAKAGE: DwCode = DwCode::new("DW0484", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 delvewright_dsl::dw_code! {
     /// Two chronicle lines on one branch contradict each other.
-    pub const DW_BRANCH_CONTRADICTION: DwCode = DwCode::new("DW0485", ExitTier::Build);
+    pub const DW_BRANCH_CONTRADICTION: DwCode = DwCode::new("DW0485", ExitTier::Build, Kind::Report(Intent::StoryConsistent));
 }
 delvewright_dsl::dw_code! {
     /// Whether any play order of a branch shows a `DW0485` clash is unproven: the
     /// every-order search reached [`MAX_ORDER_STATES`].
-    pub const DW_BRANCH_CONTRADICTION_UNPROVEN: DwCode = DwCode::new("DW0927", ExitTier::Build);
+    pub const DW_BRANCH_CONTRADICTION_UNPROVEN: DwCode = DwCode::new("DW0927", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 // ---------------------------------------------------------------------------
@@ -470,6 +470,18 @@ impl<'c> Chronicler<'c> {
 
     fn push_step(&mut self, step: &JournalStep) {
         let c = self.c;
+        // A story world's dialogue choices land in front of the step they are
+        // taken at, ahead of its deeds, as the walk takes them
+        // (`flow::Walk::take`): an option that completes no objective and
+        // declares a `happening` is a dated `choice` line, named as the option
+        // that completes a `talk-to` is.
+        for (npc, n) in &step.choices {
+            if let Some((node, opt)) = option_at(c, npc, *n)
+                && let Some(h) = &opt.happening
+            {
+                self.push("choice", format!("{npc} {node}#{n}"), h, h.subject.clone());
+            }
+        }
         // A story world's entry deeds land in front of the step they are
         // performed at (spec-0108 §4.1): each fired effect of the act's bundle
         // that declares a `happening` is a dated `deed` line.
@@ -917,7 +929,7 @@ fn check_happenings(c: &Campaign, d: &mut Vec<Diagnostic>) {
 }
 
 fn missing(stage: &str, path: String, what: String) -> Diagnostic {
-    Diagnostic::error(
+    Diagnostic::new(
         DW_HAPPENING_MISSING,
         stage,
         path,
@@ -1053,7 +1065,7 @@ fn check_undeclared_forks(c: &Campaign, flow: &Flow<'_>, d: &mut Vec<Diagnostic>
             continue;
         }
         let where_ = sites.iter().cloned().collect::<Vec<_>>().join(", ");
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_FORK_UNDECLARED,
             "quest-plan",
             "/content/branch_points".to_string(),
@@ -1107,7 +1119,7 @@ fn check_leakage(c: &Campaign, flow: &Flow<'_>, r: &RealizedBranch, d: &mut Vec<
         }
     }
     let producers = flag_producers(c, &leaked);
-    d.push(Diagnostic::error(
+    d.push(Diagnostic::new(
         DW_BRANCH_LEAKAGE,
         "quest-plan",
         "/content/branch_points".to_string(),
@@ -1171,7 +1183,7 @@ fn check_terminality(
         return;
     };
     if r.world.is_none() {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BRANCH_TERMINAL,
             "quest-plan",
             "/content/branch_points".to_string(),
@@ -1210,7 +1222,7 @@ fn check_terminality(
         if let Some(rest) = leads_to.strip_prefix("ending/") {
             let want = format!("ending/{rest}");
             if !r.endings.contains(&want) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BRANCH_TERMINAL,
                     "quest-plan",
                     "/content/branch_points".to_string(),
@@ -1233,7 +1245,7 @@ fn check_terminality(
         } else if let Some(q) = leads_to.strip_prefix("quest/") {
             let q = format!("quest/{q}");
             if !r.completed.contains(&q) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BRANCH_TERMINAL,
                     "quest-plan",
                     format!("/content/branch_points/{i}"),
@@ -1247,7 +1259,7 @@ fn check_terminality(
                     ),
                 ));
             } else if r.endings.is_empty() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_BRANCH_TERMINAL,
                     "quest-plan",
                     format!("/content/branch_points/{i}"),
@@ -1328,7 +1340,7 @@ fn check_cast_continuity(
                     describe(&list[*hits.last().unwrap()]),
                 )
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BRANCH_CAST,
                 "quests",
                 format!("/content/quests/{qid}/cast/{}", npc.as_str()),
@@ -1552,7 +1564,7 @@ fn contradiction_diagnostic(
                 .to_string(),
         ),
     };
-    Diagnostic::error(
+    Diagnostic::new(
         DW_BRANCH_CONTRADICTION,
         "quests",
         format!("/content/quests#branch/{}", r.branch.id),
@@ -2011,7 +2023,7 @@ pub fn footprints_against_the_replay(c: &Campaign) -> (usize, usize, Vec<String>
 
 /// `DW0927`: the branch is refused as unproven — the search reached its bound.
 fn unproven_diagnostic(r: &RealizedBranch, bound: usize, steps: usize, quiet: usize) -> Diagnostic {
-    Diagnostic::error(
+    Diagnostic::new(
         DW_BRANCH_CONTRADICTION_UNPROVEN,
         "quests",
         format!("/content/quests#branch/{}", r.branch.id),

@@ -218,7 +218,7 @@ fn unscored_candidates_stay_on_the_page_and_the_binding_is_reported() {
         "a partial binding is a warning, not a stop"
     );
     let stderr = String::from_utf8_lossy(&r.stderr);
-    assert!(stderr.contains("DW0726"), "expected DW0726: {stderr}");
+    assert!(stderr.contains("DW1184"), "expected DW1184: {stderr}");
     assert!(stderr.contains("1 of 3"), "{stderr}");
     assert!(stderr.contains("matched no candidate"), "{stderr}");
 

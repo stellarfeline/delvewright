@@ -53,14 +53,15 @@ type Box3 = ([i32; 3], [i32; 3]);
 delvewright_dsl::dw_code! {
     /// `DW0943`: **a blinding grant whose reach meets a killing volume or a fatal
     /// drop** (spec-0085 §6).
-    pub const DW_PERCEPTION_BLIND_REACH: DwCode = DwCode::new("DW0943", ExitTier::Build);
+    pub const DW_PERCEPTION_BLIND_REACH: DwCode = DwCode::new("DW0943", ExitTier::Build, Kind::Protection);
 }
 
 /// What the proof examined for one blinding grant.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GrantReach {
     /// The stage document the grant lives in.
-    pub stage: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub stage: crate::compiler::check::statics::Name,
     /// JSON pointer to the grant.
     pub path: String,
     /// The blinding effect id.
@@ -97,7 +98,7 @@ impl GrantReach {
 }
 
 /// What the proof examined over the whole campaign.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BlindReach {
     /// One row per blinding grant, in root-walk order.
     pub grants: Vec<GrantReach>,
@@ -138,7 +139,7 @@ impl BlindReach {
 }
 
 /// Where a nested bundle's audience stands, when it is not its root's answer.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize)]
 enum Seat<'a> {
     /// The root's own answer.
     Root,
@@ -324,7 +325,7 @@ fn standable_within(open: &World, at: [i32; 3], radius: f64) -> BTreeSet<[i32; 3
                     continue;
                 }
                 let c = [at[0] + dx, at[1] + dy, at[2] + dz];
-                if open.is_standable(c) {
+                if open.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing) {
                     out.insert(c);
                 }
             }
@@ -362,7 +363,7 @@ fn standing_set(
         for x in lo[0]..=hi[0] {
             for y in lo[1]..=hi[1] {
                 for z in lo[2]..=hi[2] {
-                    if open.is_standable([x, y, z]) {
+                    if open.rest_kind([x, y, z]) == Some(crate::compiler::nav::RestKind::Standing) {
                         out.insert([x, y, z]);
                     }
                 }

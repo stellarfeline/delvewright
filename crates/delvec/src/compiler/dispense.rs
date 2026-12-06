@@ -29,18 +29,18 @@ delvewright_dsl::dw_code! {
     /// A trap's dispenser faces a cell that may hold a block a body cannot pass
     /// through: the projectile is placed 0.2 of a block into that cell, so the
     /// act the trap declares cannot happen.
-    pub const DW_DISPENSE_MOUTH_BLOCKED: DwCode = DwCode::new("DW1166", ExitTier::Build);
+    pub const DW_DISPENSE_MOUTH_BLOCKED: DwCode = DwCode::new("DW1166", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// A trap declares a `dispense` effect on an anchor whose seated piece
     /// names no `dispenser` socket, or whose socket cell holds no dispenser in
     /// the assembled world: the act the trap declares does nothing.
-    pub const DW_DISPENSE_NO_DISPENSER: DwCode = DwCode::new("DW1167", ExitTier::Build);
+    pub const DW_DISPENSE_NO_DISPENSER: DwCode = DwCode::new("DW1167", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// One trap's dispense act, resolved: everything the emitter writes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct DispenseAct {
     /// The dispenser's cell (the anchor's `dispenser` socket).
     pub cell: [i32; 3],
@@ -105,7 +105,7 @@ pub fn act_at(cell: [i32; 3], facing: &str, item: &str) -> Option<DispenseAct> {
 }
 
 /// What [`resolve`] examined.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DispenseBinding {
     /// Traps of the plan.
     pub traps: usize,

@@ -122,7 +122,7 @@ fn peaceful_is_rejected_with_its_rationale() {
         .iter()
         .find(|x| x.code == "DW0468")
         .expect("peaceful raises DW0468");
-    assert_eq!(hit.severity, Severity::Error);
+    assert_eq!(hit.severity(), Severity::Error);
     assert_eq!(hit.stage, "world");
     assert_eq!(hit.path, "/content/difficulty");
     assert!(
@@ -390,7 +390,7 @@ fn a_peaceful_kept_fighter_on_the_derived_peaceful_warns() {
         .iter()
         .find(|x| x.code == "DW0469")
         .unwrap_or_else(|| panic!("a fighter on the derived peaceful must warn: {d:#?}"));
-    assert_eq!(hit.severity, Severity::Warning);
+    assert_eq!(hit.severity(), Severity::Warning);
     assert_eq!(hit.path, "/content/difficulty");
     assert!(
         hit.message.contains("peaceful")
@@ -399,7 +399,7 @@ fn a_peaceful_kept_fighter_on_the_derived_peaceful_warns() {
         hit.message
     );
     assert!(
-        d.iter().all(|x| x.severity == Severity::Warning),
+        d.iter().all(|x| x.severity() == Severity::Warning),
         "DW0469 must not fail the run: {d:#?}"
     );
 }

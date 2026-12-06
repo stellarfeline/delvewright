@@ -126,7 +126,7 @@ pub fn stream_seed(campaign_seed: u64, name: &str) -> u64 {
 // ---------------------------------------------------------------------------
 
 /// A cardinal yaw rotation, matching vanilla's `template_rotation` argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Rotation {
     /// No rotation.
     None,
@@ -196,7 +196,7 @@ impl Rotation {
 }
 
 /// A cardinal facing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Facing {
     /// −z.
     North,
@@ -319,7 +319,7 @@ pub struct PlacedPiece {
 }
 
 /// A wall-fill or air-clear at a socket (emitted into the setup bootstrap).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SealFill {
     /// Inclusive min corner (world).
     pub from: [i32; 3],
@@ -374,30 +374,30 @@ impl SolveError {
 
 delvewright_dsl::dw_code! {
     /// `DW0301`: a pool declares no `entry`-role piece (nothing to seed the layout).
-    pub const DW_NO_ENTRY: DwCode = DwCode::new("DW0301", ExitTier::Build);
+    pub const DW_NO_ENTRY: DwCode = DwCode::new("DW0301", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0302`: a campaign-referenced anchor is provided by no member of the pool
     /// (unsatisfiable required anchor).
-    pub const DW_UNSATISFIABLE_ANCHOR: DwCode = DwCode::new("DW0302", ExitTier::Build);
+    pub const DW_UNSATISFIABLE_ANCHOR: DwCode = DwCode::new("DW0302", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0303`: the `pieces {min,max}` range is too small to fit the entry plus the
     /// required anchor-bearing pieces.
-    pub const DW_RANGE_TOO_SMALL: DwCode = DwCode::new("DW0303", ExitTier::Build);
+    pub const DW_RANGE_TOO_SMALL: DwCode = DwCode::new("DW0303", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0304`: the solver could not place a required piece without an overlap, or a
     /// branching layout has no branch piece (tee/cross) to fork its terminals
     /// (layout infeasible for this pool / seed).
-    pub const DW_INFEASIBLE: DwCode = DwCode::new("DW0304", ExitTier::Build);
+    pub const DW_INFEASIBLE: DwCode = DwCode::new("DW0304", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0305`: a campaign-referenced anchor is defined by **more than one** placed
     /// piece, so resolving it would be silent + arbitrary (ambiguous anchor). Also the
     /// role-aware failure when the only carrier of a required anchor is the entry
     /// piece and the entry does not already provide it.
-    pub const DW_AMBIGUOUS_ANCHOR: DwCode = DwCode::new("DW0305", ExitTier::Build);
+    pub const DW_AMBIGUOUS_ANCHOR: DwCode = DwCode::new("DW0305", ExitTier::Build, Kind::Validity);
 }
 
 /// The maximum number of deterministically-reordered branching attempts before a
@@ -418,6 +418,7 @@ struct OpenSocket {
 }
 
 /// A candidate piece to place: its prefab, size, and connectors.
+#[derive(serde::Serialize)]
 struct Candidate<'a> {
     prefab_id: &'a str,
     size: [i32; 3],

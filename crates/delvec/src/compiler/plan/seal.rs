@@ -6,7 +6,7 @@ use super::*;
 /// seal is a place, not an event, so two `close-gate`s on one anchor share its
 /// state and its answer (spec-0117: the answer is a trigger that `serves` the
 /// gate, `DW0429`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct SealHintPlan {
     /// The gate anchor name (`anchor/boulder`).
     pub anchor: String,

@@ -169,7 +169,7 @@ pub const VOLLEY_SPEED: f64 = 2.5;
 
 /// One computed shot of a volley: the kill-zone cell it covers and the exact
 /// `Motion` vector that carries a projectile from the gallery slot into it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct VolleyShot {
     /// The standable kill-zone cell this shot covers.
     pub cell: [i32; 3],
@@ -179,7 +179,7 @@ pub struct VolleyShot {
 
 /// A proven volley: every standable cell of the kill zone, each with the
 /// velocity vector that reaches it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct VolleyGeometry {
     /// The gallery slot cell the projectiles are summoned in.
     pub from: [i32; 3],
@@ -209,7 +209,7 @@ impl World {
     /// solid to an arrow, so reusing the sight predicate would prove coverage
     /// through a window the projectile cannot pass.
     fn blocks_projectile(&self, c: [i32; 3]) -> bool {
-        self.is_occupied(c)
+        !self.is_clear(c)
     }
 
     /// The first cell that stops a projectile flying `from` → `to`, or `None`
@@ -265,7 +265,7 @@ pub fn plan_volley(
     // BTreeSet-ordered cells: the pattern is a pure function of the geometry,
     // with no RNG and no hash-order iteration (ADR-0006).
     let cells: Vec<[i32; 3]> = crate::compiler::assembled::region_cells(region.0, region.1)
-        .filter(|c| world.is_standable(*c))
+        .filter(|c| world.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
         .collect();
     if cells.is_empty() {
         return Err(Failure {
@@ -321,7 +321,7 @@ pub fn plan_volley(
 }
 
 /// A proven collapse: what falls, and where it comes to rest.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct CollapseGeometry {
     /// The region whose blocks are deleted.
     pub region: ([i32; 3], [i32; 3]),

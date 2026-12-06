@@ -259,7 +259,7 @@ pub fn judge(grid: &VoxelModel) -> Settling {
     if !shapes.mismatches.is_empty() {
         let first = shapes.mismatches[0].cell;
         diagnostics.push(
-            Diagnostic::error(
+            Diagnostic::new(
                 stairs::DW_STAIR_SHAPE_DERIVED,
                 settle::shape_detail(&shapes),
             )
@@ -269,7 +269,7 @@ pub fn judge(grid: &VoxelModel) -> Settling {
 
     let bodies = settle::fluid_bodies(grid);
     if !bodies.leaks.is_empty() {
-        diagnostics.push(Diagnostic::error(
+        diagnostics.push(Diagnostic::new(
             fluid::DW_FLUID_ESCAPES,
             settle::fluid_detail(&bodies),
         ));
@@ -282,8 +282,8 @@ pub fn judge(grid: &VoxelModel) -> Settling {
     if !bodies.at_edge.is_empty() {
         let from = bodies.at_edge[0].from;
         diagnostics.push(
-            Diagnostic::warning(
-                fluid::DW_FLUID_ESCAPES,
+            Diagnostic::new(
+                fluid::DW_FLUID_AT_EDGE,
                 format!(
                     "a body of fluid reaches this piece's own outer face in {} run direction(s) \
                      — what is beyond a face is not in these bytes, so this is counted and not \
@@ -303,5 +303,29 @@ pub fn judge(grid: &VoxelModel) -> Settling {
         fluid_held_cells: bodies.held,
         fluid_at_edge: bodies.at_edge.len(),
         diagnostics,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::admit::diag::Severity;
+
+    /// A body of fluid on a piece's own outer face is counted and not judged:
+    /// the second door says so as the `DW1188` warning, and refuses nothing.
+    #[test]
+    fn fluid_on_the_outer_face_is_the_dw1188_warning_not_the_dw0800_refusal() {
+        let mut grid = VoxelModel::new(Box3::at_origin([1, 1, 1]));
+        grid.set(
+            [0, 0, 0],
+            &"minecraft:water[level=0]".parse::<BlockState>().unwrap(),
+        )
+        .unwrap();
+        let s = judge(&grid);
+        assert_eq!(s.fluid_at_edge, 5);
+        assert_eq!(s.diagnostics.len(), 1, "{:?}", s.diagnostics);
+        assert_eq!(s.diagnostics[0].code, "DW1188");
+        assert_eq!(s.diagnostics[0].severity, Severity::Warning);
+        assert_ne!(s.diagnostics[0].code, fluid::DW_FLUID_ESCAPES);
     }
 }

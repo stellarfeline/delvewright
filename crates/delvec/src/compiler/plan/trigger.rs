@@ -51,17 +51,15 @@ impl<'a> Plan<'a> {
 
 impl<'a> Plan<'a> {
     /// **Every interaction point this build places** (spec-0117 §3a): derived
-    /// once, on first read, from the finished plan.
+    /// when the plan is built, from the finished plan.
     pub fn presses(&self) -> &[crate::compiler::pressable::PressPlan] {
-        self.presses
-            .get_or_init(|| crate::compiler::pressable::derive(self))
+        &self.presses
     }
 
     /// **Every declared answer this build emits** (spec-0117 §5.2): derived
-    /// once, on first read, from [`Self::presses`].
+    /// when the plan is built, from [`Self::presses`].
     pub fn answers(&self) -> &[crate::compiler::pressable::AnswerPlan] {
-        self.answer_plans
-            .get_or_init(|| crate::compiler::pressable::derive_answers(self))
+        &self.answer_plans
     }
 }
 
@@ -77,5 +75,5 @@ delvewright_dsl::dw_code! {
     /// side hears the shortcut's `answers.not_yet` from the same leaf. The
     /// compiler never writes the words: a push on a sealed door is otherwise
     /// silent.
-    pub const SEALED_GATE_UNANSWERED: DwCode = DwCode::new("DW0429", ExitTier::Build);
+    pub const SEALED_GATE_UNANSWERED: DwCode = DwCode::new("DW0429", ExitTier::Build, Kind::Claim(Claim::Told));
 }

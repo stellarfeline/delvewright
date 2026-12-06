@@ -90,14 +90,14 @@ delvewright_dsl::dw_code! {
     /// Build tier, exit 1 wherever a campaign names the piece; also raised by
     /// `delvec prefab audit` over one file, over a zone and over a whole library,
     /// from this same implementation.
-    pub const DW_CLAIM_DENIED: DwCode = DwCode::new("DW0888", ExitTier::Build);
+    pub const DW_CLAIM_DENIED: DwCode = DwCode::new("DW0888", ExitTier::Build, Kind::Validity);
 }
 
 /// Which declaration a claim is about.
 ///
 /// A closed vocabulary rather than a substring of a message: the binding counts
 /// per key, and a caller that has to narrow the set says which member it means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum ClaimKey {
     /// `structure.data_version` — the game version the templates were written
     /// for.
@@ -158,7 +158,7 @@ impl ClaimKey {
 }
 
 /// One declaration the bytes deny.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Claim {
     /// Which declaration this is about.
     pub key: ClaimKey,

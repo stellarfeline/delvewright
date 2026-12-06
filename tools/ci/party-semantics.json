@@ -364,6 +364,11 @@
       "evidence": "Emitted as placement, biome and server files (`emit::world`, `emit::atmosphere`, `emit::server`); no player selector.",
       "semantics": "Shapes the world every player stands in: one world, the same for any party."
     },
+    "Intent": {
+      "class": "no-runtime",
+      "evidence": "`dsl::diagnostic::Intent`, `compiler::craft`: read by the build's checks to decide whether a report refuses; nothing is emitted from it.",
+      "semantics": "A property the creator wants the build to hold; it decides whether a finding refuses the build or is a row of its craft report."
+    },
     "Jump": {
       "class": "no-runtime",
       "evidence": "Emitted as placement, biome and server files (`emit::world`, `emit::atmosphere`, `emit::server`); no player selector.",
@@ -1325,6 +1330,11 @@
       "class": "present",
       "evidence": "`emit::boundary`.",
       "semantics": "See `Boundary`."
+    },
+    "WorldContent.intents": {
+      "class": "no-runtime",
+      "evidence": "`Intents::severity`, `check::Checks::under`: the build's verdict, never an emitted byte (spec-0151 §8).",
+      "semantics": "See `Intent`."
     },
     "WorldContent.min_players": {
       "class": "declared",

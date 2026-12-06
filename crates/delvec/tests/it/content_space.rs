@@ -119,7 +119,7 @@ pub(crate) fn try_build(
             }
         }
     }
-    emit::build(
+    common::build_and_look(
         &plan,
         inputs,
         &structures,

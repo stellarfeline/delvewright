@@ -118,7 +118,7 @@ fn a_real_edit_script_reaches_a_site_plan_campaign() {
     // campaign clean. Folding that in would make this a test of the registry.
     let refused: Vec<String> = check_campaign(&raw)
         .iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .filter(|d| d.path.starts_with("/batches") || d.stage == "world-edits")
         .filter(|d| d.code != "DW0193")
         .map(|d| format!("{} at {}: {}", d.code, d.path, d.message))

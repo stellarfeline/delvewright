@@ -73,20 +73,20 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0981`: a dialogue option whose label or tooltip is a question leads to
     /// no line that could answer it.
-    pub const DW_QUESTION_UNANSWERED: DwCode = DwCode::new("DW0981", ExitTier::Build);
+    pub const DW_QUESTION_UNANSWERED: DwCode = DwCode::new("DW0981", ExitTier::Build, Kind::Report(Intent::DialogueAnswers));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0982`: a declared name reaches an NPC's line, an option, or an
     /// announced objective's title or hint (spec-0104 §7) before the play order
     /// has told the player what it is.
-    pub const DW_NAME_UNTOLD: DwCode = DwCode::new("DW0982", ExitTier::Build);
+    pub const DW_NAME_UNTOLD: DwCode = DwCode::new("DW0982", ExitTier::Build, Kind::Report(Intent::NamesIntroduced));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0983`: a custom name tags a body that is one of many — the members of a
     /// wave, or any body sharing a name that tags a group.
-    pub const DW_NAME_ON_A_CROWD: DwCode = DwCode::new("DW0983", ExitTier::Build);
+    pub const DW_NAME_ON_A_CROWD: DwCode = DwCode::new("DW0983", ExitTier::Build, Kind::Report(Intent::NamesIntroduced));
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +183,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
                 continue;
             };
             hit = true;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_NAME_ON_A_CROWD,
                 "quests",
                 format!("/content/waves/{wi}/mobs/{mi}/name"),
@@ -211,7 +211,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
             continue;
         };
         bind.refused_actors += 1;
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NAME_ON_A_CROWD,
             "quests",
             format!("/content/actors/{ai}/name"),
@@ -230,7 +230,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
         // spec-0135 §13: a vehicle of several bodies is a crowd of them.
         if v.count.max() > 1 {
             bind.refused_actors += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_NAME_ON_A_CROWD,
                 "quests",
                 format!("/content/vehicles/{vi}/name"),
@@ -249,7 +249,7 @@ pub fn check_name_tags(c: &Campaign) -> (Vec<Diagnostic>, CrowdBinding) {
             continue;
         };
         bind.refused_actors += 1;
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NAME_ON_A_CROWD,
             "quests",
             format!("/content/vehicles/{vi}/name"),
@@ -334,7 +334,7 @@ pub fn check_questions(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Ve
                     ),
                     Some(n) => format!("its `next` `{n}` carries no line"),
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_QUESTION_UNANSWERED,
                     "dialogue",
                     format!("/content/dialogues/{ti}/nodes/{ni}/options/{oi}"),
@@ -369,7 +369,7 @@ const SHOWN_LISTED: usize = 3;
 type At = usize;
 
 /// One declared name, by the core a sentence repeats (`The Watch` → `Watch`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 struct Name {
     /// The declared text (`The Watch`).
     text: String,
@@ -380,7 +380,7 @@ struct Name {
 }
 
 /// What told a name, or what showed it without telling, for the message.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 enum Shown {
     /// A label: a nameplate, counter, bar or area name (the inventory key).
     Label(String),
@@ -911,7 +911,7 @@ pub fn check_names_told_bound(c: &Campaign) -> (Vec<Diagnostic>, NameBinding) {
                 parts.join("; ")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_NAME_UNTOLD,
             stage,
             pointer.clone(),
@@ -1054,7 +1054,7 @@ impl Sites {
 /// and whether the walk dates it at all. An undated string (an environment
 /// trigger, a refusal, a reaction bundle, loot, a name or a label) is placed
 /// at the start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Placement {
     /// The state index: `0` before the first step, `k` after the `k`-th.
     pub(crate) at: At,
@@ -1268,12 +1268,12 @@ delvewright_dsl::dw_code! {
     /// `DW1060`: a word of a hidden way's `secret` is mentioned by a
     /// player-facing string the play order places before the shot that shows
     /// the way, or is mentioned by no string at or after it.
-    pub const DW_SECRET_TOLD: DwCode = DwCode::new("DW1060", ExitTier::Build);
+    pub const DW_SECRET_TOLD: DwCode = DwCode::new("DW1060", ExitTier::Build, Kind::Claim(Claim::Concealed));
 }
 
 /// Where a mention of a secret word stands: the string, its language, and
 /// where the walk reads it against the shot.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 struct Mention {
     /// The inventory key.
     key: String,
@@ -1526,7 +1526,7 @@ pub fn check_secrets(
                 } else {
                     format!("in the `{}` sidecar", m.lang)
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_SECRET_TOLD,
                     "layout-graph",
                     at.clone(),
@@ -1546,7 +1546,7 @@ pub fn check_secrets(
                 bind.told_after += 1;
             } else {
                 bind.refused += 1;
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_SECRET_TOLD,
                     "layout-graph",
                     at,
@@ -1863,7 +1863,7 @@ mod tests {
 delvewright_dsl::dw_code! {
     /// `DW1045`: an objective's title opens on a word naming an act its
     /// completion does not perform.
-    pub const DW_ACT_UNTRUE: DwCode = DwCode::new("DW1045", ExitTier::Build);
+    pub const DW_ACT_UNTRUE: DwCode = DwCode::new("DW1045", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 /// The longest head phrase the lexicon may hold, in words (spec-0114 §3).
@@ -2000,7 +2000,7 @@ pub fn title_words(title: &str) -> Vec<String> {
 }
 
 /// What `DW1045` examined, zeroes included (spec-0114 §5).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActBinding {
     /// Objectives in the campaign.
     pub objectives: usize,
@@ -2159,7 +2159,7 @@ pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBind
             } else {
                 (retitle, recomplete)
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ACT_UNTRUE,
                 "quests",
                 path,
@@ -2246,7 +2246,7 @@ pub fn check_hint_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, Hi
             bind.warned += 1;
             let (phrase, said) = &found[0];
             let words = lex.examples(&done, 3);
-            d.push(Diagnostic::warning(
+            d.push(Diagnostic::new(
                 DW_ACT_UNTRUE,
                 "quests",
                 format!("/content/quests/{qi}/objectives/{oi}/hint"),

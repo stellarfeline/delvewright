@@ -69,7 +69,7 @@ delvewright_dsl::dw_code! {
     /// declared one (layout drift), an anchor the area does not resolve, or a verb
     /// whose target region resolves to zero cells (a silent no-op is always a
     /// defect). Build-tier (exit 3).
-    pub const DW_EDIT_UNRESOLVED: DwCode = DwCode::new("DW0323", ExitTier::Build);
+    pub const DW_EDIT_UNRESOLVED: DwCode = DwCode::new("DW0323", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -79,7 +79,7 @@ delvewright_dsl::dw_code! {
     /// wins and the trap is loaded into a block that is no longer there — vanilla's
     /// `item replace block … container.0` on a non-container fails with no output,
     /// shipping a dead trap past every green proof. Build-tier (exit 3).
-    pub const DW_EDIT_TRAP_HARDWARE: DwCode = DwCode::new("DW0352", ExitTier::Build);
+    pub const DW_EDIT_TRAP_HARDWARE: DwCode = DwCode::new("DW0352", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -88,7 +88,7 @@ delvewright_dsl::dw_code! {
     /// `set-block`, a laid way, a prop the datapack sets), so the write destroys
     /// the edit visually. Every proof stays sound (the region model reads the
     /// write), so this warns rather than rejects.
-    pub const DW_EDIT_GATE_REGION: DwCode = DwCode::new("DW0353", ExitTier::Build);
+    pub const DW_EDIT_GATE_REGION: DwCode = DwCode::new("DW0353", ExitTier::Build, Kind::Report(Intent::DressingHolds));
 }
 
 delvewright_dsl::dw_code! {
@@ -96,10 +96,19 @@ delvewright_dsl::dw_code! {
     /// has no valid support in the post-batch world — its support block was carved
     /// or replaced by a later batch, or flora was scattered onto a block flowers
     /// cannot stand on. Vanilla pops such a block off as an item the moment the
-    /// chunk ticks, silently undoing the edit. **Advisory** for decoration;
-    /// **error** when the popped block is a fixture the script's own `relight` verb
-    /// placed (a declared minimum-light guarantee, not decoration).
-    pub const DW_EDIT_SUPPORT: DwCode = DwCode::new("DW0354", ExitTier::Build);
+    /// chunk ticks, silently undoing the edit. Advisory: the finished world is
+    /// judged by `DW1002`. A fixture the script's own `relight` verb placed is
+    /// [`DW_EDIT_RELIGHT_SUPPORT`].
+    pub const DW_EDIT_SUPPORT: DwCode = DwCode::new("DW0354", ExitTier::Build, Kind::Report(Intent::DressingHolds));
+}
+
+delvewright_dsl::dw_code! {
+    /// A fixture the edit script's own `relight` verb placed has no valid support
+    /// in the post-batch world: a later batch carved or replaced its support, so
+    /// vanilla pops the light source off as an item and the region silently loses
+    /// the `min_light` the `DW0211` proof accepted. A declared minimum-light
+    /// guarantee, not decoration, so it refuses (exit 3).
+    pub const DW_EDIT_RELIGHT_SUPPORT: DwCode = DwCode::new("DW1180", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -118,7 +127,19 @@ delvewright_dsl::dw_code! {
     /// The diagnostic states four numbers, and the denominator is the point: the
     /// declared quantity, what was delivered, how many cells the declared region
     /// holds, and how many of those the verb could act on.
-    pub const DW_PLACEMENT_SHORTFALL: DwCode = DwCode::new("DW0864", ExitTier::Build);
+    ///
+    /// Refuses a `plant` that misses its declared `count` and a verb that could
+    /// act on no cell at all; a `scatter` whose sample came up empty is
+    /// [`DW_PLACEMENT_SPARSE`].
+    pub const DW_PLACEMENT_SHORTFALL: DwCode = DwCode::new("DW0864", ExitTier::Build, Kind::Claim(Claim::Declared));
+}
+
+delvewright_dsl::dw_code! {
+    /// A `scatter` whose declared domain held cells it could have dressed and
+    /// whose noise sample came up empty: a low enough density legitimately does
+    /// that, so it states the four numbers of [`DW_PLACEMENT_SHORTFALL`] and
+    /// refuses nothing (advisory, exit 0).
+    pub const DW_PLACEMENT_SPARSE: DwCode = DwCode::new("DW1191", ExitTier::Build, Kind::Report(Intent::DressingHolds));
 }
 
 /// What one placement verb declared and what it delivered, over the domain the
@@ -126,7 +147,7 @@ delvewright_dsl::dw_code! {
 ///
 /// `domain` is the **declared** region, not the eligible subset: a count whose
 /// denominator is the part that worked is the render shot in numeric clothes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 struct Delivery {
     /// The quantity the declaration asks for, where the verb states one.
     /// `plant` does (`count`); `scatter` states a per-candidate density and
@@ -141,10 +162,9 @@ struct Delivery {
     usable: usize,
 }
 
-/// What `DW0864` makes of one delivery. Two tiers, one code, on the shape
-/// `DW0354` already uses: the error tier is reserved for the cases where the
-/// verdict cannot be argued with, and everything else states its numbers and
-/// lets the author judge.
+/// What a delivery earns. The error tier (`DW0864`) is reserved for the cases
+/// where the verdict cannot be argued with; everything else states its numbers
+/// (`DW1191`) and lets the author judge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shortfall {
     /// The declaration was met.
@@ -203,8 +223,8 @@ impl Delivery {
     }
 }
 
-/// The `DW0864` finding one delivery earns: `Err` at the error tier, `Ok(Some)`
-/// at the advisory tier, `Ok(None)` when the declaration was met.
+/// The finding one delivery earns: `Err` (`DW0864`) at the error tier, `Ok(Some)`
+/// (`DW1191`) at the advisory tier, `Ok(None)` when the declaration was met.
 ///
 /// One authority rather than a `match` at each verb's call site: two call sites
 /// deciding a tier is two rules that agree right up until they do not, and the
@@ -221,8 +241,8 @@ fn placement_finding(
             code: DW_PLACEMENT_SHORTFALL,
             message: shortfall_message(bid, verb, d),
         }),
-        Shortfall::Advise => Ok(Some(Diagnostic::warning(
-            DW_PLACEMENT_SHORTFALL,
+        Shortfall::Advise => Ok(Some(Diagnostic::new(
+            DW_PLACEMENT_SPARSE,
             "world-edits",
             format!("/content/batches/{bid}/edits/{ei}"),
             shortfall_message(bid, verb, d),
@@ -252,6 +272,7 @@ fn shortfall_message(bid: &str, verb: &str, d: Delivery) -> String {
 }
 
 /// One replayed batch's outcome, for its frame and its report.
+#[derive(serde::Serialize)]
 pub struct BatchOutcome {
     /// The batch id (`batch/<kebab>`).
     pub id: String,
@@ -262,6 +283,7 @@ pub struct BatchOutcome {
 }
 
 /// A completed edit replay over the assembled world.
+#[derive(serde::Serialize)]
 pub struct EditReplay {
     /// The edited, re-settled assembled world every downstream consumer uses.
     pub assembled: Assembled,
@@ -292,7 +314,7 @@ pub struct EditReplay {
 }
 
 /// One placement verb's declared-versus-delivered row (`DW0864`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Placement {
     /// The batch that holds the verb.
     pub batch: String,
@@ -363,75 +385,163 @@ pub fn has_edits(campaign: &delvewright_dsl::Campaign) -> bool {
         .is_some_and(|e| !e.content.batches.is_empty())
 }
 
-/// Replay the campaign's edit script over the assembled world, enforcing the
-/// per-batch invariants. Returns `None` when the campaign has no (non-empty)
-/// edit script — callers then take the unmodified legacy path. See the module
-/// docs for the per-batch invariants.
+/// Replay the campaign's edit script over the assembled world, judging every
+/// batch as it is laid ([`judge_batch`]). Returns `None` when the campaign has
+/// no (non-empty) edit script — callers then take the unmodified legacy path.
+/// See the module docs for the per-batch invariants. The derivation and the
+/// check composed, for a caller with no bench (`delvec edit --check`, tests);
+/// `delvec build` drives the [`Replay`] itself and judges each batch on its
+/// bench.
 pub fn replay(
     plan: &Plan,
     prefabs: &crate::compiler::registry::PrefabRegistry,
     structures: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Option<EditReplay>, Failure> {
-    replay_with(plan, prefabs, structures, true, &mut None)
-}
-
-/// [`replay`] starting from the pristine assembly the caller already holds in
-/// `pristine`. When the campaign has edits the assembly is taken out of
-/// `pristine` and edited in place; otherwise `pristine` is left as it was.
-pub fn replay_taking(
-    plan: &Plan,
-    prefabs: &crate::compiler::registry::PrefabRegistry,
-    structures: &BTreeMap<String, Vec<u8>>,
-    pristine: &mut Option<Assembled>,
-) -> Result<Option<EditReplay>, Failure> {
-    replay_with(plan, prefabs, structures, true, pristine)
+    let Some(mut r) = Replay::start(plan, prefabs, structures, &mut None) else {
+        return Ok(None);
+    };
+    let mut warnings = Vec::new();
+    while r.lay_next()? {
+        judge_batch(plan, r.world(), r.laid(), &mut warnings)?;
+        r.close_batch();
+    }
+    let mut done = r.finish();
+    done.warnings = warnings;
+    Ok(Some(done))
 }
 
 /// [`replay`] for **view** commands (`delvec frames --campaign` / `blocking-chart`): the
-/// edits are applied and gravity re-settles, but the invariant re-proofs are
-/// skipped — a view command must be able to SHOW a world state whose invariants
-/// fail (that is exactly what the author needs to look at). Region-resolution
-/// failures still error: an unresolvable edit has no world state to show.
+/// edits are applied and gravity re-settles, and nothing is judged — a view
+/// command must be able to SHOW a world state whose invariants fail (that is
+/// exactly what the author needs to look at). Region-resolution failures still
+/// error: an unresolvable edit has no world state to show.
 pub fn replay_view(
     plan: &Plan,
     prefabs: &crate::compiler::registry::PrefabRegistry,
     structures: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Option<EditReplay>, Failure> {
-    replay_with(plan, prefabs, structures, false, &mut None)
+    let Some(mut r) = Replay::start(plan, prefabs, structures, &mut None) else {
+        return Ok(None);
+    };
+    while r.lay_next()? {
+        r.close_batch();
+    }
+    Ok(Some(r.finish()))
 }
 
-fn replay_with(
-    plan: &Plan,
-    prefabs: &crate::compiler::registry::PrefabRegistry,
-    structures: &BTreeMap<String, Vec<u8>>,
-    enforce: bool,
-    pristine: &mut Option<Assembled>,
-) -> Result<Option<EditReplay>, Failure> {
-    if !has_edits(plan.campaign) {
-        return Ok(None);
+/// **One batch as it was laid**, before a batch that waits for its beat is
+/// taken back out (spec-0151 §2: the replay lays, a check judges): what a
+/// check of the batch reads beside the world it left ([`Replay::world`]).
+#[derive(Clone, serde::Serialize)]
+pub struct Laid {
+    /// The batch id.
+    pub id: String,
+    /// The world before the batch.
+    pub before: Assembled,
+    /// Every cell the batch wrote, cell → block.
+    pub writes: BTreeMap<[i32; 3], String>,
+    /// The first gravity block the batch's re-settle dropped out of the
+    /// world, and the cell it fell from.
+    pub lost: Option<(String, [i32; 3])>,
+    /// Every support-dependent block the script has placed so far, cell →
+    /// block (cumulative across batches).
+    pub support_watch: BTreeMap<[i32; 3], String>,
+    /// The cells a `relight` verb of the script placed a fixture in.
+    pub fixture_cells: BTreeSet<[i32; 3]>,
+    /// Each placement verb's delivery: its index in the batch, the verb, and
+    /// what it delivered.
+    deliveries: Vec<(usize, &'static str, Delivery)>,
+}
+
+/// **The edit replay as a derivation** (spec-0017; spec-0151 §2): it lays the
+/// script's batches over the assembled world one at a time, and judges none.
+/// A caller lays a batch ([`Replay::lay_next`]), may hand [`Replay::world`]
+/// and [`Replay::laid`] to a check, and closes the batch
+/// ([`Replay::close_batch`]) before laying the next.
+pub struct Replay<'p, 'c> {
+    plan: &'p Plan<'c>,
+    prefabs: &'p crate::compiler::registry::PrefabRegistry,
+    structures: &'p BTreeMap<String, Vec<u8>>,
+    batches: &'p [delvewright_dsl::EditBatch],
+    next: usize,
+    assembled: Assembled,
+    commands: Vec<String>,
+    by_effect: Vec<(String, Vec<String>)>,
+    by_effect_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
+    outcomes: Vec<BatchOutcome>,
+    placements: Vec<Placement>,
+    support_watch: BTreeMap<[i32; 3], String>,
+    fixture_cells: BTreeSet<[i32; 3]>,
+    laid: Option<Laid>,
+}
+
+impl<'p, 'c> Replay<'p, 'c> {
+    /// Start the replay over the pristine assembly the caller holds in
+    /// `pristine` (taken out of it), or over a fresh one; `None` for a
+    /// campaign with no edit script, which leaves `pristine` as it was.
+    pub fn start(
+        plan: &'p Plan<'c>,
+        prefabs: &'p crate::compiler::registry::PrefabRegistry,
+        structures: &'p BTreeMap<String, Vec<u8>>,
+        pristine: &mut Option<Assembled>,
+    ) -> Option<Self> {
+        if !has_edits(plan.campaign) {
+            return None;
+        }
+        let env = plan
+            .campaign
+            .world_edits
+            .as_ref()
+            .expect("has_edits checked");
+        let assembled = pristine
+            .take()
+            .unwrap_or_else(|| assembled::assemble(plan, structures));
+        Some(Replay {
+            plan,
+            prefabs,
+            structures,
+            batches: &env.content.batches,
+            next: 0,
+            assembled,
+            commands: Vec::new(),
+            by_effect: Vec::new(),
+            by_effect_writes: BTreeMap::new(),
+            outcomes: Vec::new(),
+            placements: Vec::new(),
+            support_watch: BTreeMap::new(),
+            fixture_cells: BTreeSet::new(),
+            laid: None,
+        })
     }
-    let env = plan
-        .campaign
-        .world_edits
-        .as_ref()
-        .expect("has_edits checked");
 
-    let mut assembled = pristine
-        .take()
-        .unwrap_or_else(|| assembled::assemble(plan, structures));
-    let mut commands: Vec<String> = Vec::new();
-    let mut by_effect: Vec<(String, Vec<String>)> = Vec::new();
-    let mut by_effect_writes: BTreeMap<String, BTreeMap<[i32; 3], String>> = BTreeMap::new();
-    let mut batches: Vec<BatchOutcome> = Vec::new();
-    let mut warnings: Vec<Diagnostic> = Vec::new();
-    let mut placements: Vec<Placement> = Vec::new();
-    // Support-validity bookkeeping (DW0354), cumulative across batches: every
-    // support-dependent block the script has placed so far, and which of those
-    // cells a `relight` verb placed (those are declared lighting, error tier).
-    let mut support_watch: BTreeMap<[i32; 3], String> = BTreeMap::new();
-    let mut fixture_cells: BTreeSet<[i32; 3]> = BTreeSet::new();
+    /// The world as the replay stands: after the batch just laid, while it is
+    /// open.
+    pub fn world(&self) -> &Assembled {
+        &self.assembled
+    }
 
-    for batch in &env.content.batches {
+    /// The batch just laid.
+    ///
+    /// # Panics
+    /// When no batch is open.
+    pub fn laid(&self) -> &Laid {
+        self.laid.as_ref().expect("a batch is open")
+    }
+
+    /// Lay the next batch; `false` when the script is done.
+    ///
+    /// # Errors
+    /// `DW0323` when a verb of the batch resolves nothing it can write.
+    pub fn lay_next(&mut self) -> Result<bool, Failure> {
+        assert!(self.laid.is_none(), "a batch is laid while another is open");
+        let batches = self.batches;
+        let Some(batch) = batches.get(self.next) else {
+            return Ok(false);
+        };
+        self.next += 1;
+        let plan = self.plan;
+        let prefabs = self.prefabs;
+        let structures = self.structures;
         let bid = batch.id.as_str();
         let area = plan
             .areas
@@ -445,12 +555,14 @@ fn replay_with(
                     batch.area
                 ),
             })?;
-
         // The world before the batch: restored after a batch that waits for
         // its beat is judged (spec-0134 §6), and the world every batch's
         // darkness re-check is charged against (`DW1042`).
-        let by_effect_batch = batch.applied == delvewright_dsl::EditApplied::ByEffect;
-        let before = (by_effect_batch || enforce).then(|| assembled.clone());
+        let before = self.assembled.clone();
+        let assembled = &mut self.assembled;
+        let placements = &mut self.placements;
+        let fixture_cells = &mut self.fixture_cells;
+        let mut deliveries: Vec<(usize, &'static str, Delivery)> = Vec::new();
 
         // Named regions of this batch (strictly backward references, validated).
         let mut regions: BTreeMap<String, BTreeSet<[i32; 3]>> = BTreeMap::new();
@@ -463,7 +575,7 @@ fn replay_with(
             let seed = stream_seed(plan.seed, &format!("edits/{bid}/{ei}"));
             match edit {
                 WorldEdit::Select { name, shape } => {
-                    let cells = resolve_shape(plan, area, bid, &regions, &assembled, shape)
+                    let cells = resolve_shape(plan, area, bid, &regions, assembled, shape)
                         .map_err(|message| Failure {
                             code: DW_EDIT_UNRESOLVED,
                             message,
@@ -476,7 +588,7 @@ fn replay_with(
                     for &cell in cells {
                         let block = pick(recipe, noise_at(seed, cell, recipe))
                             .ok_or_else(|| empty_recipe(bid, "fill"))?;
-                        write_cell(&mut assembled, &mut batch_writes, cell, block);
+                        write_cell(assembled, &mut batch_writes, cell, block);
                     }
                 }
                 WorldEdit::Replace {
@@ -497,18 +609,18 @@ fn replay_with(
                         }
                         let block = pick(recipe, noise_at(seed, cell, recipe))
                             .ok_or_else(|| empty_recipe(bid, "replace"))?;
-                        write_cell(&mut assembled, &mut batch_writes, cell, block);
+                        write_cell(assembled, &mut batch_writes, cell, block);
                     }
                 }
                 WorldEdit::Carve { region } => {
                     let cells = used_region(bid, &regions, region.as_str())?;
                     for &cell in cells {
-                        write_cell(&mut assembled, &mut batch_writes, cell, "minecraft:air");
+                        write_cell(assembled, &mut batch_writes, cell, "minecraft:air");
                     }
                 }
                 WorldEdit::Morph { region, op } => {
                     let cells = used_region(bid, &regions, region.as_str())?;
-                    morph(&mut assembled, &mut batch_writes, cells, op, seed, bid)?;
+                    morph(assembled, &mut batch_writes, cells, op, seed, bid)?;
                 }
                 WorldEdit::Scatter {
                     region,
@@ -521,7 +633,7 @@ fn replay_with(
                     let cells = used_region(bid, &regions, region.as_str())?.clone();
                     let avoid_fp = avoid_footprint(bid, &regions, avoid)?;
                     let d = scatter(
-                        &mut assembled,
+                        assembled,
                         &mut batch_writes,
                         &cells,
                         &avoid_fp,
@@ -533,9 +645,7 @@ fn replay_with(
                         bid,
                     )?;
                     placements.push(d.record(bid, ei, "scatter"));
-                    if enforce {
-                        warnings.extend(placement_finding(bid, ei, "scatter", d)?);
-                    }
+                    deliveries.push((ei, "scatter", d));
                 }
                 WorldEdit::Plant {
                     region,
@@ -547,7 +657,7 @@ fn replay_with(
                     let cells = used_region(bid, &regions, region.as_str())?.clone();
                     let avoid_fp = avoid_footprint(bid, &regions, avoid)?;
                     let d = plant(
-                        &mut assembled,
+                        assembled,
                         &mut batch_writes,
                         &cells,
                         &avoid_fp,
@@ -557,9 +667,7 @@ fn replay_with(
                         seed,
                     );
                     placements.push(d.record(bid, ei, "plant"));
-                    if enforce {
-                        warnings.extend(placement_finding(bid, ei, "plant", d)?);
-                    }
+                    deliveries.push((ei, "plant", d));
                 }
                 WorldEdit::Fragment {
                     prefab,
@@ -568,7 +676,7 @@ fn replay_with(
                     rotation,
                 } => {
                     fragment(
-                        &mut assembled,
+                        assembled,
                         &mut batch_writes,
                         plan,
                         area,
@@ -588,9 +696,9 @@ fn replay_with(
                 } => {
                     let cells = used_region(bid, &regions, region.as_str())?.clone();
                     relight_region(
-                        &mut assembled,
+                        assembled,
                         &mut batch_writes,
-                        &mut fixture_cells,
+                        fixture_cells,
                         plan,
                         batch,
                         bid,
@@ -613,82 +721,125 @@ fn replay_with(
 
         // Re-settle gravity over the edited map (the runtime edits are
         // `setblock`/`fill` on a live world — a falling block placed unsupported
-        // falls, exactly like placement). A despawn is always a defect (DW0313's
-        // rule), attributed to this batch.
+        // falls, exactly like placement). A despawn is a defect (DW0313's rule),
+        // attributed to this batch by its check.
         let settled = assembled::resettle(std::sync::Arc::make_mut(&mut assembled.blocks));
         assembled.settled_away(&settled);
-        if enforce && let Some(lost) = settled.iter().find(|s| s.to.is_none()) {
-            return Err(Failure {
-                code: assembled::DW_GRAVITY_DESPAWN,
-                message: format!(
-                    "world-edits batch `{bid}` places gravity-affected `{}` at {:?} with no \
-                     support anywhere below — it would fall out of the void world and despawn, \
-                     silently deforming the map. Give it a substrate (fill solid blocks below \
-                     it first) or use a non-falling block; do NOT keep the edit and hope the \
-                     hole is harmless",
-                    lost.block, lost.from
-                ),
-            });
-        }
+        let lost = settled
+            .iter()
+            .find(|s| s.to.is_none())
+            .map(|s| (s.block.to_string(), s.from));
 
         // Every support-dependent block this batch placed joins the cumulative
         // watch list; a later batch that carves its support is what DW0354
-        // catches. Recorded regardless of `enforce` (cheap, and a view replay
-        // simply never evaluates it).
+        // catches.
         for (cell, block) in &batch_writes {
             if needs_support(block) {
-                support_watch.insert(*cell, block.clone());
+                self.support_watch.insert(*cell, block.clone());
             }
         }
-
-        // Post-batch invariants: trap-hardware integrity (spec-0017 audit),
-        // relight re-entry (spec-0010), walkability re-proof, boundary safety
-        // (spec-0017). Each failure names the batch.
-        if enforce {
-            check_batch_invariants(plan, &assembled, before.as_ref(), bid, &batch_writes)?;
-            check_support(
-                &assembled,
-                bid,
-                &support_watch,
-                &fixture_cells,
-                &mut warnings,
-            )?;
-            warnings.extend(gate_region_warnings(plan, bid, &batch_writes));
-        }
-
-        // Runtime materialization + frame bounds for this batch. A batch that
-        // waits for its beat (spec-0134 §6) was judged above with its writes
-        // applied — the light proof sees the world it makes — and is now taken
-        // back out, so every later batch, the final build and its proofs judge
-        // the world without it: both states of the batch are judged. Its lines
-        // are its own function, run by `apply-edits`.
-        if by_effect_batch {
-            assembled = before.expect("a by-effect batch keeps the world it started from");
-            by_effect.push((bid.to_string(), coalesce_commands(&batch_writes)));
-            by_effect_writes.insert(bid.to_string(), batch_writes.clone());
-            batches.push(BatchOutcome {
-                id: bid.to_string(),
-                bounds: bounds_of(batch_writes.keys()),
-            });
-            continue;
-        }
-        commands.extend(coalesce_commands(&batch_writes));
-        batches.push(BatchOutcome {
+        self.laid = Some(Laid {
             id: bid.to_string(),
-            bounds: bounds_of(batch_writes.keys())
-                .or_else(|| plan.massing_bounds.get(bid).copied()),
+            before,
+            writes: batch_writes,
+            lost,
+            support_watch: self.support_watch.clone(),
+            fixture_cells: self.fixture_cells.clone(),
+            deliveries,
+        });
+        Ok(true)
+    }
+
+    /// Close the batch just laid: its runtime materialization and frame
+    /// bounds. A batch that waits for its beat (spec-0134 §6) was laid with
+    /// its writes applied — a check of it sees the world it makes — and is now
+    /// taken back out, so every later batch, the final build and its proofs
+    /// see the world without it. Its lines are its own function, run by
+    /// `apply-edits`.
+    ///
+    /// # Panics
+    /// When no batch is open.
+    pub fn close_batch(&mut self) {
+        let laid = self.laid.take().expect("a batch is open");
+        let batch = &self.batches[self.next - 1];
+        let bid = laid.id.as_str();
+        if batch.applied == delvewright_dsl::EditApplied::ByEffect {
+            self.assembled = laid.before;
+            self.by_effect
+                .push((bid.to_string(), coalesce_commands(&laid.writes)));
+            self.outcomes.push(BatchOutcome {
+                id: bid.to_string(),
+                bounds: bounds_of(laid.writes.keys()),
+            });
+            self.by_effect_writes.insert(bid.to_string(), laid.writes);
+            return;
+        }
+        self.commands.extend(coalesce_commands(&laid.writes));
+        self.outcomes.push(BatchOutcome {
+            id: bid.to_string(),
+            bounds: bounds_of(laid.writes.keys())
+                .or_else(|| self.plan.massing_bounds.get(bid).copied()),
         });
     }
 
-    Ok(Some(EditReplay {
-        assembled,
-        commands,
-        by_effect,
-        by_effect_writes,
-        batches,
+    /// The replay, done.
+    ///
+    /// # Panics
+    /// When a batch is still open.
+    pub fn finish(self) -> EditReplay {
+        assert!(self.laid.is_none(), "the replay finished with a batch open");
+        EditReplay {
+            assembled: self.assembled,
+            commands: self.commands,
+            by_effect: self.by_effect,
+            by_effect_writes: self.by_effect_writes,
+            batches: self.outcomes,
+            warnings: Vec::new(),
+            placements: self.placements,
+        }
+    }
+}
+
+/// **The check of one laid batch** (spec-0017): gravity (`DW0313`), each
+/// placement verb's delivery (`DW0864`/`DW1191`), trap-hardware integrity,
+/// relight re-entry, walkability, boundary safety (each failure names the
+/// batch), support validity (`DW0354`/`DW1180`) and the gate regions a batch
+/// writes into (`DW0353`). Advisories go to `warnings`.
+///
+/// # Errors
+/// The first refusal, naming the batch.
+pub fn judge_batch(
+    plan: &Plan,
+    world: &Assembled,
+    laid: &Laid,
+    warnings: &mut Vec<Diagnostic>,
+) -> Result<(), Failure> {
+    let bid = laid.id.as_str();
+    for (ei, verb, d) in &laid.deliveries {
+        warnings.extend(placement_finding(bid, *ei, verb, *d)?);
+    }
+    if let Some((block, from)) = &laid.lost {
+        return Err(Failure {
+            code: assembled::DW_GRAVITY_DESPAWN,
+            message: format!(
+                "world-edits batch `{bid}` places gravity-affected `{block}` at {from:?} with no \
+                 support anywhere below — it would fall out of the void world and despawn, \
+                 silently deforming the map. Give it a substrate (fill solid blocks below \
+                 it first) or use a non-falling block; do NOT keep the edit and hope the \
+                 hole is harmless"
+            ),
+        });
+    }
+    check_batch_invariants(plan, world, Some(&laid.before), bid, &laid.writes)?;
+    check_support(
+        world,
+        bid,
+        &laid.support_watch,
+        &laid.fixture_cells,
         warnings,
-        placements,
-    }))
+    )?;
+    warnings.extend(gate_region_warnings(plan, bid, &laid.writes));
+    Ok(())
 }
 
 /// Re-prove the post-edit invariants over the current assembled world, naming
@@ -746,6 +897,13 @@ fn check_batch_invariants(
     // as the final build derives them over its own.
     let with_fixtures = crate::compiler::light::lit_world(assembled, &relight, geometry, premises)
         .with_rest_seats(plan);
+    // Each act's stance over this batch's world, derived once for every proof
+    // of the batch (spec-0151 §2), as the build derives the final world's.
+    let stanced = plan.act_stances.is_none().then(|| {
+        let (stances, clicks) = crate::compiler::nav::stances(plan, &with_fixtures);
+        plan.clone().with_stances(stances, clicks)
+    });
+    let plan = stanced.as_ref().unwrap_or(plan);
     let ctx = |e: Failure| Failure {
         code: e.code,
         message: format!("after world-edits batch `{bid}`: {}", e.message),
@@ -974,7 +1132,7 @@ fn gate_region_warnings(
             .filter(|c| (0..3).all(|a| c[a] >= lo[a] && c[a] <= hi[a]))
             .collect();
         let Some(first) = hits.first() else { continue };
-        out.push(Diagnostic::warning(
+        out.push(Diagnostic::new(
             DW_EDIT_GATE_REGION,
             "world-edits",
             format!("/content/batches/{bid}"),
@@ -1077,7 +1235,7 @@ fn check_support(
         // naming the cell precisely (there are never many).
         if fixture_cells.contains(cell) {
             return Err(Failure {
-                code: DW_EDIT_SUPPORT,
+                code: DW_EDIT_RELIGHT_SUPPORT,
                 message: format!(
                     "after world-edits batch `{bid}`: the `relight` fixture `{block}` at \
                      [{}, {}, {}] is held by none of its neighbours — it needs {asks} — so \
@@ -1094,7 +1252,7 @@ fn check_support(
         entry.0 += 1;
     }
     for (block, (count, first, asks)) in agg {
-        warnings.push(Diagnostic::warning(
+        warnings.push(Diagnostic::new(
             DW_EDIT_SUPPORT,
             "world-edits",
             format!("/content/batches/{bid}"),
@@ -2506,6 +2664,43 @@ mod tests {
         }
     }
 
+    /// **One rule, two kinds.** A torch the batches left hanging over nothing is
+    /// the advisory `DW0354`; the same torch placed by the script's own `relight`
+    /// verb is the refusal `DW1180`, which names the fixture's cell.
+    #[test]
+    fn an_unheld_torch_is_dw0354_and_an_unheld_relight_fixture_is_dw1180() {
+        let torch = "minecraft:torch".to_string();
+        let blocks: BTreeMap<[i32; 3], String> = [
+            ([0, 0, 0], "minecraft:stone".to_string()),
+            ([1, 1, 1], torch.clone()),
+        ]
+        .into();
+        let world = Assembled {
+            blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
+            settled: Vec::new(),
+            open_gates: BTreeSet::new(),
+            gate_seals: Vec::new(),
+            reached: Default::default(),
+            overwritten: Default::default(),
+        };
+        let watch: BTreeMap<[i32; 3], String> = [([1, 1, 1], torch)].into();
+
+        let mut warnings = Vec::new();
+        check_support(&world, "batch/b", &watch, &BTreeSet::new(), &mut warnings)
+            .expect("decoration is advised, never refused");
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].code, "DW0354");
+        assert_eq!(warnings[0].severity(), delvewright_dsl::Severity::Warning);
+
+        let fixture: BTreeSet<[i32; 3]> = [[1, 1, 1]].into();
+        let mut none = Vec::new();
+        let refused = check_support(&world, "batch/b", &watch, &fixture, &mut none)
+            .expect_err("a relight fixture the world drops is refused");
+        assert_eq!(refused.code, DW_EDIT_RELIGHT_SUPPORT);
+        assert_eq!(DW_EDIT_RELIGHT_SUPPORT.id(), "DW1180");
+        assert!(none.is_empty());
+    }
+
     /// The air band over a slab (the standable dressing candidates).
     fn air_band(w: i32, d: i32) -> BTreeSet<[i32; 3]> {
         let mut cells = BTreeSet::new();
@@ -2762,7 +2957,7 @@ mod tests {
         );
     }
 
-    /// **`DW0864`, both tiers on `scatter`.**
+    /// **`DW0864` and `DW1191` on `scatter`.**
     ///
     /// A density states no target, so the two zeros are different facts and the
     /// code splits on which one it is. Acting on **no cell of the declared
@@ -2809,8 +3004,8 @@ mod tests {
         assert_eq!(dressed.shortfall(), Shortfall::None);
         assert_eq!(dressed.delivered, dressed.usable);
 
-        // Same code, different tier — the property that makes `DW0864` one rule
-        // rather than two that could drift apart.
+        // One kind a code: the refusing shape keeps `DW0864`, the advisory one
+        // is `DW1191`, and the two share their message.
         assert_eq!(
             placement_finding("batch/x", 0, "scatter", on_the_solid_course)
                 .expect_err("a verb that can act on nothing is refused")
@@ -2820,8 +3015,9 @@ mod tests {
         let advisory = placement_finding("batch/x", 0, "scatter", sampled_empty)
             .expect("an empty sample is not refused")
             .expect("an empty sample is stated");
-        assert_eq!(advisory.code, DW_PLACEMENT_SHORTFALL);
-        assert_eq!(advisory.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(advisory.code, DW_PLACEMENT_SPARSE);
+        assert_eq!(DW_PLACEMENT_SPARSE.id(), "DW1191");
+        assert_eq!(advisory.severity(), delvewright_dsl::Severity::Warning);
         assert!(
             placement_finding("batch/x", 0, "scatter", dressed)
                 .unwrap()

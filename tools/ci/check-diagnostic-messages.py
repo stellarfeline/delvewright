@@ -22,7 +22,7 @@ the same way the code is checked next door.
 Message text reaches a reader through three site shapes, and they are found by
 walking `crates/*/src/**/*.rs` as source, every crate of the workspace alike:
 
-1. the last argument of `Diagnostic::error(...)` / `Diagnostic::warning(...)` —
+1. the last argument of `Diagnostic::new(...)` —
    the compiler's 4-arg form and the schem/admit/render 2-arg form both end with
    the message;
 2. a `message:` field initializer in a struct literal (`ParseError { message: … }`);
@@ -397,7 +397,7 @@ def _excerpt(line: str, start: int, end: int) -> str:
 # Site discovery
 # --------------------------------------------------------------------------
 
-DIAGNOSTIC_CALL_RE = re.compile(r"\bDiagnostic::(?:error|warning)\s*\(")
+DIAGNOSTIC_CALL_RE = re.compile(r"\bDiagnostic::new\s*\(")
 MESSAGE_FIELD_RE = re.compile(r"(?<![A-Za-z0-9_.])message\s*:\s*")
 DISPLAY_IMPL_RE = re.compile(
     r"\bimpl(?:\s*<[^>]*>)?\s+(?:std::fmt::|fmt::|core::fmt::)?Display\s+for\s+"
@@ -594,7 +594,7 @@ def sites(
         else:
             unreachable.append((src.line(lo), f"{shape}: {text[:100]}"))
 
-    # 1. Diagnostic::error / Diagnostic::warning — the message is the last argument.
+    # 1. Diagnostic::new — the message is the last argument.
     for m in DIAGNOSTIC_CALL_RE.finditer(src.masked):
         open_paren = m.end() - 1
         close = match_delims(src.masked, open_paren)

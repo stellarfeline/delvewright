@@ -598,7 +598,7 @@ fn hint_warnings(c: &Campaign) -> Vec<String> {
     let d = telling::check_hint_acts(c).0;
     assert!(
         d.iter().all(|d| d.code == telling::DW_ACT_UNTRUE
-            && d.severity == delvewright_dsl::Severity::Warning
+            && d.severity() == delvewright_dsl::Severity::Warning
             && d.path.ends_with("/hint")),
         "{d:?}"
     );
@@ -1319,7 +1319,7 @@ fn a_journal_page_fits_its_book() {
     let (d, measured) = textfit::check_book_pages(&c, &BTreeMap::new());
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, textfit::DW_TEXT_OVERRUNS_SCREEN);
-    assert_eq!(d[0].severity, delvewright_dsl::Severity::Warning);
+    assert_eq!(d[0].severity(), delvewright_dsl::Severity::Warning);
     assert!(d[0].path.contains("guidance.manual.pages.1") && d[0].path.starts_with("en"));
     assert!(measured.iter().any(|m| m.1 == "the compass page"));
     assert_eq!(

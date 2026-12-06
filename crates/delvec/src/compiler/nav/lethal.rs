@@ -129,7 +129,7 @@ impl World {
         // Ways in found from the cell being expanded: (volume, way in, how).
         let mut found: Vec<(usize, Vec<[i32; 3]>, &'static str)> = Vec::new();
         let mut queue: std::collections::VecDeque<[i32; 3]> = roots.iter().copied().collect();
-        let clear = |c: [i32; 3]| !self.is_occupied(c);
+        let clear = |c: [i32; 3]| self.is_clear(c);
         // A player's moves are the reach graph's, closed once from the roots.
         let graph = (!mob).then(|| self.body_reach(roots));
         while let Some(cur) = queue.pop_front() {

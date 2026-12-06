@@ -147,3 +147,61 @@ def test_the_digest_is_not_written_when_a_verb_failed(tmp_path):
     out = tmp_path / "digest.txt"
     assert run(root, engine, out).returncode == 10
     assert not out.exists()
+
+
+# The stub's build also keeps what a real build keeps beside its campaign
+# (spec-0151 §10.9): a store and a ledger named for the running executable,
+# which differs on every host. `HOST_ENGINE` stands for that executable's hash.
+STUB_WITH_CACHE = STUB.replace(
+    '    mkdir -p "$out/datapack"\n',
+    '    campaign="$(cd "$(dirname "$out")" && pwd)/campaign"\n'
+    '    mkdir -p "$campaign/.out/proofs" "$out/datapack"\n'
+    '    echo "$HOST_ENGINE" > "$campaign/.out/proofs/$HOST_ENGINE-check-a.proof"\n'
+    '    echo "{\\"engine\\":\\"$HOST_ENGINE\\"}" > "$campaign/.out/proof-ledger.json"\n',
+)
+
+
+def run_as(root: Path, engine: Path, out: Path, host_engine: str) -> subprocess.CompletedProcess:
+    home = root.parent / "home"
+    home.mkdir(exist_ok=True)
+    return subprocess.run(
+        ["bash", str(root / "tools" / "ci" / "determinism-subject.sh"), "--delvec", str(engine), "--out", str(out)],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"], "HOME": str(home), "HOST_ENGINE": host_engine},
+    )
+
+
+def test_the_cache_a_build_keeps_beside_its_campaign_is_set_aside_and_named(tmp_path):
+    """The cross-OS red this answers: `campaign/.out/proof-ledger.json` differed
+    and every proof file existed on one host only, because both are named for
+    the executable's own bytes. They are not output (spec-0151 §10.9); the
+    digest of the subject must not depend on them, and the script must say what
+    it set aside rather than skip it."""
+    assert "$HOST_ENGINE" in STUB_WITH_CACHE  # the replacement took
+    root, engine = bare_tree(tmp_path, STUB_WITH_CACHE)
+    a, b = tmp_path / "a.txt", tmp_path / "b.txt"
+    ra = run_as(root, engine, a, "5aa2a437d332d833")
+    rb = run_as(root, engine, b, "4fca31fc89753443")
+    assert ra.returncode == 0, ra.stdout + ra.stderr
+    assert rb.returncode == 0, rb.stdout + rb.stderr
+    assert a.read_text() == b.read_text()
+    assert "/.out" not in a.read_text()
+    assert "set aside — campaign/.out (2 file(s))" in ra.stdout, ra.stdout
+    assert "set aside 1 cache director(y/ies) under the subject" in ra.stdout
+
+
+def test_a_host_difference_in_the_build_tree_is_still_seen(tmp_path):
+    """The perturbation the set-aside must not hide: the same host-specific
+    bytes written into the build tree diverge the digest."""
+    leaky = STUB_WITH_CACHE.replace(
+        '    exit 0;;\nesac',
+        '    echo "$HOST_ENGINE" > "$out/datapack/leak.txt"\n    exit 0;;\nesac',
+    )
+    assert leaky != STUB_WITH_CACHE
+    root, engine = bare_tree(tmp_path, leaky)
+    a, b = tmp_path / "a.txt", tmp_path / "b.txt"
+    assert run_as(root, engine, a, "5aa2a437d332d833").returncode == 0
+    assert run_as(root, engine, b, "4fca31fc89753443").returncode == 0
+    assert a.read_text() != b.read_text()

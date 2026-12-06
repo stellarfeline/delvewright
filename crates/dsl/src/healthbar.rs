@@ -91,7 +91,7 @@ pub fn health_bar_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (path, f) in fights(c) {
         let Some(bar) = f.health_bar() else {
             if f.tier() == Some(EncounterTier::Boss) {
-                d.push(Diagnostic::warning(
+                d.push(Diagnostic::new(
                     codes::HEALTH_BAR_ADVISED,
                     "quests",
                     format!("{path}/tier"),
@@ -111,7 +111,7 @@ pub fn health_bar_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         };
         let bar_path = format!("{path}/health_bar");
         if !(MIN_RANGE..=MAX_RANGE).contains(&bar.range) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 "quests",
                 format!("{bar_path}/range"),
@@ -129,7 +129,7 @@ pub fn health_bar_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ));
         }
         match bar.title.as_deref() {
-            Some(t) if t.trim().is_empty() => d.push(Diagnostic::error(
+            Some(t) if t.trim().is_empty() => d.push(Diagnostic::new(
                 codes::HEALTH_BAR_UNTITLED,
                 "quests",
                 format!("{bar_path}/title"),
@@ -152,7 +152,7 @@ pub fn health_bar_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     FightKind::Wave => "its one mob entry declares no `name`".to_string(),
                     FightKind::Actor => "the actor declares no `name`".to_string(),
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::HEALTH_BAR_UNTITLED,
                     "quests",
                     bar_path.clone(),
@@ -168,7 +168,7 @@ pub fn health_bar_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             None => {}
         }
         if f.kind() == FightKind::Actor && !f.vulnerable() && !unleashed.contains(f.id()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::HEALTH_BAR_STILL,
                 "quests",
                 bar_path.clone(),

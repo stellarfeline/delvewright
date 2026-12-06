@@ -45,7 +45,7 @@ use crate::compiler::plan;
 delvewright_dsl::dw_code! {
     /// `DW0911`: a `health_bar` `color` or `style` is not among the literals the
     /// pinned command tree lists for `bossbar set <id> color|style`.
-    pub const DW_HEALTH_BAR_VOCABULARY: DwCode = DwCode::new("DW0911", ExitTier::Build);
+    pub const DW_HEALTH_BAR_VOCABULARY: DwCode = DwCode::new("DW0911", ExitTier::Build, Kind::Validity);
 }
 
 /// Where the pinned tree lists the colours a custom boss bar can take.
@@ -74,7 +74,7 @@ pub fn check_vocabulary(c: &Campaign, tree: &CommandTree) -> Vec<Diagnostic> {
             if known.contains(&value) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_HEALTH_BAR_VOCABULARY,
                 "quests",
                 format!("{decl}/health_bar/{field}"),
@@ -93,7 +93,7 @@ pub fn check_vocabulary(c: &Campaign, tree: &CommandTree) -> Vec<Diagnostic> {
 }
 
 /// One declared bar, with everything its emission needs.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Bar<'a> {
     /// The fight the bar is over.
     pub fight: Fight<'a>,

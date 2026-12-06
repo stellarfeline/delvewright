@@ -96,7 +96,7 @@ crate::dw_code! {
     /// read as an id. Validation-tier (exit 1). Prescription: place the
     /// acting player, the party or a named NPC or actor; give the body a
     /// `name`.
-    pub const BOARD_ROW_UNSHOWN: DwCode = DwCode::new("DW1116", ExitTier::Build);
+    pub const BOARD_ROW_UNSHOWN: DwCode = DwCode::new("DW1116", ExitTier::Build, Kind::Validity);
 }
 
 /// Stage-5 board checks (spec-0135 §13): id syntax and uniqueness, every
@@ -125,7 +125,7 @@ pub(crate) fn board_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             _ => return,
         };
         if !declared.contains(board.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 path.to_string(),
@@ -141,7 +141,7 @@ pub(crate) fn board_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
         match place_rows(e) {
             PlaceRows::Players => {}
-            PlaceRows::Crowd => d.push(Diagnostic::error(
+            PlaceRows::Crowd => d.push(Diagnostic::new(
                 BOARD_ROW_UNSHOWN,
                 "quests",
                 path.to_string(),
@@ -159,7 +159,7 @@ pub(crate) fn board_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                         None => true, // `DW0112` names a dangling body.
                     };
                     if !named {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             BOARD_ROW_UNSHOWN,
                             "quests",
                             path.to_string(),

@@ -108,7 +108,7 @@ use crate::diagnostic::{Diagnostic, DwCode, ExitTier};
 crate::dw_code! {
     /// `DW0812`: a document names a metrics entry the table does not define — a
     /// seam `opening`, a `pitch` or a storey that resolves to nothing.
-    pub const DW_METRIC_UNKNOWN: DwCode = DwCode::new("DW0812", ExitTier::Build);
+    pub const DW_METRIC_UNKNOWN: DwCode = DwCode::new("DW0812", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -120,7 +120,7 @@ crate::dw_code! {
     /// (exit 0) for the same reason: a provisional number is still a number,
     /// the check still refuses, and what the line adds is that the green rests on
     /// something nobody has walked.
-    pub const DW_METRIC_PROVISIONAL: DwCode = DwCode::new("DW0813", ExitTier::Build).about_the_engine();
+    pub const DW_METRIC_PROVISIONAL: DwCode = DwCode::new("DW0813", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 // ---------------------------------------------------------------------------
@@ -500,7 +500,7 @@ pub fn passable_clearance_cells() -> u32 {
 /// while the runtime selected on hitbox intersection, so the engine routed a
 /// player along a cell whose occupant the volume kills, chose that same cell as
 /// the "safe" lip a stake stands on, and reported both green.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Body {
     /// Collision-box width and depth, in blocks.
     pub width: f64,
@@ -808,7 +808,7 @@ impl BuildingEntry {
 /// Deterministic (ADR-0006): a `BTreeSet` of `&'static str`, so the order a
 /// `DW0813` line names them in is the table's own order and not the order the
 /// checks happened to run in.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Reads {
     read: BTreeSet<&'static str>,
     provisional: BTreeSet<&'static str>,
@@ -893,7 +893,7 @@ impl UnknownMetric {
         } else {
             self.defined.join(", ")
         };
-        Diagnostic::error(
+        Diagnostic::new(
             DW_METRIC_UNKNOWN,
             stage,
             path,
@@ -929,7 +929,7 @@ pub struct Metrics {
 }
 
 /// Kinds of building entry a document can name, for [`Metrics::resolve`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum MetricKind {
     /// A seam opening (`opening.<name>`).
     Opening,
@@ -1556,7 +1556,7 @@ impl Metrics {
             return None;
         }
         let binding = reads.binding();
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_METRIC_PROVISIONAL,
             stage,
             "",
@@ -1798,7 +1798,7 @@ mod tests {
             .notice(&check.reads, "metrics")
             .expect("a run that read a seed owes the notice");
         assert_eq!(d.code, "DW0813");
-        assert_eq!(d.severity, crate::diagnostic::Severity::Warning);
+        assert_eq!(d.severity(), crate::diagnostic::Severity::Warning);
         for name in check.reads.provisional() {
             assert!(
                 d.message.contains(name),

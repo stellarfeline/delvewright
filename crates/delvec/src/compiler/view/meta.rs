@@ -29,7 +29,7 @@ pub use delvewright_dsl::registry::Lighting;
 
 /// The subset of prefab metadata the renderer reads, from either shape of the
 /// document (single template or tile-set manifest).
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
 pub struct PrefabMeta {
     /// Named anchors (`spawn`, `anchor/…`), keyed by name.
     #[serde(default)]

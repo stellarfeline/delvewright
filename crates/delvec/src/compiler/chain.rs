@@ -79,7 +79,7 @@ delvewright_dsl::dw_code! {
     /// functions are in the chain, whose bound the emitter owes; the author's
     /// where the chain holds a function the campaign's `content/` shipped,
     /// named by its file.
-    pub const DW_CHAIN_OVER_LIMIT: DwCode = DwCode::new("DW0984", ExitTier::Build);
+    pub const DW_CHAIN_OVER_LIMIT: DwCode = DwCode::new("DW0984", ExitTier::Build, Kind::Validity);
 }
 
 /// The pinned game's default `max_command_sequence_length`: the command quota
@@ -101,6 +101,13 @@ const RULE_MAX: u64 = i32::MAX as u64;
 
 /// The delve's own datapack, whose `load` carries the declaration.
 const DELVE_PACK: &str = "datapack/";
+
+/// The PackTest pack's root in the tree: it states the quota its own
+/// functions need in a `load` of its own (spec-0151 §2).
+const PACKTEST_PACK: &str = "packtest-datapack/";
+
+/// The function the PackTest pack's `load` names to state its quota.
+pub const PACKTEST_QUOTA_FN: &str = "packtest_load/quota";
 
 /// The first world-build step's function name; step `k` (from 2) is
 /// `world_build_<k>` ([`build_step_fn`]).
@@ -199,7 +206,20 @@ pub fn populations(out: &BuildOutput) -> (Populations, Vec<(String, String)>) {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|(t, n)| Some((t, n.as_u64()?)))
+        .collect();
+    populations_of(out, &declared)
+}
+
+/// [`populations`] over the populations `declared` states, as the build
+/// derives them (`emit::actor::tag_populations`), each held to `out`.
+pub fn populations_of(
+    out: &BuildOutput,
+    declared: &Populations,
+) -> (Populations, Vec<(String, String)>) {
+    let declared: Populations = declared
+        .iter()
         .filter(|(t, _)| t.starts_with(crate::compiler::reserved::TAG_PREFIX))
+        .map(|(t, n)| (t.clone(), *n))
         .collect();
     let bodies: Vec<Vec<&str>> = out
         .iter()
@@ -294,7 +314,7 @@ fn unkept(tag: &str, body: &[&str]) -> Option<String> {
 
 /// How many executing sources a forking `execute` stage leaves for the rest
 /// of the line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Fork {
     /// Over the players: never more than the party, and never more than the
     /// selector's `limit` when it states one.
@@ -401,7 +421,7 @@ fn fork_of(clause: &Clause, pops: &Populations) -> Option<Fork> {
 /// (`BuildContexts.execute`); the command the line ends in, or the call, is
 /// charged once per source the forks leave (`ExecuteCommand.execute`,
 /// `CallFunction.execute`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LineCost {
     /// Quota the line's `execute` stages take, once.
     pub stages: u64,
@@ -582,6 +602,12 @@ pub struct ChainLedger {
     /// The quota the delve's `load` declares for every later context
     /// (`gamerule max_command_sequence_length <n>`), if it declares one.
     pub declared: Option<u64>,
+    /// The quota each pack other than the delve's own declares in its own
+    /// `load` (the PackTest pack, a trial pack), by the pack's root: it runs
+    /// after the delve's, so a function that pack ships runs under it.
+    pub pack_declared: BTreeMap<String, u64>,
+    /// The pack each measured function is shipped by, `ns:path` → root.
+    pub packs: BTreeMap<String, String>,
     /// The functions a `#minecraft:load` entry runs in its own context, with
     /// everything they call in it: held to the limit that stands before the
     /// declaration runs.
@@ -605,6 +631,11 @@ impl ChainLedger {
     pub fn limit_of(&self, f: &str) -> u64 {
         if self.load_rooted.contains(f) {
             self.limit().min(MAX_COMMAND_SEQUENCE_LENGTH)
+        } else if let Some(n) = self.packs.get(f).and_then(|p| self.pack_declared.get(p)) {
+            // A function of a pack beside the delve's (the PackTest pack, a
+            // trial pack) runs on the server its own pack is loaded on, after
+            // that pack's `load` stated the quota it needs.
+            *n
         } else {
             self.limit()
         }
@@ -619,6 +650,17 @@ impl ChainLedger {
         self.chains
             .iter()
             .filter(|(f, _)| !self.load_rooted.contains(*f))
+            .filter_map(|(_, c)| c.bounded())
+            .fold(MAX_COMMAND_SEQUENCE_LENGTH, u64::max)
+    }
+
+    /// [`Self::need`] of the functions the pack rooted at `pack` ships alone:
+    /// the quota that pack's own `load` states.
+    pub fn need_in(&self, pack: &str) -> u64 {
+        self.chains
+            .iter()
+            .filter(|(f, _)| !self.load_rooted.contains(*f))
+            .filter(|(f, _)| self.packs.get(*f).map(String::as_str) == Some(pack))
             .filter_map(|(_, c)| c.bounded())
             .fold(MAX_COMMAND_SEQUENCE_LENGTH, u64::max)
     }
@@ -727,6 +769,7 @@ fn tag_id(path: &str) -> Option<String> {
 }
 
 /// One measured line: its cost and the parse it was read from.
+#[derive(serde::Serialize)]
 struct Line {
     cost: LineCost,
     parse: Option<Parse>,
@@ -885,13 +928,33 @@ pub fn measure(out: &BuildOutput) -> ChainLedger {
 
 /// [`measure`] at a party of `party` players.
 pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
-    let (pops, unconfirmed) = populations(out);
+    measured(out, party, populations(out))
+}
+
+/// [`measure`] over the populations `declared` states, rather than the ledger
+/// a tree carries: the measure of the player tree, which carries none.
+pub fn measure_with(out: &BuildOutput, declared: &Populations) -> ChainLedger {
+    let mut l = measured(out, PARTY, populations_of(out, declared));
+    l.solo_longest = longest(&measured(out, 1, populations_of(out, declared)).chains)
+        .map(|(f, n)| (f.to_string(), n));
+    l
+}
+
+fn measured(
+    out: &BuildOutput,
+    party: u64,
+    (pops, unconfirmed): (Populations, Vec<(String, String)>),
+) -> ChainLedger {
     let mut bodies: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut tags: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut packs: BTreeMap<String, String> = BTreeMap::new();
     for (path, bytes) in out {
         if let Some(id) = function_id(path)
             && let Ok(body) = std::str::from_utf8(bytes)
         {
+            packs
+                .entry(id.clone())
+                .or_insert_with(|| pack_of(path).to_string());
             bodies
                 .entry(id)
                 .or_default()
@@ -956,29 +1019,51 @@ pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
         populations: pops,
         unconfirmed,
         declared: declared(out, &bodies),
+        pack_declared: packs
+            .values()
+            .filter(|p| p.as_str() != DELVE_PACK)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|p| Some((p.clone(), declared_in(out, &bodies, p)?)))
+            .collect(),
+        packs,
         load_rooted: load_rooted(&bodies, &tags),
     }
 }
 
+/// The pack a path of the tree belongs to: everything before its `data/`.
+fn pack_of(path: &str) -> &str {
+    path.find("/data/").map_or("", |i| &path[..=i])
+}
+
 /// The functions the delve's own `#minecraft:load` tag runs, in order.
 fn delve_load(out: &BuildOutput) -> Vec<String> {
-    out.get(&format!(
-        "{DELVE_PACK}data/minecraft/tags/function/load.json"
-    ))
-    .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-    .and_then(|v| v["values"].as_array().cloned())
-    .unwrap_or_default()
-    .iter()
-    .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
-    .map(str::to_string)
-    .collect()
+    pack_load(out, DELVE_PACK)
+}
+
+/// The functions `pack`'s own `#minecraft:load` tag runs, in order.
+fn pack_load(out: &BuildOutput, pack: &str) -> Vec<String> {
+    out.get(&format!("{pack}data/minecraft/tags/function/load.json"))
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        .and_then(|v| v["values"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
+        .map(str::to_string)
+        .collect()
 }
 
 /// The quota the delve's `load` declares: the last unconditional `gamerule
 /// max_command_sequence_length <n>` line of a function its `#minecraft:load`
 /// tag names directly, as the game runs them in order.
 fn declared(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>) -> Option<u64> {
-    delve_load(out)
+    declared_in(out, bodies, DELVE_PACK)
+}
+
+/// The quota `pack`'s own `load` declares, read as [`declared`] reads the
+/// delve's.
+fn declared_in(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>, pack: &str) -> Option<u64> {
+    pack_load(out, pack)
         .iter()
         .filter_map(|f| bodies.get(f))
         .flatten()
@@ -1020,7 +1105,15 @@ fn load_rooted(
 /// when no declaration can state the need (past the gamerule's `int`, or no
 /// `load` to carry it), which [`check`] then refuses.
 pub fn declare(out: &mut BuildOutput) -> Option<u64> {
-    let mut need = measure(out).need();
+    let pops = populations(out).0;
+    declare_over(out, &pops)
+}
+
+/// [`declare`] over the player tree `out`, its forks bounded by the
+/// populations `declared` states (spec-0151 §2: the delve's quota is
+/// measured over what the player is served, and read off no proving file).
+pub fn declare_over(out: &mut BuildOutput, declared: &Populations) -> Option<u64> {
+    let mut need = measure_with(out, declared).need();
     if need <= MAX_COMMAND_SEQUENCE_LENGTH || need > RULE_MAX {
         return None;
     }
@@ -1037,7 +1130,82 @@ pub fn declare(out: &mut BuildOutput) -> Option<u64> {
             path.clone(),
             format!("gamerule {SEQUENCE_RULE} {need}\n{original}").into_bytes(),
         );
-        let settled = measure(out).need();
+        let settled = measure_with(out, declared).need();
+        if settled <= need {
+            return Some(need);
+        }
+        need = settled;
+    }
+}
+
+/// **The PackTest pack states the quota its functions need** (spec-0151 §2):
+/// measured over the whole tree — both packs — and written, when it passes
+/// what the delve's own `load` declares (or the default), as `gamerule
+/// max_command_sequence_length <n>` in a function
+/// of the PackTest pack its own `#minecraft:load` names, which the server
+/// runs after the delve's. Returns the declared quota; `None` when the
+/// default holds and the tree is left as it was.
+pub fn declare_packtest(out: &mut BuildOutput, ns: &str) -> Option<u64> {
+    if !out.contains_key(&format!("{PACKTEST_PACK}pack.mcmeta")) {
+        return None;
+    }
+    state_pack_quota(out, PACKTEST_PACK, ns, PACKTEST_QUOTA_FN, ChainLedger::need)
+}
+
+/// **A trial pack states the quota its functions need** (spec-0151 §2), as
+/// the PackTest pack does: measured over `out` — the player tree with the
+/// trial packs beside it — over the functions the pack rooted at `root`
+/// (`trials/<kebab>/`) ships, and written, when that passes what the delve's
+/// own `load` declares (or the default), as `gamerule
+/// max_command_sequence_length <n>` in the function `ns:quota_fn` its own
+/// `#minecraft:load` names first. Returns the declared quota; `None` when the
+/// default holds and the pack is left as it was.
+pub fn declare_trial_pack(
+    out: &mut BuildOutput,
+    root: &str,
+    ns: &str,
+    quota_fn: &str,
+) -> Option<u64> {
+    state_pack_quota(out, root, ns, quota_fn, |l: &ChainLedger| l.need_in(root))
+}
+
+/// The one way a pack beside the delve's states its own quota: `need` of the
+/// tree's ledger, settled, in `ns:quota_fn` named first by `pack`'s own
+/// `#minecraft:load`.
+fn state_pack_quota(
+    out: &mut BuildOutput,
+    pack: &str,
+    ns: &str,
+    quota_fn: &str,
+    need_of: impl Fn(&ChainLedger) -> u64,
+) -> Option<u64> {
+    let ledger = measure(out);
+    let mut need = need_of(&ledger);
+    // The delve's own declaration, or the default, covers it: nothing to state.
+    if need <= ledger.limit() || need > RULE_MAX {
+        return None;
+    }
+    let tag = format!("{pack}data/minecraft/tags/function/load.json");
+    let path = format!("{pack}data/{ns}/function/{quota_fn}.mcfunction");
+    let mut values: Vec<serde_json::Value> = out
+        .get(&tag)
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        .and_then(|v| v["values"].as_array().cloned())
+        .unwrap_or_default();
+    let id = format!("{ns}:{quota_fn}");
+    if !values.iter().any(|v| v.as_str() == Some(id.as_str())) {
+        values.insert(0, serde_json::Value::String(id));
+    }
+    let mut tag_bytes =
+        serde_json::to_vec_pretty(&serde_json::json!({ "values": values })).expect("json");
+    tag_bytes.push(b'\n');
+    out.insert(tag, tag_bytes);
+    loop {
+        out.insert(
+            path.clone(),
+            format!("gamerule {SEQUENCE_RULE} {need}\n").into_bytes(),
+        );
+        let settled = need_of(&measure(out));
         if settled <= need {
             return Some(need);
         }
@@ -1842,6 +2010,77 @@ mod tests {
         assert_eq!(
             check(&grown, &Authored::default()).unwrap_err().code.id(),
             "DW0984"
+        );
+    }
+
+    /// **Each pack is judged against the quota of the pack that ships it**
+    /// (spec-0151 §2): a trial pack whose helper runs past the delve's quota
+    /// states its own in its own `load`, the check holds its functions to it,
+    /// and the delve's quota and the other pack's files do not move. Without
+    /// the statement — every function held to the delve's quota — the same
+    /// tree refuses.
+    #[test]
+    fn a_trial_pack_is_held_to_the_quota_its_own_load_states() {
+        let mut out = delve(1000, "function dw:setup");
+        let over = (MAX_COMMAND_SEQUENCE_LENGTH as usize) + 500;
+        for (k, lines) in [("a", over), ("b", 10)] {
+            let root = format!("trials/{k}/");
+            out.insert(
+                format!("{root}data/dwt/function/{k}/load.mcfunction"),
+                b"say load\n".to_vec(),
+            );
+            out.insert(
+                format!("{root}data/dwt/function/{k}/tick.mcfunction"),
+                "setblock 0 0 0 minecraft:stone\n"
+                    .repeat(lines)
+                    .into_bytes(),
+            );
+            out.insert(
+                format!("{root}data/minecraft/tags/function/load.json"),
+                format!(r#"{{"values": ["dwt:{k}/load"]}}"#).into_bytes(),
+            );
+        }
+        let bare = out.clone();
+        assert_eq!(
+            check(&bare, &Authored::default()).unwrap_err().code.id(),
+            "DW0984",
+            "a trial helper past the delve's quota refuses until its pack states its own"
+        );
+        let need = declare_trial_pack(&mut out, "trials/a/", "dwt", "a/quota").expect("stated");
+        assert_eq!(need, over as u64 + 1);
+        assert_eq!(
+            declare_trial_pack(&mut out, "trials/b/", "dwt", "b/quota"),
+            None,
+            "a pack within the default states nothing"
+        );
+        let changed: Vec<&String> = out
+            .iter()
+            .filter(|(k, v)| bare.get(*k) != Some(*v))
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(
+            changed,
+            [
+                "trials/a/data/dwt/function/a/quota.mcfunction",
+                "trials/a/data/minecraft/tags/function/load.json"
+            ],
+            "only the stating pack's own files move"
+        );
+        let l = check(&out, &Authored::default()).expect("each pack within its own quota");
+        assert_eq!(l.declared, None, "the delve's own quota is untouched");
+        assert_eq!(l.pack_declared.get("trials/a/"), Some(&need));
+        assert_eq!(l.limit_of("dwt:a/tick"), need);
+        assert_eq!(l.limit_of("dwt:b/tick"), MAX_COMMAND_SEQUENCE_LENGTH);
+        // A function of the other pack is not held to the stating pack's.
+        let mut grown = out.clone();
+        grown.insert(
+            "trials/b/data/dwt/function/b/tick.mcfunction".to_string(),
+            "setblock 0 0 0 minecraft:stone\n".repeat(over).into_bytes(),
+        );
+        assert_eq!(
+            check(&grown, &Authored::default()).unwrap_err().code.id(),
+            "DW0984",
+            "a pack is judged against its own quota, never another pack's"
         );
     }
 

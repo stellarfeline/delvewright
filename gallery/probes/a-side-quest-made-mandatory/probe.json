@@ -1,0 +1,13 @@
+{
+  "code": "DW0132",
+  "patch": [
+    {
+      "doc": "quest-plan.json",
+      "op": "replace",
+      "path": "/content/quests/2/mandatory",
+      "value": true
+    }
+  ],
+  "units": [],
+  "why": "The reliquary is an optional strand off the near hall; marked `mandatory`, and nothing else changed, it is a quest the party must finish that the finale does not lead from. The primary declares `quests-converge`, so the finding refuses with `DW0132`, a code of that intent (spec-0151 section 8). It declares no unit: `mandatory` is bound by every planned quest."
+}

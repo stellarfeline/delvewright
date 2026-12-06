@@ -1,0 +1,12 @@
+{
+  "code": "DW0481",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/quests/0/happening"
+    }
+  ],
+  "units": [],
+  "why": "The near hall's quest loses its `happening`, the one line that says what this node does to the story, and nothing else changes. The chronicle a reviewer reads is assembled from those lines. The primary declares `happenings-written`, so the finding refuses with `DW0481`, a code of that intent (spec-0151 section 8). It declares no unit: `happening` is bound by every other quest of the primary."
+}

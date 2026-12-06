@@ -32,7 +32,7 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 
 The entry leaves out the release machinery itself, which changes nothing in what a creator does.
 
-## delvewright-dsl 0.93.0
+## delvewright-dsl 0.94.0
 
 ### Highlights
 
@@ -43,3 +43,4 @@ The entry leaves out the release machinery itself, which changes nothing in what
 
 - Every item stack — a class kit entry, a `loot` fill, a `give-item`, a worn piece, a drop — takes `components`: a component id of the pinned game mapped to its value in the game's own JSON form, `!<id>` removing one the item has by default. Only a component that changes how a stack looks, sounds, reads or strikes is admitted; a component whose fact one of the stack's own fields already holds is refused, and names that field.
 - `conditions[]` in the quests document: each a `party` or `player` test of one or more clauses, and `requires_conditions` on every gate. A condition over flags and data is proven like the gate's own terms; any other is honoured in play and never relied on to finish the story.
+- `intents` in the world document: the craft properties a campaign wants held, such as `play-in-light` and `tasks-findable`. A check of a declared intent refuses what it finds; a check of an undeclared one is a row of the build's craft report, and the build goes on.

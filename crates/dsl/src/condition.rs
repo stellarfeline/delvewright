@@ -25,7 +25,7 @@ use crate::{
 crate::dw_code! {
     /// `DW1153` (spec-0145 §9): a condition declared wrongly — an id malformed
     /// or repeated, an empty `test`.
-    pub const CONDITION_DECL: DwCode = DwCode::new("DW1153", ExitTier::Build);
+    pub const CONDITION_DECL: DwCode = DwCode::new("DW1153", ExitTier::Build, Kind::Validity);
 }
 
 /// One declared condition (spec-0145 §1).
@@ -53,7 +53,7 @@ pub struct ConditionDecl {
 
 /// One clause of a condition, as the compiler's command walk read it
 /// (spec-0145 §4.1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum ClauseAtom {
     /// A flag or a datum of the story, read by its score: `var` is the
     /// `flag/…` or `state/…` id, `unless` the clause's polarity and the range
@@ -112,7 +112,7 @@ impl ClauseAtom {
 /// assembled, and whether nothing else may write it, is the build's to judge
 /// (the compiler's `entry` module); the reading here is the clause's and the
 /// table's.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct EntryAtom {
     /// The point the clause names (`{{pos:<anchor>}}`), by its anchor.
     pub anchor: String,
@@ -148,7 +148,7 @@ impl EntryAtom {
 /// The first three are the condition's own: what its clauses let the engine
 /// read ([`ConditionRead::standing`]). The fourth is the campaign's: an opaque
 /// condition a play's `then` names is **stated** ([`Conditions::standing`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Standing {
     /// Every atom is a `story` atom that lowers to the gate's terms.
     StoryOnly,
@@ -199,7 +199,7 @@ pub fn stated_condition(term: &str) -> Option<&str> {
 const STATED_PREFIX: &str = "stated:";
 
 /// The gate terms a story-only condition lowers to.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Terms {
     /// Flags that must be set.
     pub requires_flags: Vec<FlagId>,
@@ -275,7 +275,7 @@ pub fn lower_story(
 }
 
 /// One condition, as the proofs read it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ConditionRead {
     /// Its id.
     pub id: ConditionId,
@@ -471,7 +471,7 @@ impl ConditionRead {
 /// campaign ([`Campaign::condition_reading`]); read back by [`Conditions::of`],
 /// which refuses a table read from other declarations than the campaign now
 /// holds, so a stale reading cannot stand in for the current one.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Conditions {
     source: Vec<ConditionDecl>,
     read: BTreeMap<ConditionId, ConditionRead>,
@@ -647,7 +647,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
     for (i, cd) in decls.iter().enumerate() {
         let at = format!("/content/conditions/{i}");
         if !cd.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONDITION_DECL,
                 "quests",
                 format!("{at}/id"),
@@ -659,7 +659,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
                 ),
             ));
         } else if declared.insert(cd.id.as_str(), cd).is_some() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONDITION_DECL,
                 "quests",
                 format!("{at}/id"),
@@ -671,7 +671,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             ));
         }
         if cd.test.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CONDITION_DECL,
                 "quests",
                 format!("{at}/test"),
@@ -690,7 +690,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             let path = format!("{}/requires_conditions/{k}", site.path);
             let stage = site.consumer.stage();
             let Some(decl) = declared.get(id.as_str()) else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::diagnostic::codes::DANGLING_REF,
                     stage,
                     path,
@@ -715,7 +715,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
                         site.consumer.label()
                     )
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::state::STATE_SCOPE_UNREACHABLE,
                     stage,
                     path,
@@ -768,7 +768,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
         hands.sort_unstable();
         hands.dedup();
         if hands.len() > 1 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::state::GATE_NEVER_OPENS,
                 "quests",
                 format!("/content/conditions/{i}/test"),
@@ -787,7 +787,7 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             ));
         }
         if let Some(contra) = g.written().contradiction() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::state::GATE_NEVER_OPENS,
                 "quests",
                 format!("/content/conditions/{i}/test"),

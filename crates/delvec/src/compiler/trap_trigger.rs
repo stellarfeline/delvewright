@@ -29,7 +29,7 @@ delvewright_dsl::dw_code! {
     /// block that invites it: a trap's trigger cell without the block its
     /// `trigger` kind names, or a `step` trigger's cell without a block a step
     /// fires.
-    pub const DW_TRAP_TRIGGER_MISSING: DwCode = DwCode::new("DW0917", ExitTier::Build);
+    pub const DW_TRAP_TRIGGER_MISSING: DwCode = DwCode::new("DW0917", ExitTier::Build, Kind::Validity);
 }
 
 /// Build-tier proof: every trap's trigger cell holds the block its trigger kind

@@ -199,7 +199,40 @@ fn a_notice_over_a_stocked_world_is_dw1018() {
 /// scenery barrel.
 #[test]
 fn a_container_that_matters_among_scenery_is_dw1024() {
-    let (code, log, _) = build("mixed", &[([-3, 0, -2], BARREL)], Some("anchor/exit"), true);
+    // `DW1024` reports under `tasks-findable` (spec-0151 §7): with no intent
+    // the build ships a row; declared, it refuses.
+    let dir = scratch("mixed-outcome");
+    let camp = common::container_campaign(
+        &dir.join("camp"),
+        &[([-3, 0, -2], BARREL)],
+        Some("anchor/exit"),
+        true,
+    );
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &common::prefabs_dir(),
+        "tasks-findable",
+        "DW1024",
+        &dir.join("builds"),
+    );
+    println!("DW1024 outcome: {n} player file(s) compared");
+    let camp = common::container_campaign(
+        &scratch("mixed").join("camp"),
+        &[([-3, 0, -2], BARREL)],
+        Some("anchor/exit"),
+        true,
+    );
+    common::outcome::declare_intents(&camp, &["tasks-findable"]);
+    let out = camp.with_file_name("out");
+    let o = delvec(&[
+        "build",
+        camp.to_str().unwrap(),
+        "-o",
+        out.to_str().unwrap(),
+        "--prefabs",
+        common::prefabs_dir().to_str().unwrap(),
+    ]);
+    let (code, log) = (o.status.code().unwrap_or(-1), said(&o));
     assert_eq!(code, 3, "{log}");
     assert!(log.contains("DW1024"), "{log}");
     assert!(log.contains("MIXED — `area/keep`"), "{log}");
