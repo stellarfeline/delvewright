@@ -36,7 +36,9 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 - A trap's dispenser is fired by a command, and nothing joins it to its trigger; a signal source in reach of a block that reads a signal is refused, in a piece and in every world the build writes (`DW1047`, `DW1165`–`DW1167`).
 - The bot makes every input the way a player's client does — walk to the stance, turn, hold, send — on the server the delve ships with, and its run report states each play and each engine verb it performed.
 - Every press, collect and trigger stance is proved by one click question, the same one the bot's click asks: a press no stance of the walk makes is refused at the build (`DW0426`), not at export.
-- Forty-odd checks that judged a taste nobody declared now report instead of refusing, each under the intent whose declaration makes it refuse again; the catalog states each code's kind.
+- Forty-three checks that refused a property no document declared now report instead, each under the intent whose declaration makes it refuse again; the catalog states each code's kind.
+- A timed hazard the player cannot watch before committing to it is refused in every campaign, with or without a bonfire (`DW0388`), and `delvec schem convert` refuses a schematic carrying a forbidden block or entity (`DW0700`), writing nothing.
+- `delvec analyze` and `delvec build` stop on a refusal of the analysis, never on a finding that only reports.
 - The staging gate refuses a look tree first, carries the craft report's counts into its token, and with `--cold` refuses a build whose proof ledger shows a kept check or a premise tried on another build.
 - A delve image refuses to build from a look tree.
 
