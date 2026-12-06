@@ -16,7 +16,7 @@ engine's own measured behaviour, or reasoned from a cited rule without a source 
 
 ## 1. What the engine checks
 
-`DW0210` refuses a build when a reachable walkable cell in an area measures below light **3**
+`DW0210` refuses a build that declares the `play-in-light` intent (every new campaign does; without it the finding is a row of the craft report) when a reachable walkable cell in an area measures below light **3**
 under the darkest reachable `(time, weather)` sky, with no `lighting` and no `mitigation`
 declaration. `DW0211` is its declared-relight sibling.
 

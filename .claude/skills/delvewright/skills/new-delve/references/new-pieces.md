@@ -133,7 +133,7 @@ Follow `$DELVEWRIGHT_ENGINE/docs/reference/prefab-procedure.md` — it is the pr
 - a wide flight keeps its **outermost columns as whole masonry**, because a body can step onto a wide flight from the side, and a stair carrying a route that crosses it rather than climbs it is a stair facing the wrong way;
 - a flight that is joined from the side at its foot gets a **landing** there — the first tread or two as whole blocks — for the same reason.
 
-`DW0430` refuses a stair whose facing disagrees with the climb its route makes, at build time, naming every cell. It cannot see the other half of this rule: a flight of whole blocks faces nothing, so nothing refuses it. That one is yours.
+`DW0430` reports a stair whose facing disagrees with the climb its route makes, at build time, naming every cell (refused under the `stairs-climb` intent). It cannot see the other half of this rule: a flight of whole blocks faces nothing, so nothing refuses it. That one is yours.
 
 **A climb is a ladder that hangs.** Where a way up is a ladder or a vine — a rope ladder between platforms, a ladder out of a well, a vine down a cliff — the engine proves it is climbed, and the bot climbs it: every block of `#minecraft:climbable` but scaffolding is a place a body holds, up, down, off the side and over the top. It is a climb only while the game would keep it:
 
