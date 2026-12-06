@@ -1351,7 +1351,7 @@ enum Exec {
     /// Its trace verified: the yield to replay.
     Kept {
         read: Vec<String>,
-        yields: Yield,
+        yields: Box<Yield>,
         key: Print,
         whole_plan: bool,
         world: bool,
@@ -1883,7 +1883,7 @@ impl<'s> Checks<'s> {
                     let key = store::key(check.id, store.engine(), &trace.reads);
                     return Exec::Kept {
                         read: trace.reads.iter().map(|r| r.id.clone()).collect(),
-                        yields: trace.yields,
+                        yields: Box::new(trace.yields),
                         key,
                         whole_plan,
                         world,
@@ -1990,7 +1990,7 @@ impl<'s> Checks<'s> {
                 printed,
                 ..
             } => {
-                self.replay(yields);
+                self.replay(*yields);
                 crate::compiler::notes::mark(&format!("check {} kept", check.id));
                 cost::checked(false, ns, printed);
                 if let Some(store) = self.store {

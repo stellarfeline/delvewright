@@ -1058,7 +1058,7 @@ fn check_batch_invariants(
                     wave_seats: &seats,
                 });
             if let Some(f) = refusal {
-                crate::compiler::notes::err(format!("{}", binding.line()));
+                crate::compiler::notes::err(binding.line().to_string());
                 return Err(ctx(f));
             }
         }
@@ -1070,7 +1070,7 @@ fn check_batch_invariants(
             let (binding, _, verdict) =
                 crate::compiler::nav::check_declared_jumps(plan, &with_fixtures);
             if let Err(f) = verdict {
-                crate::compiler::notes::err(format!("{}", binding.line()));
+                crate::compiler::notes::err(binding.line().to_string());
                 return Err(ctx(f));
             }
         }
@@ -1087,7 +1087,7 @@ fn check_batch_invariants(
             route_binding.ridden,
         );
         if vehicle_verdict.is_err() {
-            crate::compiler::notes::err(format!("{}", vb.line()));
+            crate::compiler::notes::err(vb.line().to_string());
         }
         vehicle_verdict.map_err(ctx)?;
         route_verdict.map_err(ctx)?;

@@ -144,11 +144,12 @@ pub(super) fn prove_blockout(
     if let Some(surround) = &plan.surround {
         crate::note!("{}", surround.binding.line());
         if surround.binding.floor_cells == 0 {
-            crate::compiler::notes::err(format!(
+            crate::compiler::notes::err(
                 "surround binding 0: the horizon built terrain but no standable gap-floor \
                  cell, so the un-climbability proof flooded from nowhere and its green means \
                  nothing. A surround with no floor is a wall around a hole."
-            ));
+                    .to_string(),
+            );
         }
     }
     if let Some(battery) = crate::compiler::blockout::check(plan, blocks) {
