@@ -25,11 +25,50 @@ pub type Print = [u8; 32];
 
 /// The fingerprint of `value`.
 pub fn of<T: Serialize + ?Sized>(value: &T) -> Print {
+    let was = CANON.with(|d| d.replace(d.get() + 1));
     let mut c = Canon::default();
-    value
-        .serialize(&mut c)
-        .expect("the canonical encoding of a fact refuses no value");
+    let r = value.serialize(&mut c);
+    CANON.with(|d| d.set(was));
+    r.expect("the canonical encoding of a fact refuses no value");
     c.h.finalize().into()
+}
+
+thread_local! {
+    /// How deep this thread is in the canonical encoder: a value serialized
+    /// while it is above zero is being fingerprinted.
+    static CANON: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// **The one hook** (spec-0152 §3): a value that keeps its own fingerprint —
+/// a section store keeps its sections' — is read by the canonical encoder as
+/// that fingerprint, a newtype `name` over its 32 bytes, and by every other
+/// serializer as `plain` writes it. Nothing but [`of`] reads the fingerprint:
+/// a serializer that is not the canonical encoder never meets it, whatever
+/// thread it runs on, since the encoder is never human-readable and holds no
+/// other serializer inside it.
+///
+/// # Errors
+/// What `plain` returns.
+pub fn kept_print<S: ser::Serializer>(
+    s: S,
+    name: &'static str,
+    print: impl FnOnce() -> Print,
+    plain: impl FnOnce(S) -> Result<S::Ok, S::Error>,
+) -> Result<S::Ok, S::Error> {
+    if !s.is_human_readable() && CANON.with(std::cell::Cell::get) > 0 {
+        s.serialize_newtype_struct(name, &Bytes32(print()))
+    } else {
+        plain(s)
+    }
+}
+
+/// A fingerprint, serialized as a byte string.
+struct Bytes32([u8; 32]);
+
+impl Serialize for Bytes32 {
+    fn serialize<S: ser::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(&self.0)
+    }
 }
 
 /// The fingerprint of a file's bytes: the encoding of a byte string,

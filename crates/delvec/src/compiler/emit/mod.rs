@@ -674,7 +674,14 @@ fn emit_all(
     crate::compiler::notes::mark("closure: start");
     let framed_plan;
     let plan = {
-        let closure = crate::compiler::mayhold::closure_of(plan, &assembled.blocks);
+        // A stored derivation (spec-0152 §5): decoded from the store where
+        // the judged world and the four projections it reads are what they
+        // were, in every mode.
+        let inputs = crate::compiler::mayhold::ClosureInputs::of(plan);
+        let closure = bench.derive(
+            &crate::compiler::mayhold::CLOSURE,
+            inputs.reads(&assembled.blocks),
+        );
         crate::note!("{}", closure.line());
         match plan.with_frames(std::sync::Arc::new(closure)) {
             Some(p) => {
@@ -1222,6 +1229,20 @@ pub fn validate_on_bench(
     loaded: &crate::compiler::load::LoadedCampaign,
     prefabs_dir: &std::path::Path,
 ) -> DocumentFindings {
+    validate_on_bench_stored(campaign, prefabs, enchantments, loaded, prefabs_dir, None)
+}
+
+/// [`validate_on_bench`], its checks kept in `store` where their traces
+/// verify (spec-0152 §10: the document checks on the store). `delvec build`
+/// hands its store; every other verb hands none.
+pub fn validate_on_bench_stored(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    enchantments: &crate::compiler::authored::content::Enchantments,
+    loaded: &crate::compiler::load::LoadedCampaign,
+    prefabs_dir: &std::path::Path,
+    store: Option<&crate::compiler::check::Store>,
+) -> DocumentFindings {
     let registries = DocRegistries {
         items: crate::compiler::registry::FullItemRegistry::v1_21_11(),
         entities: crate::compiler::registry::FullEntityRegistry::v1_21_11(),
@@ -1230,8 +1251,16 @@ pub fn validate_on_bench(
     // The findings carry their outcome (spec-0151 §7): a refusal among them
     // is the caller's to act on, read from the findings themselves.
     let mut bench = Checks::new(Mode::Proven, bench::REGISTRY)
+        .with_store(store)
         .under(campaign.world.content.declared_intents())
         .returning();
+    if store.is_some() {
+        document_bases(&mut bench, campaign);
+        bench.fact_basis(
+            facts::DOC_PREFABS_DIR.id(),
+            crate::compiler::check::files_basis(&prefabs_dir),
+        );
+    }
     let reads = || {
         Reads::new()
             .with(facts::DOC_CAMPAIGN, campaign)
@@ -1268,9 +1297,22 @@ pub fn analyze_on_bench(
     campaign: &delvewright_dsl::Campaign,
     prefabs: &crate::compiler::registry::PrefabRegistry,
 ) -> Vec<delvewright_dsl::Diagnostic> {
+    analyze_on_bench_stored(campaign, prefabs, None)
+}
+
+/// [`analyze_on_bench`], kept in `store` where its trace verifies.
+pub fn analyze_on_bench_stored(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    store: Option<&crate::compiler::check::Store>,
+) -> Vec<delvewright_dsl::Diagnostic> {
     let mut bench = Checks::new(Mode::Proven, bench::REGISTRY)
+        .with_store(store)
         .under(campaign.world.content.declared_intents())
         .returning();
+    if store.is_some() {
+        document_bases(&mut bench, campaign);
+    }
     let _ = bench.run(
         &checks::D_ANALYZE,
         Reads::new()
@@ -1278,6 +1320,16 @@ pub fn analyze_on_bench(
             .with(facts::PREFABS, prefabs),
     );
     bench.close().1
+}
+
+/// **What the parsed campaign is read with, beside itself**: the fields its
+/// own `Serialize` leaves out ([`crate::compiler::check::campaign_basis`]),
+/// so a document check kept on the store is kept across no change to one.
+fn document_bases(bench: &mut Checks<'_>, campaign: &delvewright_dsl::Campaign) {
+    bench.fact_basis(
+        facts::DOC_CAMPAIGN.id(),
+        crate::compiler::check::campaign_basis(campaign, None),
+    );
 }
 
 /// The plan's shortfalls as the bench counts and refuses them.
