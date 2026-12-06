@@ -751,15 +751,15 @@ fn every_hole_in_a_fingerprint_is_listed_with_its_reason() {
 
 // ------------------------------------------------- a round runs what moved
 
-/// The checks that read a world section and the emitted bytes together: they
-/// run on any edit that moves the player tree, a line of dialogue and a line
-/// of a shipped function among them (spec-0151 §10.8). `tree/plays` alone:
-/// its trial packs carry each premise's hash, which covers the SHA-256 of
-/// every shipped `content/` file (spec-0147 §7), and its chain measure
-/// (`DW0984`) reads every function of the tree. `tree/render-plan`,
+/// The checks that read a world section and what a line of a shipped
+/// function moves: `tree/plays` alone, whose trial packs carry each premise's
+/// hash, which covers the SHA-256 of every shipped `content/` file (spec-0147
+/// §7). A line of dialogue moves none of them (spec-0152 §9): `tree/plays`
+/// reads the plan with its dialogue unspoken, the premises `tree/play-record`
+/// keeps and the chain measure's reads of the packs, and `tree/render-plan`,
 /// `tree/branch-paths` and `tree/signal-coverage` read projections of the
 /// plan and of the tree a word and a line that lays no block do not move.
-const WORLD_AND_PLAYER: &[&str] = &["tree/plays"];
+const WORLD_AND_CONTENT: &[&str] = &["tree/plays"];
 
 /// Replace the one occurrence of `old` in `path` with `new`.
 fn replace_once(path: &Path, old: &str, new: &str) {
@@ -790,11 +790,11 @@ fn world_ran(ledger: &Option<serde_json::Value>) -> (Vec<String>, usize) {
     (ran, world.len())
 }
 
-/// **Criterion 13 on the gallery primary**: from the store a cold build left,
-/// one line of dialogue and one line of a shipped function that writes no
-/// fact of the proof model each run no check that read a world section but
-/// the ones that read the emitted bytes too ([`WORLD_AND_PLAYER`]), and keep
-/// the rest.
+/// **Criterion 13 on the gallery primary** (spec-0151), and spec-0152
+/// criterion 9: from the store a cold build left, one line of dialogue runs
+/// no check that read a world section, and one line of a shipped function
+/// that writes no fact of the proof model runs none but the ones that read
+/// the shipped content's hash ([`WORLD_AND_CONTENT`]); each keeps the rest.
 #[test]
 fn a_round_on_the_gallery_runs_no_world_check_a_word_or_an_unread_line_did_not_move() {
     let scratch = scratch("round");
@@ -815,24 +815,28 @@ fn a_round_on_the_gallery_runs_no_world_check_a_word_or_an_unread_line_did_not_m
     let store = scratch.join("store");
     copy_dir_with_out(&campaign.join(".out"), &store);
     type Edit = fn(&Path);
-    let edits: [(&str, Edit); 2] = [
-        ("one line of dialogue", |c: &Path| {
-            replace_once(
-                &c.join("dialogue.json"),
-                "\"What is this place?\"",
-                "\"What is this hall?\"",
-            );
-            replace_once(
-                &c.join("l10n/zh-cn.json"),
-                "\"dlg.curator.curator-root.opt.0.label\": \"What is this place?\"",
-                "\"dlg.curator.curator-root.opt.0.label\": \"What is this hall?\"",
-            );
-            replace_once(
-                &c.join("l10n/zh-cn.json"),
-                "\"dlg.curator.curator-root.opt.0.label\": \"这里是什么地方？\"",
-                "\"dlg.curator.curator-root.opt.0.label\": \"这是什么厅？\"",
-            );
-        }),
+    let edits: [(&str, Edit, &[&str]); 2] = [
+        (
+            "one line of dialogue",
+            |c: &Path| {
+                replace_once(
+                    &c.join("dialogue.json"),
+                    "\"What is this place?\"",
+                    "\"What is this hall?\"",
+                );
+                replace_once(
+                    &c.join("l10n/zh-cn.json"),
+                    "\"dlg.curator.curator-root.opt.0.label\": \"What is this place?\"",
+                    "\"dlg.curator.curator-root.opt.0.label\": \"What is this hall?\"",
+                );
+                replace_once(
+                    &c.join("l10n/zh-cn.json"),
+                    "\"dlg.curator.curator-root.opt.0.label\": \"这里是什么地方？\"",
+                    "\"dlg.curator.curator-root.opt.0.label\": \"这是什么厅？\"",
+                );
+            },
+            &[],
+        ),
         (
             "one line of a function that writes no fact of the proof model",
             |c: &Path| {
@@ -842,9 +846,10 @@ fn a_round_on_the_gallery_runs_no_world_check_a_word_or_an_unread_line_did_not_m
                     "0.3 0.3 0.3 0 8",
                 );
             },
+            WORLD_AND_CONTENT,
         ),
     ];
-    for (what, edit) in edits {
+    for (what, edit, allowed) in edits {
         let edited = scratch.join("edited");
         let _ = std::fs::remove_dir_all(&edited);
         copy_dir(&campaign, &edited);
@@ -865,7 +870,7 @@ fn a_round_on_the_gallery_runs_no_world_check_a_word_or_an_unread_line_did_not_m
         );
         let stray: Vec<&String> = ran
             .iter()
-            .filter(|c| !WORLD_AND_PLAYER.contains(&c.as_str()))
+            .filter(|c| !allowed.contains(&c.as_str()))
             .collect();
         assert!(
             stray.is_empty(),
