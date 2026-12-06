@@ -1041,8 +1041,9 @@ impl Default for Reads<'_, '_> {
 pub struct Sink<'s> {
     /// The proving tree as it stood before this check.
     base: &'s BuildOutput,
-    /// This check's changes to it: a file written, or `None`, removed.
-    over: BTreeMap<String, Option<Vec<u8>>>,
+    /// This check's changes to it: the write in `ops` that holds a file's
+    /// bytes now, or `None`, removed.
+    over: BTreeMap<String, Option<usize>>,
     /// The tree as this check reads it, made when it is read after a write.
     view: OnceCell<BuildOutput>,
     /// Its changes to the proving tree, in the order made.
@@ -1102,9 +1103,20 @@ impl Sink<'_> {
             tree_of(&path) == Some(Tree::Proving),
             "a check wrote `{path}`, which is not a path of the proving tree (ADR-0040 §2)"
         );
-        self.ops.push(FileOp::Put(path.clone(), bytes.clone()));
-        self.over.insert(path, Some(bytes));
+        self.over.insert(path.clone(), Some(self.ops.len()));
+        self.ops.push(FileOp::Put(path, bytes));
         self.view = OnceCell::new();
+    }
+
+    /// The bytes this check wrote at `path`: `Some(None)` where it removed
+    /// the file, `None` where it did not touch it.
+    fn written(&self, path: &str) -> Option<Option<&Vec<u8>>> {
+        self.over.get(path).map(|at| {
+            at.map(|i| match &self.ops[i] {
+                FileOp::Put(_, b) => b,
+                FileOp::Remove(_) => unreachable!("a file written is a write"),
+            })
+        })
     }
 
     /// Write one file of the proving tree as canonical JSON.
@@ -1129,8 +1141,8 @@ impl Sink<'_> {
     /// own writes over it.
     fn merged(&self) -> BuildOutput {
         let mut tree = self.base.clone();
-        for (k, v) in &self.over {
-            match v {
+        for k in self.over.keys() {
+            match self.written(k).flatten() {
                 Some(b) => {
                     tree.insert(k.clone(), b.clone());
                 }
@@ -1286,8 +1298,8 @@ impl Sink<'_> {
             );
         }
         let was = |k: &str| -> Option<&Vec<u8>> {
-            match self.over.get(k) {
-                Some(v) => v.as_ref(),
+            match self.written(k) {
+                Some(v) => v,
                 None => self.base.get(k),
             }
         };
@@ -1314,8 +1326,8 @@ impl Sink<'_> {
             self.over.insert(k, None);
         }
         for (k, v) in changed {
-            self.ops.push(FileOp::Put(k.clone(), v.clone()));
-            self.over.insert(k, Some(v));
+            self.over.insert(k.clone(), Some(self.ops.len()));
+            self.ops.push(FileOp::Put(k, v));
         }
         self.view = OnceCell::new();
         r
@@ -2039,7 +2051,14 @@ impl<'s> Checks<'s> {
         self.findings.extend(findings);
         self.late.extend(late);
         self.examined.extend(examined);
-        self.apply(&ops);
+        // The files are moved into the tree where no trace keeps them.
+        let ops = if store.is_some() {
+            self.apply(&ops);
+            ops
+        } else {
+            self.apply_owned(ops);
+            Vec::new()
+        };
         for (code, n) in &judged {
             self.craft.judged(*code, *n);
         }
@@ -2108,6 +2127,25 @@ impl<'s> Checks<'s> {
         // otherwise.
         crate::compiler::notes::mark(&format!("check {} ran in {ran_ms} ms", check.id));
         verdict
+    }
+
+    /// [`Checks::apply`], the bytes moved into the tree.
+    fn apply_owned(&mut self, ops: Vec<FileOp>) {
+        for op in ops {
+            match op {
+                FileOp::Put(path, bytes) => {
+                    if self.store.is_some() {
+                        self.file_prints
+                            .insert(path.clone(), fingerprint::of_bytes(&bytes));
+                    }
+                    self.proving.insert(path, bytes);
+                }
+                FileOp::Remove(path) => {
+                    self.file_prints.remove(&path);
+                    self.proving.remove(&path);
+                }
+            }
+        }
     }
 
     /// Apply a check's changes to the proving tree, in order.
@@ -2233,7 +2271,7 @@ impl<'s> Checks<'s> {
         self.findings.extend(y.findings);
         self.late.extend(y.late);
         self.examined.extend(y.examined);
-        self.apply(&y.files);
+        self.apply_owned(y.files);
         for k in y.kept {
             self.kept.insert(
                 leak_id(&k.id),
