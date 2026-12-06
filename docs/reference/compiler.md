@@ -315,7 +315,9 @@ A **trial** is one run of one play on the pinned game: a PackTest test the build
 delvec validate <dir>                      # stages 1–7 schema + referential
 delvec names    <dir> [--json]             # every name a campaign offers its content/ (spec-0144 §4)
 delvec analyze  <dir>                      # + quest-graph reachability
-delvec build    <dir> -o <out>             # full deterministic build
+delvec build    <dir> -o <out>             # full deterministic build; re-runs only the checks whose facts moved
+delvec build    <dir> -o <out> --cold      # read no kept proof and no reach-bank node; every check runs (the build a release is made from)
+delvec build    <dir> -o <out> --look      # the derivations and emission, no check; the player tree alone, `look_only`
 delvec build    <dir> --perturb <knob> [--perturb-place <place>]
                                            # ask the derivation for a named defect and
                                            #   watch the observer; writes NO tree (delvec/compiler/blockout.md)
