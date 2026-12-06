@@ -384,12 +384,13 @@ pub(super) fn check_finished_tree(
     // the default inside a `load`, the delve's declared quota elsewhere: past
     // it the server stops the function part-way and nothing reads the log
     // line. Feature-blind, read off the finished tree, run on every build.
-    let chains =
-        crate::compiler::chain::judge(chains, authored, || std::borrow::Cow::Borrowed(&*out))
-            .map_err(|e| BuildFailure::Diagnostic {
-                code: e.code,
-                message: e.message,
-            })?;
+    let chains = crate::compiler::chain::judge_ledger(chains, authored, || {
+        std::borrow::Cow::Borrowed(&*out)
+    })
+    .map_err(|e| BuildFailure::Diagnostic {
+        code: e.code,
+        message: e.message,
+    })?;
     crate::note!("{}", chains.binding());
     put_json(out, "validation/chain-length.json", &chains.to_json());
 
