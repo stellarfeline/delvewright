@@ -103,6 +103,12 @@ fn build_verifying(campaign: &Path, prefabs: &Path, out: &Path, cold: bool, veri
             proofs = Some(line.to_string());
             break;
         }
+        // The build's cost (spec-0152 §11) is the machine's, and counts the
+        // checks kept: a build refused before its `proofs:` line prints it
+        // last, and it is the one line not compared.
+        if line.starts_with("cost: ") {
+            continue;
+        }
         stderr.push(line.to_string());
     }
     let tree = read_tree(out);
@@ -284,7 +290,9 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
         .ledger
         .as_ref()
         .and_then(|l| l["stored"].as_array())
-        .map_or(0, |rows| rows.iter().filter(|r| r["verified"] == true).count());
+        .map_or(0, |rows| {
+            rows.iter().filter(|r| r["verified"] == true).count()
+        });
     assert_eq!(
         verified,
         s2.len(),
@@ -494,6 +502,12 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "skip_serializing",
         "pub ambushes: Vec<Ambush>",
         "a field of the campaign, which reaches a check inside a plan or as the campaign the document checks judge; each one's fingerprint carries the field beside it (`check::campaign_basis`)",
+    ),
+    (
+        "crates/delvec/src/compiler/mayhold.rs",
+        "skip",
+        "flooded: std::sync::OnceLock<BTreeSet<[i32; 3]>>",
+        "a cache of what the barriers and sources beside it flood, taken from them alone when first asked: the fields it is derived from are printed",
     ),
     (
         "crates/dsl/src/quest/mod.rs",
