@@ -261,7 +261,7 @@ pub(crate) fn close_dated(
     items: &[String],
     dated: &BTreeMap<Cause, usize>,
 ) -> Closure {
-    let mut full = close(blocks, writes, items);
+    let mut full = sample("full", || close(blocks, writes, items));
     let key = |w: &Write| (w.region, w.block.clone());
     let (dated_w, undated): (Vec<Write>, Vec<Write>) = writes
         .iter()
@@ -281,11 +281,13 @@ pub(crate) fn close_dated(
     };
     // The `kept` reading derives no frame, and depends on no date.
     let ids = |ws: &[Write]| -> BTreeSet<Id> {
-        close_without(blocks, ws, items, &[Behaviour::Kept])
-            .derived
-            .iter()
-            .map(id)
-            .collect()
+        sample("pass", || {
+            close_without(blocks, ws, items, &[Behaviour::Kept])
+        })
+        .derived
+        .iter()
+        .map(id)
+        .collect()
     };
     let base = ids(&undated);
     // Each cause alone first: the writes of one box and block, with the
@@ -621,11 +623,14 @@ pub(crate) fn close_without(
     let mut all: Vec<Write> = writes.to_vec();
     let mut derived: BTreeSet<Derived> = BTreeSet::new();
     let floor_y = blocks.section_bounds().map_or(0, |(lo, _)| lo[1]);
+    let mut clk = Clk::new();
     let placed = Placed::of(blocks);
+    clk.lap("Placed::of");
     // Bounded by the cells the world and its writes can name; each pass adds
     // at least one derived write or stops.
     loop {
         let may = MayHold::new(blocks, &all);
+        clk.lap("MayHold::new");
         let mut new: Vec<Derived> = Vec::new();
         if on(Behaviour::Flows) {
             // A cell the flow reaches is no source of its own: the flow model
@@ -641,12 +646,15 @@ pub(crate) fn close_without(
                 )
                 .collect();
             flows(&placed, &seeds, &mut new);
+            clk.lap("flows");
         }
         if on(Behaviour::Falls) {
             falls(blocks, &may, &all, floor_y, &mut new);
+            clk.lap("falls");
         }
         if on(Behaviour::Breaks) {
             breaks(&may, &all, &mut new);
+            clk.lap("breaks");
         }
         new.retain(|d| derived.insert(d.clone()));
         if new.is_empty() {
@@ -655,12 +663,15 @@ pub(crate) fn close_without(
         all.extend(new.into_iter().map(|d| d.write));
     }
     let may = MayHold::new(blocks, &all);
+    clk.lap("MayHold::new");
     let mut rest: Vec<Derived> = Vec::new();
     if on(Behaviour::Placed) {
         member_places(&placed, &all, items, &may, &mut rest);
+        clk.lap("member_places");
     }
     if on(Behaviour::Kept) {
         kept(blocks, &all, &mut rest);
+        clk.lap("kept");
     }
     derived.extend(rest);
     let derived: BTreeSet<Derived> = derived
@@ -691,10 +702,55 @@ pub(crate) fn close_without(
             unread.extend(w.cells());
         }
     }
+    clk.lap("dedup+unread");
+    clk.done(writes.len());
     Closure {
         derived: derived.into_iter().collect(),
         unread_self: unread.len(),
     }
+}
+
+/// SAMPLE ONLY (perf-closure round 1's by-function sample): wall per function
+/// inside one pass, printed as one phase mark when phase timing is on.
+struct Clk {
+    at: Option<std::time::Instant>,
+    laps: BTreeMap<&'static str, (f64, usize)>,
+}
+
+impl Clk {
+    fn new() -> Clk {
+        Clk {
+            at: crate::compiler::notes::timing().then(std::time::Instant::now),
+            laps: BTreeMap::new(),
+        }
+    }
+    fn lap(&mut self, what: &'static str) {
+        if let Some(at) = self.at {
+            let e = self.laps.entry(what).or_default();
+            e.0 += at.elapsed().as_secs_f64();
+            e.1 += 1;
+            self.at = Some(std::time::Instant::now());
+        }
+    }
+    fn done(&self, writes: usize) {
+        if self.at.is_some() {
+            let parts: Vec<String> = self
+                .laps
+                .iter()
+                .map(|(k, (s, n))| format!("{k} {s:.2}s x{n}"))
+                .collect();
+            crate::compiler::notes::mark(&format!(
+                "closure sample: pass over {writes} write(s): {}",
+                parts.join(", ")
+            ));
+        }
+    }
+}
+
+/// SAMPLE ONLY: mark a pass of [`close_dated`] with its kind.
+fn sample<R>(what: &str, f: impl FnOnce() -> R) -> R {
+    crate::compiler::notes::mark(&format!("closure sample: {what} pass begins"));
+    f()
 }
 
 /// The placed world's flood inputs, read once ([`crate::compiler::assembled::flood_role`]).
