@@ -710,11 +710,11 @@ fn emit_judged(
         match crate::compiler::edit::Replay::start(plan, prefabs, structures, &mut pristine) {
             None => None,
             Some(mut r) => {
-                let (mut laid, mut worlds) = (0usize, 0usize);
                 while r.lay_next().map_err(underivable)? {
-                    laid += 1;
-                    if mode == Mode::Proven && judges_world(r.laid()) {
-                        worlds += 1;
+                    // The `proofs:` line counts the batches laid and the
+                    // worlds judged (spec-0152 §6).
+                    if let Some(store) = store {
+                        store.batch_laid(judges_world(r.laid()));
                     }
                     bench.run(
                         &E_EDIT_BATCH,
@@ -724,9 +724,6 @@ fn emit_judged(
                     )?;
                     r.close_batch();
                 }
-                crate::note!(
-                    "edit batches: {laid} laid, the world judged after {worlds} (spec-0152 §6)"
-                );
                 Some(r.finish())
             }
         };

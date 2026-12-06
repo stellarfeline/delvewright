@@ -1882,11 +1882,11 @@ fn a_breach_a_later_batch_at_build_mends_builds_where_the_ground_refused_it() {
     assert_eq!(r.status.code(), Some(0), "the mended script builds:\n{err}");
     let line = err
         .lines()
-        .find(|l| l.starts_with("edit batches: "))
-        .unwrap_or_else(|| panic!("the build states its batches:\n{err}"));
-    assert_eq!(
-        line,
-        "edit batches: 2 laid, the world judged after 0 (spec-0152 §6)"
+        .find(|l| l.starts_with("proofs: "))
+        .unwrap_or_else(|| panic!("the build prints its `proofs:` line:\n{err}"));
+    assert!(
+        line.contains("; 2 edit batch(es) laid, the world judged after 0; "),
+        "the `proofs:` line counts the batches laid and the worlds judged: {line}"
     );
 }
 

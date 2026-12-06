@@ -171,6 +171,7 @@ pub struct Store {
     stored_loaded: RefCell<BTreeMap<String, Vec<StoredTrace>>>,
     rows: RefCell<Vec<Row>>,
     stored_rows: RefCell<Vec<StoredRow>>,
+    batches: RefCell<(usize, usize)>,
     reclaimed: RefCell<bool>,
 }
 
@@ -196,6 +197,7 @@ impl Store {
             stored_loaded: RefCell::new(BTreeMap::new()),
             rows: RefCell::new(Vec::new()),
             stored_rows: RefCell::new(Vec::new()),
+            batches: RefCell::new((0, 0)),
             reclaimed: RefCell::new(false),
         }
     }
@@ -297,6 +299,14 @@ impl Store {
     /// Record what this build did with a stored derivation.
     pub fn stored_row(&self, row: StoredRow) {
         self.stored_rows.borrow_mut().push(row);
+    }
+
+    /// Record one edit batch laid, and whether `build/edit-batch` judges the
+    /// world it leaves (spec-0152 §6).
+    pub fn batch_laid(&self, world_judged: bool) {
+        let mut b = self.batches.borrow_mut();
+        b.0 += 1;
+        b.1 += usize::from(world_judged);
     }
 
     /// What this build did with its stored derivations.
@@ -426,10 +436,12 @@ impl Store {
             .len();
         let stored = self.stored_rows.borrow();
         let stored_kept = stored.iter().filter(|r| r.kept).count();
+        let (laid, judged) = *self.batches.borrow();
         format!(
             "proofs: {} run(s) of {checks} check(s) — {ran} ran, {kept} kept; {whole} read the \
              whole plan; {world} read a world section, {world_ran} of them ran; {} stored \
-             derivation(s), {stored_kept} kept; store {} bytes",
+             derivation(s), {stored_kept} kept; {laid} edit batch(es) laid, the world judged \
+             after {judged}; store {} bytes",
             rows.len(),
             stored.len(),
             self.bytes()
