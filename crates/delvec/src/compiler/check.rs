@@ -39,7 +39,7 @@ use std::any::Any;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use delvewright_dsl::{Diagnostic, DwCode, Intents, Kind, Severity};
 use serde::Serialize;
@@ -562,7 +562,7 @@ pub const DEMANDED: &str = "demand:";
 struct KeptValue {
     print: Print,
     encoded: Option<String>,
-    value: OnceCell<Box<dyn Any>>,
+    value: OnceLock<Box<dyn Any + Send + Sync>>,
 }
 
 type Kept = BTreeMap<&'static str, KeptValue>;
@@ -573,22 +573,52 @@ struct Memo {
     id: &'static str,
     reads: Vec<Read>,
     print: Print,
-    value: Rc<dyn Any>,
+    value: Arc<dyn Any + Send + Sync>,
 }
 
 /// What the bench lends every [`Reads`] it hands a check: the build's memory
 /// of fingerprints, the values kept and the facts demanded.
 struct Lent<'b> {
     printing: bool,
-    prints: &'b RefCell<HashMap<&'static str, Print>>,
+    prints: &'b Prints,
     plan_id: &'static str,
     plan_basis: Option<Print>,
     erased_basis: Option<Print>,
     unspoken_basis: Option<Print>,
     kept: &'b Kept,
-    memos: &'b RefCell<Vec<Memo>>,
+    memos: &'b Memos,
     store: Option<&'b Store>,
     bases: &'b BTreeMap<&'static str, Print>,
+}
+
+/// The build's memory of fingerprints: one cell a fact, taken once however
+/// many checks beside each other ask for it.
+type Prints = Mutex<HashMap<&'static str, Arc<OnceLock<Print>>>>;
+
+/// The demanded facts this build derived, and one lock a demanded fact's id,
+/// held while it is derived: a check beside another that asks for the same
+/// fact waits for it and reads it from the memory.
+#[derive(Default)]
+struct Memos {
+    memos: Mutex<Vec<Memo>>,
+    deriving: Mutex<BTreeMap<&'static str, Arc<Mutex<()>>>>,
+}
+
+impl Memos {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Memo>> {
+        self.memos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn deriving(&self, id: &'static str) -> Arc<Mutex<()>> {
+        self.deriving
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(id)
+            .or_default()
+            .clone()
+    }
 }
 
 /// **What a check reads** (spec-0151 §2): the facts the bench was handed for
@@ -707,12 +737,14 @@ impl<'f, 'c> Reads<'f, 'c> {
         if varies {
             return timed_print(name, print);
         }
-        if let Some(p) = lent.prints.borrow().get(name).copied() {
-            return p;
-        }
-        let p = timed_print(name, print);
-        lent.prints.borrow_mut().insert(name, p);
-        p
+        let cell = lent
+            .prints
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(name)
+            .or_default()
+            .clone();
+        *cell.get_or_init(|| timed_print(name, print))
     }
 
     /// The id the plan is read under: the plan of the build's current stage.
@@ -841,15 +873,15 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// check that keeps it ran before this one or refused the build.
     pub fn kept<I: Fact>(&self, id: I) -> &'f I::Value
     where
-        I::Value: DeserializeOwned,
+        I::Value: DeserializeOwned + Send + Sync,
     {
         let name = id.name();
-        let entry = self
-            .lent
-            .as_ref()
-            .and_then(|l| l.kept.get(name))
+        let entry = self.lent.as_ref().and_then(|l| l.kept.get(name));
+        // Recorded before it is found absent: a check beside the one that
+        // keeps it asked for it (spec-0152 §7), which the fold names.
+        self.note(name, || entry.map(|e| e.print));
+        let entry = entry
             .unwrap_or_else(|| panic!("a check asked for `{name}`, which no earlier check kept"));
-        self.note(name, || Some(entry.print));
         let v = entry.value.get_or_init(|| {
             let encoded = entry
                 .encoded
@@ -874,16 +906,26 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// **A demanded fact** (spec-0151 §10.7): its value, derived from these
     /// facts, or taken from this build's memory of it where every fact it read
     /// is what it was.
-    pub fn demand<T: Any + Serialize>(&self, d: &'static Demand<T>) -> Rc<T> {
+    pub fn demand<T: Any + Serialize + Send + Sync>(&self, d: &'static Demand<T>) -> Arc<T> {
         let key = format!("{DEMANDED}{}", d.id);
+        // One derivation of it at a time: a check beside this one that asks
+        // for it waits, then finds it in the memory.
+        let deriving = self.lent.as_ref().map(|l| l.memos.deriving(d.id));
+        let _deriving = deriving
+            .as_ref()
+            .map(|m| m.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
         if let Some(lent) = self.lent.as_ref().filter(|l| l.printing) {
-            let found = lent
+            let memos: Vec<(Vec<Read>, Print, Arc<dyn Any + Send + Sync>)> = lent
                 .memos
-                .borrow()
+                .lock()
                 .iter()
                 .filter(|m| m.id == d.id)
-                .find(|m| m.reads.iter().all(|r| self.current(&r.id) == Some(r.print)))
-                .map(|m| (m.print, m.value.clone()));
+                .map(|m| (m.reads.clone(), m.print, m.value.clone()))
+                .collect();
+            let found = memos
+                .into_iter()
+                .find(|(reads, _, _)| reads.iter().all(|r| self.current(&r.id) == Some(r.print)))
+                .map(|(_, print, value)| (print, value));
             if let Some((print, value)) = found {
                 self.note(&key, || Some(print));
                 return value
@@ -892,7 +934,7 @@ impl<'f, 'c> Reads<'f, 'c> {
             }
         }
         let sub = self.fresh();
-        let value = Rc::new((d.derive)(&sub));
+        let value = Arc::new((d.derive)(&sub));
         let reads = sub.asked.into_inner();
         let print = fingerprint::of(&*value);
         if let Some(lent) = &self.lent {
@@ -905,7 +947,7 @@ impl<'f, 'c> Reads<'f, 'c> {
                     },
                 );
             }
-            lent.memos.borrow_mut().push(Memo {
+            lent.memos.lock().push(Memo {
                 id: d.id,
                 reads,
                 print,
@@ -937,13 +979,17 @@ impl<'f, 'c> Reads<'f, 'c> {
         }
         if let Some(d) = id.strip_prefix(DEMANDED) {
             let lent = self.lent.as_ref()?;
-            let memo = lent
+            let memos: Vec<(Vec<Read>, Print)> = lent
                 .memos
-                .borrow()
+                .lock()
                 .iter()
                 .filter(|m| m.id == d)
-                .find(|m| m.reads.iter().all(|r| self.current(&r.id) == Some(r.print)))
-                .map(|m| m.print);
+                .map(|m| (m.reads.clone(), m.print))
+                .collect();
+            let memo = memos
+                .into_iter()
+                .find(|(reads, _)| reads.iter().all(|r| self.current(&r.id) == Some(r.print)))
+                .map(|(_, print)| print);
             if memo.is_some() {
                 return Some(memo);
             }
@@ -988,28 +1034,62 @@ impl Default for Reads<'_, '_> {
 // -------------------------------------------------------------------- sink
 
 /// **Where a check writes** (spec-0151 §2): findings, binding lines, files of
-/// the proving tree, and values kept for a later check.
+/// the proving tree, and values kept for a later check. A check's sink is its
+/// own: it holds what the check yields until the bench folds it (spec-0152
+/// §7), and reads the proving tree as it stood before the check, with the
+/// check's own writes over it.
 pub struct Sink<'s> {
-    proving: &'s mut BuildOutput,
-    findings: &'s mut Vec<Diagnostic>,
-    late: &'s mut Vec<Diagnostic>,
-    examined: &'s mut Vec<String>,
+    /// The proving tree as it stood before this check.
+    base: &'s BuildOutput,
+    /// This check's changes to it: the write in `ops` that holds a file's
+    /// bytes now, or `None`, removed.
+    over: BTreeMap<String, Option<usize>>,
+    /// The tree as this check reads it, made when it is read after a write.
+    view: OnceCell<BuildOutput>,
+    /// Its changes to the proving tree, in the order made.
+    ops: Vec<FileOp>,
+    findings: Vec<Diagnostic>,
+    late: Vec<Diagnostic>,
+    examined: Vec<String>,
     kept: Vec<(&'static str, KeptValue)>,
     judged: Vec<(DwCode, usize)>,
     /// Where the bench keeps proofs: the reads this check made, which a read
-    /// of the proving tree joins, and its changes to the proving tree.
-    record: Option<(&'s RefCell<Vec<Read>>, Vec<FileOp>)>,
-    /// Where the bench keeps proofs: each proving file's fingerprint, kept
-    /// as the tree is written.
-    file_prints: Option<&'s mut BTreeMap<String, Print>>,
-    /// The proving tree's fingerprint as the checks before this one left it,
-    /// taken at this check's first write: what a read of it reads.
-    before: Option<Print>,
+    /// of the proving tree joins.
+    record: Option<&'s RefCell<Vec<Read>>>,
+    /// Where the bench keeps proofs: each proving file's fingerprint, as the
+    /// tree stood before this check — what a read of the tree reads.
+    file_prints: Option<&'s BTreeMap<String, Print>>,
+    /// Whether the check read the proving tree.
+    read_proving: std::cell::Cell<bool>,
 }
 
 /// The fingerprint of a proving tree, from its files' fingerprints.
 fn tree_print(files: &BTreeMap<String, Print>) -> Print {
     fingerprint::of(files)
+}
+
+impl<'s> Sink<'s> {
+    /// A sink over the proving tree `base`.
+    fn over(
+        base: &'s BuildOutput,
+        record: Option<&'s RefCell<Vec<Read>>>,
+        file_prints: Option<&'s BTreeMap<String, Print>>,
+    ) -> Self {
+        Sink {
+            base,
+            over: BTreeMap::new(),
+            view: OnceCell::new(),
+            ops: Vec::new(),
+            findings: Vec::new(),
+            late: Vec::new(),
+            examined: Vec::new(),
+            kept: Vec::new(),
+            judged: Vec::new(),
+            record,
+            file_prints,
+            read_proving: std::cell::Cell::new(false),
+        }
+    }
 }
 
 impl Sink<'_> {
@@ -1023,14 +1103,20 @@ impl Sink<'_> {
             tree_of(&path) == Some(Tree::Proving),
             "a check wrote `{path}`, which is not a path of the proving tree (ADR-0040 §2)"
         );
-        self.mark_before();
-        if let Some((_, ops)) = &mut self.record {
-            ops.push(FileOp::Put(path.clone(), bytes.clone()));
-        }
-        if let Some(fp) = &mut self.file_prints {
-            fp.insert(path.clone(), fingerprint::of_bytes(&bytes));
-        }
-        self.proving.insert(path, bytes);
+        self.over.insert(path.clone(), Some(self.ops.len()));
+        self.ops.push(FileOp::Put(path, bytes));
+        self.view = OnceCell::new();
+    }
+
+    /// The bytes this check wrote at `path`: `Some(None)` where it removed
+    /// the file, `None` where it did not touch it.
+    fn written(&self, path: &str) -> Option<Option<&Vec<u8>>> {
+        self.over.get(path).map(|at| {
+            at.map(|i| match &self.ops[i] {
+                FileOp::Put(_, b) => b,
+                FileOp::Remove(_) => unreachable!("a file written is a write"),
+            })
+        })
     }
 
     /// Write one file of the proving tree as canonical JSON.
@@ -1038,31 +1124,43 @@ impl Sink<'_> {
         self.put(path.to_string(), json_bytes(value));
     }
 
-    /// Take the tree's fingerprint before this check's first write.
-    fn mark_before(&mut self) {
-        if self.before.is_none()
-            && let Some(fp) = &self.file_prints
-        {
-            self.before = Some(tree_print(fp));
-        }
-    }
-
     fn note_proving(&self) {
-        if let (Some((asked, _)), Some(fp)) = (&self.record, &self.file_prints) {
+        self.read_proving.set(true);
+        if let (Some(asked), Some(fp)) = (self.record, self.file_prints) {
             let mut asked = asked.borrow_mut();
             if !asked.iter().any(|r| r.id == PROVING) {
                 asked.push(Read {
                     id: PROVING.to_string(),
-                    print: Some(self.before.unwrap_or_else(|| tree_print(fp))),
+                    print: Some(tree_print(fp)),
                 });
             }
         }
     }
 
+    /// The proving tree as this check reads it: the tree before it, with its
+    /// own writes over it.
+    fn merged(&self) -> BuildOutput {
+        let mut tree = self.base.clone();
+        for k in self.over.keys() {
+            match self.written(k).flatten() {
+                Some(b) => {
+                    tree.insert(k.clone(), b.clone());
+                }
+                None => {
+                    tree.remove(k);
+                }
+            }
+        }
+        tree
+    }
+
     /// The proving tree written so far: a read, recorded as one.
     pub fn proving(&self) -> &BuildOutput {
         self.note_proving();
-        self.proving
+        if self.over.is_empty() {
+            return self.base;
+        }
+        self.view.get_or_init(|| self.merged())
     }
 
     /// Print a binding line.
@@ -1130,7 +1228,7 @@ impl Sink<'_> {
     /// value than this build does.
     pub fn keep<I: Fact>(&mut self, id: I, value: I::Value)
     where
-        I::Value: DeserializeOwned,
+        I::Value: DeserializeOwned + Send + Sync,
     {
         let print = fingerprint::of(&value);
         let encoded = self.record.is_some().then(|| {
@@ -1160,8 +1258,8 @@ impl Sink<'_> {
             }
             s
         });
-        let cell = OnceCell::new();
-        let _ = cell.set(Box::new(value) as Box<dyn Any>);
+        let cell = OnceLock::new();
+        let _ = cell.set(Box::new(value) as Box<dyn Any + Send + Sync>);
         self.kept.push((
             id.name(),
             KeptValue {
@@ -1184,46 +1282,54 @@ impl Sink<'_> {
         pass: impl FnOnce(&mut BuildOutput) -> R,
     ) -> R {
         self.note_proving();
-        self.mark_before();
-        let before = self.record.is_some().then(|| self.proving.clone());
         let mut tree: BuildOutput = player.clone();
-        tree.append(self.proving);
+        tree.extend(self.merged());
         let r = pass(&mut tree);
         let (seen, proving): (BuildOutput, BuildOutput) =
             tree.into_iter().partition(|(k, _)| is_player_path(k));
-        *self.proving = proving;
         assert!(
             &seen == player,
             "a pass over the finished tree changed a file of the player tree (ADR-0040 §2)"
         );
-        if let Some(stray) = self
-            .proving
-            .keys()
-            .find(|k| tree_of(k) != Some(Tree::Proving))
-        {
+        if let Some(stray) = proving.keys().find(|k| tree_of(k) != Some(Tree::Proving)) {
             panic!(
                 "a pass over the finished tree wrote `{stray}`, which is not a path of the \
                  proving tree (ADR-0040 §2)"
             );
         }
-        if let (Some(before), Some((_, ops))) = (before, &mut self.record) {
-            for k in before.keys() {
-                if !self.proving.contains_key(k) {
-                    ops.push(FileOp::Remove(k.clone()));
-                    if let Some(fp) = &mut self.file_prints {
-                        fp.remove(k);
-                    }
-                }
+        let was = |k: &str| -> Option<&Vec<u8>> {
+            match self.written(k) {
+                Some(v) => v,
+                None => self.base.get(k),
             }
-            for (k, v) in self.proving.iter() {
-                if before.get(k) != Some(v) {
-                    ops.push(FileOp::Put(k.clone(), v.clone()));
-                    if let Some(fp) = &mut self.file_prints {
-                        fp.insert(k.clone(), fingerprint::of_bytes(v));
-                    }
-                }
-            }
+        };
+        let gone: Vec<String> = self
+            .base
+            .keys()
+            .chain(
+                self.over
+                    .iter()
+                    .filter(|(_, v)| v.is_some())
+                    .map(|(k, _)| k),
+            )
+            .filter(|k| !proving.contains_key(*k) && was(k).is_some())
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let changed: Vec<(String, Vec<u8>)> = proving
+            .into_iter()
+            .filter(|(k, v)| was(k) != Some(v))
+            .collect();
+        for k in gone {
+            self.ops.push(FileOp::Remove(k.clone()));
+            self.over.insert(k, None);
         }
+        for (k, v) in changed {
+            self.over.insert(k.clone(), Some(self.ops.len()));
+            self.ops.push(FileOp::Put(k, v));
+        }
+        self.view = OnceCell::new();
         r
     }
 }
@@ -1243,6 +1349,93 @@ pub struct Check {
     pub codes: &'static [&'static str],
     /// The judgement.
     pub run: for<'r, 'f, 'c, 's> fn(&'r Reads<'f, 'c>, &mut Sink<'s>) -> Verdict,
+}
+
+/// One check placed on the bench: the check, and which run of it this is.
+#[derive(Clone, Copy)]
+struct Member {
+    check: &'static Check,
+    ordinal: usize,
+}
+
+/// What one member did, before the bench folds it.
+enum Exec {
+    /// Its trace verified: the yield to replay.
+    Kept {
+        read: Vec<String>,
+        yields: Box<Yield>,
+        key: Print,
+        whole_plan: bool,
+        world: bool,
+        ns: u64,
+        printed: u64,
+    },
+    /// It ran.
+    Ran(Box<Ran>),
+}
+
+/// What a member that ran yielded.
+struct Ran {
+    moved: String,
+    verdict: std::thread::Result<Verdict>,
+    said: Vec<crate::compiler::notes::Line>,
+    findings: Vec<Diagnostic>,
+    late: Vec<Diagnostic>,
+    examined: Vec<String>,
+    kept: Vec<(&'static str, KeptValue)>,
+    judged: Vec<(DwCode, usize)>,
+    ops: Vec<FileOp>,
+    asked: Vec<Read>,
+    /// Every id it read, the proving tree among them where it read it.
+    read: Vec<String>,
+    ran_ms: u128,
+    ns: u64,
+    printed: u64,
+}
+
+impl Exec {
+    /// The ids it read: its trace's, or what it asked for as it ran.
+    fn read(&self) -> &[String] {
+        match self {
+            Exec::Kept { read, .. } => read,
+            Exec::Ran(r) => &r.read,
+        }
+    }
+
+    /// The ids of the values it keeps.
+    fn kept_ids(&self) -> Vec<&str> {
+        match self {
+            Exec::Kept { yields, .. } => yields.kept.iter().map(|k| k.id.as_str()).collect(),
+            Exec::Ran(r) => r.kept.iter().map(|(id, _)| *id).collect(),
+        }
+    }
+
+    /// Whether it writes the proving tree.
+    fn wrote(&self) -> bool {
+        match self {
+            Exec::Kept { yields, .. } => !yields.files.is_empty(),
+            Exec::Ran(r) => !r.ops.is_empty(),
+        }
+    }
+
+    fn ns(&self) -> u64 {
+        match self {
+            Exec::Kept { ns, .. } => *ns,
+            Exec::Ran(r) => r.ns,
+        }
+    }
+
+    fn printed(&self) -> u64 {
+        match self {
+            Exec::Kept { printed, .. } => *printed,
+            Exec::Ran(r) => r.printed,
+        }
+    }
+}
+
+/// Nanoseconds since `t`.
+fn elapsed_ns(t: std::time::Instant) -> u64 {
+    u64::try_from(t.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 /// **The bench** (spec-0151 §2): the registry in its one fixed order, and
@@ -1267,16 +1460,19 @@ pub struct Checks<'s> {
     short_named: Vec<String>,
     store: Option<&'s Store>,
     runs: BTreeMap<&'static str, usize>,
-    prints: RefCell<HashMap<&'static str, Print>>,
+    prints: Prints,
     plan_id: &'static str,
     plan_basis: Option<Print>,
     erased_basis: Option<Print>,
     unspoken_basis: Option<Print>,
     world_ids: &'static [&'static str],
-    memos: RefCell<Vec<Memo>>,
+    memos: Memos,
     file_prints: BTreeMap<String, Print>,
     derivations: Option<&'s Store>,
     bases: BTreeMap<&'static str, Print>,
+    /// The groups run side by side (spec-0152 §7): how many, their members,
+    /// and the widest.
+    groups: (usize, usize, usize),
 }
 
 impl Checks<'static> {
@@ -1308,16 +1504,17 @@ impl Checks<'static> {
             short_named: Vec::new(),
             store: None,
             runs: BTreeMap::new(),
-            prints: RefCell::new(HashMap::new()),
+            prints: Mutex::new(HashMap::new()),
             plan_id: PLAN,
             plan_basis: None,
             erased_basis: None,
             unspoken_basis: None,
             world_ids: &[],
-            memos: RefCell::new(Vec::new()),
+            memos: Memos::default(),
             file_prints: BTreeMap::new(),
             derivations: None,
             bases: BTreeMap::new(),
+            groups: (0, 0, 0),
         }
     }
 }
@@ -1506,7 +1703,12 @@ impl<'s> Checks<'s> {
     pub fn plan_stage(&mut self, id: &'static str) {
         assert!(id.starts_with(PLAN), "a plan stage's id starts `{PLAN}`");
         assert!(
-            !self.prints.get_mut().contains_key(id) || id == self.plan_id,
+            !self
+                .prints
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains_key(id)
+                || id == self.plan_id,
             "the plan stage `{id}` was left before"
         );
         self.plan_id = id;
@@ -1550,6 +1752,93 @@ impl<'s> Checks<'s> {
     /// check runs again only for the next object of its kind (an edit
     /// batch), before any check after it.
     pub fn run(&mut self, check: &'static Check, reads: Reads<'_, '_>) -> Verdict {
+        let Some(member) = self.prepare(check) else {
+            return Ok(());
+        };
+        let on_bench = std::time::Instant::now();
+        let exec = self.execute(member, reads);
+        let wall = elapsed_ns(on_bench);
+        let verdict = self.fold_members(&[member], vec![exec], wall);
+        crate::par::give_back();
+        verdict
+    }
+
+    /// **Run checks handed the same facts side by side** (spec-0152 §7):
+    /// each member of `checks`, in registry order, over the facts `reads`
+    /// hands it. Each has its own recorder and its own sink, and sees the
+    /// kept values and the proving tree as they stood before the group; the
+    /// members' yields are folded in registry order, so the lines, the
+    /// findings, the proving tree and the store are what running them one
+    /// after another writes. At one thread they run one after another under
+    /// the same rule.
+    ///
+    /// # Errors
+    /// The first refusal, in registry order: what running them in order
+    /// returns.
+    ///
+    /// # Panics
+    /// As [`Checks::run`]; and, in every build, when a member read a kept
+    /// value or the proving tree that a member before it in the group
+    /// yields — a member that needs another's yield is not of its group.
+    pub fn run_group<'f, 'c: 'f>(
+        &mut self,
+        checks: &[&'static Check],
+        reads: impl Fn() -> Reads<'f, 'c> + Sync,
+    ) -> Verdict {
+        self.run_members(checks, |_| reads())
+    }
+
+    /// [`Checks::run_group`] with each member handed its own facts: the
+    /// `i`th member of `checks` is handed `reads(i)` — one check run once an
+    /// object (an edit batch) over objects laid before any is judged.
+    ///
+    /// # Errors
+    /// As [`Checks::run_group`].
+    pub fn run_members<'f, 'c: 'f>(
+        &mut self,
+        checks: &[&'static Check],
+        reads: impl Fn(usize) -> Reads<'f, 'c> + Sync,
+    ) -> Verdict {
+        let members: Vec<(usize, Member)> = checks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| self.prepare(c).map(|m| (i, m)))
+            .collect();
+        if members.is_empty() {
+            return Ok(());
+        }
+        self.groups.0 += 1;
+        self.groups.1 += members.len();
+        self.groups.2 = self.groups.2.max(members.len());
+        let on_bench = std::time::Instant::now();
+        let this: &Checks<'s> = self;
+        let execs = crate::par::map(&members, |(i, m)| this.execute(*m, reads(*i)));
+        let wall = elapsed_ns(on_bench);
+        let members: Vec<Member> = members.into_iter().map(|(_, m)| m).collect();
+        let sum: u64 = execs.iter().map(Exec::ns).sum();
+        crate::compiler::notes::mark(&format!(
+            "group of {} check(s) ran in {} ms, its members {} ms",
+            members.len(),
+            wall / 1_000_000,
+            sum / 1_000_000
+        ));
+        let verdict = self.fold_members(&members, execs, wall);
+        crate::par::give_back();
+        verdict
+    }
+
+    /// The groups this bench ran side by side, as the build states them.
+    pub fn groups_line(&self) -> String {
+        let (groups, members, widest) = self.groups;
+        format!(
+            "groups: {groups} run(s) of checks side by side, {members} member(s), the widest \
+             {widest} (spec-0152 §7)"
+        )
+    }
+
+    /// Place `check` on the bench in registry order and give it its ordinal;
+    /// `None` in a look build, which passes over it.
+    fn prepare(&mut self, check: &'static Check) -> Option<Member> {
         let i = self
             .registry
             .iter()
@@ -1566,36 +1855,26 @@ impl<'s> Checks<'s> {
         self.at = Some(i);
         if self.mode == Mode::Look {
             self.passed_over += 1;
-            return Ok(());
+            return None;
         }
-        let ordinal = {
-            let n = self.runs.entry(check.id).or_insert(0);
-            *n += 1;
-            *n - 1
-        };
+        let n = self.runs.entry(check.id).or_insert(0);
+        *n += 1;
+        Some(Member {
+            check,
+            ordinal: *n - 1,
+        })
+    }
+
+    /// **Run one member, or verify its trace**, over the bench as it stood
+    /// before its group: nothing here writes the bench. What it said, wrote
+    /// and kept is its yield, folded by [`Checks::fold_members`].
+    fn execute(&self, m: Member, reads: Reads<'_, '_>) -> Exec {
+        let Member { check, ordinal } = m;
         let on_bench = std::time::Instant::now();
-        let printed_before = cost::fingerprints_ns();
-        let spent = |ran: bool| {
-            cost::checked(
-                ran,
-                u64::try_from(on_bench.elapsed().as_nanos()).unwrap_or(u64::MAX),
-                cost::fingerprints_ns().saturating_sub(printed_before),
-            );
-        };
+        let printed_before = cost::fingerprints_here();
         let store = self.store;
         let reads = Reads {
-            lent: Some(Lent {
-                printing: store.is_some(),
-                prints: &self.prints,
-                plan_id: self.plan_id,
-                plan_basis: self.plan_basis,
-                erased_basis: self.erased_basis,
-                unspoken_basis: self.unspoken_basis,
-                kept: &self.kept,
-                memos: &self.memos,
-                store,
-                bases: &self.bases,
-            }),
+            lent: Some(self.lent(store.is_some())),
             ..reads
         };
         // Verify the trace, in the order it was recorded (spec-0151 §10.5).
@@ -1618,10 +1897,119 @@ impl<'s> Checks<'s> {
                     let whole_plan = trace.reads.iter().any(|r| r.id.starts_with(PLAN));
                     let world = self.reads_world(&trace.reads);
                     let key = store::key(check.id, store.engine(), &trace.reads);
-                    drop(reads);
-                    self.replay(trace.yields);
-                    crate::compiler::notes::mark(&format!("check {} kept", check.id));
-                    spent(false);
+                    return Exec::Kept {
+                        read: trace.reads.iter().map(|r| r.id.clone()).collect(),
+                        yields: Box::new(trace.yields),
+                        key,
+                        whole_plan,
+                        world,
+                        ns: elapsed_ns(on_bench),
+                        printed: cost::fingerprints_here().saturating_sub(printed_before),
+                    };
+                }
+                Some(id) => moved = id,
+            }
+        }
+        let started = std::time::Instant::now();
+        let mut sink = Sink::over(
+            &self.proving,
+            store.map(|_| &reads.asked),
+            store.map(|_| &self.file_prints),
+        );
+        let (verdict, said) = crate::compiler::notes::capture(|| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                (check.run)(&reads, &mut sink)
+            }))
+        });
+        let ran_ms = started.elapsed().as_millis();
+        let Sink {
+            ops,
+            findings,
+            late,
+            examined,
+            kept,
+            judged,
+            read_proving,
+            ..
+        } = sink;
+        let asked = reads.asked.take();
+        let mut read: Vec<String> = asked.iter().map(|r| r.id.clone()).collect();
+        if read_proving.get() && !read.iter().any(|r| r == PROVING) {
+            read.push(PROVING.to_string());
+        }
+        Exec::Ran(Box::new(Ran {
+            moved,
+            verdict,
+            said,
+            findings,
+            late,
+            examined,
+            kept,
+            judged,
+            ops,
+            asked,
+            read,
+            ran_ms,
+            ns: elapsed_ns(on_bench),
+            printed: cost::fingerprints_here().saturating_sub(printed_before),
+        }))
+    }
+
+    /// **Fold the members' yields into the bench, in registry order**: what
+    /// running them one after another writes. A member that read what a
+    /// member before it yields is stopped here, naming both; a refusal stops
+    /// the fold, and nothing a later member yielded is folded.
+    fn fold_members(&mut self, members: &[Member], execs: Vec<Exec>, wall: u64) -> Verdict {
+        let (sum, printed) = execs
+            .iter()
+            .fold((0, 0), |(s, p), e| (s + e.ns(), p + e.printed()));
+        let mut before: Vec<(&'static str, Vec<&str>, bool)> = Vec::new();
+        for (m, exec) in members.iter().zip(&execs) {
+            for (mate, kept, wrote) in &before {
+                let needs = exec
+                    .read()
+                    .iter()
+                    .find(|r| kept.contains(&r.as_str()) || (*wrote && r.as_str() == PROVING));
+                if let Some(r) = needs {
+                    panic!(
+                        "the check `{}` read `{r}`, which its group-mate `{mate}` yields \
+                         (spec-0152 §7): a member that needs another's yield is not of its \
+                         group",
+                        m.check.id
+                    );
+                }
+            }
+            before.push((m.check.id, exec.kept_ids(), exec.wrote()));
+        }
+        drop(before);
+        let mut verdict = Ok(());
+        for (m, exec) in members.iter().zip(execs) {
+            verdict = self.fold(*m, exec);
+            if verdict.is_err() {
+                break;
+            }
+        }
+        cost::overlapped(sum, printed, wall);
+        verdict
+    }
+
+    /// Fold one member's yield into the bench.
+    fn fold(&mut self, m: Member, exec: Exec) -> Verdict {
+        let Member { check, ordinal } = m;
+        let ran = match exec {
+            Exec::Kept {
+                yields,
+                key,
+                whole_plan,
+                world,
+                ns,
+                printed,
+                ..
+            } => {
+                self.replay(*yields);
+                crate::compiler::notes::mark(&format!("check {} kept", check.id));
+                cost::checked(false, ns, printed);
+                if let Some(store) = self.store {
                     store.row(Row {
                         check: check.id,
                         ordinal,
@@ -1630,35 +2018,51 @@ impl<'s> Checks<'s> {
                         whole_plan,
                         world,
                     });
-                    return Ok(());
                 }
-                Some(id) => moved = id,
+                return Ok(());
             }
-        }
+            Exec::Ran(ran) => *ran,
+        };
+        let Ran {
+            moved,
+            verdict,
+            said,
+            findings,
+            late,
+            examined,
+            kept,
+            judged,
+            ops,
+            asked,
+            ran_ms,
+            ns,
+            printed,
+            ..
+        } = ran;
+        let store = self.store;
         self.ran += 1;
-        let started = std::time::Instant::now();
-        let tap = store.map(|_| crate::compiler::notes::tap());
+        let lines: Vec<String> = said
+            .iter()
+            .filter_map(|l| match l {
+                crate::compiler::notes::Line::Note(l) => Some(l.clone()),
+                crate::compiler::notes::Line::Err(_) => None,
+            })
+            .collect();
+        crate::compiler::notes::replay(said);
+        let verdict = verdict.unwrap_or_else(|p| std::panic::resume_unwind(p));
         let (findings_at, late_at) = (self.findings.len(), self.late.len());
         let examined_at = self.examined.len();
-        let mut sink = Sink {
-            proving: &mut self.proving,
-            findings: &mut self.findings,
-            late: &mut self.late,
-            examined: &mut self.examined,
-            kept: Vec::new(),
-            record: store.map(|_| (&reads.asked, Vec::new())),
-            file_prints: store.map(|_| &mut self.file_prints),
-            before: None,
-            judged: Vec::new(),
+        self.findings.extend(findings);
+        self.late.extend(late);
+        self.examined.extend(examined);
+        // The files are moved into the tree where no trace keeps them.
+        let ops = if store.is_some() {
+            self.apply(&ops);
+            ops
+        } else {
+            self.apply_owned(ops);
+            Vec::new()
         };
-        let verdict = (check.run)(&reads, &mut sink);
-        let lines = tap.map(crate::compiler::notes::Tap::take);
-        let kept = std::mem::take(&mut sink.kept);
-        let judged = std::mem::take(&mut sink.judged);
-        let ops = sink.record.take().map(|(_, ops)| ops);
-        drop(sink);
-        let asked = reads.asked.take();
-        drop(reads);
         for (code, n) in &judged {
             self.craft.judged(*code, *n);
         }
@@ -1672,10 +2076,10 @@ impl<'s> Checks<'s> {
             if verdict.is_ok() {
                 // Only a pass is kept (spec-0151 §10.6).
                 let yields = Yield {
-                    lines: lines.unwrap_or_default(),
+                    lines,
                     findings: self.findings[findings_at..].to_vec(),
                     late: self.late[late_at..].to_vec(),
-                    files: ops.unwrap_or_default(),
+                    files: ops,
                     kept: kept
                         .iter()
                         .map(|(id, v)| KeptRecord {
@@ -1722,15 +2126,49 @@ impl<'s> Checks<'s> {
         for code in raised {
             hold_to_listed(check, code);
         }
-        spent(true);
+        cost::checked(true, ns, printed);
         // The phase log's per-check time (`DELVEC_PHASE_TIMING`); nothing
         // otherwise.
-        crate::compiler::notes::mark(&format!(
-            "check {} ran in {} ms",
-            check.id,
-            started.elapsed().as_millis()
-        ));
+        crate::compiler::notes::mark(&format!("check {} ran in {ran_ms} ms", check.id));
         verdict
+    }
+
+    /// [`Checks::apply`], the bytes moved into the tree.
+    fn apply_owned(&mut self, ops: Vec<FileOp>) {
+        for op in ops {
+            match op {
+                FileOp::Put(path, bytes) => {
+                    if self.store.is_some() {
+                        self.file_prints
+                            .insert(path.clone(), fingerprint::of_bytes(&bytes));
+                    }
+                    self.proving.insert(path, bytes);
+                }
+                FileOp::Remove(path) => {
+                    self.file_prints.remove(&path);
+                    self.proving.remove(&path);
+                }
+            }
+        }
+    }
+
+    /// Apply a check's changes to the proving tree, in order.
+    fn apply(&mut self, ops: &[FileOp]) {
+        for op in ops {
+            match op {
+                FileOp::Put(path, bytes) => {
+                    if self.store.is_some() {
+                        self.file_prints
+                            .insert(path.clone(), fingerprint::of_bytes(bytes));
+                    }
+                    self.proving.insert(path.clone(), bytes.clone());
+                }
+                FileOp::Remove(path) => {
+                    self.file_prints.remove(path);
+                    self.proving.remove(path);
+                }
+            }
+        }
     }
 
     /// **The outcome of one check, computed from the kinds of what it raised**
@@ -1837,26 +2275,14 @@ impl<'s> Checks<'s> {
         self.findings.extend(y.findings);
         self.late.extend(y.late);
         self.examined.extend(y.examined);
-        for op in y.files {
-            match op {
-                FileOp::Put(path, bytes) => {
-                    self.file_prints
-                        .insert(path.clone(), fingerprint::of_bytes(&bytes));
-                    self.proving.insert(path, bytes);
-                }
-                FileOp::Remove(path) => {
-                    self.file_prints.remove(&path);
-                    self.proving.remove(&path);
-                }
-            }
-        }
+        self.apply_owned(y.files);
         for k in y.kept {
             self.kept.insert(
                 leak_id(&k.id),
                 KeptValue {
                     print: k.print,
                     encoded: Some(k.encoded),
-                    value: OnceCell::new(),
+                    value: OnceLock::new(),
                 },
             );
         }
@@ -2474,25 +2900,174 @@ mod tests {
     #[test]
     #[should_panic(expected = "changed a file of the player tree")]
     fn a_whole_pass_that_changes_a_player_file_is_stopped() {
-        let mut proving = BuildOutput::new();
-        let mut findings = Vec::new();
-        let mut late = Vec::new();
-        let mut examined = Vec::new();
-        let mut sink = Sink {
-            proving: &mut proving,
-            findings: &mut findings,
-            late: &mut late,
-            examined: &mut examined,
-            kept: Vec::new(),
-            record: None,
-            file_prints: None,
-            before: None,
-            judged: Vec::new(),
-        };
+        let proving = BuildOutput::new();
+        let mut sink = Sink::over(&proving, None, None);
         let mut player = BuildOutput::new();
         player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());
         sink.whole(&player, |t| {
             t.insert("datapack/f.mcfunction".to_string(), b"say b\n".to_vec());
         });
+    }
+
+    // ---- groups (spec-0152 §7) ----
+
+    fn has_doubled(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        let had = r.has_kept(DOUBLED);
+        s.put_json("validation/had.json", &serde_json::json!({ "had": had }));
+        Ok(())
+    }
+    fn reads_the_tree(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        let n = s.proving().len() + usize::try_from(*r.get(N)).unwrap_or(0);
+        s.line(format!("group-test tree {n}"));
+        Ok(())
+    }
+    fn alone(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        let n = *r.get(N);
+        s.line(format!("group-test alone {n}"));
+        s.put_json("validation/alone.json", &serde_json::json!({ "n": n }));
+        s.keep(ALONE, n + 1);
+        Ok(())
+    }
+    const ALONE: FactId<u32> = FactId::new("alone");
+    static HAS: Check = Check {
+        id: "has",
+        codes: &[],
+        run: has_doubled,
+    };
+    static TREE: Check = Check {
+        id: "tree",
+        codes: &[],
+        run: reads_the_tree,
+    };
+    static ALONE_CHECK: Check = Check {
+        id: "alone",
+        codes: &[],
+        run: alone,
+    };
+    static GROUPED: &[&Check] = &[&TREE, &ONE, &ALONE_CHECK, &TWO, &HAS, &STRAY];
+
+    /// The message a stopped run panicked with.
+    fn stopped(f: impl FnOnce() + std::panic::UnwindSafe) -> String {
+        let p = std::panic::catch_unwind(f).expect_err("the group is stopped");
+        p.downcast_ref::<String>()
+            .cloned()
+            .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_string()))
+            .unwrap_or_default()
+    }
+
+    /// **A member that reads its group-mate's yield is stopped**, naming
+    /// both, at one thread and at eight: a kept value read through
+    /// [`Reads::kept`], a kept value asked after through [`Reads::has_kept`],
+    /// and the proving tree a mate before it writes.
+    #[test]
+    fn a_member_that_reads_a_group_mates_yield_is_stopped_at_every_thread_count() {
+        let planted: [(&[&'static Check], &str); 3] = [
+            (
+                &[&ONE, &TWO],
+                "the check `two` read `doubled`, which its group-mate `one` yields",
+            ),
+            (
+                &[&ONE, &HAS],
+                "the check `has` read `doubled`, which its group-mate `one` yields",
+            ),
+            (&[&ALONE_CHECK, &HAS], ""),
+        ];
+        let mut stops = 0;
+        for n in [1usize, 8] {
+            for (members, want) in planted {
+                let run = || {
+                    crate::par::with_threads(n, || {
+                        let mut bench = Checks::new(Mode::Proven, GROUPED);
+                        bench.run_group(members, || Reads::new().with(N, &4))
+                    })
+                };
+                if want.is_empty() {
+                    // `alone` keeps no value `has` asks for, and writes a file
+                    // `has` does not read: the group stands.
+                    run().expect("a group whose members read nothing of each other");
+                    continue;
+                }
+                let msg = stopped(|| {
+                    let _ = run();
+                });
+                assert!(msg.contains(want), "at {n} thread(s): {msg}");
+                stops += 1;
+            }
+            // The proving tree a mate before it writes.
+            let msg = stopped(|| {
+                let _ = crate::par::with_threads(n, || {
+                    let mut bench = Checks::new(Mode::Proven, AFTER);
+                    bench.run_group(&[&ALONE_CHECK, &TREE_AFTER], || Reads::new().with(N, &4))
+                });
+            });
+            assert!(
+                msg.contains("the check `tree-after` read `proving-tree`, which its group-mate `alone` yields"),
+                "at {n} thread(s): {msg}"
+            );
+            stops += 1;
+        }
+        eprintln!("group-mate binding: {stops} planted read(s) stopped over 2 thread count(s)");
+        assert_eq!(stops, 6);
+    }
+    static AFTER: &[&Check] = &[&ALONE_CHECK, &TREE_AFTER];
+    static TREE_AFTER: Check = Check {
+        id: "tree-after",
+        codes: &[],
+        run: reads_the_tree,
+    };
+
+    /// **A group writes what its order writes** (spec-0152 §7): a group run
+    /// at one thread and at eight leaves the proving tree, the findings, the
+    /// kept values and the lines that running its members one after another
+    /// leaves; a member reading the tree as it stood before the group is
+    /// first, so it reads what it would in order.
+    #[test]
+    fn a_group_writes_what_its_order_writes() {
+        let reads = || Reads::new().with(N, &41);
+        let in_order = || {
+            let ((tree, findings, kept), said) = crate::compiler::notes::capture(|| {
+                let mut bench = Checks::new(Mode::Proven, GROUPED);
+                bench.run(&TREE, reads()).unwrap();
+                bench.run(&ONE, reads()).unwrap();
+                bench.run(&ALONE_CHECK, reads()).unwrap();
+                let kept = bench.kept.keys().copied().collect::<Vec<_>>();
+                let (tree, findings) = bench.close();
+                (tree, findings.len(), kept)
+            });
+            (tree, findings, kept, said)
+        };
+        let want = in_order();
+        let mut bound = 0;
+        for n in [1usize, 8] {
+            let got = crate::par::with_threads(n, || {
+                let ((tree, findings, kept), said) = crate::compiler::notes::capture(|| {
+                    let mut bench = Checks::new(Mode::Proven, GROUPED);
+                    bench
+                        .run_group(&[&TREE, &ONE, &ALONE_CHECK], reads)
+                        .unwrap();
+                    let kept = bench.kept.keys().copied().collect::<Vec<_>>();
+                    assert_eq!(bench.groups, (1, 3, 3));
+                    let (tree, findings) = bench.close();
+                    (tree, findings.len(), kept)
+                });
+                (tree, findings, kept, said)
+            });
+            let mine = |l: &Vec<crate::compiler::notes::Line>| -> Vec<String> {
+                l.iter()
+                    .filter_map(|l| match l {
+                        crate::compiler::notes::Line::Note(l) => Some(l.clone()),
+                        crate::compiler::notes::Line::Err(_) => None,
+                    })
+                    .collect()
+            };
+            assert_eq!(got.0, want.0, "the proving tree at {n} thread(s)");
+            assert_eq!(got.1, want.1);
+            assert_eq!(got.2, want.2, "the kept values at {n} thread(s)");
+            assert_eq!(mine(&got.3), mine(&want.3), "the lines at {n} thread(s)");
+            assert_eq!(mine(&got.3).len(), 2, "{:?}", got.3);
+            bound += got.0.len();
+        }
+        eprintln!("group-order binding: {bound} proving file(s) compared over 2 thread count(s)");
+        assert!(bound > 0);
     }
 }

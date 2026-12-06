@@ -38,14 +38,14 @@ pub fn check_checkpoints(plan: &Plan, world: &World) -> Result<(), Failure> {
             let configs = configs.get_or_insert_with(|| trigger_root_configs(plan, world));
             if let Some(root) = trigger_root_step(plan, world, configs, trigger) {
                 fire_step = fire_step.max(root.step);
-                eprintln!(
+                crate::compiler::notes::err(format!(
                     "DW0315: checkpoint `{}` is set by `{trigger}`, which the party can first \
                      reach {} (root step {}, over {} configuration(s))",
                     c.anchor,
                     root.when,
                     root.step,
                     configs.len()
-                );
+                ));
             }
         }
         cps.push(RestSeat {

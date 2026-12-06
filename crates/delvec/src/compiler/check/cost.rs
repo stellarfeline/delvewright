@@ -34,9 +34,44 @@ pub const EMISSION_START: &str = "datapack emission + guidance: start";
 /// The mark emission ends at.
 pub const EMISSION_END: &str = "emit: done";
 
+thread_local! {
+    /// The fingerprints taken on this thread, in nanoseconds: a check's own,
+    /// where checks run beside each other.
+    static PRINT_NS_HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// A fingerprint that took `ns`.
 pub fn fingerprinted(ns: u64) {
     PRINT_NS.fetch_add(ns, Ordering::Relaxed);
+    PRINT_NS_HERE.with(|h| h.set(h.get().saturating_add(ns)));
+}
+
+/// The fingerprints taken on this thread so far, in nanoseconds.
+pub fn fingerprints_here() -> u64 {
+    PRINT_NS_HERE.with(std::cell::Cell::get)
+}
+
+/// **Checks that ran side by side** (spec-0152 §7): their bench times sum to
+/// `members_ns`, `printed_ns` of it fingerprints, over a wall of `wall_ns`.
+/// What the sum holds beyond the wall is taken back from the checks' and the
+/// fingerprints' shares in proportion, so the four parts stay a partition of
+/// the wall.
+pub fn overlapped(members_ns: u64, printed_ns: u64, wall_ns: u64) {
+    let over = members_ns.saturating_sub(wall_ns);
+    if over == 0 || members_ns == 0 {
+        return;
+    }
+    let printed = printed_ns.min(members_ns);
+    let from_prints =
+        u64::try_from(u128::from(over) * u128::from(printed) / u128::from(members_ns))
+            .unwrap_or(u64::MAX);
+    let from_checks = over - from_prints;
+    let _ = PRINT_NS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+        Some(v.saturating_sub(from_prints))
+    });
+    let _ = CHECK_NS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+        Some(v.saturating_sub(from_checks))
+    });
 }
 
 /// The fingerprints taken so far, in nanoseconds.

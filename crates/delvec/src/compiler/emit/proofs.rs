@@ -58,7 +58,7 @@ pub(super) fn prove_assemblies(
     crate::note!("{}", binding.cost_line());
     if let Some((first, rest)) = findings.split_first() {
         for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
+            crate::compiler::notes::err(format!("{} [error] build: {}", extra.code, extra.message));
         }
         return Err(BuildFailure::Diagnostic {
             code: first.code,
@@ -91,7 +91,7 @@ pub(super) fn prove_watchers(
     crate::note!("{}", binding.line());
     if let Some((first, rest)) = findings.split_first() {
         for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
+            crate::compiler::notes::err(format!("{} [error] build: {}", extra.code, extra.message));
         }
         return Err(BuildFailure::Diagnostic {
             code: first.code,
@@ -144,10 +144,11 @@ pub(super) fn prove_blockout(
     if let Some(surround) = &plan.surround {
         crate::note!("{}", surround.binding.line());
         if surround.binding.floor_cells == 0 {
-            eprintln!(
+            crate::compiler::notes::err(
                 "surround binding 0: the horizon built terrain but no standable gap-floor \
                  cell, so the un-climbability proof flooded from nowhere and its green means \
                  nothing. A surround with no floor is a wall around a hole."
+                    .to_string(),
             );
         }
     }
@@ -170,7 +171,7 @@ pub(super) fn prove_blockout(
             for (c, _) in &refusals {
                 *per_code.entry(c.to_string()).or_default() += 1;
             }
-            eprintln!(
+            crate::compiler::notes::err(format!(
                 "blockout battery: {} refusal(s) — {}; the build stops at the first.",
                 refusals.len(),
                 per_code
@@ -178,20 +179,20 @@ pub(super) fn prove_blockout(
                     .map(|(c, n)| format!("{c} ×{n}"))
                     .collect::<Vec<_>>()
                     .join(", ")
-            );
+            ));
             // The same cap `BuildFailure::Validation` prints under, and for
             // the same reason: the set is what a reader needs, the whole
             // list is what a terminal loses. The count above is never
             // capped, so the cap cannot hide how much was found.
             const LISTED: usize = 20;
             for (c, d) in rest.iter().take(LISTED) {
-                eprintln!("{c} [error] {}: {}", d.path, d.message);
+                crate::compiler::notes::err(format!("{c} [error] {}: {}", d.path, d.message));
             }
             if rest.len() > LISTED {
-                eprintln!(
+                crate::compiler::notes::err(format!(
                     "  … and {} further refusal(s), not listed",
                     rest.len() - LISTED
-                );
+                ));
             }
             return Err(BuildFailure::Diagnostic {
                 code: *code,

@@ -47,7 +47,8 @@ Two properties are named there and used below. A build system is **minimal** "if
 - **[authored]** Only a pass is kept. A refusal is always raised by a check that ran in this build, so an edit that should turn a proof red and meets a wrongly kept pass shows as a missing refusal, which a test can demand.
 - **[authored]** Every read set starts coarse and is narrowed only where a measurement shows its cost. A read set that is too large costs time; one that is too small is rule 3's defect.
 - **[authored]** No library is adopted. salsa keeps its memo inside one long-lived process, and the engine is a command that starts and ends; the persisted form the engine needs is the Rust compiler's, which is described and not packaged. The algorithm is implemented from the descriptions cited.
-- **Not taken.** A store shared between machines (the "cloud" of *à la carte* §4.2.3): one creator, one machine. A scheduler that runs checks side by side: the order checks run in is the order their findings print in, and it stays fixed.
+- **[authored]** Checks handed one set of facts run side by side, and their yields are folded in registry order (spec-0152 §7): the order checks are folded in is the order their findings print in, and it stays fixed. Each member reads the kept values and the proving tree as they stood before its group; a member that reads what a member before it yields is not of its group, and the build stops naming both.
+- **Not taken.** A store shared between machines (the "cloud" of *à la carte* §4.2.3): one creator, one machine.
 
 ## Unsupported, and named as such
 

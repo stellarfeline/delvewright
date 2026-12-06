@@ -2239,6 +2239,10 @@ pub(in crate::compiler::nav) struct GraphMemo {
     leaf_cells: BTreeMap<[i32; 3], u16>,
     /// Every closure taken over this graph, with the roots it was taken from.
     closures: Mutex<Vec<Closure>>,
+    /// Held while a closure over this graph is looked for and taken: checks
+    /// run side by side (spec-0152 §7) that ask for one closure take it once,
+    /// the later finding the earlier's.
+    taking: Mutex<()>,
     /// Per window cell, what the world's queries read that the snapshot's
     /// code does not carry ([`Raw`]).
     extra: Raw,
@@ -2801,6 +2805,7 @@ impl World {
             premise_cells,
             leaf_cells,
             closures: Mutex::new(Vec::new()),
+            taking: Mutex::new(()),
         });
         // The latest graph is the next one's lineage: configurations are asked
         // about in story order, and the one before differs least.
@@ -4318,6 +4323,10 @@ impl World {
             .copied()
             .filter(|r| self.rest_kind(*r).is_some())
             .collect();
+        let _taking = memo
+            .taking
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // A closure this graph already took is this one when every root lies
         // in it and, over its own edges, the roots reach every root it was
         // taken from: then each closure holds the other.
