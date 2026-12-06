@@ -338,13 +338,8 @@ mod tests {
                 Line::Note("notes-capture last".to_string()),
             ]
         );
-        let h = hold();
-        replay(lines);
-        let held: Vec<String> = h
-            .take()
-            .into_iter()
-            .filter(|l| l.starts_with("notes-capture "))
-            .collect();
-        assert_eq!(held.len(), 5, "{held:?}");
+        // Replayed inside a capture of its own, it is said again as it was.
+        let ((), again) = capture(|| replay(lines.clone()));
+        assert_eq!(again, lines);
     }
 }

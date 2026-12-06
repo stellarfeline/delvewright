@@ -2981,41 +2981,48 @@ mod tests {
     /// first, so it reads what it would in order.
     #[test]
     fn a_group_writes_what_its_order_writes() {
-        let reads = || Reads::new().with(N, &4);
+        let reads = || Reads::new().with(N, &41);
         let in_order = || {
-            let h = crate::compiler::notes::hold();
-            let mut bench = Checks::new(Mode::Proven, GROUPED);
-            bench.run(&TREE, reads()).unwrap();
-            bench.run(&ONE, reads()).unwrap();
-            bench.run(&ALONE_CHECK, reads()).unwrap();
-            let kept = bench.kept.keys().copied().collect::<Vec<_>>();
-            let (tree, findings) = bench.close();
-            (tree, findings.len(), kept, h.take())
+            let ((tree, findings, kept), said) = crate::compiler::notes::capture(|| {
+                let mut bench = Checks::new(Mode::Proven, GROUPED);
+                bench.run(&TREE, reads()).unwrap();
+                bench.run(&ONE, reads()).unwrap();
+                bench.run(&ALONE_CHECK, reads()).unwrap();
+                let kept = bench.kept.keys().copied().collect::<Vec<_>>();
+                let (tree, findings) = bench.close();
+                (tree, findings.len(), kept)
+            });
+            (tree, findings, kept, said)
         };
         let want = in_order();
         let mut bound = 0;
         for n in [1usize, 8] {
             let got = crate::par::with_threads(n, || {
-                let h = crate::compiler::notes::hold();
-                let mut bench = Checks::new(Mode::Proven, GROUPED);
-                bench
-                    .run_group(&[&TREE, &ONE, &ALONE_CHECK], reads)
-                    .unwrap();
-                let kept = bench.kept.keys().copied().collect::<Vec<_>>();
-                assert_eq!(bench.groups, (1, 3, 3));
-                let (tree, findings) = bench.close();
-                (tree, findings.len(), kept, h.take())
+                let ((tree, findings, kept), said) = crate::compiler::notes::capture(|| {
+                    let mut bench = Checks::new(Mode::Proven, GROUPED);
+                    bench
+                        .run_group(&[&TREE, &ONE, &ALONE_CHECK], reads)
+                        .unwrap();
+                    let kept = bench.kept.keys().copied().collect::<Vec<_>>();
+                    assert_eq!(bench.groups, (1, 3, 3));
+                    let (tree, findings) = bench.close();
+                    (tree, findings.len(), kept)
+                });
+                (tree, findings, kept, said)
             });
-            let mine = |l: &Vec<String>| -> Vec<String> {
+            let mine = |l: &Vec<crate::compiler::notes::Line>| -> Vec<String> {
                 l.iter()
-                    .filter(|l| l.starts_with("group-test "))
-                    .cloned()
+                    .filter_map(|l| match l {
+                        crate::compiler::notes::Line::Note(l) => Some(l.clone()),
+                        crate::compiler::notes::Line::Err(_) => None,
+                    })
                     .collect()
             };
             assert_eq!(got.0, want.0, "the proving tree at {n} thread(s)");
             assert_eq!(got.1, want.1);
             assert_eq!(got.2, want.2, "the kept values at {n} thread(s)");
             assert_eq!(mine(&got.3), mine(&want.3), "the lines at {n} thread(s)");
+            assert_eq!(mine(&got.3).len(), 2, "{:?}", got.3);
             bound += got.0.len();
         }
         eprintln!("group-order binding: {bound} proving file(s) compared over 2 thread count(s)");
