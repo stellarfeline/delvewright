@@ -200,7 +200,7 @@ pub fn populations_of(
     out: &BuildOutput,
     declared: &Populations,
 ) -> (Populations, Vec<(String, String)>) {
-    let reads = PackRead::all(out, declared);
+    let reads = PackRead::of_every_pack(out, declared);
     confirm(&reads.iter().collect::<Vec<_>>(), declared)
 }
 
@@ -969,7 +969,7 @@ impl Line<'_> {
 
     /// The `if score <h> <o> matches ..<n>` guard before the line's first
     /// `run`, as `(h, o, n)`.
-    fn guard(&self) -> Option<(String, String, i64)> {
+    fn counted_guard(&self) -> Option<(String, String, i64)> {
         let (h, o, range) = self.read?.guard.as_ref()?;
         let n = range.strip_prefix("..")?.parse::<i64>().ok()?;
         Some((h.clone(), o.clone(), n))
@@ -991,12 +991,12 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line<'_>>>) -> BTreeMap<String, u
             continue;
         };
         // The guard: `if score <h> <o> matches ..<n>`, the same on every self call.
-        let Some((h, o, n)) = body[first_call].guard() else {
+        let Some((h, o, n)) = body[first_call].counted_guard() else {
             continue;
         };
         if self_calls
             .iter()
-            .any(|&i| body[i].guard() != Some((h.clone(), o.clone(), n)))
+            .any(|&i| body[i].counted_guard() != Some((h.clone(), o.clone(), n)))
         {
             continue;
         }
@@ -1309,7 +1309,7 @@ pub fn roots(out: &BuildOutput) -> BTreeSet<String> {
 }
 
 /// The paths of `out` that belong to the pack rooted at `root`, in order.
-fn pack_files<'a>(
+fn functions_of_pack<'a>(
     out: &'a BuildOutput,
     root: &'a str,
 ) -> impl Iterator<Item = (&'a String, &'a Vec<u8>)> {
@@ -1327,7 +1327,7 @@ impl PackRead {
     pub fn of(out: &BuildOutput, root: &str, declared: &Populations) -> PackRead {
         let started = std::time::Instant::now();
         let declared = engine_tags(declared);
-        let r = read1(pack_files(out, root), &declared);
+        let r = read1(functions_of_pack(out, root), &declared);
         let lines: usize = r.files.iter().map(|(_, _, l, _)| l.len()).sum();
         let files = r.files.len();
         let objectives = r.objectives;
@@ -1367,7 +1367,7 @@ impl PackRead {
     }
 
     /// Every pack of `out`, each read once, in the order of their roots.
-    pub fn all(out: &BuildOutput, declared: &Populations) -> Vec<PackRead> {
+    pub fn of_every_pack(out: &BuildOutput, declared: &Populations) -> Vec<PackRead> {
         roots(out)
             .iter()
             .map(|root| PackRead::of(out, root, declared))
@@ -1480,9 +1480,9 @@ fn confirm(reads: &[&PackRead], declared: &Populations) -> (Populations, Vec<(St
 /// by the populations `declared` states that every pack keeps.
 pub fn measure_reads(reads: &[&PackRead], declared: &Populations) -> ChainLedger {
     let (pops, unconfirmed) = confirm(reads, declared);
-    let mut l = composed(reads, PARTY, &pops, unconfirmed.clone());
-    l.solo_longest =
-        longest(&composed(reads, 1, &pops, unconfirmed).chains).map(|(f, n)| (f.to_string(), n));
+    let mut l = compose_ledger(reads, PARTY, &pops, unconfirmed.clone());
+    l.solo_longest = longest(&compose_ledger(reads, 1, &pops, unconfirmed).chains)
+        .map(|(f, n)| (f.to_string(), n));
     l
 }
 
@@ -1497,21 +1497,21 @@ pub fn measure(out: &BuildOutput) -> ChainLedger {
 /// [`measure`] at a party of `party` players.
 pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
     let declared = ledger_declared(out);
-    let reads = PackRead::all(out, &declared);
+    let reads = PackRead::of_every_pack(out, &declared);
     let reads: Vec<&PackRead> = reads.iter().collect();
     let (pops, unconfirmed) = confirm(&reads, &declared);
-    composed(&reads, party, &pops, unconfirmed)
+    compose_ledger(&reads, party, &pops, unconfirmed)
 }
 
 /// [`measure`] over the populations `declared` states, rather than the ledger
 /// a tree carries: the measure of the player tree, which carries none.
 pub fn measure_with(out: &BuildOutput, declared: &Populations) -> ChainLedger {
-    let reads = PackRead::all(out, declared);
+    let reads = PackRead::of_every_pack(out, declared);
     measure_reads(&reads.iter().collect::<Vec<_>>(), declared)
 }
 
 /// The packs `reads` composed into one measure at a party of `party`.
-fn composed(
+fn compose_ledger(
     reads: &[&PackRead],
     party: u64,
     pops: &Populations,
@@ -1713,11 +1713,11 @@ pub fn declare_over(out: &mut BuildOutput, declared: &Populations) -> Vec<PackRe
 
 /// [`declare_over`], with the quota it declared.
 fn declare_reads(out: &mut BuildOutput, declared: &Populations) -> (Vec<PackRead>, Option<u64>) {
-    let mut reads = PackRead::all(out, declared);
+    let mut reads = PackRead::of_every_pack(out, declared);
     let need_of = |reads: &[PackRead]| {
         let refs: Vec<&PackRead> = reads.iter().collect();
         let (pops, unconfirmed) = confirm(&refs, declared);
-        composed(&refs, PARTY, &pops, unconfirmed).need()
+        compose_ledger(&refs, PARTY, &pops, unconfirmed).need()
     };
     let mut need = need_of(&reads);
     if need <= MAX_COMMAND_SEQUENCE_LENGTH || need > RULE_MAX {
@@ -1765,7 +1765,7 @@ pub fn declare_packtest(out: &mut BuildOutput, ns: &str) -> Option<u64> {
         return None;
     }
     let declared = ledger_declared(out);
-    let (mut read, others) = split_read(PackRead::all(out, &declared), PACKTEST_PACK);
+    let (mut read, others) = split_read(PackRead::of_every_pack(out, &declared), PACKTEST_PACK);
     state_quota(
         &others.iter().collect::<Vec<_>>(),
         &mut read,
@@ -1800,7 +1800,7 @@ pub fn declare_trial_pack(
     quota_fn: &str,
 ) -> Option<u64> {
     let declared = ledger_declared(out);
-    let (mut read, others) = split_read(PackRead::all(out, &declared), root);
+    let (mut read, others) = split_read(PackRead::of_every_pack(out, &declared), root);
     state_quota(
         &others.iter().collect::<Vec<_>>(),
         &mut read,
@@ -1835,7 +1835,7 @@ pub fn state_quota(
     let measured = |read: &Option<PackRead>| {
         let refs: Vec<&PackRead> = others.iter().copied().chain(read.as_ref()).collect();
         let (pops, unconfirmed) = confirm(&refs, declared);
-        composed(&refs, PARTY, &pops, unconfirmed)
+        compose_ledger(&refs, PARTY, &pops, unconfirmed)
     };
     let reread = |read: &mut Option<PackRead>, out: &BuildOutput, path: &str| match read {
         Some(r) => r.reread(out, path),
@@ -2785,7 +2785,7 @@ mod tests {
                 .starts_with(b"gamerule max_command_sequence_length"),
             "the declaration was written"
         );
-        assert_eq!(reads, PackRead::all(&out, &declared));
+        assert_eq!(reads, PackRead::of_every_pack(&out, &declared));
         assert_eq!(
             measure_reads(&reads.iter().collect::<Vec<_>>(), &declared),
             measure_with(&out, &declared),
@@ -2808,7 +2808,7 @@ mod tests {
             "trials/a/data/minecraft/tags/function/load.json".to_string(),
             br#"{"values": ["dwt:a/load"]}"#.to_vec(),
         );
-        let (mut read, others) = split_read(PackRead::all(&tree, &declared), "trials/a/");
+        let (mut read, others) = split_read(PackRead::of_every_pack(&tree, &declared), "trials/a/");
         let mut files: BuildOutput = tree
             .iter()
             .filter(|(k, _)| k.starts_with("trials/a/"))
@@ -2849,8 +2849,9 @@ mod tests {
             )])
         };
         let none = Populations::new();
-        let print =
-            |out: &BuildOutput| crate::compiler::check::fingerprint::of(&PackRead::all(out, &none));
+        let print = |out: &BuildOutput| {
+            crate::compiler::check::fingerprint::of(&PackRead::of_every_pack(out, &none))
+        };
         let before = said("What is this place?", "@a");
         assert_eq!(
             print(&before),
