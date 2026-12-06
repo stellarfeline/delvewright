@@ -436,6 +436,7 @@ pub(super) fn emit_player(
         );
         Some((sha1, overrides))
     };
+    crate::compiler::notes::mark("player tree written");
     Ok(Emitted {
         functions,
         ledger,
