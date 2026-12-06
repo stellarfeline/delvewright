@@ -20,9 +20,9 @@
 //! The store never enters the build tree, and a build's bytes depend on its
 //! inputs alone.
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use delvewright_dsl::Diagnostic;
 use sha2::{Digest, Sha256};
@@ -166,13 +166,13 @@ pub struct Store {
     dir: PathBuf,
     engine: Print,
     cold: bool,
-    loaded: RefCell<BTreeMap<String, Vec<Trace>>>,
-    demands_loaded: RefCell<BTreeMap<String, Vec<DemandTrace>>>,
-    stored_loaded: RefCell<BTreeMap<String, Vec<StoredTrace>>>,
-    rows: RefCell<Vec<Row>>,
-    stored_rows: RefCell<Vec<StoredRow>>,
-    batches: RefCell<(usize, usize)>,
-    reclaimed: RefCell<bool>,
+    loaded: Mutex<BTreeMap<String, Vec<Trace>>>,
+    demands_loaded: Mutex<BTreeMap<String, Vec<DemandTrace>>>,
+    stored_loaded: Mutex<BTreeMap<String, Vec<StoredTrace>>>,
+    rows: Mutex<Vec<Row>>,
+    stored_rows: Mutex<Vec<StoredRow>>,
+    batches: Mutex<(usize, usize)>,
+    reclaimed: Mutex<bool>,
 }
 
 /// The SHA-256 of the running executable's own bytes (the reach bank's rule).
@@ -192,13 +192,13 @@ impl Store {
             dir,
             engine,
             cold,
-            loaded: RefCell::new(BTreeMap::new()),
-            demands_loaded: RefCell::new(BTreeMap::new()),
-            stored_loaded: RefCell::new(BTreeMap::new()),
-            rows: RefCell::new(Vec::new()),
-            stored_rows: RefCell::new(Vec::new()),
-            batches: RefCell::new((0, 0)),
-            reclaimed: RefCell::new(false),
+            loaded: Mutex::new(BTreeMap::new()),
+            demands_loaded: Mutex::new(BTreeMap::new()),
+            stored_loaded: Mutex::new(BTreeMap::new()),
+            rows: Mutex::new(Vec::new()),
+            stored_rows: Mutex::new(Vec::new()),
+            batches: Mutex::new((0, 0)),
+            reclaimed: Mutex::new(false),
         }
     }
 
@@ -232,7 +232,10 @@ impl Store {
         if self.cold {
             return None;
         }
-        let mut loaded = self.loaded.borrow_mut();
+        let mut loaded = self
+            .loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let traces = loaded.entry(check.to_string()).or_insert_with(|| {
             std::fs::read(self.file("check", check))
                 .ok()
@@ -247,7 +250,10 @@ impl Store {
         if self.cold {
             return Vec::new();
         }
-        let mut loaded = self.demands_loaded.borrow_mut();
+        let mut loaded = self
+            .demands_loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         loaded
             .entry(id.to_string())
             .or_insert_with(|| {
@@ -269,7 +275,10 @@ impl Store {
     }
 
     fn stored_all(&self, id: &str) -> Vec<StoredTrace> {
-        let mut loaded = self.stored_loaded.borrow_mut();
+        let mut loaded = self
+            .stored_loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         loaded
             .entry(id.to_string())
             .or_insert_with(|| {
@@ -292,30 +301,48 @@ impl Store {
         all.insert(0, trace);
         all.truncate(8);
         let bytes = encode_stored(id, &all);
-        self.stored_loaded.borrow_mut().insert(id.to_string(), all);
+        self.stored_loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.to_string(), all);
         self.write(&self.file("stored", id), &bytes);
     }
 
     /// Record what this build did with a stored derivation.
     pub fn stored_row(&self, row: StoredRow) {
-        self.stored_rows.borrow_mut().push(row);
+        self.stored_rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(row);
     }
 
     /// Record one edit batch laid, and whether `build/edit-batch` judges the
     /// world it leaves (spec-0152 §6).
     pub fn batch_laid(&self, world_judged: bool) {
-        let mut b = self.batches.borrow_mut();
+        let mut b = self
+            .batches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         b.0 += 1;
         b.1 += usize::from(world_judged);
     }
 
     /// What this build did with its stored derivations.
     pub fn stored_rows(&self) -> Vec<StoredRow> {
-        self.stored_rows.borrow().clone()
+        self.stored_rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn reclaim_others(&self) {
-        if std::mem::replace(&mut *self.reclaimed.borrow_mut(), true) {
+        if std::mem::replace(
+            &mut *self
+                .reclaimed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            true,
+        ) {
             return;
         }
         let _ = std::fs::create_dir_all(&self.dir);
@@ -343,7 +370,10 @@ impl Store {
     /// Keep the trace of the `ordinal`th run of `check`, which passed.
     pub fn put(&self, check: &str, ordinal: usize, trace: Trace) {
         let bytes = {
-            let mut loaded = self.loaded.borrow_mut();
+            let mut loaded = self
+                .loaded
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let traces = loaded.entry(check.to_string()).or_insert_with(|| {
                 if self.cold {
                     Vec::new()
@@ -385,18 +415,27 @@ impl Store {
         all.insert(0, trace);
         all.truncate(8);
         let bytes = encode_demands(id, &all);
-        self.demands_loaded.borrow_mut().insert(id.to_string(), all);
+        self.demands_loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.to_string(), all);
         self.write(&self.file("demand", id), &bytes);
     }
 
     /// Record one row of the ledger.
     pub fn row(&self, row: Row) {
-        self.rows.borrow_mut().push(row);
+        self.rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(row);
     }
 
     /// The rows this build recorded.
     pub fn rows(&self) -> Vec<Row> {
-        self.rows.borrow().clone()
+        self.rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// How many bytes the store's files take.
@@ -417,7 +456,10 @@ impl Store {
     /// its kind (an edit batch's) runs once an object, so the runs outnumber
     /// the distinct checks the line also states.
     pub fn line(&self) -> String {
-        let rows = self.rows.borrow();
+        let rows = self
+            .rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ran = rows
             .iter()
             .filter(|r| matches!(r.outcome, Outcome::Ran(_)))
@@ -434,9 +476,15 @@ impl Store {
             .map(|r| r.check)
             .collect::<std::collections::BTreeSet<_>>()
             .len();
-        let stored = self.stored_rows.borrow();
+        let stored = self
+            .stored_rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let stored_kept = stored.iter().filter(|r| r.kept).count();
-        let (laid, judged) = *self.batches.borrow();
+        let (laid, judged) = *self
+            .batches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         format!(
             "proofs: {} run(s) of {checks} check(s) — {ran} ran, {kept} kept; {whole} read the \
              whole plan; {world} read a world section, {world_ran} of them ran; {} stored \
@@ -451,7 +499,10 @@ impl Store {
     /// The proof ledger (spec-0151 §10.9): the manifest's SHA-256, the counts,
     /// and a row a check.
     pub fn ledger(&self, manifest_sha256: Option<&str>) -> serde_json::Value {
-        let rows = self.rows.borrow();
+        let rows = self
+            .rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ran = rows
             .iter()
             .filter(|r| matches!(r.outcome, Outcome::Ran(_)))
@@ -466,7 +517,7 @@ impl Store {
             "kept": rows.len() - ran,
             "whole_plan": rows.iter().filter(|r| r.whole_plan).count(),
             "world": rows.iter().filter(|r| r.world).count(),
-            "stored": self.stored_rows.borrow().iter().map(|r| serde_json::json!({
+            "stored": self.stored_rows.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().map(|r| serde_json::json!({
                 "id": r.id,
                 "outcome": if r.kept { "kept" } else { "derived" },
                 "verified": r.verified,

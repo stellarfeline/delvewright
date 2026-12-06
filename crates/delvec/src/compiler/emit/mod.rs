@@ -701,28 +701,48 @@ fn emit_judged(
 
     bench.plan_stage("plan@authored");
     let ep = erased(plan, ec);
-    // Stage-7 edit-script replay (spec-0017): the replay lays each batch, and
-    // the bench judges each as it is laid — what it wrote, and the world it
-    // leaves where a body can stand in that world (spec-0152 §6); each
-    // failure names its batch. `None` for a campaign without an edit script.
+    // Stage-7 edit-script replay (spec-0017): the replay lays every batch,
+    // and the bench judges each over the world it left as it was laid —
+    // what it wrote, and that world where a body can stand in it (spec-0152
+    // §6) — the judgements side by side, one group (§7); each failure names
+    // its batch, and a judgement's refusal comes before a later batch's
+    // failure to lay, as laying and judging in turn gives. `None` for a
+    // campaign without an edit script.
     crate::compiler::notes::mark("edit replay: start");
     let edit_replay: Option<crate::compiler::edit::EditReplay> =
         match crate::compiler::edit::Replay::start(plan, prefabs, structures, &mut pristine) {
             None => None,
             Some(mut r) => {
-                while r.lay_next().map_err(underivable)? {
-                    // The `proofs:` line counts the batches laid and the
-                    // worlds judged (spec-0152 §6).
-                    if let Some(store) = store {
-                        store.batch_laid(judges_world(r.laid()));
+                // Each batch's world as laid; the store's sections are
+                // shared between them (ADR-0037).
+                let mut laid: Vec<(
+                    crate::compiler::assembled::Assembled,
+                    crate::compiler::edit::Laid,
+                )> = Vec::new();
+                let unlaid = loop {
+                    match r.lay_next() {
+                        Ok(true) => {
+                            // The `proofs:` line counts the batches laid and
+                            // the worlds judged (spec-0152 §6).
+                            if let Some(store) = store {
+                                store.batch_laid(judges_world(r.laid()));
+                            }
+                            laid.push((r.world().clone(), r.laid().clone()));
+                            r.close_batch();
+                        }
+                        Ok(false) => break None,
+                        Err(f) => break Some(f),
                     }
-                    bench.run(
-                        &E_EDIT_BATCH,
-                        rd(plan, &ep)
-                            .with(EDIT_WORLD, r.world())
-                            .with(EDIT_LAID, r.laid()),
-                    )?;
-                    r.close_batch();
+                };
+                let batches = vec![&E_EDIT_BATCH; laid.len()];
+                bench.run_members(&batches, |i| {
+                    rd(plan, &ep)
+                        .with(EDIT_WORLD, &laid[i].0)
+                        .with(EDIT_LAID, &laid[i].1)
+                })?;
+                drop(laid);
+                if let Some(f) = unlaid {
+                    return Err(underivable(f));
                 }
                 Some(r.finish())
             }
@@ -1008,15 +1028,19 @@ fn emit_judged(
             .with(POPULATION, &population)
             .with(ASSEMBLED, assembled)
     };
-    bench.run(&E_ASSEMBLIES, pr())?;
-    crate::compiler::notes::mark("blockout battery: start");
-    bench.run(&E_BLOCKOUT, pr())?;
+    // The proofs over the assembled world, side by side (spec-0152 §7).
+    bench.run_group(
+        &[
+            &E_ASSEMBLIES,
+            &E_BLOCKOUT,
+            &E_DECLARATIONS,
+            &E_WATCHERS,
+            &E_FRAME_WORLDS,
+        ],
+        pr,
+    )?;
     crate::compiler::notes::mark("declaration proofs: start");
-    bench.run(&E_DECLARATIONS, pr())?;
-    crate::compiler::notes::mark("watchers: start");
-    bench.run(&E_WATCHERS, pr())?;
-    crate::compiler::notes::mark("frame worlds: start");
-    bench.run(&E_FRAME_WORLDS, pr())?;
+    // It reads the assemblies' binding `build/assemblies` keeps.
     bench.run(&E_LAYOUT, pr())?;
 
     // ---- the world block: the derivations over the assembled world, and
@@ -1049,22 +1073,25 @@ fn emit_judged(
             .with(WAVES, &wd.wave_placements)
             .with(PAYLOADS, &wd.payload_plans)
     };
-    bench.run(&E_SIGNAL, after())?;
     crate::compiler::notes::mark("world proofs: done; held facing: start");
-    bench.run(&E_HELD_FACING, after())?;
-    bench.run(&E_WAVE_SPAWNS, after())?;
     // spec-0110 §5.8: every assembly's `view_range`, derived from the shots
     // that frame it and the place it stands in, raised by its `seen_from`.
     let assembly_ranges =
         crate::compiler::framing::view_ranges(plan, &wd.assembly_reach, &assembly_place_reach);
-    bench.run(
-        &E_SHOT_SUBJECTS,
-        after().with(ASSEMBLY_RANGES, &assembly_ranges),
+    // The world proofs over the routes, side by side (spec-0152 §7).
+    bench.run_group(
+        &[
+            &E_SIGNAL,
+            &E_HELD_FACING,
+            &E_WAVE_SPAWNS,
+            &E_SHOT_SUBJECTS,
+            &E_ACTS_FOUND,
+            &E_PRESS,
+            &E_ATTACHED_LOAD,
+        ],
+        || after().with(ASSEMBLY_RANGES, &assembly_ranges),
     )?;
-    bench.run(&E_ACTS_FOUND, after())?;
-    bench.run(&E_PRESS, after())?;
-    crate::compiler::notes::mark("attached/resting over the load: start");
-    bench.run(&E_ATTACHED_LOAD, after())?;
+    crate::compiler::notes::mark("attached/resting over the load: done");
 
     // Trap flag gating (DSL v0.6): the authored trigger hardware for every
     // gated trap; a trigger the compiler cannot restore (DW0363) is a
@@ -1185,31 +1212,45 @@ fn emit_judged(
             .with(LANGUAGE_FACT, &language_owned)
             .with(CONTAINER_BLOCKS, &container_blocks)
     };
-    bench.run(&E_PLACEMENTS_LEDGER, fin())?;
-    bench.run(&E_ATTACHED_WRITES, fin())?;
-    bench.run(&E_STEALTH_JUDGE, fin())?;
-    bench.run(&E_PACKTEST, fin())?;
-    bench.run(&E_CLICK_AGREEMENT, fin())?;
-    bench.run(&E_CRITICAL_PATH, fin())?;
-    bench.run(&E_RENDER_PLAN, fin())?;
+    // The checks over the emitted tree, side by side (spec-0152 §7): each
+    // group ends before a check that reads the proving tree a check of it
+    // writes, or a value one of it keeps.
+    bench.run_group(
+        &[&E_PLACEMENTS_LEDGER, &E_ATTACHED_WRITES, &E_STEALTH_JUDGE],
+        fin,
+    )?;
+    bench.run_group(
+        &[
+            &E_PACKTEST,
+            &E_CLICK_AGREEMENT,
+            &E_CRITICAL_PATH,
+            &E_RENDER_PLAN,
+        ],
+        fin,
+    )?;
     bench.run(&E_SOLO, fin())?;
     bench.run(&E_HANDBACK, fin())?;
     bench.run(&E_OWN_CELLS, fin())?;
     bench.run(&E_FRESH_BODIES, fin())?;
     bench.run(&E_OWN_GATES, fin())?;
-    bench.run(&E_CONTENT, fin())?;
-    bench.run(&E_CONDITIONS, fin())?;
-    bench.run(&E_POPULATIONS, fin())?;
+    bench.run_group(&[&E_CONTENT, &E_CONDITIONS, &E_POPULATIONS], fin)?;
     bench.run(&E_PACKTEST_QUOTA, fin())?;
-    bench.run(&E_FINISHED_TREE, fin())?;
-    bench.run(&E_SHEETS, fin())?;
-    bench.run(&E_BRANCH_ARTIFACTS, fin())?;
-    bench.run(&E_BRANCH_PATHS, fin())?;
-    bench.run(&E_LEDGERS, fin())?;
-    bench.run(&E_SIGNAL_COVERAGE, fin())?;
+    bench.run_group(
+        &[
+            &E_FINISHED_TREE,
+            &E_SHEETS,
+            &E_BRANCH_ARTIFACTS,
+            &E_BRANCH_PATHS,
+        ],
+        fin,
+    )?;
+    bench.run_group(&[&E_LEDGERS, &E_SIGNAL_COVERAGE], fin)?;
     bench.run(&E_WORLD_WRITES, fin())?;
     bench.run(&E_PLAYS, fin())?;
     bench.run(&E_UNTRANSLATED, fin())?;
+    if mode == Mode::Proven {
+        crate::note!("{}", bench.groups_line());
+    }
 
     // ---- the index of both trees, written last ----
     let look = mode == Mode::Look;

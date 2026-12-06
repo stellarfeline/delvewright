@@ -72,7 +72,7 @@ pub(super) fn derived<T>(r: Result<T, BuildFailure>, fallback: impl FnOnce() -> 
 fn refuse_listing(refusals: &[crate::compiler::failure::Failure]) -> Verdict {
     if let Some((first, rest)) = refusals.split_first() {
         for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
+            crate::compiler::notes::err(format!("{} [error] build: {}", extra.code, extra.message));
         }
         return Err(BuildFailure::Diagnostic {
             code: first.code,
@@ -97,15 +97,23 @@ pub(super) fn prove_world<'f, 'c>(
         return Ok(d);
     }
     let world = w.world;
-    bench.run(&W_GATE_SEAL, base(plan, erased, w))?;
-    bench.run(&W_FLUID, base(plan, erased, w))?;
-    bench.run(&W_SEEPAGE, base(plan, erased, w))?;
-    bench.run(&W_OCEAN_WALK, base(plan, erased, w))?;
-    bench.run(&W_BURIAL, base(plan, erased, w))?;
-    bench.run(&W_VALLEY, base(plan, erased, w))?;
-    bench.run(&W_BOUNDARY, base(plan, erased, w))?;
-    bench.run(&W_BOUND, base(plan, erased, w))?;
-    bench.run(&W_LINK_GATHER, base(plan, erased, w))?;
+    // The groups below are the runs of checks handed one set of facts, cut
+    // where a check reads what one before it keeps (spec-0152 §7).
+    bench.run_group(&[&W_GATE_SEAL, &W_FLUID, &W_SEEPAGE], || {
+        base(plan, erased, w)
+    })?;
+    // Each reads the party's walk `world/sea-seepage` keeps.
+    bench.run_group(
+        &[
+            &W_OCEAN_WALK,
+            &W_BURIAL,
+            &W_VALLEY,
+            &W_BOUNDARY,
+            &W_BOUND,
+            &W_LINK_GATHER,
+        ],
+        || base(plan, erased, w),
+    )?;
 
     // Seat each wave mob on a validated standable cell near its anchor, in
     // room only (DW0312 if the room lacks the footing) — or, for a
@@ -126,15 +134,20 @@ pub(super) fn prove_world<'f, 'c>(
         v
     };
     let wr = || base(plan, erased, w).with(WAVES, &waves);
-    bench.run(&W_FIREWORK, wr())?;
-    bench.run(&W_HOP, wr())?;
-    bench.run(&W_RACE, wr())?;
-    bench.run(&W_MODE, wr())?;
-    bench.run(&W_LIGHTNING, wr())?;
-    bench.run(&W_SCULK, wr())?;
-    bench.run(&W_DOORS, wr())?;
-    bench.run(&W_GRADE, wr())?;
-    bench.run(&W_WIDTH, wr())?;
+    bench.run_group(
+        &[
+            &W_FIREWORK,
+            &W_HOP,
+            &W_RACE,
+            &W_MODE,
+            &W_LIGHTNING,
+            &W_SCULK,
+            &W_DOORS,
+            &W_GRADE,
+            &W_WIDTH,
+        ],
+        wr,
+    )?;
 
     if crate::compiler::nav::needs_world(plan) {
         crate::compiler::notes::mark("moves: start");
@@ -158,20 +171,26 @@ pub(super) fn prove_world<'f, 'c>(
         d.assembly_reach = crate::compiler::framing::assembly_reach(plan, &m, &am);
         let mr = || wr().with(MOVES, &m).with(ACTOR_MOVES, &am);
         crate::compiler::notes::mark("cutscenes: start");
-        bench.run(&W_CUTSCENES, mr())?;
-        bench.run(&W_FRAMING, mr())?;
-        bench.run(&W_LETHAL_SEATS, mr())?;
-        bench.run(&W_DANGER, mr())?;
-        bench.run(&W_BLIND, mr())?;
-        bench.run(&W_LOOP, mr())?;
-        bench.run(&W_JUMPS, mr())?;
-        bench.run(&W_ROUTE, mr())?;
-        bench.run(&W_THRESHOLD, mr())?;
-        bench.run(&W_CHECKPOINTS, mr())?;
-        bench.run(&W_LEAVE, mr())?;
-        bench.run(&W_SEPARATE, mr())?;
-        bench.run(&W_SHUT_WAYS, mr())?;
-        bench.run(&W_STRAND, mr())?;
+        bench.run_group(
+            &[
+                &W_CUTSCENES,
+                &W_FRAMING,
+                &W_LETHAL_SEATS,
+                &W_DANGER,
+                &W_BLIND,
+                &W_LOOP,
+                &W_JUMPS,
+                &W_ROUTE,
+                &W_THRESHOLD,
+                &W_CHECKPOINTS,
+                &W_LEAVE,
+                &W_SEPARATE,
+                &W_SHUT_WAYS,
+                &W_STRAND,
+            ],
+            mr,
+        )?;
+        // It reads the seats, the danger and the blind cells kept above.
         bench.run(&W_LETHAL_GATE, mr())?;
         // spec-0032: the recovery stake's placement table (`DW0525` no route
         // back, `DW0526` no safe footing). Placed after the lethal-volume seat
@@ -190,15 +209,21 @@ pub(super) fn prove_world<'f, 'c>(
             &stake_short,
         )?;
         let sr = || mr().with(STAKE, &stake);
-        bench.run(&W_STEALTH_ZONES, sr())?;
-        bench.run(&W_STEALTH_ONSET, sr())?;
-        bench.run(&W_TRAPS, sr())?;
-        bench.run(&W_PRESS_BODIES, sr())?;
-        bench.run(&W_SHORTCUTS, sr())?;
-        bench.run(&W_AMBUSHES, sr())?;
-        bench.run(&W_TIMED_GATES, sr())?;
-        bench.run(&W_DISARMS, sr())?;
-        bench.run(&W_HAZARD_OBSERVABILITY, sr())?;
+        bench.run_group(
+            &[
+                &W_STEALTH_ZONES,
+                &W_STEALTH_ONSET,
+                &W_TRAPS,
+                &W_PRESS_BODIES,
+                &W_SHORTCUTS,
+                &W_AMBUSHES,
+                &W_TIMED_GATES,
+                &W_DISARMS,
+                &W_HAZARD_OBSERVABILITY,
+            ],
+            sr,
+        )?;
+        // It reads the hazards `world/hazard-observability` keeps.
         bench.run(&W_PACING, sr())?;
         // The critical path's proven routes: a derivation here only where the
         // pulses' stations are read off them for emission; otherwise the
@@ -212,11 +237,17 @@ pub(super) fn prove_world<'f, 'c>(
         };
         let rr = || sr().with(ROUTES_DERIVED, &routes_derived);
         bench.run(&W_ROUTES, rr())?;
-        bench.run(&W_DEATH_PLAN, rr())?;
-        bench.run(&W_DOOR_LEAVES, rr())?;
-        bench.run(&W_REACH_COMPLETION, rr())?;
-        bench.run(&W_REACH_FOOTPRINT, rr())?;
-        bench.run(&W_STAIRS, rr())?;
+        // Each reads the routes or the death plan `world/routes` keeps.
+        bench.run_group(
+            &[
+                &W_DEATH_PLAN,
+                &W_DOOR_LEAVES,
+                &W_REACH_COMPLETION,
+                &W_REACH_FOOTPRINT,
+                &W_STAIRS,
+            ],
+            rr,
+        )?;
         // spec-0102: every pulse's derived range over the standable cells of
         // its place, and its listening stations on the critical path's legs.
         // A box nobody can stand in is a shortfall (`DW1084`).
@@ -244,11 +275,16 @@ pub(super) fn prove_world<'f, 'c>(
     }
     let (m, am) = (&d.moves, &d.actor_moves);
     let lr = || wr().with(MOVES, m).with(ACTOR_MOVES, am);
-    bench.run(&W_CLEARANCE, lr())?;
-    bench.run(&W_TRAVERSAL, lr())?;
-    bench.run(&W_DAYLIGHT, lr())?;
-    bench.run(&W_ENGAGE, lr())?;
-    bench.run(&W_WINNABILITY, lr())?;
+    bench.run_group(
+        &[
+            &W_CLEARANCE,
+            &W_TRAVERSAL,
+            &W_DAYLIGHT,
+            &W_ENGAGE,
+            &W_WINNABILITY,
+        ],
+        lr,
+    )?;
     // spec-0016 §6: resolve and prove each TD lane polyline (DW0386). The
     // proven cells are what `patrol_target` carries, so the squad is only
     // ever sent somewhere it can stand and walk to.
@@ -259,8 +295,9 @@ pub(super) fn prove_world<'f, 'c>(
     )
     .split();
     bench.refuse_short(&W_LANES_SHORT, Reads::of(plan), &lanes_short)?;
-    bench.run(&W_COMBAT_PLAN, lr().with(LANES, &lanes))?;
-    bench.run(&W_RESPAWN_SAFETY, lr().with(LANES, &lanes))?;
+    bench.run_group(&[&W_COMBAT_PLAN, &W_RESPAWN_SAFETY], || {
+        lr().with(LANES, &lanes)
+    })?;
     // spec-0022: resolve every `volley` / `collapse`. Volley coverage by
     // construction (one shot per standable kill-zone cell, or DW0442 naming
     // the cell it cannot reach), and a collapse must leave the critical path
@@ -578,7 +615,7 @@ fn w_ocean_walk(r: &Reads, s: &mut Sink) -> Verdict {
     s.line(sea_walk.line());
     if let Some((first, rest)) = findings.split_first() {
         for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
+            crate::compiler::notes::err(format!("{} [error] build: {}", extra.code, extra.message));
         }
         return Err(BuildFailure::Diagnostic {
             code: crate::compiler::plan::DW_OCEAN_WATERLINE,
@@ -880,7 +917,7 @@ fn w_width(r: &Reads, s: &mut Sink) -> Verdict {
     s.put_json("validation/plot-program.json", &plots.to_json());
     if let Some((first, rest)) = unwalked.split_first() {
         for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
+            crate::compiler::notes::err(format!("{} [error] build: {}", extra.code, extra.message));
         }
         return Err(BuildFailure::Diagnostic {
             code: crate::compiler::plot::DW_PART_NOT_BUILT,
