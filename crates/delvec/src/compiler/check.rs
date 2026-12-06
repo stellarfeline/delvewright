@@ -1758,7 +1758,9 @@ impl<'s> Checks<'s> {
         let on_bench = std::time::Instant::now();
         let exec = self.execute(member, reads);
         let wall = elapsed_ns(on_bench);
-        self.fold_members(&[member], vec![exec], wall)
+        let verdict = self.fold_members(&[member], vec![exec], wall);
+        crate::par::give_back();
+        verdict
     }
 
     /// **Run checks handed the same facts side by side** (spec-0152 §7):
@@ -1820,7 +1822,9 @@ impl<'s> Checks<'s> {
             wall / 1_000_000,
             sum / 1_000_000
         ));
-        self.fold_members(&members, execs, wall)
+        let verdict = self.fold_members(&members, execs, wall);
+        crate::par::give_back();
+        verdict
     }
 
     /// The groups this bench ran side by side, as the build states them.

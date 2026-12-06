@@ -1255,6 +1255,9 @@ fn emit_judged(
     bench.run(&E_UNTRANSLATED, fin())?;
     if mode == Mode::Proven {
         crate::note!("{}", bench.groups_line());
+        if let Some(given) = crate::par::given_back() {
+            crate::compiler::notes::mark(&given);
+        }
     }
 
     // ---- the index of both trees, written last ----

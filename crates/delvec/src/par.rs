@@ -323,6 +323,79 @@ where
     out
 }
 
+/// **Give the allocator's freed memory back to the system** (spec-0152 §7,
+/// §11): the bench calls it after each check and each group it folds.
+///
+/// Workers come and go with every map, and on glibc each allocates from an
+/// arena of its own; what a worker freed stays in its arena, where no other
+/// thread's allocation reuses it, so the checks a group runs side by side
+/// leave their transient memory resident after them. This returns the free pages of every arena to the system. It moves
+/// no value and no byte of output; what it costs is counted
+/// ([`given_back`]). Elsewhere the system allocator returns freed memory
+/// itself, and this does nothing.
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let at = std::time::Instant::now();
+        let was = resident_pages();
+        // SAFETY: `malloc_trim` takes no pointer and only releases free
+        // memory the allocator holds; it is safe to call from any thread.
+        unsafe {
+            libc::malloc_trim(0);
+        }
+        let now = resident_pages();
+        GIVEN.0.fetch_add(1, Ordering::Relaxed);
+        GIVEN.1.fetch_add(
+            u64::try_from(at.elapsed().as_nanos()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
+        GIVEN
+            .2
+            .fetch_add(was.saturating_sub(now), Ordering::Relaxed);
+    }
+}
+
+/// How often [`give_back`] ran, the nanoseconds it took, and the resident
+/// pages it gave back, over the process.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+static GIVEN: (
+    std::sync::atomic::AtomicU64,
+    std::sync::atomic::AtomicU64,
+    std::sync::atomic::AtomicU64,
+) = (
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+);
+
+/// This process's resident pages, as the system counts them.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn resident_pages() -> u64 {
+    std::fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|s| s.split_whitespace().nth(1)?.parse().ok())
+        .unwrap_or(0)
+}
+
+/// What [`give_back`] did over the process, as one line.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn given_back() -> Option<String> {
+    // SAFETY: `sysconf` reads a constant of the system.
+    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).unwrap_or(4096);
+    Some(format!(
+        "allocator: freed memory given back {} time(s) in {} ms, {} MB",
+        GIVEN.0.load(Ordering::Relaxed),
+        GIVEN.1.load(Ordering::Relaxed) / 1_000_000,
+        GIVEN.2.load(Ordering::Relaxed) * page / 1_000_000
+    ))
+}
+
+/// What [`give_back`] did over the process: nothing, here.
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn given_back() -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     /// The thread count these tests run the maps at, set here rather than
