@@ -196,8 +196,12 @@ enum Command {
     },
     /// Every DW code this binary declares, one JSON object per line on stdout —
     /// `code`, `tier` (`Analysis`, `Build`, or null for a code of a verb with
-    /// its own exit table), `subject`, the constant's `name` and `module` —
-    /// sorted by code. The list is the registry every `dw_code!` declaration
+    /// its own exit table), `kind` (`validity`, `danger`, `engine`,
+    /// `protection`, `claim` or `report`; every kind refuses but `report`),
+    /// the `claim` a claim code proves or the `intent` a report code reports
+    /// under (a report refuses only where `world.intents` declares it), the
+    /// constant's `name` and `module` — sorted by code; the count and the
+    /// census by kind on stderr. The list is the registry every `dw_code!` declaration
     /// writes itself into, so it is what this binary can print.
     Codes,
     /// Per-elevation cutaway floor plans of every area (spec-0015 pillar 3):
