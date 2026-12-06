@@ -49,9 +49,9 @@ let schema = stage_schema(delvewright_dsl::Stage::World);
   `#[serde(deny_unknown_fields)]`, so a typo is a diagnostic rather than a
   silently ignored key. Ids are type-prefixed kebab-case newtypes (`area/…`,
   `npc/…`, `class/…`, `quest/…`, `obj/…`, `dlg/…`, `anchor/…`, `prefab/…`).
-- **Validation** — `validate_campaign` returns
-  `Diagnostic { code, severity, stage, path, message }`, one stable `DW####`
-  code per rule: id syntax and uniqueness, dangling and forward references,
+- **Validation** — `validate_campaign` returns `Diagnostic`s, each a stable
+  `DW####` code, the code's kind (which alone decides whether it refuses or
+  reports), the stage, a path and a message, one code per rule: id syntax and uniqueness, dangling and forward references,
   dialogue reachability, quest-graph cycles, cross-stage completeness, item and
   entity ids, translation coverage. `validate_campaign_with` takes registries so
   ids resolve against a real Minecraft registry and a real prefab library.

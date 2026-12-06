@@ -104,7 +104,7 @@ flowchart TD
     OUT --> CAM["8b · the showcase cameras<br/>delvec cameras · delvec place-camera<br/>→ design/cameras.json, one per approved image"]
 ```
 
-The build tree holds no world save and no server jar ([ADR-0010](adr/0010-oci-packaging.md)). The server is vanilla on a void world; the datapack places every piece's template on first boot ([ADR-0004](adr/0004-prefab-jigsaw.md)). Until a place is detailed, the build stands a plain stand-in in its box, so the map builds, walks and renders before any building exists; a stand-in never ships. A place's piece is written by the box-split grammar from a rule program (`delvec grammar`), or is a library piece admitted through `delvec prefab`. Every diagnostic the compiler can print is in [`compiler.md`](reference/compiler.md).
+The build tree holds no world save and no server jar ([ADR-0010](adr/0010-oci-packaging.md)). The server is vanilla on a void world; the datapack places every piece's template on first boot ([ADR-0004](adr/0004-prefab-jigsaw.md)). Until a place is detailed, the build stands a plain stand-in in its box, so the map builds, walks and renders before any building exists; a stand-in never ships. A place's piece is written by the box-split grammar from a rule program (`delvec grammar`), or is a library piece admitted through `delvec prefab`. Every diagnostic the compiler can print is in [`compiler.md`](reference/compiler.md). Each code has a kind, and the kind alone decides what it does: an invalid input, a danger, a fault of the engine's own, harm a player cannot see and a claim the campaign makes are refused; any other finding is a row of `validation/craft-report.json` and stops nothing, unless `world.json` declares the intent it is about. A build runs again only the checks whose inputs moved since the last one; the build a campaign ships is built `--cold`, every check run, and a `--look` build runs no check and is only ever looked at.
 
 ## 4 · Detail and ladder — the machines first
 
@@ -113,16 +113,18 @@ Every map is a site plan ([ADR-0032](adr/0032-one-map-route.md)), and its blocko
 ```mermaid
 flowchart TD
     T(["the build tree"]) --> DET["9 · detail, every place, one at a time<br/>delvec allocation · delvec detail<br/>a grammar program draws the place's walls, roof and ground<br/>inside the frame the plan hands it,<br/>gated, written into the prefab library"]
-    DET --> PT
+    DET --> TR
 
     subgraph LADDER ["10 · the machine ladder · validation/compose.yaml"]
         direction TB
-        PT["validation/packtest-run.sh<br/>PackTest on a Fabric tool server:<br/>every mechanism the build emitted"]
+        TR["delvec trial<br/>each play the campaign states about its own content,<br/>run on the pinned server by a test player"]
+        TR --> PT["validation/packtest-run.sh<br/>PackTest on a Fabric tool server:<br/>every mechanism the build emitted"]
         PT --> BOT["validation/bot-run.sh<br/>a mineflayer bot joins the delve image and plays:<br/>critical-path · die-retry · death-loop"]
         BOT --> BR["validation/branch-runs.sh<br/>every story branch, each in a fresh world"]
     end
 
-    PT -.->|"red"| TRI{"triage"}
+    TR -.->|"red"| TRI{"triage"}
+    PT -.->|"red"| TRI
     BOT -.->|"red"| TRI
     BR -.->|"red"| TRI
     TRI -.->|"content bug"| BACK(["back to the documents"])
@@ -235,7 +237,7 @@ flowchart TD
 | [Claude Code](https://claude.com/claude-code) | the agent runtime | every phase on the creator's machine | the agent |
 | [`/new-delve`](../.claude/skills/delvewright/skills/new-delve/SKILL.md) | the skill page: Init and thirteen steps, with a reference file per step | 1–5 | the agent |
 | staged JSON documents | `world` · `npcs` · `classes` · `quest-plan` · `quests` · `dialogue`, plus `geometry-brief` · `layout-graph` · `site-plan` · `detail-plan` · `design` | 2–5 | the agent writes them |
-| `delvec` | the Rust engine, one binary: `schema` · `validate` · `analyze` · `build` · `fmt` · `metrics` · `allocation` · `detail` · `l10n-inventory` · `l10n-apply` | 2–4 | the agent |
+| `delvec` | the Rust engine, one binary: `schema` · `validate` · `names` · `analyze` · `build` · `trial` · `fmt` · `metrics` · `codes` · `allocation` · `detail` · `l10n-inventory` · `l10n-apply` | 2–4 | the agent |
 | `delvec` picture surface | `frames` · `panorama` · `cameras` (through Lumenwright, GPU or CPU) · `blocking-chart` · `viewer` · `palette` · `place-camera` · `contact-sheet`, `render` (GPU, through Nucleation and wgpu) | 3, 5 | the agent |
 | `delvec` pieces | `grammar` (the box-split grammar) · `prefab` (admission, jigsaw sockets, anchors, lighting) · `sculpt` (a piece from a form of implicit solids) · `schem` (outside schematics) | 2, 4 | the agent |
 | `delvec harvest` · `calibrate` | in-game notes and hand-placed shots, turned back into reports and patches | 5 | the agent, after a human plays |

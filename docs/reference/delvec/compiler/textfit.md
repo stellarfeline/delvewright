@@ -45,9 +45,9 @@ effects are covered.
 
 | Code | Meaning |
 |------|---------|
-| `DW0330` | An on-screen `narrate` string (`title` / `subtitle` / `art`) — English source or any declared-language sidecar rendition — renders wider than fits on screen; or a journal page wraps to more than the 14 lines a book page draws. Advisory (exit 0): shorten the line. Do **not** demote a title to `chat` to silence it, and do not assume a wider monitor fixes it — the overflow scales with GUI scale, not away from it. |
+| `DW0330` | An on-screen `narrate` string (`title` / `subtitle` / `art`) — English source or any declared-language sidecar rendition — renders wider than fits on screen; or a journal page wraps to more than the 14 lines a book page draws. Advisory (exit 0): shorten the line. Do **not** demote a title to `chat` to silence it, and do not assume a wider monitor fixes it — the overflow scales with GUI scale, not away from it. **Kind**: a report under the `text-fits` intent — a row of the craft report, refused only where the campaign declares `text-fits` in `world.intents`. |
 
-### DW0331 — dialogue option button fit (`compiler::textfit`; **error**; exit 1)
+### DW0331 — dialogue option button fit (`compiler::textfit`; a report under `text-fits`; exit 1 where declared)
 
 Same font metrics as `DW0330`, a harder limit, and the opposite severity — for a
 reason that is worth stating precisely, because "follow the precedent" here means
@@ -95,4 +95,4 @@ never how wide it renders, so gated options carry the same budget.
 
 | Code | Meaning |
 |------|---------|
-| `DW0331` | A dialogue option `label` — English source or any declared-language sidecar rendition — renders wider than the 146 usable font px of the 150-GUI-px dialog button it is drawn on, so vanilla scrolls the caption instead of sitting it still. Error (exit 1): cut the label to a caption and move what it carried into the node's body text or the NPC's reply. Scope follows the **widget**, not the stage: a `bonfire`'s authored `rest_label` / `save_label` are drawn on exactly that button and are held to exactly that budget, reported under the `quests` stage. The compiler's own canonical English is measured once by a unit test rather than per campaign, since it cannot vary. |
+| `DW0331` | A dialogue option `label` — English source or any declared-language sidecar rendition — renders wider than the 146 usable font px of the 150-GUI-px dialog button it is drawn on, so vanilla scrolls the caption instead of sitting it still. A report under the `text-fits` intent, refused (exit 1) where the campaign declares it: cut the label to a caption and move what it carried into the node's body text or the NPC's reply. Scope follows the **widget**, not the stage: a `bonfire`'s authored `rest_label` / `save_label` are drawn on exactly that button and are held to exactly that budget, reported under the `quests` stage. The compiler's own canonical English is measured once by a unit test rather than per campaign, since it cannot vary. |

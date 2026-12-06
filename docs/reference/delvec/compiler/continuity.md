@@ -46,4 +46,4 @@ cover); the author decides.
 
 | Code | Meaning |
 |------|---------|
-| `DW0351` | An NPC materializes (`spawn-npc`) or vanishes (`despawn-npc`) at a location discontinuous with its last staged location, with no movement in between. Advisory (exit 0): stage the move, re-anchor, or accept with narrative cover. |
+| `DW0351` | An NPC materializes (`spawn-npc`) or vanishes (`despawn-npc`) at a location discontinuous with its last staged location, with no movement in between. Advisory (exit 0): stage the move, re-anchor, or accept with narrative cover. **Kind**: a report under the `cast-continuity` intent — a row of the craft report, refused only where the campaign declares `cast-continuity` in `world.intents`. |

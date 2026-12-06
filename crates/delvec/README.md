@@ -9,8 +9,11 @@ players pick from, the quest plan, the quests, the dialogue. `delvec` type-check
 those documents, proves every objective is reachable and every quest completable,
 assembles the world from a library of structure prefabs, and writes a datapack
 plus the world and server assets that make it playable. It also renders what you
-have built, so you look at a map before you believe it. Nobody hand-writes an
-`.mcfunction`: every command in the output is emitted for you.
+have built, so you look at a map before you believe it. Every command the
+story needs is emitted for you; what no document holds — a side game's score,
+an enchantment of the map's own — is written as the game's own files beside the
+documents, and `delvec` refuses such a file where it is broken, acts on the
+server, or writes something a proof rests on.
 
 The same documents and the same seed always produce byte-identical output.
 
@@ -41,8 +44,9 @@ JSON file per stage (`world.json`, `npcs.json`, `classes.json`,
 `quest-plan.json`, `quests.json`, `dialogue.json`), optionally a `world-edits.json`
 edit script, the map-pipeline documents (`geometry-brief.json`,
 `layout-graph.json`, `site-plan.json`, `detail-plan.json`), a `design.json`
-design record, and an `l10n/<code>.json` sidecar per
-translated language.
+design record, an `l10n/<code>.json` sidecar per
+translated language, and a `content/` directory of the map's own functions,
+advancements, predicates, enchantments and tags, written as the game writes them.
 
 Rooms come from a prefab library — Minecraft structure `.nbt` files plus JSON
 metadata declaring their anchors, jigsaw sockets and lighting. Point `delvec` at
@@ -51,10 +55,11 @@ one with `--prefabs <dir>`.
 | Command | What it does |
 |---|---|
 | `validate` | Schema and referential checks over all stages. |
+| `names` | Every name a campaign's own `content/` files may use for a place, a box, a body or a score. |
 | `analyze` | Reachability and dialogue deadlocks. |
-| `build` | The full deterministic build. |
+| `build` | The full deterministic build. It runs again only the checks whose inputs moved since the last build; `--cold` runs every check, and `--look` builds the map for looking at with no check. |
 | `fmt` | Rewrite authored JSON in canonical form; `--check` reports instead. |
-| `schema` | Export a document's JSON Schema (`--stage` takes `1`–`7` or any stage by name — `world`, `npcs`, `classes`, `quest-plan`, `quests`, `dialogue`, `world-edits`, `geometry-brief`, `layout-graph`, `site-plan`, `detail-plan`, `design` — or `prefab-metadata`, `cameras`, `sculpt-form`, or `all`). |
+| `schema` | Export a document's JSON Schema (`--stage` takes `1`–`7` or any stage by name — `world`, `npcs`, `classes`, `quest-plan`, `quests`, `dialogue`, `world-edits`, `geometry-brief`, `layout-graph`, `site-plan`, `detail-plan`, `design` — or `prefab-metadata`, `cameras`, `sculpt-form`, `content`, or `all`). |
 | `l10n-inventory` | The translatable-string inventory as JSON. |
 | `l10n-apply` | Write a language sidecar from a table of English → translation. |
 | `metrics` | The metrics standard — player facts and building standards — as JSON. |
@@ -80,19 +85,24 @@ one with `--prefabs <dir>`.
 | `harvest` | Turn a playtest server log into `playtest-report.json`, plus the rehearsal and camera reports its stamps carry. |
 | `render` | GPU renders through your own GPU: `piece`, `batch`, and the texture `fidelity-gate`. |
 | `rig` | `describe` an assembly's rig: its parts, and every clip with its length and last-frame footprint. |
+| `trial` | Run each stated play of the map's own content on the pinned server with a test player, and keep each verdict. |
 
 The render commands read textures from your own Minecraft client jar, which is
 never downloaded, bundled or redistributed by this tool. Point them at it with
 `--textures <jar>`, or set `DELVEWRIGHT_CLIENT_JAR`.
 
-Every problem is reported as a stable `DW####` code with a severity, the stage,
+Every problem is reported as a stable `DW####` code with its kind, the stage,
 and a path into the document. `--json` writes one JSON object per diagnostic,
 one per line. Exit codes: `0` clean, `1` validation failure, `2` analysis
-failure, `3` build failure, `≥10` internal error. Only `error`-severity
-diagnostics are fatal; `warning`s are reported and do not fail the run.
+failure, `3` build failure, `≥10` internal error. A code's kind alone decides
+what it does: an invalid input, a danger, a fault of the engine's own, harm a
+player cannot see, and a claim the map makes refuse; a report is written to
+`validation/craft-report.json` and the build goes on, unless the map's
+`world.json` declares the intent the report is about (`delvec schema --stage
+world` lists them).
 
-Every `.mcfunction` line the compiler writes is checked against the vendored
-1.21.11 Brigadier command tree before it is emitted, so a misspelled command,
+Every `.mcfunction` line the build ships, emitted or written by hand, is checked
+against the vendored 1.21.11 Brigadier command tree, so a misspelled command,
 a wrong argument count or a bogus subcommand path fails the build rather than
 the server.
 
@@ -100,7 +110,7 @@ the server.
 
 The same crate is the engine as a library: `delvec::compiler` is the compiler
 behind the verbs above, and `grammar`, `sculpt`, `schem`, `admit`,
-`orchestrator` and `render` are the modules behind the other subcommands. The campaign format is
+`orchestrator`, `render` and `trial` are the modules behind the other subcommands. The campaign format is
 [`delvewright-dsl`](https://crates.io/crates/delvewright-dsl):
 
 ```toml
