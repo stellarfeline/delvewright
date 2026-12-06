@@ -746,16 +746,20 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<BatchStat
     let prefix = format!("packtest-datapack/data/{ns}/test/");
     let mut offenders: Vec<String> = Vec::new();
 
-    for (path, bytes) in out {
-        if !path.starts_with(&prefix) || !path.ends_with(".mcfunction") {
-            continue;
-        }
-        let Ok(body) = std::str::from_utf8(bytes) else {
-            continue;
-        };
+    // Each template is judged from its own body and the analysis alone, so the
+    // templates are judged side by side (`par::map`) and folded here in path
+    // order, as the walk over them folded them.
+    let templates: Vec<(&String, &str)> = out
+        .iter()
+        .filter(|(path, _)| path.starts_with(&prefix) && path.ends_with(".mcfunction"))
+        .filter_map(|(path, bytes)| Some((path, std::str::from_utf8(bytes).ok()?)))
+        .collect();
+    let verdicts = crate::par::map(&templates, |(_, body)| {
+        analysis.judge(&analysis.tree.flatten(body))
+    });
+    for ((path, _), verdict) in templates.iter().copied().zip(verdicts) {
         binding.templates += 1;
-        let flat = analysis.tree.flatten(body);
-        let (missing, witness) = match analysis.judge(&flat) {
+        let (missing, witness) = match verdict {
             Verdict::NotDriving => continue,
             Verdict::Ungated => {
                 binding.driving += 1;
@@ -891,6 +895,74 @@ mod tests {
             "{}",
             e.message
         );
+    }
+
+    /// The templates are judged side by side and folded in path order: over
+    /// a suite of templates that own their gate, do not, and drive nothing,
+    /// one thread and eight give the same binding and the same refusal, which
+    /// names the offenders in path order.
+    #[test]
+    fn the_templates_judged_side_by_side_are_folded_in_path_order() {
+        let mut t = gallery_like(true);
+        let body = |own: bool, drives: bool| {
+            format!(
+                "#> t\n# @dummy\nscoreboard players set #trig_skip dw.sys 0\n{}{}assert score \
+                 #trig_skip dw.sys matches 1\n",
+                if own {
+                    "scoreboard players set #party dw.f_hall_sealed 0\n"
+                } else {
+                    ""
+                },
+                if drives { "function g:tick\n" } else { "" }
+            )
+        };
+        for (i, (own, drives)) in [
+            (false, true),
+            (true, true),
+            (false, false),
+            (false, true),
+            (true, true),
+            (false, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            t.insert(
+                format!("packtest-datapack/data/g/test/t_{i}.mcfunction"),
+                body(own, drives).into_bytes(),
+            );
+        }
+        let at = |n: usize| crate::par::with_threads(n, || check_tree("g", &t).unwrap_err());
+        let (one, eight) = (at(1), at(8));
+        assert_eq!(one.code, "DW0807");
+        assert_eq!(one.message, eight.message);
+        let named: Vec<usize> = ["t_0", "t_3", "t_5"]
+            .iter()
+            .map(|n| one.message.find(&format!("`{n}.mcfunction`")).expect(n))
+            .collect();
+        assert!(named.windows(2).all(|w| w[0] < w[1]), "{}", one.message);
+        for n in ["t_1", "t_2", "t_4", "v04_strike_npc"] {
+            assert!(
+                !one.message.contains(&format!("`{n}.mcfunction`")),
+                "{n}: {}",
+                one.message
+            );
+        }
+        let mut owned = t.clone();
+        for i in [0, 3, 5] {
+            owned.insert(
+                format!("packtest-datapack/data/g/test/t_{i}.mcfunction"),
+                body(true, true).into_bytes(),
+            );
+        }
+        let bound = |n: usize| {
+            crate::par::with_threads(n, || {
+                let b = check_tree("g", &owned).expect("every template owns its gate");
+                (b.templates, b.driving, b.judged)
+            })
+        };
+        assert_eq!(bound(1), (7, 6, 6));
+        assert_eq!(bound(8), bound(1));
     }
 
     /// The pass writes the unowned gate term at its start value before the
