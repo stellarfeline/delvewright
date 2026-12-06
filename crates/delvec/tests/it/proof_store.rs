@@ -117,6 +117,29 @@ struct Counts {
     kept_second: usize,
     ran_third: usize,
     store_bytes: u64,
+    stored: usize,
+    stored_bytes: u64,
+}
+
+/// The stored derivations a ledger shows (spec-0152 §4): each one's id,
+/// outcome, value print and value size, in the order derived.
+fn stored(ledger: &Option<serde_json::Value>) -> Vec<(String, String, String, u64)> {
+    ledger
+        .as_ref()
+        .and_then(|l| l["stored"].as_array())
+        .map(|rows| {
+            rows.iter()
+                .map(|r| {
+                    (
+                        r["id"].as_str().unwrap_or_default().to_string(),
+                        r["outcome"].as_str().unwrap_or_default().to_string(),
+                        r["print"].as_str().unwrap_or_default().to_string(),
+                        r["bytes"].as_u64().unwrap_or(0),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn n(ledger: &Option<serde_json::Value>, key: &str) -> usize {
@@ -211,6 +234,42 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
         checks,
         "{name}: the build after the store was deleted kept a check"
     );
+    // **A stored derivation is kept, and its value is the one derived**
+    // (spec-0152 §4, §14.2): the cold build derives every one, the second
+    // decodes every one, the build after the store is gone derives every one
+    // again; each value's print is the same in all three.
+    let (s1, s2, s3) = (
+        stored(&first.ledger),
+        stored(&second.ledger),
+        stored(&third.ledger),
+    );
+    let ids = |v: &[(String, String, String, u64)]| {
+        v.iter()
+            .map(|r| (r.0.clone(), r.2.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&s1),
+        ids(&s2),
+        "{name}: the second build's stored values"
+    );
+    assert_eq!(
+        ids(&s1),
+        ids(&s3),
+        "{name}: the third build's stored values"
+    );
+    for (which, v, want) in [
+        ("cold", &s1, "derived"),
+        ("second", &s2, "kept"),
+        ("third", &s3, "derived"),
+    ] {
+        assert!(
+            v.iter().all(|r| r.1 == want),
+            "{name}: the {which} build's stored derivations are not all {want}: {v:?}"
+        );
+    }
+    c.stored += s1.len();
+    c.stored_bytes += s1.iter().map(|r| r.3).sum::<u64>();
     c.campaigns += 1;
     c.files += first.tree.len();
     c.checks_cold += checks;
@@ -275,7 +334,8 @@ fn report(what: &str, total: usize, c: &Counts) {
         "proof store binding ({what}): {} of {total} campaign(s) built three times ({} refused \
          at every build, the same way: {}); {} file(s) equal in all three trees; {} check(s) ran \
          cold, {} kept by the second build, {} ran again once the store was deleted; store {} \
-         byte(s) after the cold builds",
+         byte(s) after the cold builds; {} stored derivation(s), {} value byte(s), each kept by \
+         the second build and derived by the third",
         c.campaigns,
         c.refused.len(),
         c.refused.join(", "),
@@ -283,7 +343,9 @@ fn report(what: &str, total: usize, c: &Counts) {
         c.checks_cold,
         c.kept_second,
         c.ran_third,
-        c.store_bytes
+        c.store_bytes,
+        c.stored,
+        c.stored_bytes
     );
 }
 
@@ -316,7 +378,7 @@ fn every_fixture_campaign_builds_the_same_cold_kept_and_after_its_store_is_gone(
         fixtures.len(),
         failed.join("\n")
     );
-    assert!(c.campaigns > 0 && c.kept_second > 0);
+    assert!(c.campaigns > 0 && c.kept_second > 0 && c.stored > 0);
 }
 
 /// **Criterion 12 over the gallery primary.**
@@ -326,9 +388,38 @@ fn the_gallery_primary_builds_the_same_cold_kept_and_after_its_store_is_gone() {
     let (campaign, prefabs) = common::gallery_primary_at(&scratch.join("gallery"));
     let mut c = Counts::default();
     three("gallery", &campaign, &prefabs, &scratch, &mut c);
+    // **A look reads the stored derivations** (spec-0152 §4): built over
+    // the store the third build left, it decodes every one and derives none.
+    let look = Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(&campaign)
+        .arg("-o")
+        .arg(scratch.join("look-out"))
+        .arg("--prefabs")
+        .arg(&prefabs)
+        .arg("--look")
+        .env_remove("DELVEC_REACH_CACHE")
+        .env("DELVEC_PHASE_TIMING", "1")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&look.stderr);
+    let marks = |how: &str| {
+        text.lines()
+            .filter(|l| l.contains("phase: derivation ") && l.contains(&format!(" {how} in ")))
+            .count()
+    };
+    let (kept, derived) = (marks("kept"), marks("derived"));
+    eprintln!("look binding: {kept} stored derivation(s) kept, {derived} derived");
+    assert_eq!(
+        (kept, derived),
+        (c.stored, 0),
+        "the look over a full store keeps every stored derivation (status {:?})",
+        look.status
+    );
     let _ = std::fs::remove_dir_all(&scratch);
     report("gallery primary", 1, &c);
     assert_eq!(c.campaigns, 1, "the gallery primary's proven build refused");
+    assert!(c.stored > 0, "the gallery primary derived no stored value");
 }
 
 // ------------------------------------------------------------ the holes
@@ -380,19 +471,19 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "crates/dsl/src/quest/mod.rs",
         "skip_serializing",
         "pub ambushes: Vec<Ambush>",
-        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
+        "a field of the campaign, which reaches a check inside a plan or as the campaign the document checks judge; each one's fingerprint carries the field beside it (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/quest/mod.rs",
         "skip",
         "pub ambushes_expanded: bool",
-        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
+        "a field of the campaign, which reaches a check inside a plan or as the campaign the document checks judge; each one's fingerprint carries the field beside it (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/quest/verb.rs",
         "skip",
         "read: Vec<QuestEffect>",
-        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
+        "a field of the campaign, which reaches a check inside a plan or as the campaign the document checks judge; each one's fingerprint carries the field beside it (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/siteplan/mod.rs",
@@ -451,8 +542,14 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
     (
         "crates/delvec/src/compiler/sections.rs",
         "impl Serialize",
-        "impl<V: Copy + Eq + serde::Serialize> serde::Serialize for SectionMap<V>",
-        "every (cell, value) the map holds, in cell order: the contents, never the sections and scratch records that hold them",
+        "impl<V: Copy + Eq + serde::Serialize + Send + Sync> serde::Serialize for SectionMap<V>",
+        "every (cell, value) the map holds, in cell order; the canonical encoder reads its sections' fingerprints, each over its cells in key order with their values (spec-0152 §3): the contents, never the sections, palettes and scratch records that hold them",
+    ),
+    (
+        "crates/delvec/src/compiler/check/fingerprint.rs",
+        "impl Serialize",
+        "impl Serialize for Bytes32",
+        "a fingerprint's 32 bytes, as a byte string: nothing left out",
     ),
     (
         "crates/delvec/src/compiler/view/viewer/resources.rs",

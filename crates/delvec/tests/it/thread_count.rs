@@ -225,6 +225,7 @@ fn without_wall_time(text: &str) -> String {
             _ if l.starts_with("reach budget: ") => {
                 "reach budget: <the machine's> (ADR-0037 §1)".to_string()
             }
+            _ if l.starts_with("cost: ") => "cost: <the machine's> (spec-0152 §11)".to_string(),
             _ if l.starts_with("reach scratch: ") => {
                 "reach scratch: <the machine's> (ADR-0037 §2)".to_string()
             }

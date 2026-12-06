@@ -67,11 +67,57 @@ fn stamp() -> String {
 }
 
 /// Print a phase mark on stderr when phase timing is on; nothing otherwise.
-/// A mark is never held.
+/// A mark is never held. Every mark is recorded with its wall and CPU
+/// seconds, for the build's cost (`check::cost`, spec-0152 §11).
 pub fn mark(what: &str) {
+    let wall = wall();
+    let cpu = cpu_and_threads().map(|(c, _)| c);
+    MARKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(Mark {
+            what: what.to_string(),
+            wall,
+            cpu,
+            checks_ns: crate::compiler::check::cost::checks_ns(),
+            prints_ns: crate::compiler::check::cost::fingerprints_ns(),
+        });
     if timing() {
         eprintln!("{}phase: {what}", stamp());
     }
+}
+
+/// One phase mark, as recorded.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    /// What it marks.
+    pub what: String,
+    /// Wall seconds since the clock started.
+    pub wall: f64,
+    /// The process's CPU seconds, where the platform reports them.
+    pub cpu: Option<f64>,
+    /// The checks' nanoseconds by then (`check::cost`).
+    pub checks_ns: u64,
+    /// The fingerprints' nanoseconds by then.
+    pub prints_ns: u64,
+}
+
+static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
+
+/// Every phase mark so far, in the order made.
+pub fn marks() -> Vec<Mark> {
+    MARKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// The wall seconds since the clock started.
+pub fn wall() -> f64 {
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
 }
 
 /// Say one binding note: printed on stderr (stamped when phase timing is

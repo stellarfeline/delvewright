@@ -31,6 +31,7 @@
 //!
 //! [`tree_of`] is the one place a path is classed.
 
+pub mod cost;
 pub mod fingerprint;
 pub mod store;
 
@@ -518,6 +519,19 @@ pub struct Demand<T> {
     pub derive: for<'r, 'f, 'c> fn(&'r Reads<'f, 'c>) -> T,
 }
 
+/// **A small derivation, kept** (spec-0152 §4): a derivation whose reads
+/// are recorded as a check's are, whose trace keeps them and its value's
+/// encoding, and whose value is decoded from the store where its trace
+/// verifies ([`Checks::derive`]). It is a derivation: emission may read its
+/// value.
+pub struct Stored<T> {
+    /// Its id, unique among stored derivations.
+    pub id: &'static str,
+    /// The derivation. A function item: it captures nothing, so whatever it
+    /// derives from it asks of [`Reads`].
+    pub derive: for<'r, 'f, 'c> fn(&'r Reads<'f, 'c>) -> T,
+}
+
 /// The plan, a fact every check may read.
 pub const PLAN: &str = "plan";
 /// **The plan with its words erased** (spec-0151 §10.8): the plan of the
@@ -574,6 +588,7 @@ struct Lent<'b> {
     kept: &'b Kept,
     memos: &'b RefCell<Vec<Memo>>,
     store: Option<&'b Store>,
+    bases: &'b BTreeMap<&'static str, Print>,
 }
 
 /// **What a check reads** (spec-0151 §2): the facts the bench was handed for
@@ -660,6 +675,7 @@ impl<'f, 'c> Reads<'f, 'c> {
                 kept: l.kept,
                 memos: l.memos,
                 store: l.store,
+                bases: l.bases,
             }),
             asked: RefCell::new(Vec::new()),
         }
@@ -672,7 +688,10 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// The fingerprint of a handed value, from the build's memory where the
     /// same fact at the same place was printed before.
     fn print_of(&self, name: &'static str, varies: bool, v: &dyn FactValue) -> Print {
-        self.print_by(name, varies, || v.print())
+        match self.lent.as_ref().and_then(|l| l.bases.get(name)) {
+            Some(basis) => self.print_by(name, varies, || fingerprint::of(&(basis, v.print()))),
+            None => self.print_by(name, varies, || v.print()),
+        }
     }
 
     /// The fingerprint of the fact `name`, `print` taking it: taken once a
@@ -951,7 +970,9 @@ impl<'f, 'c> Reads<'f, 'c> {
 fn timed_print(name: &str, print: impl Fn() -> Print) -> Print {
     let started = std::time::Instant::now();
     let p = print();
-    let ms = started.elapsed().as_millis();
+    let took = started.elapsed();
+    cost::fingerprinted(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX));
+    let ms = took.as_millis();
     if ms > 100 {
         crate::compiler::notes::mark(&format!("fact {name} fingerprinted in {ms} ms"));
     }
@@ -1254,6 +1275,8 @@ pub struct Checks<'s> {
     world_ids: &'static [&'static str],
     memos: RefCell<Vec<Memo>>,
     file_prints: BTreeMap<String, Print>,
+    derivations: Option<&'s Store>,
+    bases: BTreeMap<&'static str, Print>,
 }
 
 impl Checks<'static> {
@@ -1293,13 +1316,17 @@ impl Checks<'static> {
             world_ids: &[],
             memos: RefCell::new(Vec::new()),
             file_prints: BTreeMap::new(),
+            derivations: None,
+            bases: BTreeMap::new(),
         }
     }
 }
 
 impl<'s> Checks<'s> {
-    /// The same bench, keeping proofs in `store` (a proven build's alone: a
-    /// look build reads no store).
+    /// The same bench, keeping proofs in `store`. A check's proof is a
+    /// proven build's alone: a look runs no check and reads no check's trace.
+    /// A stored derivation ([`Checks::derive`]) reads and keeps its traces in
+    /// every mode, a look included (spec-0152 §4).
     pub fn with_store<'t>(self, store: Option<&'t Store>) -> Checks<'t>
     where
         's: 't,
@@ -1310,8 +1337,123 @@ impl<'s> Checks<'s> {
             } else {
                 None
             },
+            derivations: store,
             ..self
         }
+    }
+
+    /// **What a fact is read with, beside itself** (spec-0151 §15.2): its
+    /// fingerprint is taken over `basis` and its value together. A fact whose
+    /// value's own `Serialize` leaves out a field a check may read (the
+    /// campaign the document checks judge), or that names what a check reads
+    /// elsewhere (the directory the prefab library's templates are opened
+    /// from), is handed with the fingerprint of what it leaves out.
+    pub fn fact_basis(&mut self, name: &'static str, basis: Print) {
+        self.bases.insert(name, basis);
+    }
+
+    fn lent(&self, printing: bool) -> Lent<'_> {
+        Lent {
+            printing,
+            prints: &self.prints,
+            plan_id: self.plan_id,
+            plan_basis: self.plan_basis,
+            erased_basis: self.erased_basis,
+            unspoken_basis: self.unspoken_basis,
+            kept: &self.kept,
+            memos: &self.memos,
+            store: self.store,
+            bases: &self.bases,
+        }
+    }
+
+    /// **A stored derivation's value** (spec-0152 §4): decoded from the
+    /// store where a trace of it verifies — every fact it read is what it
+    /// was — and derived otherwise, its reads recorded as a check's are and
+    /// its trace kept with its value's encoding. In every mode, a look
+    /// included; a cold build reads none and overwrites them. With no store
+    /// it is derived.
+    ///
+    /// # Panics
+    /// When the value does not read back from its encoding as itself: a later
+    /// build would hand emission another value than deriving it gives
+    /// (spec-0152 §14.2).
+    pub fn derive<T: Any + Serialize + DeserializeOwned>(
+        &self,
+        stored: &'static Stored<T>,
+        reads: Reads<'_, '_>,
+    ) -> T {
+        let Some(store) = self.derivations else {
+            return (stored.derive)(&reads);
+        };
+        let started = std::time::Instant::now();
+        let reads = Reads {
+            lent: Some(Lent {
+                store: Some(store),
+                ..self.lent(true)
+            }),
+            ..reads
+        };
+        for t in store.stored_traces(stored.id) {
+            if t.reads
+                .iter()
+                .all(|r| reads.current(&r.id) == Some(r.print))
+                && let Ok(value) = serde_json::from_str::<T>(&t.encoded)
+            {
+                let print = fingerprint::of(&value);
+                store.stored_row(store::StoredRow {
+                    id: stored.id,
+                    kept: true,
+                    print,
+                    bytes: t.encoded.len(),
+                });
+                crate::compiler::notes::mark(&format!(
+                    "derivation {} kept in {} ms, value {} bytes",
+                    stored.id,
+                    started.elapsed().as_millis(),
+                    t.encoded.len()
+                ));
+                cost::kept_derivation();
+                return value;
+            }
+        }
+        let value = (stored.derive)(&reads);
+        let asked = reads.asked.take();
+        let print = fingerprint::of(&value);
+        let encoded = serde_json::to_string(&value).unwrap_or_else(|e| {
+            panic!("the stored derivation `{}` does not encode: {e}", stored.id)
+        });
+        let back: T = serde_json::from_str(&encoded).unwrap_or_else(|e| {
+            panic!(
+                "the stored derivation `{}` does not read back: {e}",
+                stored.id
+            )
+        });
+        assert!(
+            fingerprint::of(&back) == print,
+            "the stored derivation `{}` reads back as another value (spec-0152 §14.2)",
+            stored.id
+        );
+        store.stored_row(store::StoredRow {
+            id: stored.id,
+            kept: false,
+            print,
+            bytes: encoded.len(),
+        });
+        crate::compiler::notes::mark(&format!(
+            "derivation {} derived in {} ms, value {} bytes",
+            stored.id,
+            started.elapsed().as_millis(),
+            encoded.len()
+        ));
+        store.put_stored(
+            stored.id,
+            store::StoredTrace {
+                reads: asked,
+                encoded,
+            },
+        );
+        value
     }
 
     /// **What the plan is derived from, beside itself**: the fingerprint
@@ -1414,6 +1556,15 @@ impl<'s> Checks<'s> {
             *n += 1;
             *n - 1
         };
+        let on_bench = std::time::Instant::now();
+        let printed_before = cost::fingerprints_ns();
+        let spent = |ran: bool| {
+            cost::checked(
+                ran,
+                u64::try_from(on_bench.elapsed().as_nanos()).unwrap_or(u64::MAX),
+                cost::fingerprints_ns().saturating_sub(printed_before),
+            );
+        };
         let store = self.store;
         let reads = Reads {
             lent: Some(Lent {
@@ -1426,6 +1577,7 @@ impl<'s> Checks<'s> {
                 kept: &self.kept,
                 memos: &self.memos,
                 store,
+                bases: &self.bases,
             }),
             ..reads
         };
@@ -1452,6 +1604,7 @@ impl<'s> Checks<'s> {
                     drop(reads);
                     self.replay(trace.yields);
                     crate::compiler::notes::mark(&format!("check {} kept", check.id));
+                    spent(false);
                     store.row(Row {
                         check: check.id,
                         ordinal,
@@ -1469,6 +1622,7 @@ impl<'s> Checks<'s> {
         let started = std::time::Instant::now();
         let tap = store.map(|_| crate::compiler::notes::tap());
         let (findings_at, late_at) = (self.findings.len(), self.late.len());
+        let examined_at = self.examined.len();
         let mut sink = Sink {
             proving: &mut self.proving,
             findings: &mut self.findings,
@@ -1517,6 +1671,7 @@ impl<'s> Checks<'s> {
                         .iter()
                         .map(|(c, n)| (c.id().to_string(), *n))
                         .collect(),
+                    examined: self.examined[examined_at..].to_vec(),
                 };
                 store.put(
                     check.id,
@@ -1550,6 +1705,7 @@ impl<'s> Checks<'s> {
         for code in raised {
             hold_to_listed(check, code);
         }
+        spent(true);
         // The phase log's per-check time (`DELVEC_PHASE_TIMING`); nothing
         // otherwise.
         crate::compiler::notes::mark(&format!(
@@ -1663,6 +1819,7 @@ impl<'s> Checks<'s> {
         }
         self.findings.extend(y.findings);
         self.late.extend(y.late);
+        self.examined.extend(y.examined);
         for op in y.files {
             match op {
                 FileOp::Put(path, bytes) => {
@@ -1983,6 +2140,39 @@ pub fn campaign_basis(c: &delvewright_dsl::Campaign, language: Option<&str>) -> 
     });
     let q = &c.quests.content;
     fingerprint::of(&(&q.ambushes, q.ambushes_expanded, runs, language))
+}
+
+/// **What a directory holds**: the fingerprint of every file under `dir`,
+/// by its path relative to `dir`, in path order. A fact that names a
+/// directory a check opens files in (the prefab library's) is read with this
+/// beside it ([`Checks::fact_basis`]), so a check kept on the store is kept
+/// across no change to a file it may open. An unreadable entry is read as
+/// its path alone.
+pub fn files_basis(dir: &std::path::Path) -> Print {
+    fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut BTreeMap<String, Print>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.filter_map(Result::ok) {
+            let p = e.path();
+            if p.is_dir() {
+                walk(root, &p, out);
+            } else {
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let print = std::fs::read(&p)
+                    .map(|b| fingerprint::of_bytes(&b))
+                    .unwrap_or([0; 32]);
+                out.insert(rel, print);
+            }
+        }
+    }
+    let mut files = BTreeMap::new();
+    walk(dir, dir, &mut files);
+    fingerprint::of(&files)
 }
 
 /// The shortfalls of one derivation, the fact [`refuse_shortfalls`] reads.
