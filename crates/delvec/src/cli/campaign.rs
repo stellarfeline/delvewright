@@ -948,7 +948,10 @@ fn build_with_store(
 
 /// The proof ledger (spec-0151 §10.9), `<campaign>/.out/proof-ledger.json`,
 /// and the build's `proofs:` line, its last — for a refused build too, which
-/// has no manifest and whose last check is the one that refused.
+/// has no manifest and whose last check is the one that refused. The line
+/// ends with the chain measure's derivations (spec-0152 §9), which count
+/// the packs this build read, as `ran` counts the checks it ran: a check
+/// kept reads no pack.
 fn write_proof_ledger(
     campaign_dir: &Path,
     store: &delvec::compiler::check::Store,
@@ -974,7 +977,11 @@ fn write_proof_ledger(
             path.display()
         );
     }
-    eprintln!("{}", store.line());
+    eprintln!(
+        "{}; {}",
+        store.line(),
+        delvec::compiler::chain::measure_line()
+    );
 }
 
 /// Write the load world of a build's output under `dir`: every file under
