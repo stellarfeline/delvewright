@@ -79,7 +79,13 @@ struct Section<V> {
     idx: Arc<Paged>,
     /// Cells held: indices that are not `0`.
     count: u32,
+    /// **The section's fingerprint** (spec-0152 §3): taken when first asked
+    /// for after a write, kept until the next write, which empties it.
+    print: OnceLock<Print>,
 }
+
+/// A section's or a store's fingerprint: 32 bytes of SHA-256.
+pub type Print = [u8; 32];
 
 impl<V: Clone> Section<V> {
     /// A copy of this section sharing its index array: a copy of a store costs
@@ -90,6 +96,7 @@ impl<V: Clone> Section<V> {
             palette: self.palette.clone(),
             idx: Arc::clone(&self.idx),
             count: self.count,
+            print: self.print.clone(),
         }
     }
 
@@ -1009,6 +1016,7 @@ impl<V: Copy + Eq> Section<V> {
             palette: Vec::new(),
             idx: Paged::new(Idx::Narrow(Box::new([0u8; CELLS])), tally),
             count: 0,
+            print: OnceLock::new(),
         }
     }
 
@@ -1077,6 +1085,64 @@ impl<V: Copy + Eq> Section<V> {
     }
 }
 
+impl<V: Copy + Eq + serde::Serialize> Section<V> {
+    /// **The section's fingerprint** (spec-0152 §3): the SHA-256 of its cells
+    /// in key order with their values, kept until its next write. The values
+    /// a cell holds are named by their own fingerprints
+    /// ([`crate::compiler::check::fingerprint::of`]) in sorted order, and each
+    /// held cell is its local index and the rank of its value among them, so
+    /// the palette's order, its unused entries and the array's paging never
+    /// reach it: two sections that hold the same cells print the same.
+    fn print(&self) -> Print {
+        *self.print.get_or_init(|| self.take_print())
+    }
+
+    fn take_print(&self) -> Print {
+        use sha2::{Digest, Sha256};
+        let used = self.idx.with(|idx| {
+            let mut used = vec![false; self.palette.len() + 1];
+            for at in 0..CELLS {
+                used[idx.get(at)] = true;
+            }
+            used
+        });
+        let mut values: Vec<(Print, usize)> = (1..=self.palette.len())
+            .filter(|i| used[*i])
+            .map(|i| {
+                (
+                    crate::compiler::check::fingerprint::of(&self.palette[i - 1]),
+                    i,
+                )
+            })
+            .collect();
+        values.sort_unstable();
+        let mut rank = vec![0u16; self.palette.len() + 1];
+        for (r, (_, i)) in values.iter().enumerate() {
+            rank[*i] = u16::try_from(r).expect("a section holds at most 4096 values");
+        }
+        let mut h = Sha256::new();
+        h.update(b"section");
+        h.update((values.len() as u64).to_le_bytes());
+        for (p, _) in &values {
+            h.update(p);
+        }
+        h.update(u64::from(self.count).to_le_bytes());
+        let cells = self.idx.with(|idx| {
+            let mut cells: Vec<u8> = Vec::with_capacity(self.count as usize * 4);
+            for at in 0..CELLS {
+                let i = idx.get(at);
+                if i != 0 {
+                    cells.extend_from_slice(&(at as u16).to_le_bytes());
+                    cells.extend_from_slice(&rank[i].to_le_bytes());
+                }
+            }
+            cells
+        });
+        h.update(&cells);
+        h.finalize().into()
+    }
+}
+
 impl<V> Default for SectionMap<V> {
     fn default() -> Self {
         SectionMap {
@@ -1133,6 +1199,7 @@ impl<V: Copy + Eq> SectionMap<V> {
             return before;
         }
         s.own(tally);
+        s.print = OnceLock::new();
         let i = s.index_of(v);
         s.idx.with_mut(|idx| idx.set(at, i));
         if before.is_none() {
@@ -1149,6 +1216,7 @@ impl<V: Copy + Eq> SectionMap<V> {
         let at = local_of(c);
         let before = s.get(at).copied()?;
         s.own(&self.tally);
+        s.print = OnceLock::new();
         s.idx.with_mut(|idx| idx.set(at, 0));
         s.count -= 1;
         self.len -= 1;
@@ -1320,10 +1388,44 @@ impl<'a, V: Copy + Eq> IntoIterator for &'a SectionMap<V> {
 /// A map serializes as what it holds — every `(cell, value)` in cell order,
 /// as serde writes a `BTreeMap` — and never as the sections, palettes and
 /// scratch-file records it holds them in: two maps that hold the same are
-/// one value to a fingerprint (spec-0151 §10.2).
-impl<V: Copy + Eq + serde::Serialize> serde::Serialize for SectionMap<V> {
+/// one value to a fingerprint (spec-0151 §10.2). The canonical encoder reads
+/// it as its fingerprint ([`SectionMap::print`]), through the one hook
+/// ([`crate::compiler::check::fingerprint::kept_print`]); every other
+/// serializer reads the cells.
+impl<V: Copy + Eq + serde::Serialize + Send + Sync> serde::Serialize for SectionMap<V> {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_map(self.iter())
+        crate::compiler::check::fingerprint::kept_print(
+            s,
+            "SectionMap",
+            || self.print(),
+            |s| s.collect_map(self.iter()),
+        )
+    }
+}
+
+impl<V: Copy + Eq + serde::Serialize + Send + Sync> SectionMap<V> {
+    /// **Each section's fingerprint**, in key order (spec-0152 §3): the ones
+    /// a write emptied are taken anew, side by side ([`crate::par::map`]).
+    pub fn section_prints(&self) -> Vec<(Cell, Print)> {
+        let sections: Vec<(&Cell, &Section<V>)> = self.sections.iter().collect();
+        crate::par::map(&sections, |(k, s)| (**k, s.print()))
+    }
+
+    /// **The store's fingerprint** (spec-0152 §3): the SHA-256 of its
+    /// sections' coordinates and fingerprints in key order. Two stores that
+    /// hold the same cells print the same, whatever writes made them.
+    pub fn print(&self) -> Print {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(b"section-store");
+        h.update((self.sections.len() as u64).to_le_bytes());
+        for (k, p) in self.section_prints() {
+            for a in k {
+                h.update(a.to_le_bytes());
+            }
+            h.update(p);
+        }
+        h.finalize().into()
     }
 }
 
@@ -1590,6 +1692,8 @@ mod tests {
                 let mut map: BTreeMap<Cell, u32> = BTreeMap::new();
                 let mut copy: Option<(SectionMap<u32>, BTreeMap<Cell, u32>)> = None;
                 let mut widened = 0usize;
+                // spec-0152 §3: how many times the fingerprint was compared.
+                let mut printed = 0usize;
                 for step in 0..60_000u32 {
                     let c = pool(next(3), &mut next);
                     match next(4) {
@@ -1614,6 +1718,45 @@ mod tests {
                             store.iter().eq(map.iter().map(|(c, v)| (*c, v))),
                             "iter at {step}"
                         );
+                        // **The fingerprint is the cells'** (spec-0152 §3):
+                        // a store written in another order, its palettes in
+                        // another order, prints the same; one differing cell
+                        // moves exactly its own section's print. The store's
+                        // prints were taken at the checkpoint before and
+                        // written since, so a print kept past a write reds.
+                        let again: SectionMap<u32> =
+                            map.iter().rev().map(|(c, v)| (*c, *v)).collect();
+                        assert_eq!(store.print(), again.print(), "equal stores at {step}");
+                        assert_eq!(
+                            crate::compiler::check::fingerprint::of(&store),
+                            crate::compiler::check::fingerprint::of(&again),
+                            "the canonical encoder reads the print at {step}"
+                        );
+                        let at = next(map.len() as u64) as usize;
+                        let (&c0, &v0) = map.iter().nth(at).expect("a held cell");
+                        for to in [v0 + 1000, (v0 + 1) % 300] {
+                            let mut moved = store.clone();
+                            moved.insert(c0, to);
+                            let (a, b) = (store.section_prints(), moved.section_prints());
+                            assert_eq!(a.len(), b.len());
+                            let differ: Vec<Cell> = a
+                                .iter()
+                                .zip(&b)
+                                .filter(|(x, y)| x != y)
+                                .map(|(x, _)| x.0)
+                                .collect();
+                            assert_eq!(
+                                differ,
+                                vec![section_of(&c0)],
+                                "one cell {c0:?} set {v0} -> {to} at {step}"
+                            );
+                            assert_ne!(store.print(), moved.print());
+                            assert_ne!(
+                                crate::compiler::check::fingerprint::of(&store),
+                                crate::compiler::check::fingerprint::of(&moved)
+                            );
+                            printed += 1;
+                        }
                         for _ in 0..20 {
                             let a = pool(next(3), &mut next);
                             let b = pool(next(3), &mut next);
@@ -1650,6 +1793,12 @@ mod tests {
                     cs.iter().eq(cm.iter().map(|(c, v)| (*c, v))),
                     "the copy kept its own cells"
                 );
+                assert_eq!(
+                    cs.print(),
+                    SectionMap::from(cm.clone()).print(),
+                    "the copy kept its own prints"
+                );
+
                 assert_ne!(cs, store);
                 let again: SectionMap<u32> = map.iter().map(|(c, v)| (*c, *v)).collect();
                 assert_eq!(again, store);
@@ -1684,15 +1833,17 @@ mod tests {
                 assert_eq!(r.sections(), 0);
                 assert_eq!(r.bytes(), 0);
                 let (given, read, raised) = traffic();
+                assert!(printed > 0, "the fingerprint was compared at no step");
                 (
                     given - given0,
                     read - read0,
                     raised - raised0,
                     store.sections(),
                     store.resident_sections(),
+                    printed,
                 )
             };
-            let (given_up, read_back, raised, sections, resident) = if cut {
+            let (given_up, read_back, raised, sections, resident, printed) = if cut {
                 budget::with_budget(1, run)
             } else {
                 run()
@@ -1700,7 +1851,8 @@ mod tests {
             eprintln!(
                 "section store (budget {}): {sections} section(s), {resident} resident at the end, \
                  {given_up} array(s) given up, {read_back} read back, the need raised {raised} \
-                 time(s), standing at {} byte(s)",
+                 time(s), standing at {} byte(s); the fingerprint compared {printed} time(s) \
+                 over one generated edit sequence of 60000 step(s)",
                 if cut { "one byte" } else { "default" },
                 NEED.bytes()
             );

@@ -16,11 +16,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::compiler::blockstate::BlockMap;
+use crate::compiler::check::{FactId, Reads, Stored};
 use crate::compiler::plan::Plan;
 
 /// One runtime write a cell may receive: the inclusive box, the block it lays,
 /// and what to call it in a message.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Write {
     /// The inclusive world box (any corner order).
     pub region: ([i32; 3], [i32; 3]),
@@ -196,16 +197,75 @@ fn each_write(plan: &Plan, f: &mut dyn FnMut(Seen<'_>)) {
 /// (spec-0148 §6.2): [`close`] over the world as placed, every runtime write
 /// and clear ([`runtime_writes`], [`runtime_clears`]), and the blocks a
 /// member may place ([`member_placed_blocks`]). The build derives it once and
-/// hands it to the plan ([`Plan::with_frames`]).
+/// hands it to the plan ([`Plan::with_frames`]), as the stored derivation
+/// [`CLOSURE`]; this is the same derivation with no store.
 pub fn closure_of(plan: &Plan, blocks: &BlockMap) -> Closure {
-    let mut writes = runtime_writes(plan);
-    writes.extend(runtime_clears(plan));
+    let inputs = ClosureInputs::of(plan);
+    (CLOSURE.derive)(&inputs.reads(blocks))
+}
+
+/// The world the closure is taken over: the judged world's blocks.
+pub const JUDGED_WORLD: FactId<BlockMap> = FactId::new("judged-world");
+/// Every runtime write ([`runtime_writes`]), a projection of the plan.
+pub const RUNTIME_WRITES: FactId<Vec<Write>> = FactId::new("runtime-writes");
+/// Every runtime clear ([`runtime_clears`]), a projection of the plan.
+pub const RUNTIME_CLEARS: FactId<Vec<Write>> = FactId::new("runtime-clears");
+/// The blocks a member may place ([`member_placed_blocks`]), a projection of
+/// the campaign.
+pub const MEMBER_PLACED: FactId<Vec<String>> = FactId::new("member-placed");
+/// The writes the region model dates past world load ([`dated_causes`]), a
+/// projection of the plan.
+pub const DATED_CAUSES: FactId<BTreeMap<Cause, usize>> = FactId::new("dated-causes");
+
+/// **The frames closure, a stored derivation** (spec-0152 §5): it reads the
+/// judged world and four projections of the plan, each a fact of its own —
+/// the runtime writes, the runtime clears, the blocks a member may place and
+/// the dated causes — and a line of dialogue moves none of them.
+pub static CLOSURE: Stored<Closure> = Stored {
+    id: "frames-closure",
+    derive: derive_closure,
+};
+
+fn derive_closure(r: &Reads<'_, '_>) -> Closure {
+    let mut writes = r.get(RUNTIME_WRITES).clone();
+    writes.extend(r.get(RUNTIME_CLEARS).iter().cloned());
     close_dated(
-        blocks,
+        r.get(JUDGED_WORLD),
         &writes,
-        &member_placed_blocks(plan.campaign),
-        &dated_causes(plan),
+        r.get(MEMBER_PLACED),
+        r.get(DATED_CAUSES),
     )
+}
+
+/// **The four projections of the plan the closure reads**, each its own
+/// fact ([`CLOSURE`]).
+pub struct ClosureInputs {
+    writes: Vec<Write>,
+    clears: Vec<Write>,
+    placed: Vec<String>,
+    dated: BTreeMap<Cause, usize>,
+}
+
+impl ClosureInputs {
+    /// The projections of `plan`.
+    pub fn of(plan: &Plan) -> Self {
+        ClosureInputs {
+            writes: runtime_writes(plan),
+            clears: runtime_clears(plan),
+            placed: member_placed_blocks(plan.campaign),
+            dated: dated_causes(plan),
+        }
+    }
+
+    /// The facts [`CLOSURE`] reads, over the judged world `blocks`.
+    pub fn reads<'f>(&'f self, blocks: &'f BlockMap) -> Reads<'f, 'f> {
+        Reads::new()
+            .with(JUDGED_WORLD, blocks)
+            .with(RUNTIME_WRITES, &self.writes)
+            .with(RUNTIME_CLEARS, &self.clears)
+            .with(MEMBER_PLACED, &self.placed)
+            .with(DATED_CAUSES, &self.dated)
+    }
 }
 
 /// **The writes the region model dates past world load** (spec-0148 §5.1):
@@ -542,7 +602,9 @@ impl<'a> MayHold<'a> {
 
 /// **What a block does by itself** (spec-0148 §6.2, §5.1): the behaviour a
 /// derived write of the closure stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Behaviour {
     /// A fluid flows into the cell.
     Flows,
@@ -573,7 +635,7 @@ impl Behaviour {
 
 /// One derived write: the behaviour behind it, and — for a cell a falling or
 /// breaking block may leave — the block it may leave.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Derived {
     /// What lays it.
     pub behaviour: Behaviour,
@@ -603,7 +665,7 @@ pub type Cause = (([i32; 3], [i32; 3]), String);
 /// block's break when its supports go, a block a member places from an item
 /// it holds, and a reader's state no signal holds. Sorted and deduplicated
 /// (ADR-0006).
-#[derive(Debug, Clone, Default, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Closure {
     /// Every derived write, in order.
     pub derived: Vec<Derived>,

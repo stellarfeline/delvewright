@@ -10,8 +10,15 @@
 //! another engine wrote, which no run of this engine can read (the reach
 //! bank's rule, `nav::world::reach::persist`).
 //!
-//! The store never enters the build tree: nothing in it is read by emission,
-//! and a build's bytes depend on its inputs alone.
+//! A stored derivation (spec-0152 §4) keeps its traces in one more file of
+//! its own: what it read, and its value's encoding, which a build whose reads
+//! verify decodes in place of deriving it. That value is a derivation's, and
+//! emission may read it; it is what deriving it again would give, held by
+//! the round trip [`crate::compiler::check::Checks::derive`] asserts as it
+//! keeps one and by `tests/it/proof_store.rs`.
+//!
+//! The store never enters the build tree, and a build's bytes depend on its
+//! inputs alone.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -22,7 +29,7 @@ use sha2::{Digest, Sha256};
 
 use super::fingerprint::{self, Print};
 
-const MAGIC: &[u8; 8] = b"DWPROOF2";
+const MAGIC: &[u8; 8] = b"DWPROOF3";
 
 /// One fact a check read, and its fingerprint when it was read: `None` for a
 /// kept value no earlier check kept.
@@ -71,6 +78,9 @@ pub struct Yield {
     pub kept: Vec<KeptRecord>,
     /// How many objects it stated each report code judged (spec-0151 §9).
     pub judged: Vec<(String, usize)>,
+    /// The lines it stated it examined, held back until the build's own
+    /// findings are out.
+    pub examined: Vec<String>,
 }
 
 /// **One check's trace** (spec-0151 §10.4).
@@ -90,6 +100,32 @@ pub struct DemandTrace {
     pub reads: Vec<Read>,
     /// The fingerprint of its value.
     pub print: Print,
+}
+
+/// **One trace of a stored derivation** (spec-0152 §4): what it read, and
+/// its value's encoding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredTrace {
+    /// What it read, in order.
+    pub reads: Vec<Read>,
+    /// Its value, encoded.
+    pub encoded: String,
+}
+
+/// What a build did with one stored derivation, for the ledger.
+#[derive(Clone, Debug)]
+pub struct StoredRow {
+    /// The derivation's id.
+    pub id: &'static str,
+    /// Whether its value was decoded from a trace (`true`) or derived.
+    pub kept: bool,
+    /// Whether a kept value was derived again and found equal
+    /// (`DELVEC_STORED_VERIFY`).
+    pub verified: bool,
+    /// The fingerprint of the value handed on.
+    pub print: Print,
+    /// The bytes of its encoding.
+    pub bytes: usize,
 }
 
 /// The key of a check's trace: the SHA-256 of its id, the engine and what it
@@ -132,7 +168,9 @@ pub struct Store {
     cold: bool,
     loaded: RefCell<BTreeMap<String, Vec<Trace>>>,
     demands_loaded: RefCell<BTreeMap<String, Vec<DemandTrace>>>,
+    stored_loaded: RefCell<BTreeMap<String, Vec<StoredTrace>>>,
     rows: RefCell<Vec<Row>>,
+    stored_rows: RefCell<Vec<StoredRow>>,
     reclaimed: RefCell<bool>,
 }
 
@@ -155,7 +193,9 @@ impl Store {
             cold,
             loaded: RefCell::new(BTreeMap::new()),
             demands_loaded: RefCell::new(BTreeMap::new()),
+            stored_loaded: RefCell::new(BTreeMap::new()),
             rows: RefCell::new(Vec::new()),
+            stored_rows: RefCell::new(Vec::new()),
             reclaimed: RefCell::new(false),
         }
     }
@@ -215,6 +255,53 @@ impl Store {
                     .unwrap_or_default()
             })
             .clone()
+    }
+
+    /// Every trace the store holds of the stored derivation `id`, newest
+    /// first; none in a cold build.
+    pub fn stored_traces(&self, id: &str) -> Vec<StoredTrace> {
+        if self.cold {
+            return Vec::new();
+        }
+        self.stored_all(id)
+    }
+
+    fn stored_all(&self, id: &str) -> Vec<StoredTrace> {
+        let mut loaded = self.stored_loaded.borrow_mut();
+        loaded
+            .entry(id.to_string())
+            .or_insert_with(|| {
+                if self.cold {
+                    return Vec::new();
+                }
+                std::fs::read(self.file("stored", id))
+                    .ok()
+                    .and_then(|b| decode_stored(&b, id))
+                    .unwrap_or_default()
+            })
+            .clone()
+    }
+
+    /// Keep a trace of the stored derivation `id`, before the others the
+    /// store holds of it (the eight newest).
+    pub fn put_stored(&self, id: &str, trace: StoredTrace) {
+        let mut all = self.stored_all(id);
+        all.retain(|t| t != &trace);
+        all.insert(0, trace);
+        all.truncate(8);
+        let bytes = encode_stored(id, &all);
+        self.stored_loaded.borrow_mut().insert(id.to_string(), all);
+        self.write(&self.file("stored", id), &bytes);
+    }
+
+    /// Record what this build did with a stored derivation.
+    pub fn stored_row(&self, row: StoredRow) {
+        self.stored_rows.borrow_mut().push(row);
+    }
+
+    /// What this build did with its stored derivations.
+    pub fn stored_rows(&self) -> Vec<StoredRow> {
+        self.stored_rows.borrow().clone()
     }
 
     fn reclaim_others(&self) {
@@ -337,10 +424,14 @@ impl Store {
             .map(|r| r.check)
             .collect::<std::collections::BTreeSet<_>>()
             .len();
+        let stored = self.stored_rows.borrow();
+        let stored_kept = stored.iter().filter(|r| r.kept).count();
         format!(
             "proofs: {} run(s) of {checks} check(s) — {ran} ran, {kept} kept; {whole} read the \
-             whole plan; {world} read a world section, {world_ran} of them ran; store {} bytes",
+             whole plan; {world} read a world section, {world_ran} of them ran; {} stored \
+             derivation(s), {stored_kept} kept; store {} bytes",
             rows.len(),
+            stored.len(),
             self.bytes()
         )
     }
@@ -363,6 +454,13 @@ impl Store {
             "kept": rows.len() - ran,
             "whole_plan": rows.iter().filter(|r| r.whole_plan).count(),
             "world": rows.iter().filter(|r| r.world).count(),
+            "stored": self.stored_rows.borrow().iter().map(|r| serde_json::json!({
+                "id": r.id,
+                "outcome": if r.kept { "kept" } else { "derived" },
+                "verified": r.verified,
+                "print": fingerprint::hex(&r.print),
+                "bytes": r.bytes,
+            })).collect::<Vec<_>>(),
             "rows": rows.iter().map(|r| {
                 let mut o = serde_json::json!({
                     "check": r.check,
@@ -515,6 +613,10 @@ fn encode_traces(check: &str, traces: &[Trace]) -> Vec<u8> {
             e.text(code);
             e.len(*n);
         }
+        e.len(y.examined.len());
+        for l in &y.examined {
+            e.text(l);
+        }
     }
     e.0
 }
@@ -552,6 +654,9 @@ fn decode_traces(b: &[u8], check: &str) -> Option<Vec<Trace>> {
         let judged = (0..d.len()?)
             .map(|_| Some((d.text()?, d.count()?)))
             .collect::<Option<Vec<_>>>()?;
+        let examined = (0..d.len()?)
+            .map(|_| d.text())
+            .collect::<Option<Vec<_>>>()?;
         out.push(Trace {
             reads,
             yields: Yield {
@@ -561,6 +666,7 @@ fn decode_traces(b: &[u8], check: &str) -> Option<Vec<Trace>> {
                 files,
                 kept,
                 judged,
+                examined,
             },
         });
     }
@@ -591,6 +697,35 @@ fn decode_demands(b: &[u8], id: &str) -> Option<Vec<DemandTrace>> {
         out.push(DemandTrace {
             reads: d.reads()?,
             print: d.print()?,
+        });
+    }
+    (d.at == b.len()).then_some(out)
+}
+
+fn encode_stored(id: &str, traces: &[StoredTrace]) -> Vec<u8> {
+    let mut e = Enc::default();
+    e.0.extend_from_slice(MAGIC);
+    e.text("stored");
+    e.text(id);
+    e.len(traces.len());
+    for t in traces {
+        e.reads(&t.reads);
+        e.text(&t.encoded);
+    }
+    e.0
+}
+
+fn decode_stored(b: &[u8], id: &str) -> Option<Vec<StoredTrace>> {
+    let mut d = Dec { b, at: 0 };
+    if d.take(8)? != MAGIC || d.text()? != "stored" || d.text()? != id {
+        return None;
+    }
+    let n = d.len()?;
+    let mut out = Vec::new();
+    for _ in 0..n {
+        out.push(StoredTrace {
+            reads: d.reads()?,
+            encoded: d.text()?,
         });
     }
     (d.at == b.len()).then_some(out)
@@ -631,6 +766,7 @@ mod tests {
                     encoded: "(1)".into(),
                 }],
                 judged: vec![("DW0210".into(), 7)],
+                examined: vec!["examined 3 thing(s)".into()],
             },
         }
     }
@@ -650,6 +786,14 @@ mod tests {
             print: [3; 32],
         }];
         assert_eq!(decode_demands(&encode_demands("d", &ds), "d"), Some(ds));
+        let ss = vec![StoredTrace {
+            reads: trace().reads,
+            encoded: "{\"a\":1}".into(),
+        }];
+        let b = encode_stored("s", &ss);
+        assert_eq!(decode_stored(&b, "s"), Some(ss));
+        assert_eq!(decode_stored(&b, "t"), None);
+        assert_eq!(decode_stored(&b[..b.len() - 1], "s"), None);
     }
 
     #[test]
@@ -668,6 +812,24 @@ mod tests {
         assert_eq!(other.trace("c", 0), None);
         other.put("d", 0, trace());
         assert_eq!(Store::new(dir.clone(), [9; 32], false).trace("c", 0), None);
+        // A stored derivation (spec-0152 §4): kept, read back; a cold store
+        // reads none, and what it keeps overwrites what was there.
+        let stored = |encoded: &str| StoredTrace {
+            reads: trace().reads,
+            encoded: encoded.to_string(),
+        };
+        let s = Store::new(dir.clone(), [9; 32], false);
+        s.put_stored("v", stored("1"));
+        s.put_stored("v", stored("2"));
+        let warm = Store::new(dir.clone(), [9; 32], false);
+        assert_eq!(warm.stored_traces("v"), vec![stored("2"), stored("1")]);
+        let cold = Store::new(dir.clone(), [9; 32], true);
+        assert_eq!(cold.stored_traces("v"), vec![]);
+        cold.put_stored("v", stored("3"));
+        assert_eq!(
+            Store::new(dir.clone(), [9; 32], false).stored_traces("v"),
+            vec![stored("3")]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
