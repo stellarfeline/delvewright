@@ -49,6 +49,7 @@ mod cast;
 pub(crate) mod census;
 mod checkpoint;
 mod checks;
+pub(crate) use checks::{judges_world, names_a_batch};
 mod class;
 mod condition;
 mod document;
@@ -483,6 +484,20 @@ pub(super) enum Review {
     Skipped,
 }
 
+/// What [`emit_all`] yields: the tree, its advisories, and a look build's
+/// line.
+type Emitted = (
+    BuildOutput,
+    Vec<delvewright_dsl::Diagnostic>,
+    Option<String>,
+);
+
+/// [`emit_judged`], with a refusal of the built world named for the batch
+/// that made it (spec-0152 §6): when a proven build is refused under a world
+/// code of `build/edit-batch` that a check of the final world judges in its
+/// stead, and the script has a batch applied at build, the replay is walked
+/// again with the ground's judgement and its first refusal is the build's;
+/// where no batch's world is refused, the final check's refusal stands.
 #[allow(clippy::too_many_arguments)]
 fn emit_all(
     plan: &Plan,
@@ -496,14 +511,94 @@ fn emit_all(
     mode: Mode,
     prior: crate::compiler::craft::Craft,
     store: Option<&crate::compiler::check::Store>,
-) -> Result<
-    (
-        BuildOutput,
-        Vec<delvewright_dsl::Diagnostic>,
-        Option<String>,
-    ),
-    BuildFailure,
-> {
+) -> Result<Emitted, BuildFailure> {
+    emit_judged(
+        plan,
+        input_bytes,
+        structures,
+        tree,
+        prefabs,
+        language,
+        skins,
+        review,
+        mode,
+        prior,
+        store,
+    )
+    .map_err(|refusal| match &refusal {
+        BuildFailure::Diagnostic { code, .. }
+            if mode == Mode::Proven
+                && names_a_batch(*code)
+                && crate::compiler::edit::has_built_batch(plan.campaign) =>
+        {
+            crate::compiler::notes::mark("edit replay walked for the batch: start");
+            let named = name_the_batch(plan, input_bytes, structures, prefabs);
+            crate::compiler::notes::mark("edit replay walked for the batch: done");
+            named.map_or(refusal, BuildFailure::from)
+        }
+        _ => refusal,
+    })
+}
+
+/// The walk [`emit_all`] takes for a refused build: the plan the replay was
+/// laid by (the authored account joined, as [`emit_judged`] joins it) and
+/// the same plan with its words erased, which `build/edit-batch` judges by.
+fn name_the_batch(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    structures: &BTreeMap<String, Vec<u8>>,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+) -> Option<crate::compiler::failure::Failure> {
+    let pristine = crate::compiler::assembled::assemble(plan, structures);
+    let (account, _) = authored_account(plan, input_bytes, &pristine);
+    let authored = plan.with_authored(std::sync::Arc::new(account));
+    let plan = authored.as_ref().unwrap_or(plan);
+    let erased_campaign = crate::compiler::check::erase_words(plan.campaign);
+    let judged = erased(plan, Some(&erased_campaign));
+    crate::compiler::edit::first_refused_batch(
+        plan,
+        judged.as_ref().unwrap_or(plan),
+        prefabs,
+        structures,
+        Some(pristine),
+    )
+}
+
+/// spec-0148 §4.2: what the campaign's own functions write to Space, read
+/// over the pristine world, and what the account could not derive.
+fn authored_account(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    pristine: &crate::compiler::assembled::Assembled,
+) -> (
+    crate::compiler::authored::space::Account,
+    crate::compiler::check::Shortfalls,
+) {
+    routes::derived(
+        crate::compiler::authored::space::Account::read(
+            plan,
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+            &pristine.blocks,
+        ),
+        crate::compiler::authored::space::Account::default,
+    )
+    .split()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_judged(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    structures: &BTreeMap<String, Vec<u8>>,
+    tree: &CommandTree,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &BTreeMap<String, Vec<u8>>,
+    review: Review,
+    mode: Mode,
+    prior: crate::compiler::craft::Craft,
+    store: Option<&crate::compiler::check::Store>,
+) -> Result<Emitted, BuildFailure> {
     use checks::*;
     use facts::*;
     let mut bench = Checks::new(mode, bench::REGISTRY)
@@ -589,15 +684,11 @@ fn emit_all(
     // is a shortfall: the account derives none of it.
     let authored_plan;
     let plan = {
-        let (account, short) = routes::derived(
-            crate::compiler::authored::space::Account::read(
-                plan,
-                &crate::compiler::authored::content::from_inputs(input_bytes),
-                &pristine.as_ref().expect("assembled above").blocks,
-            ),
-            crate::compiler::authored::space::Account::default,
-        )
-        .split();
+        let (account, short) = authored_account(
+            plan,
+            input_bytes,
+            pristine.as_ref().expect("assembled above"),
+        );
         bench.refuse_short(&E_AUTHORED_ACCOUNT, rd(plan, &ep), &short)?;
         match plan.with_authored(std::sync::Arc::new(account)) {
             Some(p) => {
@@ -611,15 +702,20 @@ fn emit_all(
     bench.plan_stage("plan@authored");
     let ep = erased(plan, ec);
     // Stage-7 edit-script replay (spec-0017): the replay lays each batch, and
-    // the bench judges each as it is laid (gravity, relight, walkability,
-    // boundary safety — each failure names its batch). `None` for a campaign
-    // without an edit script.
+    // the bench judges each as it is laid — what it wrote, and the world it
+    // leaves where a body can stand in that world (spec-0152 §6); each
+    // failure names its batch. `None` for a campaign without an edit script.
     crate::compiler::notes::mark("edit replay: start");
     let edit_replay: Option<crate::compiler::edit::EditReplay> =
         match crate::compiler::edit::Replay::start(plan, prefabs, structures, &mut pristine) {
             None => None,
             Some(mut r) => {
+                let (mut laid, mut worlds) = (0usize, 0usize);
                 while r.lay_next().map_err(underivable)? {
+                    laid += 1;
+                    if mode == Mode::Proven && judges_world(r.laid()) {
+                        worlds += 1;
+                    }
                     bench.run(
                         &E_EDIT_BATCH,
                         rd(plan, &ep)
@@ -628,6 +724,9 @@ fn emit_all(
                     )?;
                     r.close_batch();
                 }
+                crate::note!(
+                    "edit batches: {laid} laid, the world judged after {worlds} (spec-0152 §6)"
+                );
                 Some(r.finish())
             }
         };

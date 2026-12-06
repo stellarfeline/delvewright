@@ -363,7 +363,7 @@ world_check!(
     w_danger,
     ["DW0891", "DW0922", "DW0923", "DW0954", "DW1196"]
 );
-world_check!(W_BLIND, "world/blinding", w_blind, []);
+world_check!(W_BLIND, "world/blinding", w_blind, ["DW0943"]);
 world_check!(
     W_LOOP,
     "world/loops",
