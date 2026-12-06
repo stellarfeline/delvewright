@@ -1378,7 +1378,7 @@ impl<'s> Checks<'s> {
     /// When the value does not read back from its encoding as itself: a later
     /// build would hand emission another value than deriving it gives
     /// (spec-0152 §14.2).
-    pub fn derive<T: Any + Serialize + DeserializeOwned>(
+    pub fn derive<T: Any + Serialize + DeserializeOwned + PartialEq>(
         &self,
         stored: &'static Stored<T>,
         reads: Reads<'_, '_>,
@@ -1401,9 +1401,25 @@ impl<'s> Checks<'s> {
                 && let Ok(value) = serde_json::from_str::<T>(&t.encoded)
             {
                 let print = fingerprint::of(&value);
+                // `DELVEC_STORED_VERIFY` set: the kept value is derived too,
+                // and a difference stops the build (spec-0152 §4: the value
+                // decoded equals the value derived). The proof store's test
+                // sets it; a build otherwise derives nothing it keeps.
+                let verified = std::env::var_os("DELVEC_STORED_VERIFY").is_some();
+                if verified {
+                    let fresh = (stored.derive)(&reads);
+                    assert!(
+                        fresh == value,
+                        "the stored derivation `{}` kept a value its derivation does not give \
+                         (spec-0152 §4): a read the trace does not hold, or a value that is not \
+                         the derivation's alone",
+                        stored.id
+                    );
+                }
                 store.stored_row(store::StoredRow {
                     id: stored.id,
                     kept: true,
+                    verified,
                     print,
                     bytes: t.encoded.len(),
                 });
@@ -1430,13 +1446,14 @@ impl<'s> Checks<'s> {
             )
         });
         assert!(
-            fingerprint::of(&back) == print,
+            back == value && fingerprint::of(&back) == print,
             "the stored derivation `{}` reads back as another value (spec-0152 §14.2)",
             stored.id
         );
         store.stored_row(store::StoredRow {
             id: stored.id,
             kept: false,
+            verified: false,
             print,
             bytes: encoded.len(),
         });

@@ -665,7 +665,7 @@ pub type Cause = (([i32; 3], [i32; 3]), String);
 /// block's break when its supports go, a block a member places from an item
 /// it holds, and a reader's state no signal holds. Sorted and deduplicated
 /// (ADR-0006).
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Closure {
     /// Every derived write, in order.
     pub derived: Vec<Derived>,

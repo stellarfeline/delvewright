@@ -70,6 +70,12 @@ struct Built {
 }
 
 fn build(campaign: &Path, prefabs: &Path, out: &Path, cold: bool) -> Built {
+    build_verifying(campaign, prefabs, out, cold, false)
+}
+
+/// [`build`], with `DELVEC_STORED_VERIFY` set when `verify`: every stored
+/// derivation kept is derived too, and a difference stops the build.
+fn build_verifying(campaign: &Path, prefabs: &Path, out: &Path, cold: bool, verify: bool) -> Built {
     let _ = std::fs::remove_dir_all(out);
     let _ = std::fs::remove_file(campaign.join(".out/proof-ledger.json"));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_delvec"));
@@ -80,7 +86,11 @@ fn build(campaign: &Path, prefabs: &Path, out: &Path, cold: bool) -> Built {
         .arg("--prefabs")
         .arg(prefabs)
         .env_remove("DELVEC_REACH_CACHE")
-        .env_remove("DELVEC_PHASE_TIMING");
+        .env_remove("DELVEC_PHASE_TIMING")
+        .env_remove("DELVEC_STORED_VERIFY");
+    if verify {
+        cmd.env("DELVEC_STORED_VERIFY", "1");
+    }
     if cold {
         cmd.arg("--cold");
     }
@@ -160,7 +170,9 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
                 .sum()
         })
         .unwrap_or(0);
-    let second = build(campaign, prefabs, &out, false);
+    // The second build derives every value it keeps and stops on a
+    // difference (spec-0152 §4: the value decoded equals the value derived).
+    let second = build_verifying(campaign, prefabs, &out, false, true);
     let _ = std::fs::remove_dir_all(&store);
     let third = build(campaign, prefabs, &out, false);
     assert!(
@@ -268,6 +280,16 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
             "{name}: the {which} build's stored derivations are not all {want}: {v:?}"
         );
     }
+    let verified = second
+        .ledger
+        .as_ref()
+        .and_then(|l| l["stored"].as_array())
+        .map_or(0, |rows| rows.iter().filter(|r| r["verified"] == true).count());
+    assert_eq!(
+        verified,
+        s2.len(),
+        "{name}: the second build did not derive every value it kept"
+    );
     c.stored += s1.len();
     c.stored_bytes += s1.iter().map(|r| r.3).sum::<u64>();
     c.campaigns += 1;
@@ -335,7 +357,7 @@ fn report(what: &str, total: usize, c: &Counts) {
          at every build, the same way: {}); {} file(s) equal in all three trees; {} check(s) ran \
          cold, {} kept by the second build, {} ran again once the store was deleted; store {} \
          byte(s) after the cold builds; {} stored derivation(s), {} value byte(s), each kept by \
-         the second build and derived by the third",
+         the second build, derived again there and found equal, and derived by the third",
         c.campaigns,
         c.refused.len(),
         c.refused.join(", "),

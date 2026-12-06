@@ -119,6 +119,9 @@ pub struct StoredRow {
     pub id: &'static str,
     /// Whether its value was decoded from a trace (`true`) or derived.
     pub kept: bool,
+    /// Whether a kept value was derived again and found equal
+    /// (`DELVEC_STORED_VERIFY`).
+    pub verified: bool,
     /// The fingerprint of the value handed on.
     pub print: Print,
     /// The bytes of its encoding.
@@ -454,6 +457,7 @@ impl Store {
             "stored": self.stored_rows.borrow().iter().map(|r| serde_json::json!({
                 "id": r.id,
                 "outcome": if r.kept { "kept" } else { "derived" },
+                "verified": r.verified,
                 "print": fingerprint::hex(&r.print),
                 "bytes": r.bytes,
             })).collect::<Vec<_>>(),
