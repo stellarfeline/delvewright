@@ -604,35 +604,41 @@ pub fn census(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> SeedingCensus {
         }
         body_groups.insert(path.clone(), per_holder);
     }
+    // The writes that can put a co-write group behind a guard — unconditional,
+    // not a reset, onto an entity holder — by the objective they write, each
+    // with its body, in the order of the walk over every body's lines.
+    let mut group_writes: BTreeMap<&str, Vec<(&str, &Write)>> = BTreeMap::new();
+    for (path, lines) in &parsed {
+        for l in lines {
+            for w in &l.writes {
+                if w.removes || !w.unconditional || !is_entity_holder(&w.key.0) {
+                    continue;
+                }
+                group_writes
+                    .entry(w.key.1.as_str())
+                    .or_default()
+                    .push((path.as_str(), w));
+            }
+        }
+    }
     // Which (path, holder) bodies can leave `objective` holding a value in `range`.
     let cowritten = |objective: &str, range: Range| -> BTreeSet<String> {
         let mut acc: Option<BTreeSet<String>> = None;
-        for (path, lines) in &parsed {
-            for l in lines {
-                for w in &l.writes {
-                    if w.removes
-                        || !w.unconditional
-                        || !is_entity_holder(&w.key.0)
-                        || w.key.1 != objective
-                    {
-                        continue;
-                    }
-                    // A write with no literal value could land anywhere, so it is
-                    // always a candidate — which only ever shrinks the group.
-                    if w.value.is_some_and(|v| !range.contains(v)) {
-                        continue;
-                    }
-                    let group = body_groups
-                        .get(path)
-                        .and_then(|m| m.get(&w.key.0))
-                        .cloned()
-                        .unwrap_or_default();
-                    acc = Some(match acc {
-                        None => group,
-                        Some(prev) => prev.intersection(&group).cloned().collect(),
-                    });
-                }
+        for (path, w) in group_writes.get(objective).into_iter().flatten() {
+            // A write with no literal value could land anywhere, so it is
+            // always a candidate — which only ever shrinks the group.
+            if w.value.is_some_and(|v| !range.contains(v)) {
+                continue;
             }
+            let group = body_groups
+                .get(*path)
+                .and_then(|m| m.get(&w.key.0))
+                .cloned()
+                .unwrap_or_default();
+            acc = Some(match acc {
+                None => group,
+                Some(prev) => prev.intersection(&group).cloned().collect(),
+            });
         }
         acc.unwrap_or_default()
     };
