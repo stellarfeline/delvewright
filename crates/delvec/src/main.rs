@@ -120,13 +120,15 @@ enum Command {
         /// check. The player tree alone is written, its manifest marked
         /// `look_only`, and the build says it is unproven — how many checks it
         /// did not run and how many shortfalls its derivations left
-        /// unrefused. Refused beside `--perturb`, whose whole point is a check.
+        /// unrefused. It reads and keeps the store's stored derivations
+        /// (spec-0152 §4), and no check's proof. Refused beside `--perturb`,
+        /// whose whole point is a check.
         #[arg(long, conflicts_with = "perturb")]
         look: bool,
         /// Build from nothing (spec-0151 §10.10): read no proof the store
         /// under `<campaign>/.out/proofs/` keeps and no node the reach bank
-        /// under `<campaign>/.out/reach-bank/` keeps, run every check, and
-        /// overwrite both. The build a release is made from. Refused beside
+        /// under `<campaign>/.out/reach-bank/` keeps, and no stored
+        /// derivation; run every check and derivation, and overwrite them. The build a release is made from. Refused beside
         /// `--look`, which runs no check, and beside `--perturb`.
         #[arg(long, conflicts_with_all = ["look", "perturb"])]
         cold: bool,
@@ -574,6 +576,10 @@ fn main() -> ExitCode {
     // What the section stores held, gave up and read back (ADR-0037 §1).
     if let Some(line) = delvec::compiler::sections::report() {
         eprintln!("{line}");
+    }
+    // What a build spent, its last line (spec-0152 §11).
+    if matches!(command, Command::Build { .. }) {
+        delvec::compiler::check::cost::finish();
     }
     status
 }

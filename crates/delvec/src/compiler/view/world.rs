@@ -603,14 +603,280 @@ pub fn encode(
 /// two light arrays (the engine's flood over every written cell,
 /// [`crate::compiler::light::LightArrays`]), and the chunk's block entities.
 pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
-    let WorldInput {
-        blocks,
-        spawn,
-        ground,
-        ..
-    } = input;
-    // The chunks written: every chunk a cell stands in, and every chunk of the
-    // extent.
+    encode_whole(input, false).0
+}
+
+/// [`encode_world`], keeping what a later world that differs from this one
+/// is encoded from ([`encode_world_from`]).
+pub fn encode_world_kept(input: &WorldInput<'_>) -> (WrittenWorld, Kept) {
+    let (w, kept) = encode_whole(input, true);
+    (w, kept.expect("a kept encode keeps"))
+}
+
+/// **What a world encoded once keeps** so that a world differing from it is
+/// encoded as its difference ([`encode_world_from`]): its blocks, ground,
+/// block entities and extent — the inputs a chunk is a function of, beside
+/// the biome and the spawn, which the caller holds equal — its frame, its
+/// ground count, and every chunk's payload, light bytes and counts.
+pub struct Kept {
+    blocks: BlockMap,
+    ground: Ground,
+    block_entities: BTreeMap<[i32; 3], Nbt>,
+    extent: Option<([i32; 3], [i32; 3])>,
+    frame: Frame,
+    ground_count: usize,
+    /// One per chunk of `frame.chunks`, in its order.
+    chunks: Vec<KeptChunk>,
+}
+
+/// One chunk of a kept world: its payload as the region file holds it, the
+/// light bytes the light hash is fed for it (zlib at the fastest level: the
+/// arrays are mostly uniform), and its counts.
+struct KeptChunk {
+    payload: Vec<u8>,
+    light: Vec<u8>,
+    light_cells: usize,
+    block_entities: usize,
+}
+
+/// How a world encoded from a kept one ([`encode_world_from`]) was made:
+/// the chunks lit, encoded and compressed for it, and the chunks whose
+/// payload is the kept world's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Taken {
+    pub encoded: usize,
+    pub taken: usize,
+}
+
+/// **Encode a world that differs from a kept one as its difference**: the
+/// world [`encode_world`] writes for `input`, byte for byte, where `changed`
+/// holds every cell whose block or generator's ground may differ from
+/// `kept`'s (a cell outside it holds the same block and the same ground in
+/// both), and the biome and spawn are `kept`'s.
+///
+/// A differing cell is one whose block, ground or block entity differs. The
+/// chunks within the light flood's reach ([`LIGHT_REACH`]) of a cell whose
+/// block or ground differs, and the chunk of a cell whose block entity
+/// differs, are lit, encoded and compressed; every other chunk's payload and
+/// light bytes are the kept world's, since everything a chunk is made of —
+/// its cells, its biomes, its block entities and the light of its cells,
+/// which no cell farther than the reach decides — is the same. The ground
+/// count and the cell count are the kept world's, moved by the differing
+/// cells. Where a differing cell stands outside the kept world's extent (it
+/// could move the chunks written or the sections each carries), or the
+/// extent differs, the world is encoded whole.
+pub fn encode_world_from(
+    input: &WorldInput<'_>,
+    kept: &Kept,
+    changed: impl Iterator<Item = [i32; 3]>,
+) -> (WrittenWorld, Taken) {
+    encode_from(input, kept, changed, false)
+}
+
+/// [`encode_world_from`]; `miss_one` drops the chunk of the first cell whose
+/// block or ground differs from the chunks encoded — the unsound difference
+/// the agreement test is perturbed by (spec-0152 §14.5).
+fn encode_from(
+    input: &WorldInput<'_>,
+    kept: &Kept,
+    changed: impl Iterator<Item = [i32; 3]>,
+    miss_one: bool,
+) -> (WrittenWorld, Taken) {
+    let whole = || {
+        let w = encode_world(input);
+        let n = w.chunks;
+        (
+            w,
+            Taken {
+                encoded: n,
+                taken: 0,
+            },
+        )
+    };
+    if input.extent != kept.extent {
+        return whole();
+    }
+    let frame = &kept.frame;
+    // The cells whose block or ground differs, each inside the box in which
+    // no change moves the chunks written or their sections.
+    let (Some(ext_lo), Some(ext_hi)) = (frame.extent_cells.0, frame.extent_cells.1) else {
+        return whole();
+    };
+    let mut lit: std::collections::BTreeSet<[i32; 3]> = Default::default();
+    for c in changed {
+        if input.blocks.get(&c) == kept.blocks.get(&c) && input.ground.at(c) == kept.ground.at(c) {
+            continue;
+        }
+        if (0..3).any(|a| c[a] < ext_lo[a] || c[a] > ext_hi[a]) {
+            return whole();
+        }
+        lit.insert(c);
+    }
+    crate::compiler::notes::mark("encode from: differing cells found");
+    // The cell and ground counts, moved by the differing cells.
+    let in_chunks: std::collections::BTreeSet<(i32, i32)> = frame.chunks.iter().copied().collect();
+    let (g_lo, g_hi) = match (frame.gsecs.first(), frame.gsecs.last()) {
+        (Some(a), Some(b)) => (a * 16, b * 16 + 15),
+        _ => (1, 0),
+    };
+    let is_ground = |blocks: &BlockMap, ground: &Ground, c: [i32; 3]| {
+        c[1] >= g_lo
+            && c[1] <= g_hi
+            && in_chunks.contains(&(c[0].div_euclid(16), c[2].div_euclid(16)))
+            && !blocks.contains_key(&c)
+            && ground.at(c).is_some()
+    };
+    let is_cell =
+        |blocks: &BlockMap, c: [i32; 3]| blocks.get(&c).is_some_and(|s| s.as_str() != AIR);
+    let (mut cells, mut ground_count) = (frame.cells as isize, kept.ground_count as isize);
+    for &c in &lit {
+        cells += is_cell(input.blocks, c) as isize - is_cell(&kept.blocks, c) as isize;
+        ground_count += is_ground(input.blocks, input.ground, c) as isize
+            - is_ground(&kept.blocks, &kept.ground, c) as isize;
+    }
+    // The chunks to encode: every chunk within the light's reach of a cell
+    // whose block or ground differs, and the chunk of a cell whose block
+    // entity differs.
+    let mut todo: std::collections::BTreeSet<(i32, i32)> = Default::default();
+    let mut columns: std::collections::BTreeSet<(i32, i32)> = Default::default();
+    for c in &lit {
+        columns.insert((c[0], c[2]));
+    }
+    for (x, z) in &columns {
+        for cx in (x - LIGHT_REACH).div_euclid(16)..=(x + LIGHT_REACH).div_euclid(16) {
+            for cz in (z - LIGHT_REACH).div_euclid(16)..=(z + LIGHT_REACH).div_euclid(16) {
+                if in_chunks.contains(&(cx, cz)) {
+                    todo.insert((cx, cz));
+                }
+            }
+        }
+    }
+    let be_moved = input
+        .block_entities
+        .iter()
+        .filter(|(c, v)| kept.block_entities.get(*c) != Some(*v))
+        .map(|(c, _)| *c)
+        .chain(
+            kept.block_entities
+                .keys()
+                .filter(|c| !input.block_entities.contains_key(*c))
+                .copied(),
+        );
+    for c in be_moved {
+        let chunk = (c[0].div_euclid(16), c[2].div_euclid(16));
+        if in_chunks.contains(&chunk) {
+            todo.insert(chunk);
+        }
+    }
+    if miss_one && let Some(c) = lit.first() {
+        todo.remove(&(c[0].div_euclid(16), c[2].div_euclid(16)));
+    }
+    // The chunks encoded, in groups that share one flood: by light strip,
+    // and within a strip by runs of chunks along `z` no more than two chunks
+    // apart.
+    let todo: Vec<(i32, i32)> = todo.into_iter().collect();
+    let mut groups: Vec<Vec<(i32, i32)>> = Vec::new();
+    for strip in todo.chunk_by(|a, b| a.0.div_euclid(LIGHT_STRIP) == b.0.div_euclid(LIGHT_STRIP)) {
+        let mut by_z: Vec<(i32, i32)> = strip.to_vec();
+        by_z.sort_by_key(|&(cx, cz)| (cz, cx));
+        for run in by_z.chunk_by(|a, b| b.1 - a.1 <= 2) {
+            let mut run = run.to_vec();
+            run.sort();
+            groups.push(run);
+        }
+    }
+    let at = |c: [i32; 3]| -> Option<&str> {
+        match input.blocks.get(&c) {
+            Some(s) => Some(s.as_str()),
+            None => input.ground.at(c),
+        }
+    };
+    let cells_in = |x0: i32, x1: i32, z0: i32, z1: i32| {
+        frame_cells(
+            input.blocks,
+            input.ground,
+            &frame.chunks,
+            &frame.gsecs,
+            (x0, x1),
+            (z0, z1),
+        )
+    };
+    let encode_group = |group: &Vec<(i32, i32)>| -> Vec<EncodedChunk> {
+        let core = (
+            [
+                group.iter().map(|c| c.0).min().unwrap_or(0) * 16,
+                group.iter().map(|c| c.1).min().unwrap_or(0) * 16,
+            ],
+            [
+                group.iter().map(|c| c.0).max().unwrap_or(0) * 16 + 15,
+                group.iter().map(|c| c.1).max().unwrap_or(0) * 16 + 15,
+            ],
+        );
+        let light = region_light(frame.box_lo, frame.box_hi, core, &cells_in);
+        group
+            .iter()
+            .map(|&chunk| encode_chunk(input, &at, &light, chunk, frame.secs))
+            .collect()
+    };
+    let mut fresh: BTreeMap<(i32, i32), EncodedChunk> = BTreeMap::new();
+    let folded: Result<(), std::convert::Infallible> =
+        crate::par::try_for_each_ordered(&groups, encode_group, |encoded| {
+            for c in encoded {
+                fresh.insert(c.chunk, c);
+            }
+            Ok(())
+        });
+    let Ok(()) = folded;
+    crate::compiler::notes::mark("encode from: differing chunks lit, encoded and compressed");
+    let taken = Taken {
+        encoded: fresh.len(),
+        taken: frame.chunks.len() - fresh.len(),
+    };
+    let parts = frame
+        .chunks
+        .iter()
+        .zip(&kept.chunks)
+        .map(|(chunk, k)| match fresh.remove(chunk) {
+            Some(c) => c,
+            None => EncodedChunk {
+                chunk: *chunk,
+                payload: k.payload.clone(),
+                light: unzlib(&k.light),
+                light_cells: k.light_cells,
+                block_entities: k.block_entities,
+            },
+        });
+    let mut w = assemble(input, frame, parts);
+    w.cells = cells as usize;
+    w.ground = ground_count as usize;
+    (w, taken)
+}
+
+/// **Which chunks a world writes, and the sections each carries**: every
+/// chunk a non-air cell stands in and every chunk of the extent; sections
+/// from the lowest to the highest any such cell, the extent or the ground
+/// needs.
+#[derive(Clone)]
+struct Frame {
+    /// The chunks written, in order.
+    chunks: Vec<(i32, i32)>,
+    /// The lowest and highest section every chunk carries.
+    secs: (i32, i32),
+    /// The written box the light is flooded over.
+    box_lo: [i32; 3],
+    box_hi: [i32; 3],
+    /// The sections the generator can lay a block in.
+    gsecs: Vec<i32>,
+    /// Non-air cells of the block map.
+    cells: usize,
+    /// The box inside which a cell's change moves neither the chunks written
+    /// nor their sections: the extent's chunks, from the lower to the higher
+    /// of the extent's and the ground's heights; `None` with no extent.
+    extent_cells: (Option<[i32; 3]>, Option<[i32; 3]>),
+}
+
+fn frame_of(input: &WorldInput<'_>) -> Frame {
+    let WorldInput { blocks, ground, .. } = input;
     let mut chunk_set: std::collections::BTreeSet<(i32, i32)> = Default::default();
     let mut lo_y = i32::MAX;
     let mut hi_y = i32::MIN;
@@ -624,6 +890,8 @@ pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
         lo_y = lo_y.min(c[1]);
         hi_y = hi_y.max(c[1]);
     }
+    let gsecs = ground.sections();
+    let mut extent_cells = (None, None);
     if let Some((lo, hi)) = input.extent {
         for cx in lo[0].div_euclid(16)..=hi[0].div_euclid(16) {
             for cz in lo[2].div_euclid(16)..=hi[2].div_euclid(16) {
@@ -632,8 +900,20 @@ pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
         }
         lo_y = lo_y.min(lo[1]);
         hi_y = hi_y.max(hi[1]);
+        let (mut ylo, mut yhi) = (lo[1], hi[1]);
+        if let (Some(a), Some(b)) = (gsecs.first(), gsecs.last()) {
+            ylo = ylo.min(a * 16);
+            yhi = yhi.max(b * 16 + 15);
+        }
+        extent_cells = (
+            Some([lo[0].div_euclid(16) * 16, ylo, lo[2].div_euclid(16) * 16]),
+            Some([
+                hi[0].div_euclid(16) * 16 + 15,
+                yhi,
+                hi[2].div_euclid(16) * 16 + 15,
+            ]),
+        );
     }
-    let gsecs = ground.sections();
     if let (Some(a), Some(b)) = (gsecs.first(), gsecs.last()) {
         lo_y = lo_y.min(a * 16);
         hi_y = hi_y.max(b * 16 + 15);
@@ -643,14 +923,6 @@ pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
         hi_y = 0;
     }
     let (sec_lo, sec_hi) = (lo_y.div_euclid(16), hi_y.div_euclid(16));
-    // The block at a cell of a written chunk: the map's, else the generator's.
-    let at = |c: [i32; 3]| -> Option<&str> {
-        match blocks.get(&c) {
-            Some(s) => Some(s.as_str()),
-            None => ground.at(c),
-        }
-    };
-    // The light of the written box: one flood over every written cell.
     let (box_lo, box_hi) = match (chunk_set.first(), chunk_set.last()) {
         (Some(_), Some(_)) => {
             let (mut x0, mut x1, mut z0, mut z1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
@@ -664,15 +936,40 @@ pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
         }
         _ => ([0, 0, 0], [0, 0, 0]),
     };
-    // The ground's cells — every cell of the written chunks' ground sections
-    // that no block holds — are walked, never gathered: under an ocean they
-    // outnumber the placed cells three to one (58 M for a 95-place town), and
-    // held as a list at 32 bytes each they were the largest single allocation
-    // of the build. The light flood reads the walk twice and the count once,
-    // in the same order a list would have given, so what it writes does not
-    // move.
-    let ground_cells = || {
-        chunk_set.iter().flat_map(|(cx, cz)| {
+    Frame {
+        chunks: chunk_set.into_iter().collect(),
+        secs: (sec_lo, sec_hi),
+        box_lo,
+        box_hi,
+        gsecs,
+        cells,
+        extent_cells,
+    }
+}
+
+/// **The cells a written world's light is flooded over in `x0..=x1`,
+/// `z0..=z1`**: the block map's, and the generator's ground in every ground
+/// section of every written chunk no block holds.
+///
+/// The ground's cells are walked, never gathered: under an ocean they
+/// outnumber the placed cells three to one (58 M for a 95-place town), and
+/// held as a list at 32 bytes each they were the largest single allocation
+/// of the build.
+fn frame_cells<'a>(
+    blocks: &'a BlockMap,
+    ground: &'a Ground,
+    chunks: &'a [(i32, i32)],
+    gsecs: &'a [i32],
+    (x0, x1): (i32, i32),
+    (z0, z1): (i32, i32),
+) -> impl Iterator<Item = ([i32; 3], &'a str)> + Clone + 'a {
+    let from = chunks.partition_point(|c| *c < (x0.div_euclid(16), i32::MIN));
+    let to = chunks.partition_point(|c| *c <= (x1.div_euclid(16), i32::MAX));
+    let (cz0, cz1) = (z0.div_euclid(16), z1.div_euclid(16));
+    let generated = chunks[from..to]
+        .iter()
+        .filter(move |(_, cz)| *cz >= cz0 && *cz <= cz1)
+        .flat_map(move |(cx, cz)| {
             gsecs.iter().flat_map(move |sy| {
                 (0..4096).filter_map(move |i| {
                     let c = [
@@ -680,94 +977,152 @@ pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
                         sy * 16 + i / 256,
                         cz * 16 + ((i / 16) % 16),
                     ];
-                    if blocks.contains_key(&c) {
+                    if c[0] < x0 || c[0] > x1 || c[2] < z0 || c[2] > z1 || blocks.contains_key(&c) {
                         return None;
                     }
                     ground.at(c).map(|g| (c, g))
                 })
             })
-        })
+        });
+    blocks
+        .in_box([x0, i32::MIN, z0], [x1, i32::MAX, z1])
+        .map(|(c, s)| (c, s.as_str()))
+        .chain(generated)
+}
+
+/// [`encode_world`]: every chunk of the frame lit, encoded and compressed;
+/// with `keep`, what [`encode_world_from`] reads kept beside it.
+fn encode_whole(input: &WorldInput<'_>, keep: bool) -> (WrittenWorld, Option<Kept>) {
+    let WorldInput { blocks, ground, .. } = input;
+    let frame = frame_of(input);
+    // The block at a cell of a written chunk: the map's, else the generator's.
+    let at = |c: [i32; 3]| -> Option<&str> {
+        match blocks.get(&c) {
+            Some(s) => Some(s.as_str()),
+            None => ground.at(c),
+        }
     };
-    let ground_count = ground_cells().count();
+    // The ground's cells — every cell of the written chunks' ground sections
+    // that no block holds — counted by the same walk the light floods.
+    let ground_count = frame
+        .chunks
+        .iter()
+        .flat_map(|(cx, cz)| {
+            frame.gsecs.iter().flat_map(move |sy| {
+                (0..4096).filter(move |i| {
+                    let c = [
+                        cx * 16 + (i % 16),
+                        sy * 16 + i / 256,
+                        cz * 16 + ((i / 16) % 16),
+                    ];
+                    !blocks.contains_key(&c) && ground.at(c).is_some()
+                })
+            })
+        })
+        .count();
     crate::compiler::notes::mark("encode: chunk set and ground counted");
     // The light is flooded strip by strip of [`LIGHT_STRIP`] chunk columns,
     // each over its own box grown by [`LIGHT_REACH`] on both `x` sides
-    // ([`strip_light`]): what the chunks of a strip carry is the whole box's
+    // ([`region_light`]): what the chunks of a strip carry is the whole box's
     // light, and only one strip's arrays are held at a time (ADR-0037 §2).
-    // The chunks are taken in the same order as before, so the light hash
-    // and every payload are the same.
-    let gsecs_ref = &gsecs;
-    let strip_cells = |x0: i32, x1: i32| {
-        let generated = chunk_set
-            .range((x0.div_euclid(16), i32::MIN)..=(x1.div_euclid(16), i32::MAX))
-            .flat_map(move |(cx, cz)| {
-                gsecs_ref.iter().flat_map(move |sy| {
-                    (0..4096).filter_map(move |i| {
-                        let c = [
-                            cx * 16 + (i % 16),
-                            sy * 16 + i / 256,
-                            cz * 16 + ((i / 16) % 16),
-                        ];
-                        if c[0] < x0 || c[0] > x1 || blocks.contains_key(&c) {
-                            return None;
-                        }
-                        ground.at(c).map(|g| (c, g))
-                    })
-                })
-            });
-        blocks
-            .in_box([x0, i32::MIN, i32::MIN], [x1, i32::MAX, i32::MAX])
-            .map(|(c, s)| (c, s.as_str()))
-            .chain(generated)
+    let cells_in = |x0: i32, x1: i32, z0: i32, z1: i32| {
+        frame_cells(
+            blocks,
+            ground,
+            &frame.chunks,
+            &frame.gsecs,
+            (x0, x1),
+            (z0, z1),
+        )
     };
     // The strips are lit and their chunks encoded in parallel
     // (`par::try_for_each_ordered`), each strip from the map, the ground and
-    // its own light alone, and folded here in chunk order: the light hash is
-    // fed the same bytes in the same order, and every payload lands at the
-    // same index, at any thread count. At most `threads` strips' light fields
-    // and `2 × threads` strips' encoded chunks (each a compressed chunk and
-    // its 4,096 light bytes per section) are held at once, where the
-    // sequential walk held one of each (ADR-0037; `docs/reference/compiler.md`,
+    // its own light alone, and folded in chunk order: the light hash is fed
+    // the same bytes in the same order, and every payload lands at the same
+    // index, at any thread count. At most `threads` strips' light fields and
+    // `2 × threads` strips' encoded chunks (each a compressed chunk and its
+    // 4,096 light bytes per section) are held at once, where the sequential
+    // walk held one of each (ADR-0037; `docs/reference/compiler.md`,
     // "Parallel work merges in a fixed order").
-    let chunks: Vec<(i32, i32)> = chunk_set.iter().copied().collect();
-    let strips: Vec<&[(i32, i32)]> = chunks
+    let strips: Vec<&[(i32, i32)]> = frame
+        .chunks
         .chunk_by(|a, b| a.0.div_euclid(LIGHT_STRIP) == b.0.div_euclid(LIGHT_STRIP))
         .collect();
     let encode_strip = |strip: &&[(i32, i32)]| -> Vec<EncodedChunk> {
-        let light = strip_light(
-            box_lo,
-            box_hi,
-            strip[0].0.div_euclid(LIGHT_STRIP),
-            &strip_cells,
+        let g = strip[0].0.div_euclid(LIGHT_STRIP);
+        let core = (
+            [g * LIGHT_STRIP * 16, frame.box_lo[2]],
+            [(g + 1) * LIGHT_STRIP * 16 - 1, frame.box_hi[2]],
         );
+        let light = region_light(frame.box_lo, frame.box_hi, core, &cells_in);
         strip
             .iter()
-            .map(|&(cx, cz)| encode_chunk(input, &at, &light, (cx, cz), (sec_lo, sec_hi)))
+            .map(|&(cx, cz)| encode_chunk(input, &at, &light, (cx, cz), frame.secs))
             .collect()
     };
-    let mut light_hash = Sha256::new();
-    let mut light_cells = 0usize;
-    let mut block_entities = 0usize;
-    // region (rx, rz) -> chunk index -> payload.
-    let mut regions: BTreeMap<(i32, i32), BTreeMap<usize, Vec<u8>>> = BTreeMap::new();
+    let mut parts: Vec<EncodedChunk> = Vec::with_capacity(frame.chunks.len());
+    let mut kept: Vec<KeptChunk> = Vec::new();
     let folded: Result<(), std::convert::Infallible> =
         crate::par::try_for_each_ordered(&strips, encode_strip, |encoded| {
             for c in encoded {
-                light_hash.update(&c.light);
-                light_cells += c.light_cells;
-                block_entities += c.block_entities;
-                let (cx, cz) = c.chunk;
-                let index = (cz.rem_euclid(32) * 32 + cx.rem_euclid(32)) as usize;
-                regions
-                    .entry((cx.div_euclid(32), cz.div_euclid(32)))
-                    .or_default()
-                    .insert(index, c.payload);
+                if keep {
+                    kept.push(KeptChunk {
+                        payload: c.payload.clone(),
+                        light: zlib_fast(&c.light),
+                        light_cells: c.light_cells,
+                        block_entities: c.block_entities,
+                    });
+                }
+                parts.push(c);
             }
             Ok(())
         });
     let Ok(()) = folded;
     crate::compiler::notes::mark("encode: chunks lit, encoded and compressed");
-    let mut files = vec![("level.dat".to_string(), level_dat(*spawn, input.day_time))];
+    let mut w = assemble(input, &frame, parts.into_iter());
+    w.cells = frame.cells;
+    w.ground = ground_count;
+    let kept = keep.then(|| Kept {
+        blocks: (*blocks).clone(),
+        ground: (*ground).clone(),
+        block_entities: input.block_entities.clone(),
+        extent: input.extent,
+        ground_count,
+        chunks: kept,
+        frame,
+    });
+    (w, kept)
+}
+
+/// **A world's files from its chunks, in frame order**: the light hash fed
+/// each chunk's light bytes, the region files built from the payloads, the
+/// entity files and `level.dat` from `input`; the counts the chunks carry.
+/// The cell and ground counts are the caller's.
+fn assemble(
+    input: &WorldInput<'_>,
+    frame: &Frame,
+    parts: impl Iterator<Item = EncodedChunk>,
+) -> WrittenWorld {
+    let mut light_hash = Sha256::new();
+    let mut light_cells = 0usize;
+    let mut block_entities = 0usize;
+    // region (rx, rz) -> chunk index -> payload.
+    let mut regions: BTreeMap<(i32, i32), BTreeMap<usize, Vec<u8>>> = BTreeMap::new();
+    for c in parts {
+        light_hash.update(&c.light);
+        light_cells += c.light_cells;
+        block_entities += c.block_entities;
+        let (cx, cz) = c.chunk;
+        let index = (cz.rem_euclid(32) * 32 + cx.rem_euclid(32)) as usize;
+        regions
+            .entry((cx.div_euclid(32), cz.div_euclid(32)))
+            .or_default()
+            .insert(index, c.payload);
+    }
+    let mut files = vec![(
+        "level.dat".to_string(),
+        level_dat(input.spawn, input.day_time),
+    )];
     let mut hasher = Sha256::new();
     let mut named: Vec<(String, Vec<u8>)> = regions
         .iter()
@@ -780,9 +1135,9 @@ pub fn encode_world(input: &WorldInput<'_>) -> WrittenWorld {
     }
     files.extend(named);
     WrittenWorld {
-        chunks: chunk_set.len(),
-        cells,
-        ground: ground_count,
+        chunks: frame.chunks.len(),
+        cells: 0,
+        ground: 0,
         block_entities,
         entities: input.entities.len(),
         light_cells,
@@ -948,30 +1303,34 @@ const LIGHT_STRIP: i32 = 4;
 /// light of a cell is decided by the cells within 14 of it.
 const LIGHT_REACH: i32 = 15;
 
-/// **The light of strip `g`** — the chunk columns `g * LIGHT_STRIP ..` — of a
-/// world whose written box is `box_lo..=box_hi`: one flood over the strip's
-/// columns grown by [`LIGHT_REACH`] on both `x` sides, clipped to the box,
-/// holding what `cells(x0, x1)` gives for those columns. Every cell of the
-/// strip's own columns holds the light the whole box's flood gives it: the
-/// field is the pointwise maximum over every seed of `seed − distance`, a
-/// seed lights only cells within 14 steps of it, and every path of 14 steps
-/// into the strip lies inside the grown box; the box's own faces are the
-/// whole box's.
-fn strip_light<'c, I>(
+/// **The light of the chunk columns `core`** (`[x, z]` from and to,
+/// inclusive) of a world whose written box is `box_lo..=box_hi`: one flood
+/// over the core grown by [`LIGHT_REACH`] on every side along `x` and `z`,
+/// clipped to the box, every height, holding what `cells(x0, x1, z0, z1)`
+/// gives for that region. Every cell of the core holds the light the whole
+/// box's flood gives it: the field is the pointwise maximum over every seed
+/// of `seed − distance`, a seed lights only cells within 14 steps of it, a
+/// cell's sky seed is decided by its own column, and every path of 14 steps
+/// into the core lies inside the grown region; the box's own faces are the
+/// whole box's. A light strip is the core of [`LIGHT_STRIP`] chunk columns
+/// across the box's whole `z`; a difference's run of chunks is a smaller one.
+fn region_light<'c, I>(
     box_lo: [i32; 3],
     box_hi: [i32; 3],
-    g: i32,
-    cells: &impl Fn(i32, i32) -> I,
+    core: ([i32; 2], [i32; 2]),
+    cells: &impl Fn(i32, i32, i32, i32) -> I,
 ) -> crate::compiler::light::LightArrays
 where
     I: Iterator<Item = ([i32; 3], &'c str)> + Clone,
 {
-    let x0 = (g * LIGHT_STRIP * 16 - LIGHT_REACH).max(box_lo[0]);
-    let x1 = ((g + 1) * LIGHT_STRIP * 16 - 1 + LIGHT_REACH).min(box_hi[0]);
+    let x0 = (core.0[0] - LIGHT_REACH).max(box_lo[0]);
+    let x1 = (core.1[0] + LIGHT_REACH).min(box_hi[0]);
+    let z0 = (core.0[1] - LIGHT_REACH).max(box_lo[2]);
+    let z1 = (core.1[1] + LIGHT_REACH).min(box_hi[2]);
     crate::compiler::light::LightArrays::over(
-        [x0, box_lo[1], box_lo[2]],
-        [x1, box_hi[1], box_hi[2]],
-        cells(x0, x1),
+        [x0, box_lo[1], z0],
+        [x1, box_hi[1], z1],
+        cells(x0, x1, z0, z1),
     )
 }
 
@@ -980,6 +1339,24 @@ fn zlib(raw: &[u8]) -> Vec<u8> {
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(ZLIB_LEVEL));
     z.write_all(raw).expect("zlib into memory");
     z.finish().expect("zlib into memory")
+}
+
+/// zlib at the fastest level: a kept chunk's light bytes, held, never
+/// written.
+fn zlib_fast(raw: &[u8]) -> Vec<u8> {
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    z.write_all(raw).expect("zlib into memory");
+    z.finish().expect("zlib into memory")
+}
+
+/// The bytes [`zlib_fast`] held.
+fn unzlib(packed: &[u8]) -> Vec<u8> {
+    use std::io::Read as _;
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(packed)
+        .read_to_end(&mut out)
+        .expect("a kept chunk's light inflates");
+    out
 }
 
 /// One region file: the location table, a zero timestamp table, and each
@@ -1149,15 +1526,16 @@ mod tests {
     use super::*;
     use crate::compiler::blockstate::BlockState;
 
-    /// **A world's light, flooded strip by strip, is the whole box's**
-    /// (ADR-0037 §2, the review world): on generated worlds — opaque blocks,
-    /// glass, emitters of 15, 14 and 7, open sky and overhangs, spread over
-    /// boxes whose `x` extent spans several strips and starts off a strip's
-    /// edge — every cell of every strip's own columns holds, in both terms,
-    /// the light one flood over the whole box gives it. Red on any cell;
-    /// perturbed by a reach of 13.
+    /// **A world's light, flooded region by region, is the whole box's**
+    /// (ADR-0037 §2, the review world; spec-0152 §8): on generated worlds —
+    /// opaque blocks, glass, emitters of 15, 14 and 7, open sky and
+    /// overhangs, spread over boxes whose `x` extent spans several strips and
+    /// starts off a strip's edge — every cell of every strip's own columns,
+    /// and of every core of one to three chunks along `z` a strip is cut
+    /// into, holds, in both terms, the light one flood over the whole box
+    /// gives it. Red on any cell; perturbed by a reach of 13.
     #[test]
-    fn a_strip_of_light_is_lit_as_the_whole_box_lights_it() {
+    fn a_region_of_light_is_lit_as_the_whole_box_lights_it() {
         let mut seed = 0x2545_f491_4f6c_dd1du64;
         let mut next = |n: u64| {
             seed ^= seed << 13;
@@ -1173,7 +1551,7 @@ mod tests {
             "minecraft:redstone_torch",
             "minecraft:oak_leaves",
         ];
-        let (mut cells, mut lit, mut strips) = (0usize, 0usize, 0usize);
+        let (mut cells, mut lit, mut strips, mut clipped) = (0usize, 0usize, 0usize, 0usize);
         for (lo, hi) in [
             ([-40, 0, -8], [150, 30, 23]),
             ([5, -10, 0], [200, 12, 15]),
@@ -1209,18 +1587,32 @@ mod tests {
             }
             let all = || blocks.iter().map(|(c, b)| (*c, b.as_str()));
             let whole = crate::compiler::light::LightArrays::over(lo, hi, all());
-            let cells_in = |x0: i32, x1: i32| {
+            let cells_in = |x0: i32, x1: i32, z0: i32, z1: i32| {
                 blocks
                     .range([x0, i32::MIN, i32::MIN]..=[x1, i32::MAX, i32::MAX])
+                    .filter(move |(c, _)| c[2] >= z0 && c[2] <= z1)
                     .map(|(c, b)| (*c, b.as_str()))
             };
             let per = LIGHT_STRIP * 16;
+            // Every strip across the box's whole `z`, and every strip cut
+            // into cores of one to three chunks along `z`.
+            let mut cores: Vec<([i32; 2], [i32; 2])> = Vec::new();
             for g in lo[0].div_euclid(per)..=hi[0].div_euclid(per) {
                 strips += 1;
-                let part = strip_light(lo, hi, g, &cells_in);
-                for x in (g * per).max(lo[0])..=((g + 1) * per - 1).min(hi[0]) {
+                cores.push(([g * per, lo[2]], [(g + 1) * per - 1, hi[2]]));
+                let mut cz = lo[2].div_euclid(16);
+                while cz <= hi[2].div_euclid(16) {
+                    let n = 1 + next(3) as i32;
+                    cores.push(([g * per, cz * 16], [(g + 1) * per - 1, (cz + n) * 16 - 1]));
+                    cz += n;
+                    clipped += 1;
+                }
+            }
+            for core in cores {
+                let part = region_light(lo, hi, core, &cells_in);
+                for x in core.0[0].max(lo[0])..=core.1[0].min(hi[0]) {
                     for y in lo[1]..=hi[1] {
-                        for z in lo[2]..=hi[2] {
+                        for z in core.0[1].max(lo[2])..=core.1[1].min(hi[2]) {
                             let c = [x, y, z];
                             assert_eq!(part.sky(c), whole.sky(c), "{c:?}: sky light");
                             assert_eq!(part.block(c), whole.block(c), "{c:?}: block light");
@@ -1234,10 +1626,13 @@ mod tests {
             }
         }
         eprintln!(
-            "strip light: {cells} cell(s) over {strips} strip(s), {lit} lit by a spread of block \
-             light"
+            "region light: {cells} cell(s) over {strips} strip(s) and {clipped} core(s) cut along \
+             z, {lit} lit by a spread of block light"
         );
-        assert!(cells > 0 && lit > 0 && strips > 3, "the cases bind nothing");
+        assert!(
+            cells > 0 && lit > 0 && strips > 3 && clipped > strips,
+            "the cases bind nothing"
+        );
     }
 
     /// A list of two tag types — a sign's messages, a string beside a
@@ -1431,6 +1826,243 @@ mod tests {
         assert_eq!(
             one.sha256, "be064630957e0b6da67c20ec25d22ccfcd148fcece0bede25c889e1d490c19b4",
             "the sequential walk's world hash"
+        );
+    }
+
+    /// **A world encoded from a kept one is the world encoded whole**
+    /// (spec-0152 §8, §14.5): over a generated world of several light strips
+    /// — stone floors and roofs with holes, emitters, chests, an ocean ground
+    /// under it, a loaded extent — each variant (nothing moved; a roof hole
+    /// opened and a lamp lit; a chest taken out and a wall written where
+    /// ground stood; one chest's compound changed; a block written outside
+    /// the extent) encoded from the kept world gives the files, counts and
+    /// hashes [`encode_world`] gives it, at one thread and at four. Then the
+    /// difference made to miss the chunk of one differing cell: the world's
+    /// sha-256 moves, so a difference that misses a chunk cannot pass.
+    #[test]
+    fn a_world_encoded_from_a_kept_one_is_the_world_encoded_whole() {
+        let mut seed = 0x1234_5678_9abc_def1u64;
+        let mut next = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let (lo, hi) = ([-100, 40, -40], [190, 70, 60]);
+        let mut base = BlockMap::new();
+        let mut chests: Vec<[i32; 3]> = Vec::new();
+        for x in lo[0]..=hi[0] {
+            for z in lo[2]..=hi[2] {
+                base.insert([x, lo[1], z], BlockState::new("minecraft:stone"));
+                if next(30) != 0 {
+                    base.insert([x, hi[1], z], BlockState::new("minecraft:stone"));
+                }
+            }
+        }
+        for _ in 0..1_500 {
+            let c = [
+                lo[0] + next((hi[0] - lo[0] + 1) as u64) as i32,
+                lo[1] + 1 + next((hi[1] - lo[1] - 1) as u64) as i32,
+                lo[2] + next((hi[2] - lo[2] + 1) as u64) as i32,
+            ];
+            let b = match next(6) {
+                0 => "minecraft:glowstone",
+                1 => "minecraft:torch",
+                2 => "minecraft:glass",
+                3 => {
+                    chests.push(c);
+                    "minecraft:chest[facing=north]"
+                }
+                _ => "minecraft:oak_planks",
+            };
+            base.insert(c, BlockState::new(b));
+        }
+        let chest = |n: i32| {
+            Nbt::Compound(vec![
+                ("id".to_string(), Nbt::Str("minecraft:chest".into())),
+                ("Lock".to_string(), Nbt::Int(n)),
+            ])
+        };
+        let bes_of = |m: &BlockMap| -> BTreeMap<[i32; 3], Nbt> {
+            m.iter()
+                .filter(|(_, s)| s.as_str().starts_with("minecraft:chest"))
+                .map(|(c, _)| (c, chest(0)))
+                .collect()
+        };
+        let mut reached = crate::compiler::assembled::Reached::default();
+        for c in base.keys() {
+            reached.mark(c);
+        }
+        let ground = Ground::of_base(delvewright_dsl::HorizonBase::Ocean, reached);
+        let biome = |c: [i32; 3]| {
+            if c[0] < 0 {
+                "minecraft:ocean".to_string()
+            } else {
+                "minecraft:plains".to_string()
+            }
+        };
+        let extent = Some(([-120, 30, -60], [210, 80, 80]));
+        fn input<'a>(
+            blocks: &'a BlockMap,
+            ground: &'a Ground,
+            bes: &'a BTreeMap<[i32; 3], Nbt>,
+            biome: &'a (dyn Fn([i32; 3]) -> String + Sync),
+            extent: Option<([i32; 3], [i32; 3])>,
+        ) -> WorldInput<'a> {
+            WorldInput {
+                blocks,
+                biome,
+                spawn: [0, 41, 0],
+                ground,
+                extent,
+                block_entities: bes,
+                entities: &[],
+                day_time: Some(6000),
+            }
+        }
+        let base_bes = bes_of(&base);
+        let (whole, kept) = encode_world_kept(&input(&base, &ground, &base_bes, &biome, extent));
+        assert_eq!(
+            whole,
+            encode_world(&input(&base, &ground, &base_bes, &biome, extent))
+        );
+        // The variants: the blocks, the ground and block entities, and the
+        // cells the caller states may differ.
+        type Variant = (
+            &'static str,
+            BlockMap,
+            Ground,
+            BTreeMap<[i32; 3], Nbt>,
+            Vec<[i32; 3]>,
+            Option<([i32; 3], [i32; 3])>,
+        );
+        let mut variants: Vec<Variant> = Vec::new();
+        variants.push((
+            "nothing moved",
+            base.clone(),
+            ground.clone(),
+            base_bes.clone(),
+            Vec::new(),
+            extent,
+        ));
+        {
+            let mut m = base.clone();
+            // A roof cell opened on a chunk's edge, and a lamp lit in a
+            // chunk's corner: the light of the chunks beside them moves.
+            let hole = (0..16)
+                .map(|dz| [47, hi[1], 15 + dz * 16])
+                .find(|c| base.contains_key(c))
+                .expect("a roof cell on the edge");
+            m.remove(&hole);
+            let lamp = [-49, lo[1] + 8, -17];
+            m.insert(lamp, BlockState::new("minecraft:glowstone"));
+            let bes = bes_of(&m);
+            variants.push((
+                "a roof hole and a lamp",
+                m,
+                ground.clone(),
+                bes,
+                vec![hole, lamp],
+                extent,
+            ));
+        }
+        {
+            let mut m = base.clone();
+            let gone = chests[3];
+            m.remove(&gone);
+            let mut g = ground.clone();
+            let (wlo, whi) = ([150, 20, 70], [152, 45, 72]);
+            g.mark_box(wlo, whi);
+            let mut changed = vec![gone];
+            for c in crate::compiler::assembled::region_cells(wlo, whi) {
+                if c[1] >= 40 {
+                    m.insert(c, BlockState::new("minecraft:stone_bricks"));
+                }
+                changed.push(c);
+            }
+            let bes = bes_of(&m);
+            variants.push((
+                "a chest out and a wall over the ground",
+                m,
+                g,
+                bes,
+                changed,
+                extent,
+            ));
+        }
+        {
+            let mut bes = base_bes.clone();
+            bes.insert(chests[7], chest(9));
+            variants.push((
+                "one chest's compound",
+                base.clone(),
+                ground.clone(),
+                bes,
+                Vec::new(),
+                extent,
+            ));
+        }
+        {
+            let mut m = base.clone();
+            let far = [400, 50, 0];
+            m.insert(far, BlockState::new("minecraft:stone"));
+            variants.push((
+                "a block past the extent",
+                m,
+                ground.clone(),
+                base_bes.clone(),
+                vec![far],
+                extent,
+            ));
+        }
+        let (mut encoded, mut taken, mut whole_again) = (0usize, 0usize, 0usize);
+        for (name, m, g, bes, changed, ext) in variants {
+            let (m, g, bes) = (&m, &g, &bes);
+            let want = encode_world(&input(m, g, bes, &biome, ext));
+            for threads in [1, 4] {
+                let (got, t) = crate::par::with_threads(threads, || {
+                    encode_world_from(
+                        &input(m, g, bes, &biome, ext),
+                        &kept,
+                        changed.iter().copied(),
+                    )
+                });
+                assert!(
+                    got == want,
+                    "{name}, at {threads} thread(s): sha256 {} light {}, whole {} light {}",
+                    got.sha256,
+                    got.light_sha256,
+                    want.sha256,
+                    want.light_sha256
+                );
+                assert_eq!(t.encoded + t.taken, want.chunks, "{name}");
+                if threads == 1 {
+                    encoded += t.encoded;
+                    taken += t.taken;
+                    whole_again += (t.taken == 0) as usize;
+                }
+            }
+            if !changed.is_empty() && name != "a block past the extent" {
+                let (missed, _) = encode_from(
+                    &input(m, g, bes, &biome, ext),
+                    &kept,
+                    changed.iter().copied(),
+                    true,
+                );
+                assert_ne!(
+                    missed.sha256, want.sha256,
+                    "{name}: a difference missing one differing cell's chunk moves the world"
+                );
+            }
+        }
+        eprintln!(
+            "encoded from a kept world: {} chunk(s) a world, {encoded} encoded and {taken} taken \
+             over the variants, {whole_again} encoded whole",
+            whole.chunks
+        );
+        assert!(
+            encoded > 0 && taken > 0 && whole_again == 1,
+            "the variants bind nothing"
         );
     }
 }

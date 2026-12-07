@@ -969,6 +969,20 @@ fn judge_hidden(
     order: &[[i32; 3]],
     eye_height: f64,
 ) -> (usize, usize, usize, Option<EyeLine>) {
+    judge_hidden_by(w, way, axis, order, eye_height, EYES_A_CHUNK)
+}
+
+/// [`judge_hidden`] with the order walked in chunks of `chunk` eyes. One
+/// chunk of the whole order is the walk of the order, eye after eye; every
+/// chunk size answers what it answers.
+fn judge_hidden_by(
+    w: &World,
+    way: &ShutWay,
+    axis: usize,
+    order: &[[i32; 3]],
+    eye_height: f64,
+    chunk: usize,
+) -> (usize, usize, usize, Option<EyeLine>) {
     let region = way.gate.region;
     let gate: Vec<[i32; 3]> = crate::compiler::assembled::region_cells(region.0, region.1)
         .filter(|c| !w.hides(*c))
@@ -1034,31 +1048,31 @@ fn judge_hidden(
     let gate_by = ByRun::new(w, &rooms, &gate);
     let low_by = ByRun::new(w, &rooms, low_t);
     let high_by = ByRun::new(w, &rooms, high_t);
-    let mut lines = 0usize;
-    // The lines cast: the work, beside the pairs counted.
-    let cast = std::cell::Cell::new(0usize);
-    for ((e, ec), looks_high) in order.iter().zip(&eye_cells).zip(&looks) {
-        let eye = eye_of(*e, eye_height);
-        let run = rooms.run(*ec);
+    // One eye's walk: the lines it examines and casts, and the first it
+    // finds clear. It reads only what is built above, never another eye's.
+    let one_eye = |k: usize| -> EyeWalk {
+        let (e, ec, looks_high) = (order[k], eye_cells[k], looks[k]);
+        let eye = eye_of(e, eye_height);
+        let run = rooms.run(ec);
+        // The lines cast: the work, beside the pairs counted.
+        let cast = std::cell::Cell::new(0usize);
         let clear = |t: [i32; 3]| {
             cast.set(cast.get() + 1);
             eye_meets(w, eye, t).is_none()
         };
-        if let Some(i) = gate_by.first(eye, *ec, run, clear) {
-            lines += i + 1;
-            return (
-                targets,
-                lines,
-                cast.get(),
-                Some(EyeLine {
-                    eye: *e,
+        if let Some(i) = gate_by.first(eye, ec, run, clear) {
+            return EyeWalk {
+                lines: i + 1,
+                cast: cast.get(),
+                seen: Some(EyeLine {
+                    eye: e,
                     target: gate[i],
                     what: format!("`{}`", way.bar_block),
                     shutter: true,
                 }),
-            );
+            };
         }
-        lines += gate.len();
+        let mut lines = gate.len();
         let far: Vec<(bool, &[[i32; 3]], &ByRun)> = match looks_high {
             Some(true) => vec![(true, high_t.as_slice(), &high_by)],
             Some(false) => vec![(false, low_t.as_slice(), &low_by)],
@@ -1068,24 +1082,77 @@ fn judge_hidden(
             ],
         };
         for (high, cells, by) in far {
-            if let Some(i) = by.first(eye, *ec, run, clear) {
-                lines += i + 1;
-                return (
-                    targets,
-                    lines,
-                    cast.get(),
-                    Some(EyeLine {
-                        eye: *e,
+            if let Some(i) = by.first(eye, ec, run, clear) {
+                return EyeWalk {
+                    lines: lines + i + 1,
+                    cast: cast.get(),
+                    seen: Some(EyeLine {
+                        eye: e,
                         target: cells[i],
                         what: place(high),
                         shutter: false,
                     }),
-                );
+                };
             }
             lines += cells.len();
         }
-    }
-    (targets, lines, cast.get(), None)
+        EyeWalk {
+            lines,
+            cast: cast.get(),
+            seen: None,
+        }
+    };
+    // The eyes are walked in chunks of the order side by side
+    // (`par::try_for_each_ordered`), each chunk stopping at its first eye that
+    // sees, and folded here in the order: the counts summed up to the first
+    // chunk that sees, and its eye taken. That is the eye, and those are the
+    // counts, of one walk of the order stopping at the first eye that sees, at
+    // any thread count.
+    let chunk = chunk.max(1);
+    let chunks: Vec<std::ops::Range<usize>> = (0..order.len())
+        .step_by(chunk)
+        .map(|s| s..(s + chunk).min(order.len()))
+        .collect();
+    let walk_chunk = |r: &std::ops::Range<usize>| -> EyeWalk {
+        let mut sum = EyeWalk::default();
+        for k in r.clone() {
+            let one = one_eye(k);
+            sum.lines += one.lines;
+            sum.cast += one.cast;
+            if one.seen.is_some() {
+                sum.seen = one.seen;
+                break;
+            }
+        }
+        sum
+    };
+    let mut total = EyeWalk::default();
+    let _: Result<(), ()> = crate::par::try_for_each_ordered(&chunks, walk_chunk, |c| {
+        total.lines += c.lines;
+        total.cast += c.cast;
+        match c.seen {
+            Some(seen) => {
+                total.seen = Some(seen);
+                Err(())
+            }
+            None => Ok(()),
+        }
+    });
+    (targets, total.lines, total.cast, total.seen)
+}
+
+/// How many eyes of the order one chunk of [`judge_hidden`]'s walk holds: many
+/// enough that a chunk outweighs handing it to a thread, few enough that the
+/// chunks of one window past the first eye that sees cost little.
+const EYES_A_CHUNK: usize = 256;
+
+/// What a run of eyes of [`judge_hidden`] yields: the lines examined and cast,
+/// and the first line found clear, where the run stops.
+#[derive(Default)]
+struct EyeWalk {
+    lines: usize,
+    cast: usize,
+    seen: Option<EyeLine>,
 }
 
 /// **One list of sight targets, indexed for the two exact culls**: for every
@@ -3131,6 +3198,60 @@ mod learned_tests {
                     m.contains("a cell a body can be in in `node/far`"),
                     "{window}: {m}"
                 );
+            }
+        }
+    }
+
+    /// **The eyes are walked in chunks and folded in the order** (spec-0152
+    /// §10): over an order whose first eye that sees stands past several
+    /// chunks, with eyes that see in later chunks too, every chunk size at
+    /// one thread and at eight answers what one chunk of the whole order —
+    /// the walk eye after eye — answers: the same eye and line, the same lines
+    /// examined and the same lines cast.
+    #[test]
+    fn the_eyes_walked_in_chunks_answer_the_walk_eye_after_eye() {
+        let stone = "minecraft:polished_deepslate";
+        let shut = hearth(stone, Some("minecraft:air"), true);
+        let way = hearth_way(Some(Learned::Hidden), stone, Some(1));
+        // Eyes that see nothing, standing in rock past the hall, then the
+        // hall's floor cells, then the same cells again in the other order.
+        let mut order: Vec<[i32; 3]> = (0..10).map(|i| [30 + i, 1, 30]).collect();
+        let hall: Vec<[i32; 3]> = (0..=10)
+            .flat_map(|x| (0..=5).map(move |z| [x, 1, z]))
+            .collect();
+        order.extend(hall.iter().copied());
+        order.extend(hall.iter().rev().copied());
+        let whole = |threads: usize| {
+            crate::par::with_threads(threads, || {
+                judge_hidden_by(&shut, &way, 2, &order, PLAYER_EYE, order.len())
+            })
+        };
+        let walk = whole(1);
+        let seen = walk.3.clone().expect("the window shows the passage");
+        let first = order
+            .iter()
+            .position(|c| *c == seen.eye)
+            .expect("the eye is in the order");
+        assert!(
+            first >= 10,
+            "the first eye that sees is past the rock: {first}"
+        );
+        let later = (first + 1..order.len())
+            .filter(|&k| {
+                judge_hidden_by(&shut, &way, 2, &order[k..=k], PLAYER_EYE, 1)
+                    .3
+                    .is_some()
+            })
+            .count();
+        assert!(later > 0, "eyes past the first see too");
+        assert!(walk.1 > 0 && walk.2 > 0, "{walk:?}");
+        assert_eq!(whole(8), walk);
+        for chunk in [1, 3, 7, 64] {
+            for threads in [1, 8] {
+                let got = crate::par::with_threads(threads, || {
+                    judge_hidden_by(&shut, &way, 2, &order, PLAYER_EYE, chunk)
+                });
+                assert_eq!(got, walk, "chunk {chunk}, {threads} thread(s)");
             }
         }
     }

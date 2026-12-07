@@ -525,3 +525,113 @@ fn the_links_taken_list_what_the_plan_and_the_walk_with_links_raise() {
     assert!(!crate::compiler::nav::LINK_ROUTE_CODES.contains(&"DW1119"));
     assert!(!checks::P_PLAN_SHORT.codes.contains(&"DW0991"));
 }
+
+/// **The table of `build/edit-batch`'s world codes is held to both `codes`
+/// lists** (spec-0152 §6, §14.4): every code `build/edit-batch` lists is a
+/// code of what a batch wrote or a row of the table, never both; each row
+/// names a registered check of the final world — run after the replay — that
+/// lists the code, or none, and a code with none keeps its judgement after
+/// every batch.
+#[test]
+fn the_edit_batch_table_is_held_to_both_codes_lists() {
+    use std::collections::BTreeSet;
+    /// What a batch wrote: judged after every batch, off its writes.
+    const WRITTEN: &[&str] = &[
+        "DW0313", "DW0352", "DW0353", "DW0354", "DW0864", "DW1180", "DW1191",
+    ];
+    fn held(
+        table: &[(&str, Option<&crate::compiler::check::Check>)],
+        written: &[&str],
+        batch: &crate::compiler::check::Check,
+    ) -> Result<(), String> {
+        let world: BTreeSet<&str> = table.iter().map(|(c, _)| *c).collect();
+        let wrote: BTreeSet<&str> = written.iter().copied().collect();
+        let listed: BTreeSet<&str> = batch.codes.iter().copied().collect();
+        if world.len() != table.len() || listed.len() != batch.codes.len() {
+            return Err("a code listed twice".into());
+        }
+        if let Some(c) = world.intersection(&wrote).next() {
+            return Err(format!("`{c}` is both a world code and a written one"));
+        }
+        let union: BTreeSet<&str> = world.union(&wrote).copied().collect();
+        if union != listed {
+            return Err(format!(
+                "the table and the written codes ({union:?}) are not what `{}` lists \
+                 ({listed:?})",
+                batch.id
+            ));
+        }
+        let at = |c: &crate::compiler::check::Check| {
+            bench::REGISTRY.iter().position(|r| std::ptr::eq(*r, c))
+        };
+        let batch_at = at(batch).ok_or("the batch check is not registered")?;
+        for (code, by) in table {
+            let Some(by) = by else { continue };
+            if !by.codes.contains(code) {
+                return Err(format!("`{}` does not list `{code}`", by.id));
+            }
+            match at(by) {
+                Some(i) if i > batch_at => {}
+                _ => {
+                    return Err(format!(
+                        "`{}`, named for `{code}`, is not a check run after the replay",
+                        by.id
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+    let table = checks::EDIT_WORLD_CODES;
+    held(table, WRITTEN, &checks::E_EDIT_BATCH).unwrap();
+    let named = table.iter().filter(|(_, by)| by.is_some()).count();
+    let checks: BTreeSet<&str> = table
+        .iter()
+        .filter_map(|(_, by)| by.map(|c| c.id))
+        .collect();
+    eprintln!(
+        "edit-batch table: {} world code(s), {named} named a check of the final world ({} \
+         check(s)), {} judged after every batch; {} written code(s); `build/edit-batch` lists {}",
+        table.len(),
+        checks.len(),
+        table.len() - named,
+        WRITTEN.len(),
+        checks::E_EDIT_BATCH.codes.len()
+    );
+    // spec-0152 §6 rests on every world code having a final check: the
+    // world after a batch applied at build is then judged by none.
+    assert_eq!(
+        named,
+        table.len(),
+        "a world code with no check of the final world"
+    );
+    assert!(names_a_batch(
+        crate::compiler::blind::DW_PERCEPTION_BLIND_REACH
+    ));
+    assert!(!names_a_batch(
+        crate::compiler::assembled::DW_GRAVITY_DESPAWN
+    ));
+    // Not vacuous: each perturbation only this test sees is red.
+    let fewer = &table[1..];
+    assert!(
+        held(fewer, WRITTEN, &checks::E_EDIT_BATCH).is_err(),
+        "a row dropped"
+    );
+    let mut wrong = table.to_vec();
+    wrong[0].1 = Some(&checks::E_GRAVITY);
+    assert!(
+        held(&wrong, WRITTEN, &checks::E_EDIT_BATCH).is_err(),
+        "a check that does not list it"
+    );
+    let mut early = table.to_vec();
+    early[0].1 = Some(&checks::E_EDIT_BATCH);
+    assert!(
+        held(&early, WRITTEN, &checks::E_EDIT_BATCH).is_err(),
+        "the batch check itself"
+    );
+    let both = [WRITTEN, &["DW0210"]].concat();
+    assert!(
+        held(table, &both, &checks::E_EDIT_BATCH).is_err(),
+        "a code on both sides"
+    );
+}

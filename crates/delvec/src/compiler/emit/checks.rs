@@ -363,7 +363,8 @@ check!(
     e_world_writes,
     ["DW1089"]
 );
-check!(E_PLAYS, "tree/plays", e_plays, ["DW0300"]);
+check!(E_PLAY_RECORD, "tree/play-record", e_play_record, ["DW0300"]);
+check!(E_PLAYS, "tree/plays", e_plays, ["DW0300", "DW0984"]);
 check!(
     E_UNTRANSLATED,
     "tree/untranslated",
@@ -407,17 +408,71 @@ fn e_gravity(r: &Reads, _s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// One laid edit batch, judged (spec-0017).
+/// One laid edit batch, judged (spec-0017): what it wrote, for every batch,
+/// and the world it leaves where a body can stand in that world — after a
+/// batch applied by an effect (spec-0152 §6). The world the batches applied
+/// at build leave is the built world, which the checks of the final world
+/// judge ([`EDIT_WORLD_CODES`]).
 fn e_edit_batch(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
-    crate::compiler::edit::judge_batch(
-        r.plan_erased(),
-        r.get(EDIT_WORLD),
-        r.get(EDIT_LAID),
-        &mut warnings,
-    )?;
+    let (plan, world, laid) = (r.plan_erased(), r.get(EDIT_WORLD), r.get(EDIT_LAID));
+    if judges_world(laid) {
+        crate::compiler::edit::judge_batch(plan, world, laid, &mut warnings)?;
+    } else {
+        crate::compiler::edit::judge_written(plan, world, laid, &mut warnings)?;
+    }
     s.warn_all(warnings);
     Ok(())
+}
+
+/// **The codes `build/edit-batch` raises over the world after a batch, each
+/// with the check of the final world that lists it** (spec-0152 §6): the
+/// built world is the world the last batch applied at build leaves, and the
+/// check named judges it. A code with no such check (`None`) keeps its
+/// judgement after every batch. Held to both `codes` lists by
+/// `the_edit_batch_table_is_held_to_both_codes_lists`.
+pub(super) static EDIT_WORLD_CODES: &[(&str, Option<&Check>)] = &[
+    ("DW0210", Some(&E_RELIGHT)),
+    ("DW0211", Some(&E_RELIGHT)),
+    ("DW0311", Some(&super::routes::W_ROUTE)),
+    ("DW0315", Some(&super::routes::W_CHECKPOINTS)),
+    ("DW0316", Some(&super::routes::W_CHECKPOINTS)),
+    ("DW0317", Some(&super::routes::W_ROUTE)),
+    ("DW0318", Some(&super::routes::W_FLUID)),
+    ("DW0322", Some(&super::routes::W_BOUNDARY)),
+    ("DW0510", Some(&super::routes::W_ROUTE)),
+    ("DW0546", Some(&super::routes::W_ROUTE)),
+    ("DW0891", Some(&super::routes::W_DANGER)),
+    ("DW0932", Some(&super::routes::W_ROUTE)),
+    ("DW0943", Some(&super::routes::W_BLIND)),
+    ("DW0945", Some(&super::routes::W_LOOP)),
+    ("DW0946", Some(&super::routes::W_LOOP)),
+    ("DW0947", Some(&super::routes::W_LOOP)),
+    ("DW0948", Some(&super::routes::W_LOOP)),
+    ("DW0991", Some(&super::routes::W_ROUTE)),
+    ("DW1041", Some(&super::routes::W_JUMPS)),
+    ("DW1042", Some(&E_RELIGHT)),
+    ("DW1097", Some(&super::routes::W_ROUTE)),
+    ("DW1098", Some(&super::routes::W_ROUTE)),
+    ("DW1099", Some(&super::routes::W_ROUTE)),
+];
+
+/// **Whether `build/edit-batch` judges the world `laid` leaves** (spec-0152
+/// §6): after a batch applied by an effect, which makes a world a body
+/// stands in; after a batch applied at build only while a world code has no
+/// check of the final world to judge it.
+pub(crate) fn judges_world(laid: &crate::compiler::edit::Laid) -> bool {
+    laid.applied == delvewright_dsl::EditApplied::ByEffect
+        || EDIT_WORLD_CODES.iter().any(|(_, by)| by.is_none())
+}
+
+/// **Whether a refusal under `code` is one a batch applied at build may be
+/// named for** (spec-0152 §6): a world code of `build/edit-batch` that a
+/// check of the final world judges in its stead.
+pub(crate) fn names_a_batch(code: delvewright_dsl::DwCode) -> bool {
+    EDIT_WORLD_CODES
+        .iter()
+        .any(|(c, by)| *c == code.id() && by.is_some())
 }
 
 /// The build's cost, written as a ledger that holds nothing measured
@@ -1258,22 +1313,77 @@ fn e_populations(r: &Reads, s: &mut Sink) -> Verdict {
 }
 
 /// **The PackTest pack states its own quota** (spec-0151 §2): measured over
-/// both packs, in a `load` of its own that runs after the delve's.
+/// both packs, in a `load` of its own that runs after the delve's. The pack
+/// is read here, once (spec-0152 §9), composed with the player tree's packs
+/// as emission read them, and its read kept for every later measure.
 fn e_packtest_quota(r: &Reads, s: &mut Sink) -> Verdict {
+    use crate::compiler::chain::{self, ChainLedger, PACKTEST_PACK, PackRead};
     let ns = r.plan().namespace.clone();
-    s.whole(r.player(), |out| {
-        crate::compiler::chain::declare_packtest(out, &ns)
-    });
+    let player = r.get(PLAYER_CHAINS);
+    let proving = s.proving();
+    let declared = chain::ledger_declared(proving);
+    let ships = proving.contains_key(&format!("{PACKTEST_PACK}pack.mcmeta"));
+    let mut pack: BuildOutput = proving
+        .range(PACKTEST_PACK.to_string()..)
+        .take_while(|(k, _)| k.starts_with(PACKTEST_PACK))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut read = chain::roots(&pack)
+        .contains(PACKTEST_PACK)
+        .then(|| PackRead::of(&pack, PACKTEST_PACK, &declared));
+    if ships {
+        let before = pack.clone();
+        chain::state_quota(
+            &player.iter().collect::<Vec<_>>(),
+            &mut read,
+            &mut pack,
+            PACKTEST_PACK,
+            &ns,
+            chain::PACKTEST_QUOTA_FN,
+            &declared,
+            ChainLedger::need,
+        );
+        for (k, v) in pack {
+            if before.get(&k) != Some(&v) {
+                s.put(k, v);
+            }
+        }
+    }
+    s.keep(PACKTEST_CHAINS, read);
     Ok(())
 }
 
-/// The checks read off the finished tree (`crate::compiler::finished`).
+/// The checks read off the finished tree (`crate::compiler::finished`). The
+/// chain measure (`DW0984`) is composed from the reads of the tree's packs
+/// (spec-0152 §9), which are every pack the tree ships.
 fn e_finished_tree(r: &Reads, s: &mut Sink) -> Verdict {
+    use crate::compiler::chain;
     let (plan, tree, inputs, holders) = (r.plan(), r.get(TREE), r.get(INPUTS), r.get(HOLDERS));
     let authored = r.kept(AUTHORED);
+    let reads: Vec<&chain::PackRead> = r
+        .get(PLAYER_CHAINS)
+        .iter()
+        .chain(r.kept(PACKTEST_CHAINS).as_ref())
+        .collect();
     let mut warnings = Vec::new();
     s.whole(r.player(), |out| {
-        check_finished_tree(plan, tree, inputs, out, &mut warnings, holders, authored)
+        let read: BTreeSet<String> = reads.iter().map(|p| p.root.clone()).collect();
+        assert_eq!(
+            read,
+            chain::roots(out),
+            "the chain measure's reads are not of every pack the finished tree ships"
+        );
+        let chains = chain::measure_reads(&reads, &chain::ledger_declared(out));
+        check_finished_tree(
+            plan,
+            tree,
+            inputs,
+            out,
+            &mut warnings,
+            holders,
+            authored,
+            chains,
+        )
     })?;
     s.warn_all(warnings);
     Ok(())
@@ -1633,13 +1743,13 @@ fn e_world_writes(r: &Reads, s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// spec-0147 §6 to §9: the premises, named and counted; each `play` step
-/// written into its slot; spec-0149 §3, §8: a trial pack per play, and the
-/// plan, every helper's chain measured over the tree (`DW0984`).
-fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
+/// spec-0147 §6 to §9: the premises, named and counted, and each `play`
+/// step written into its slot — the plays' record, which reads the exported
+/// paths the proving tree holds and no world (spec-0152 §9). Each premise's
+/// hash is kept for the trial packs.
+fn e_play_record(r: &Reads, s: &mut Sink) -> Verdict {
     use crate::compiler::play::record;
-    let (plan, assembled) = (r.plan(), r.get(ASSEMBLED));
-    let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
+    let plan = r.plan();
     let no_plays = Vec::new();
     let plays = if r.has_kept(PLAYS) {
         r.kept(PLAYS)
@@ -1652,14 +1762,6 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
     } else {
         &no_supplies
     };
-    let empty = Vec::new();
-    let path_legs = if r.has_kept(PATH_LEGS) {
-        r.kept(PATH_LEGS)
-    } else {
-        &empty
-    };
-    let player = r.player();
-    let authored = r.kept(AUTHORED);
     let mut perform_binding = r.kept(PERFORM_BINDING_ALL).clone();
     let content = s
         .proving()
@@ -1734,121 +1836,170 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         s.put_json(&file, &path);
     }
     s.line(perform_binding.line());
-    {
-        use crate::compiler::trial::pack;
-        let paths: Vec<(String, Vec<plan::Step>)> = path_legs
-            .iter()
-            .map(|(slug, steps, _)| (slug.clone(), steps.clone()))
-            .collect();
-        let block_at = |c: [i32; 3]| assembled.blocks.get(&c).map(|b| b.as_str().to_string());
-        let extent = assembled
-            .blocks
-            .section_bounds()
-            .unwrap_or(([0, 0, 0], [0, 0, 0]));
-        let clocked: Vec<([i32; 3], [i32; 3])> = s
-            .proving()
-            .get("validation/gate-seal.json")
-            .and_then(|b| serde_json::from_slice::<Value>(b).ok())
-            .map(|v| {
-                v["gates"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|g| g["clocked"].as_bool() == Some(true))
-                    .filter_map(|g| {
-                        let cell = |k: &str| -> Option<[i32; 3]> {
-                            serde_json::from_value(g[k].clone()).ok()
-                        };
-                        Some((cell("from")?, cell("to")?))
-                    })
-                    .collect()
+    s.keep(PREMISES, hashes);
+    Ok(())
+}
+
+/// spec-0149 §3, §8: a trial pack per play, and the plan; every helper's
+/// chain measured over the tree with the packs beside it (`DW0984`). It reads
+/// the plan with its dialogue unspoken, the world, the premises
+/// `tree/play-record` kept and the chain measure's reads of the tree's packs,
+/// and no byte of the player tree or the proving tree (spec-0152 §9): an edit
+/// to a line of dialogue does not run it.
+fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
+    use crate::compiler::chain::{self, PackRead, Populations};
+    use crate::compiler::play::record;
+    use crate::compiler::trial::pack;
+    let (plan, assembled, world) = (r.plan_unspoken(), r.get(ASSEMBLED), r.get(WORLD));
+    let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
+    let no_plays = Vec::new();
+    let plays = if r.has_kept(PLAYS) {
+        r.kept(PLAYS)
+    } else {
+        &no_plays
+    };
+    let no_supplies = Vec::new();
+    let play_supplies = if r.has_kept(PLAY_SUPPLIES) {
+        r.kept(PLAY_SUPPLIES)
+    } else {
+        &no_supplies
+    };
+    let empty = Vec::new();
+    let path_legs = if r.has_kept(PATH_LEGS) {
+        r.kept(PATH_LEGS)
+    } else {
+        &empty
+    };
+    let hashes = r.kept(PREMISES);
+    let authored = r.kept(AUTHORED);
+    let player = r.get(PLAYER_CHAINS);
+    let packtest = r.kept(PACKTEST_CHAINS);
+    let built = record::Built::of(plan.campaign, plays, play_supplies);
+    let paths: Vec<(String, Vec<plan::Step>)> = path_legs
+        .iter()
+        .map(|(slug, steps, _)| (slug.clone(), steps.clone()))
+        .collect();
+    let block_at = |c: [i32; 3]| assembled.blocks.get(&c).map(|b| b.as_str().to_string());
+    let extent = assembled
+        .blocks
+        .section_bounds()
+        .unwrap_or(([0, 0, 0], [0, 0, 0]));
+    // The gates a clock owns, as the world-load gate ledger states them
+    // (`validation/gate-seal.json`, written from the same world).
+    let clocked: Vec<([i32; 3], [i32; 3])> = if world.has_gate_anchors() {
+        world.gate_seal_ledger()["gates"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|g| g["clocked"].as_bool() == Some(true))
+            .filter_map(|g| {
+                let cell =
+                    |k: &str| -> Option<[i32; 3]> { serde_json::from_value(g[k].clone()).ok() };
+                Some((cell("from")?, cell("to")?))
             })
-            .unwrap_or_default();
-        let settled = |b: &[delvewright_dsl::QuestEffect]| manifest::settled_tail(b, m, am);
-        let load_ticks = u32::try_from(
-            player
-                .keys()
-                .filter(|p| p.starts_with("datapack/"))
-                .filter(|p| crate::compiler::chain::is_build_step_path(p))
-                .count(),
-        )
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let settled = |b: &[delvewright_dsl::QuestEffect]| manifest::settled_tail(b, m, am);
+    let load_ticks = u32::try_from(player.iter().map(|p| p.build_steps).sum::<usize>())
         .unwrap_or(u32::MAX)
         .saturating_add(pack::LOAD_MARGIN_TICKS);
-        let meta = player
-            .get("datapack/pack.mcmeta")
-            .cloned()
+    let meta = text::json_bytes(&player::datapack_meta(&plan.namespace));
+    let written = pack::write(&pack::Inputs {
+        plan,
+        performances: plays,
+        supplies: play_supplies,
+        premises: hashes,
+        paths: &paths,
+        block_at: &block_at,
+        extent,
+        clocked: &clocked,
+        settled: &settled,
+        load_ticks,
+        pack_meta: &meta,
+    })
+    .map_err(|why| BuildFailure::Diagnostic {
+        code: plan::DW_BUILD,
+        message: format!(
+            "internal invariant violation writing the trial packs: {why}. This is a \
+             compiler bug; stop and escalate"
+        ),
+    })?;
+    // DW0984, widened (spec-0149 §13): each trial pack's helpers run in the
+    // delve's own contexts, so their chains are measured over the tree with
+    // the packs beside it. Each pack is read once (spec-0152 §9) and states
+    // the quota its own functions need in its own `load`, as the PackTest
+    // pack does, measured over the player tree and the trial packs with no
+    // population declared; each function is judged against the quota of the
+    // pack that ships it (spec-0151 §2), over every pack of the tree.
+    let prefix = format!("{}/", pack::TRIALS);
+    let mut files: BuildOutput = written
+        .files
+        .iter()
+        .filter(|(k, _)| k.starts_with(&prefix))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let declared = player
+        .first()
+        .map(|p| p.declared.clone())
+        .unwrap_or_default();
+    let mut trials: Vec<PackRead> = chain::roots(&files)
+        .iter()
+        .filter(|root| root.starts_with(&prefix))
+        .map(|root| PackRead::of(&files, root, &declared))
+        .collect();
+    let roots: BTreeSet<String> = files
+        .keys()
+        .filter_map(|k| {
+            let rest = k.strip_prefix(&prefix)?;
+            Some(format!("{prefix}{}/", rest.split('/').next()?))
+        })
+        .collect();
+    for root in &roots {
+        let k = root
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
             .unwrap_or_default();
-        let written = pack::write(&pack::Inputs {
-            plan,
-            performances: plays,
-            supplies: play_supplies,
-            premises: &hashes,
-            paths: &paths,
-            block_at: &block_at,
-            extent,
-            clocked: &clocked,
-            settled: &settled,
-            load_ticks,
-            pack_meta: &meta,
-        })
-        .map_err(|why| BuildFailure::Diagnostic {
-            code: plan::DW_BUILD,
-            message: format!(
-                "internal invariant violation writing the trial packs: {why}. This is a \
-                 compiler bug; stop and escalate"
-            ),
-        })?;
-        // DW0984, widened (spec-0149 §13): each trial pack's helpers run in the
-        // delve's own contexts, so their chains are measured over the whole
-        // tree with the packs beside it. Each pack states the quota its own
-        // functions need in its own `load`, as the PackTest pack does, and
-        // each function is judged against the quota of the pack that ships it
-        // (spec-0151 §2).
-        let mut files = written.files.clone();
-        {
-            let mut view: BuildOutput = player.clone();
-            view.extend(std::mem::take(&mut files));
-            let roots: BTreeSet<String> = view
-                .keys()
-                .filter_map(|k| {
-                    let rest = k.strip_prefix(&format!("{}/", pack::TRIALS))?;
-                    Some(format!("{}/{}/", pack::TRIALS, rest.split('/').next()?))
-                })
-                .collect();
-            for root in &roots {
-                let k = root
-                    .trim_end_matches('/')
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or_default();
-                crate::compiler::chain::declare_trial_pack(
-                    &mut view,
-                    root,
-                    pack::NS,
-                    &format!("{k}/{TRIAL_QUOTA_FN}"),
-                );
-            }
-            files = view
-                .into_iter()
-                .filter(|(k, _)| k.starts_with(&format!("{}/", pack::TRIALS)))
-                .collect();
-        }
-        let judged = files.clone();
-        s.whole(player, |out| {
-            let mut view: BuildOutput = out.clone();
-            view.extend(judged);
-            crate::compiler::chain::check(&view, authored)
-        })
-        .map_err(|e| BuildFailure::Diagnostic {
-            code: e.code,
-            message: e.message,
-        })?;
-        s.line(written.binding.line());
-        for (k, v) in files {
-            s.put(k, v);
-        }
-        s.put_json(pack::PLAN, &written.plan);
+        let mut read = trials
+            .iter()
+            .position(|t| &t.root == root)
+            .map(|i| trials.remove(i));
+        chain::state_quota(
+            &player.iter().chain(trials.iter()).collect::<Vec<_>>(),
+            &mut read,
+            &mut files,
+            root,
+            pack::NS,
+            &format!("{k}/{TRIAL_QUOTA_FN}"),
+            &Populations::new(),
+            |l| l.need_in(root),
+        );
+        trials.extend(read);
+        trials.sort_by(|a, b| a.root.cmp(&b.root));
     }
+    let reads: Vec<&PackRead> = player
+        .iter()
+        .chain(packtest.as_ref())
+        .chain(trials.iter())
+        .collect();
+    let judged = chain::measure_reads(&reads, &declared);
+    chain::judge_ledger(judged, authored, || {
+        let mut view: BuildOutput = r.player().clone();
+        view.extend(s.proving().iter().map(|(k, v)| (k.clone(), v.clone())));
+        view.extend(files.iter().map(|(k, v)| (k.clone(), v.clone())));
+        std::borrow::Cow::Owned(view)
+    })
+    .map_err(|e| BuildFailure::Diagnostic {
+        code: e.code,
+        message: e.message,
+    })?;
+    s.line(written.binding.line());
+    for (k, v) in files {
+        s.put(k, v);
+    }
+    s.put_json(pack::PLAN, &written.plan);
     s.line(built.line());
     Ok(())
 }

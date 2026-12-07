@@ -8,15 +8,105 @@
 //! back, in the order it was said, to write where its reader can find it.
 //!
 //! A refusal is never a note: it is printed where it is raised, held or not.
-use std::sync::Mutex;
+//!
+//! **A check run beside others says into its own record** (spec-0152 §7):
+//! inside [`capture`] every note and every line printed with [`err`] on the
+//! thread — or on a helper a map started from it (`crate::par`) — is kept,
+//! in order, and printed when the bench folds the check's yield
+//! ([`replay`]), so what a build prints is what running its checks in
+//! registry order prints.
 use std::sync::OnceLock;
+use std::sync::{Arc, Mutex};
 
 /// The lines said while a hold is open; `None` when nothing holds them.
 static HELD: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
-/// The lines said while a tap is open, copied and also printed or held as
-/// they would be; `None` when nothing taps them.
-static TAPPED: Mutex<Option<Vec<String>>> = Mutex::new(None);
+/// One line a captured stretch said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Line {
+    /// A binding note ([`say`]).
+    Note(String),
+    /// A line printed on stderr ([`err`]).
+    Err(String),
+}
+
+/// **A record of what a stretch said**, shared by the thread that opened it
+/// and every helper a map started from that thread.
+#[derive(Clone)]
+pub struct Said(Arc<Mutex<Vec<Line>>>);
+
+thread_local! {
+    static SAID: std::cell::RefCell<Option<Said>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The record this thread says into, for a map to hand its helpers.
+pub fn inherited() -> Option<Said> {
+    SAID.with(|s| s.borrow().clone())
+}
+
+/// Say into `said` on this thread: a map's helper takes its caller's record.
+pub fn inherit(said: Option<Said>) {
+    SAID.with(|s| *s.borrow_mut() = said);
+}
+
+/// Run `f` with every note and [`err`] line said on this thread (and on
+/// the helpers its maps start) kept rather than printed: `f`'s value, and
+/// the lines, in order. A panic in `f` is `f`'s: the record is closed and
+/// the panic goes on.
+pub fn capture<R>(f: impl FnOnce() -> R) -> (R, Vec<Line>) {
+    struct Restore(Option<Said>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            inherit(self.0.take());
+        }
+    }
+    let said = Said(Arc::new(Mutex::new(Vec::new())));
+    let was = SAID.with(|s| s.borrow_mut().replace(said.clone()));
+    let restore = Restore(was);
+    let r = f();
+    drop(restore);
+    let lines = std::mem::take(
+        &mut *said
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
+    (r, lines)
+}
+
+/// Say what a captured stretch said, in order, as it would have been said.
+pub fn replay(lines: Vec<Line>) {
+    for line in lines {
+        match line {
+            Line::Note(l) => say(l),
+            Line::Err(l) => err(l),
+        }
+    }
+}
+
+/// Keep `line` in this thread's record, when one is open; give it back
+/// otherwise.
+fn kept(line: Line) -> Option<Line> {
+    SAID.with(|s| match s.borrow().as_ref() {
+        Some(said) => {
+            said.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(line);
+            None
+        }
+        None => Some(line),
+    })
+}
+
+/// **Print a line on stderr** that is not a note: a refusal's further lines
+/// a check prints beside the refusal it returns, an unjudged claim's line.
+/// Never held; kept by an open [`capture`].
+pub fn err(line: String) {
+    if let Some(Line::Err(line)) = kept(Line::Err(line)) {
+        eprintln!("{line}");
+    }
+}
 
 /// **Phase timing** (`DELVEC_PHASE_TIMING`): when the variable is set, every
 /// note printed on stderr is prefixed with the wall seconds since the process
@@ -67,23 +157,66 @@ fn stamp() -> String {
 }
 
 /// Print a phase mark on stderr when phase timing is on; nothing otherwise.
-/// A mark is never held.
+/// A mark is never held. Every mark is recorded with its wall and CPU
+/// seconds, for the build's cost (`check::cost`, spec-0152 §11).
 pub fn mark(what: &str) {
+    let wall = wall();
+    let cpu = cpu_and_threads().map(|(c, _)| c);
+    MARKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(Mark {
+            what: what.to_string(),
+            wall,
+            cpu,
+            checks_ns: crate::compiler::check::cost::checks_ns(),
+            prints_ns: crate::compiler::check::cost::fingerprints_ns(),
+        });
     if timing() {
         eprintln!("{}phase: {what}", stamp());
     }
 }
 
-/// Say one binding note: printed on stderr (stamped when phase timing is
-/// on), or kept, unstamped, by the open [`hold`].
-pub fn say(line: String) {
-    if let Some(lines) = TAPPED
+/// One phase mark, as recorded.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    /// What it marks.
+    pub what: String,
+    /// Wall seconds since the clock started.
+    pub wall: f64,
+    /// The process's CPU seconds, where the platform reports them.
+    pub cpu: Option<f64>,
+    /// The checks' nanoseconds by then (`check::cost`).
+    pub checks_ns: u64,
+    /// The fingerprints' nanoseconds by then.
+    pub prints_ns: u64,
+}
+
+static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
+
+/// Every phase mark so far, in the order made.
+pub fn marks() -> Vec<Mark> {
+    MARKS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_mut()
-    {
-        lines.push(line.clone());
-    }
+        .clone()
+}
+
+/// The wall seconds since the clock started.
+pub fn wall() -> f64 {
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+}
+
+/// Say one binding note: kept by this thread's open [`capture`], or printed
+/// on stderr (stamped when phase timing is on), or kept, unstamped, by the
+/// open [`hold`].
+pub fn say(line: String) {
+    let Some(Line::Note(line)) = kept(Line::Note(line)) else {
+        return;
+    };
     let mut held = HELD
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -133,48 +266,6 @@ impl Drop for Hold {
     }
 }
 
-/// **Copy every note said until [`Tap::take`]**, while each is still printed
-/// or held as it would be: the lines a check says, which the store of proofs
-/// keeps with its yield and says again when the check is kept (spec-0151
-/// §10.5).
-#[must_use = "a tap lets go of its notes when dropped"]
-pub fn tap() -> Tap {
-    let mut tapped = TAPPED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    assert!(tapped.is_none(), "one tap of the build's notes at a time");
-    *tapped = Some(Vec::new());
-    Tap { open: true }
-}
-
-/// An open tap of the build's notes.
-pub struct Tap {
-    open: bool,
-}
-
-impl Tap {
-    /// Close the tap: every note said since it opened, in order.
-    pub fn take(mut self) -> Vec<String> {
-        self.open = false;
-        TAPPED
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-            .unwrap_or_default()
-    }
-}
-
-impl Drop for Tap {
-    fn drop(&mut self) {
-        if self.open {
-            TAPPED
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take();
-        }
-    }
-}
-
 /// Say one binding note, formatted as `eprintln!` formats ([`say`]).
 #[macro_export]
 macro_rules! note {
@@ -211,5 +302,44 @@ mod tests {
         say("notes-test printed".to_string());
         let h = hold();
         assert!(mine(h.take()).is_empty());
+    }
+
+    /// A capture keeps what its thread and its maps' helpers say, in order,
+    /// and a replay says it as it was said.
+    #[test]
+    fn a_capture_keeps_what_its_thread_and_helpers_say() {
+        let ((), lines) = capture(|| {
+            say("notes-capture one".to_string());
+            err("notes-capture refusal".to_string());
+            // Each item waits for the others, so they stand on several
+            // threads at once and the helpers say their own lines.
+            let gate = std::sync::Barrier::new(3);
+            crate::par::with_threads(3, || {
+                crate::par::map(&[0usize, 1, 2], |_| {
+                    gate.wait();
+                    say("notes-capture helper".to_string());
+                })
+            });
+            say("notes-capture last".to_string());
+        });
+        assert_eq!(
+            lines[..2],
+            [
+                Line::Note("notes-capture one".to_string()),
+                Line::Err("notes-capture refusal".to_string()),
+            ]
+        );
+        assert_eq!(
+            lines[2..],
+            [
+                Line::Note("notes-capture helper".to_string()),
+                Line::Note("notes-capture helper".to_string()),
+                Line::Note("notes-capture helper".to_string()),
+                Line::Note("notes-capture last".to_string()),
+            ]
+        );
+        // Replayed inside a capture of its own, it is said again as it was.
+        let ((), again) = capture(|| replay(lines.clone()));
+        assert_eq!(again, lines);
     }
 }
