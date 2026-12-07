@@ -98,10 +98,13 @@ const SCORES: [&str; 3] = ["dw.x_talk", "dw.os_talk", "dw.of_talk"];
 /// The settlement scores of `obj/talk` the emitted runtime mask reads as
 /// `unless … matches 1` terms.
 fn read_by_the_mask(out: &BuildOutput) -> BTreeSet<&'static str> {
-    let mask = text(
-        out,
-        &format!("data/{NS}/function/dmask_warden_dlg_greeting.mcfunction"),
-    );
+    let suffix = format!("/data/{NS}/function/dmask_warden_greeting.mcfunction");
+    let keys: Vec<&String> = out
+        .keys()
+        .filter(|k| k.ends_with(&suffix) && !k.starts_with("packtest-datapack/"))
+        .collect();
+    assert_eq!(keys.len(), 1, "one runtime mask body, found {keys:?}");
+    let mask = text(out, keys[0]);
     SCORES
         .into_iter()
         .filter(|s| mask.contains(&format!("unless score #party {s} matches 1")))
@@ -115,7 +118,7 @@ fn judged_mask(out: &BuildOutput, what: &str, expect: &[&str]) {
         expect,
         "{what}: the runtime mask reads other settlement scores than the case declares"
     );
-    let key = format!("packtest-datapack/data/{NS}/test/dlg_mask_warden_dlg_greeting.mcfunction");
+    let key = format!("packtest-datapack/data/{NS}/test/dlg_mask_warden_greeting.mcfunction");
     let body = text(out, &key);
     let lines: Vec<&str> = body.lines().collect();
     let first_run = lines
