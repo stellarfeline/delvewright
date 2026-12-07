@@ -68,7 +68,7 @@ one with `--prefabs <dir>`.
 | `detail` | Detail a place inside its allocation: bind, expand, gate and freeze its piece. |
 | `frames` | Draw every review frame of a build from the worlds it wrote, or one frame of a campaign's load world, each with its manifest. |
 | `blocking-chart` | Per-elevation cutaway floor plans of every area. |
-| `edit` | Replay the world-edit script, re-proving the invariants per batch. |
+| `edit` | Replay the world-edit script, judging what each batch wrote and the world each effect-applied batch leaves. |
 | `calibrate` | Turn a harvested rehearsal report into camera DSL patches. |
 | `written-world` | Write the world the engine models at load as an Anvil save, with no server booted. |
 | `textures` | One side-by-side sheet per `world.textures[]` row: vanilla's texture beside the campaign's. |
@@ -115,7 +115,7 @@ behind the verbs above, and `grammar`, `sculpt`, `schem`, `admit`,
 
 ```toml
 [dependencies]
-delvec = "1.18"
+delvec = "1.19"
 ```
 
 ```rust

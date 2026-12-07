@@ -482,7 +482,7 @@ outside every placed tile. In a world with nothing outside, that is a bottomless
 column and `DW0322` refuses it, correctly: a way out onto nothing is a fall
 nobody survives. Nor can the campaign lay ground there, because every massing
 batch precedes every detailing batch (`DW0162`), so the opened socket already
-exists when the first batch's invariants are re-proved. The one unmated socket
+exists when the world the batches leave is judged. The one unmated socket
 whose far side is *not* the void is the one a `rewire-socket sealed` just
 severed, because the partner's own plane stays walled — which is what
 `batch/annex-seal-a-way` and `batch/annex-open-a-way` do, in that order: a
