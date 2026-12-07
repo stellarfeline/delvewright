@@ -104,7 +104,7 @@ flowchart TD
     OUT --> CAM["8b · 展示机位<br/>delvec cameras · delvec place-camera<br/>→ design/cameras.json，每张认可图片一个"]
 ```
 
-构建树里没有世界存档，也没有服务器 jar（[ADR-0010](adr/0010-oci-packaging.md)）。服务器是虚空世界上的原版服务器；datapack 在首次启动时放下每个 piece 的模板（[ADR-0004](adr/0004-prefab-jigsaw.md)）。某个地点还没细化时，构建会在它的包围盒里先立一个朴素的替身，所以哪怕一栋建筑都还没有，地图也能构建、能走、能渲染；替身永远不会发布出去。地点的 piece 要么由 box-split 语法根据规则程序写出（`delvec grammar`），要么是经过 `delvec prefab` 收录进库的现成 piece。编译器可能打印的每一条诊断都在 [`compiler.md`](reference/compiler.md) 里。
+构建树里没有世界存档，也没有服务器 jar（[ADR-0010](adr/0010-oci-packaging.md)）。服务器是虚空世界上的原版服务器；datapack 在首次启动时放下每个 piece 的模板（[ADR-0004](adr/0004-prefab-jigsaw.md)）。某个地点还没细化时，构建会在它的包围盒里先立一个朴素的替身，所以哪怕一栋建筑都还没有，地图也能构建、能走、能渲染；替身永远不会发布出去。地点的 piece 要么由 box-split 语法根据规则程序写出（`delvec grammar`），要么是经过 `delvec prefab` 收录进库的现成 piece。编译器可能打印的每一条诊断都在 [`compiler.md`](reference/compiler.md) 里。每个代码都有一个类别，结果只由类别决定：无效的输入、危险的内容、引擎自身的错误、玩家看不见也躲不开的伤害，以及战役自己做出的声明，都会被拒绝；其余发现只是 `validation/craft-report.json` 里的一行，不拦任何东西——除非 `world.json` 声明了它所关心的那项意图。再次构建时，只重跑输入有变动的检查；战役最终发布的那次构建要加 `--cold`，所有检查全部重跑；`--look` 构建不跑任何检查，只供人看。
 
 ## 4 · 细化与验证阶梯——先让机器过一遍
 
@@ -113,16 +113,18 @@ flowchart TD
 ```mermaid
 flowchart TD
     T(["构建树"]) --> DET["9 · 细化每一个地点，一次一个<br/>delvec allocation · delvec detail<br/>语法程序在规划交给它的框里<br/>画出这个地点的墙、屋顶和地面，<br/>通过检查后写进 prefab 库"]
-    DET --> PT
+    DET --> TR
 
     subgraph LADDER ["10 · 机器验证阶梯 · validation/compose.yaml"]
         direction TB
-        PT["validation/packtest-run.sh<br/>在 Fabric 工具服务器上运行 PackTest：<br/>构建生成的每一个机制"]
+        TR["delvec trial<br/>战役为自己的内容写下的每一段 play，<br/>由测试玩家在固定版本的服务器上实际跑一遍"]
+        TR --> PT["validation/packtest-run.sh<br/>在 Fabric 工具服务器上运行 PackTest：<br/>构建生成的每一个机制"]
         PT --> BOT["validation/bot-run.sh<br/>一个 mineflayer 机器人加入 delve 镜像并游玩：<br/>critical-path · die-retry · death-loop"]
         BOT --> BR["validation/branch-runs.sh<br/>每一条故事分支，各自在全新的世界里"]
     end
 
-    PT -.->|"红灯"| TRI{"分诊"}
+    TR -.->|"红灯"| TRI{"分诊"}
+    PT -.->|"红灯"| TRI
     BOT -.->|"红灯"| TRI
     BR -.->|"红灯"| TRI
     TRI -.->|"内容缺陷"| BACK(["回到文档"])
@@ -235,7 +237,7 @@ flowchart TD
 | [Claude Code](https://claude.com/claude-code) | 智能体的运行时 | 创作者机器上的每个阶段 | 智能体 |
 | [`/new-delve`](../.claude/skills/delvewright/skills/new-delve/SKILL.md) | skill 页面：Init 加十三个步骤，每步一个参考文件 | 1–5 | 智能体 |
 | 分阶段的 JSON 文档 | `world` · `npcs` · `classes` · `quest-plan` · `quests` · `dialogue`，以及 `geometry-brief` · `layout-graph` · `site-plan` · `detail-plan` · `design` | 2–5 | 由智能体编写 |
-| `delvec` | Rust 引擎，一个二进制：`schema` · `validate` · `analyze` · `build` · `fmt` · `metrics` · `allocation` · `detail` · `l10n-inventory` · `l10n-apply` | 2–4 | 智能体 |
+| `delvec` | Rust 引擎，一个二进制：`schema` · `validate` · `names` · `analyze` · `build` · `trial` · `fmt` · `metrics` · `codes` · `allocation` · `detail` · `l10n-inventory` · `l10n-apply` | 2–4 | 智能体 |
 | `delvec` 画面表面 | `frames` · `panorama` · `cameras`（经由 Lumenwright，GPU 或 CPU）· `blocking-chart` · `viewer` · `palette` · `place-camera` · `contact-sheet`，`render`（GPU，经由 Nucleation 和 wgpu） | 3、5 | 智能体 |
 | `delvec` 构件 | `grammar`（box-split 语法） · `prefab`（收录、jigsaw 接口、锚点、照明） · `sculpt`（用隐式实体描述的形体雕出一个 piece） · `schem`（外部 schematic） | 2、4 | 智能体 |
 | `delvec harvest` · `calibrate` | 把游戏内笔记和手动放置的镜头转回报告和补丁 | 5 | 人玩过之后由智能体运行 |

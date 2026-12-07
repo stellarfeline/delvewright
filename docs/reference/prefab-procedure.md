@@ -1031,13 +1031,13 @@ a subcommand it has never been told about.
   schema, a typo there is exactly the bug it catches, and forward compatibility
   is the `dsl_version` fence's job.
 - **This document does not have it, on any struct.** Every reader of a prefab is
-  a *consumer*, not the document's owner, and a new key here is not a typo — it
-  is a prefab library newer than the engine reading it, which is the normal
-  state of a mixed-version pair. Refusing turns a forward addition into a hard
-  failure at the layer with the least context.
-- **Unknown keys are reported, not ignored**: `delvec` warns `DW0543`, naming
-  every key it does not model, at the document root and per anchor. That is the
-  typo-catching, at a severity that does not stop a build.
+  a *consumer*, not the document's owner, and a new key here is either a typo or
+  a prefab library newer than the engine reading it. The parse keeps every key,
+  so the metadata steps below preserve it.
+- **Unknown keys are refused by name**: `delvec` raises `DW0543`, of the validity
+  kind, naming every key it does not model, at the document root and per anchor,
+  and saying the two things it can be — a library newer than this engine
+  (upgrade `delvec`) or a misspelling. The build stops on it.
 
 Capture is at those same two levels — the document root and each anchor — which
 are where this document has grown every time (`waterline_y`, `spatial_contract`;
