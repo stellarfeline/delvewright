@@ -169,9 +169,13 @@ fn judged_probes(out: &BuildOutput, what: &str) -> usize {
     probes
 }
 
+/// A case: its name, the patch that makes the objective settle that way, and
+/// the settlement scores the runtime mask then reads.
+type Case = (&'static str, fn(&mut Value), &'static [&'static str]);
+
 #[test]
 fn every_dialogue_mask_drive_clears_each_settlement_score_its_guard_reads() {
-    let cases: [(&str, fn(&mut Value), &[&str]); 3] = [
+    let cases: [Case; 3] = [
         ("limited", limited, &["dw.x_talk"]),
         ("failable", failable, &["dw.of_talk"]),
         ("quorum member", quorum_member, &["dw.os_talk"]),
