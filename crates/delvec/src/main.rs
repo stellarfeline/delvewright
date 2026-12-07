@@ -220,8 +220,9 @@ enum Command {
         timing: bool,
     },
     /// The map editor (spec-0017): replay the stage-7 `world-edits.json` edit
-    /// script, enforce the post-batch invariants, and draw one frame per batch
-    /// — the edit → replay → frame loop.
+    /// script, judging what each batch wrote and the world each
+    /// effect-applied batch leaves, and draw one frame per batch — the
+    /// edit → replay → frame loop.
     Edit {
         #[command(subcommand)]
         action: EditAction,
