@@ -214,6 +214,7 @@ mod optional_footing;
 mod optional_opening;
 mod packtest_batch;
 mod packtest_campaign;
+mod mask_settled;
 mod packtest_latch;
 mod packtest_own_gates;
 mod palette_open;
