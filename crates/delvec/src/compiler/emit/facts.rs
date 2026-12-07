@@ -138,6 +138,13 @@ pub(super) const SPACE_LINES: FactId<crate::compiler::signal::SpaceLines> =
     FactId::new("space-lines");
 /// How many frame cells a solid body the content makes may stand in.
 pub(super) const FRAME_COUNT: FactId<usize> = FactId::new("frame-count");
+/// **The player tree's packs as the chain measure reads them** (spec-0152
+/// §9): the delve's datapack and the creator overlay, each read once, as
+/// emission's declaration of the delve's quota left them
+/// ([`crate::compiler::chain::PackRead`]). A check that measures a chain
+/// composes its measure from these and reads none of the packs' bytes.
+pub(super) const PLAYER_CHAINS: FactId<Vec<crate::compiler::chain::PackRead>> =
+    FactId::new("player-chains");
 // ------------------------------------------------------- demanded facts
 
 /// **Where a body can be from every anchor the party starts at**: the reach
@@ -250,6 +257,14 @@ pub(super) const CENSUS_CELLS: FactId<BTreeMap<String, Vec<[i32; 3]>>> =
 /// What the critical path's export wrote as inputs.
 pub(super) const PERFORM_BINDING: FactId<crate::compiler::plan::perform::Binding> =
     FactId::new("kept:perform-binding");
+/// **The PackTest pack as the chain measure reads it**, its quota declared
+/// (spec-0152 §9): read once, where `tree/packtest-quota` states the quota;
+/// `None` where the tree ships no PackTest pack.
+pub(super) const PACKTEST_CHAINS: FactId<Option<crate::compiler::chain::PackRead>> =
+    FactId::new("kept:packtest-chains");
+/// Each play's premise hash, by id (spec-0147 §7), as `tree/play-record`
+/// wrote the record: what the trial packs carry.
+pub(super) const PREMISES: FactId<BTreeMap<String, String>> = FactId::new("kept:premises");
 /// The PackTest templates the conditions' ledger skipped.
 pub(super) const SKIPPED: FactId<Vec<(String, Vec<String>)>> = FactId::new("kept:skipped");
 /// The load world's arm of the attachment rule, its refusal.

@@ -139,11 +139,11 @@ pub fn verify_boundary_safety_of(
             if let Some(e) = measure_sea_seepage(world, &reach.standing()).finding() {
                 return Err(e);
             }
-            eprintln!(
+            crate::compiler::notes::err(format!(
                 "DW0322 unjudged: a body may hold `{}` ({}) from the first step, a movement the \
                  reach graph does not fly (DW1043)",
                 m.item, m.source
-            );
+            ));
             Ok(())
         }
         _ => verify_boundary_safety(world, starts),

@@ -140,7 +140,12 @@ fn the_output_is_the_same_at_every_thread_count() {
     let root = tmp("thread-count");
     let (campaign, prefabs) = subject(&root);
 
-    let runs: Vec<(&str, Option<&str>)> = vec![("1", Some("1")), ("3", Some("3")), ("host", None)];
+    let runs: Vec<(&str, Option<&str>)> = vec![
+        ("1", Some("1")),
+        ("3", Some("3")),
+        ("8", Some("8")),
+        ("host", None),
+    ];
     let mut built: Vec<(&str, Tree, Vec<u8>)> = Vec::new();
     for (name, threads) in runs {
         let out = root.join(format!("out-{name}"));
@@ -164,11 +169,16 @@ fn the_output_is_the_same_at_every_thread_count() {
         .keys()
         .filter(|p| p.contains("/structure/horizon/valley/"))
         .count();
+    let (groups, members) = groups_of(&built[0].2);
     eprintln!(
         "thread-count binding: {} file(s) compared across {} build(s); {tiles} template(s) of \
-         the piece, {horizon} horizon tile(s)",
+         the piece, {horizon} horizon tile(s); {groups} group(s) of checks, {members} member(s)",
         first.len(),
         built.len()
+    );
+    assert!(
+        groups > 0 && members > groups,
+        "the subject runs checks side by side: {groups} group(s), {members} member(s)"
     );
     assert!(tiles >= 2, "the piece ships as several templates: {tiles}");
     assert!(
@@ -194,6 +204,21 @@ fn the_output_is_the_same_at_every_thread_count() {
             "the same diagnostics at 1 and {name} thread(s)"
         );
     }
+}
+
+/// The groups of checks a build ran side by side, and their members, read
+/// off its `groups:` line (spec-0152 §7).
+fn groups_of(stderr: &[u8]) -> (usize, usize) {
+    let err = String::from_utf8_lossy(stderr);
+    let line = err
+        .lines()
+        .find_map(|l| l.strip_prefix("groups: "))
+        .unwrap_or_else(|| panic!("a proven build prints its `groups:` line:\n{err}"));
+    let mut n = line
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|w| !w.is_empty())
+        .map(|w| w.parse::<usize>().unwrap());
+    (n.next().unwrap(), n.next().unwrap())
 }
 
 /// A diagnostic stream with the three measurements of the machine taken out:
@@ -225,6 +250,7 @@ fn without_wall_time(text: &str) -> String {
             _ if l.starts_with("reach budget: ") => {
                 "reach budget: <the machine's> (ADR-0037 §1)".to_string()
             }
+            _ if l.starts_with("cost: ") => "cost: <the machine's> (spec-0152 §11)".to_string(),
             _ if l.starts_with("reach scratch: ") => {
                 "reach scratch: <the machine's> (ADR-0037 §2)".to_string()
             }
@@ -319,7 +345,12 @@ fn the_story_worlds_are_the_same_at_every_thread_count() {
     let campaign = common::compiler_fixtures_dir().join("branch-two-endings");
     let prefabs = common::prefabs_dir();
     let mut built: Vec<(&str, Tree, Vec<u8>)> = Vec::new();
-    for (name, threads) in [("1", Some("1")), ("3", Some("3")), ("host", None)] {
+    for (name, threads) in [
+        ("1", Some("1")),
+        ("3", Some("3")),
+        ("8", Some("8")),
+        ("host", None),
+    ] {
         let out = root.join(format!("out-{name}"));
         let r = build(&campaign, &prefabs, &out, threads);
         assert!(
@@ -334,9 +365,10 @@ fn the_story_worlds_are_the_same_at_every_thread_count() {
         .keys()
         .filter(|p| p.starts_with("validation/world-waypoints-"))
         .count();
+    let (groups, members) = groups_of(first_err);
     eprintln!(
         "story-world thread-count binding: {} file(s) compared across {} build(s); {walked} \
-         walked world(s)",
+         walked world(s); {groups} group(s) of checks, {members} member(s)",
         first.len(),
         built.len()
     );

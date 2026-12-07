@@ -211,7 +211,19 @@ pub(crate) fn validate_stage_noting(
     notes: &mut Vec<String>,
 ) -> Result<Validated, u8> {
     let loaded = load_or_refuse(campaign_dir, json)?;
-    validate_loaded_with(loaded, prefabs_dir, json, Some(notes))
+    validate_loaded_with(loaded, prefabs_dir, json, Some(notes), None)
+}
+
+/// [`validate_stage`], its document checks kept in `store` where their
+/// traces verify (spec-0152 §10): `delvec build`'s.
+fn validate_stage_stored(
+    campaign_dir: &Path,
+    prefabs_dir: &Path,
+    json: bool,
+    store: Option<&delvec::compiler::check::Store>,
+) -> Result<Validated, u8> {
+    let loaded = load_or_refuse(campaign_dir, json)?;
+    validate_loaded_with(loaded, prefabs_dir, json, None, store)
 }
 
 /// [`validate_stage_noting`], its notes counted rather than printed: one
@@ -247,7 +259,7 @@ pub(super) fn validate_loaded(
     prefabs_dir: &Path,
     json: bool,
 ) -> Result<Validated, u8> {
-    validate_loaded_with(loaded, prefabs_dir, json, None)
+    validate_loaded_with(loaded, prefabs_dir, json, None, None)
 }
 
 fn validate_loaded_with(
@@ -255,6 +267,7 @@ fn validate_loaded_with(
     prefabs_dir: &Path,
     json: bool,
     notes: Option<&mut Vec<String>>,
+    store: Option<&delvec::compiler::check::Store>,
 ) -> Result<Validated, u8> {
     let prefabs = load_library(prefabs_dir, json)?;
 
@@ -273,7 +286,14 @@ fn validate_loaded_with(
                 findings: mut diags,
                 examined,
                 sidecars,
-            } = emit::validate_on_bench(&campaign, &prefabs, &enchantments, &loaded, prefabs_dir);
+            } = emit::validate_on_bench_stored(
+                &campaign,
+                &prefabs,
+                &enchantments,
+                &loaded,
+                prefabs_dir,
+                store,
+            );
             // spec-0151 §8: every finding of the document checks under the
             // campaign's declared intents.
             delvewright_dsl::under_intents(&mut diags, &campaign.world.content.declared_intents());
@@ -580,14 +600,21 @@ pub(crate) fn run_build(
     };
     // A proven build keeps its proofs and the reach bank beside the campaign
     // (spec-0151 §10.9); `--cold` reads neither and overwrites both. A look
-    // and a perturbed build read and write no store.
-    let store = matches!(kind, BuildKind::Ship(_, emit::Mode::Proven))
+    // reads and keeps the stored derivations alone (spec-0152 §4), and no
+    // check's trace and no reach bank. A perturbed build reads and writes no
+    // store.
+    let store = matches!(kind, BuildKind::Ship(..))
         .then(|| delvec::compiler::check::Store::of_campaign(campaign_dir, cold));
-    if store.is_some() {
+    if matches!(kind, BuildKind::Ship(_, emit::Mode::Proven)) {
         delvec::compiler::nav::default_reach_cache(campaign_dir.join(crate::detail::REACH_BANK));
         if cold {
             delvec::compiler::nav::reach_cache_cold();
         }
+    }
+    // What the build spent (spec-0152 §11), written beside the campaign
+    // when it ends; its line is the build's last.
+    if matches!(kind, BuildKind::Ship(..)) {
+        delvec::compiler::check::cost::write_to(campaign_dir.join(".out").join("build-cost.json"));
     }
     build_with_store(campaign_dir, kind, prefabs_dir, lang, json, store.as_ref())
 }
@@ -619,11 +646,12 @@ fn build_with_store(
     json: bool,
     store: Option<&delvec::compiler::check::Store>,
 ) -> ExitCode {
-    let v = match validate_stage(campaign_dir, prefabs_dir, json) {
+    let look = matches!(kind, BuildKind::Ship(_, emit::Mode::Look));
+    // The document checks are a proven build's: a look hands them no store.
+    let v = match validate_stage_stored(campaign_dir, prefabs_dir, json, store.filter(|_| !look)) {
         Ok(v) => v,
         Err(code) => return ExitCode::from(code),
     };
-    let look = matches!(kind, BuildKind::Ship(_, emit::Mode::Look));
     // A look stops at a document it has nothing to derive from — a finding
     // of the validity kind (spec-0151 §3) — and judges nothing else: every
     // other finding is a check's, and a look runs none.
@@ -641,9 +669,12 @@ fn build_with_store(
         ..
     } = v;
     if !look {
-        let adiags = emit::analyze_on_bench(&campaign, &prefabs);
+        let adiags = emit::analyze_on_bench_stored(&campaign, &prefabs, store);
         print_diags(&adiags, json);
         if has_error(&adiags) {
+            if let Some(store) = store {
+                write_proof_ledger(campaign_dir, store, None);
+            }
             return ExitCode::from(2);
         }
         reports.report(adiags);
@@ -917,7 +948,10 @@ fn build_with_store(
 
 /// The proof ledger (spec-0151 §10.9), `<campaign>/.out/proof-ledger.json`,
 /// and the build's `proofs:` line, its last — for a refused build too, which
-/// has no manifest and whose last check is the one that refused.
+/// has no manifest and whose last check is the one that refused. The line
+/// ends with the chain measure's derivations (spec-0152 §9), which count
+/// the packs this build read, as `ran` counts the checks it ran: a check
+/// kept reads no pack.
 fn write_proof_ledger(
     campaign_dir: &Path,
     store: &delvec::compiler::check::Store,
@@ -943,7 +977,11 @@ fn write_proof_ledger(
             path.display()
         );
     }
-    eprintln!("{}", store.line());
+    eprintln!(
+        "{}; {}",
+        store.line(),
+        delvec::compiler::chain::measure_line()
+    );
 }
 
 /// Write the load world of a build's output under `dir`: every file under

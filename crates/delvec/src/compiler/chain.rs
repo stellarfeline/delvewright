@@ -104,7 +104,7 @@ const DELVE_PACK: &str = "datapack/";
 
 /// The PackTest pack's root in the tree: it states the quota its own
 /// functions need in a `load` of its own (spec-0151 §2).
-const PACKTEST_PACK: &str = "packtest-datapack/";
+pub const PACKTEST_PACK: &str = "packtest-datapack/";
 
 /// The function the PackTest pack's `load` names to state its quota.
 pub const PACKTEST_QUOTA_FN: &str = "packtest_load/quota";
@@ -142,14 +142,6 @@ pub fn ground_step_fn(k: usize) -> String {
 
 /// Is `name` (a function path) a step of the world's one-shot build — a
 /// ground step or a world-build step?
-/// Whether a function's path in a tree is one of the build's placement
-/// steps (a `build_step` or `ground_step`, numbered or not): each runs on a
-/// tick of its own on a fresh server, so their count bounds the ticks the
-/// placement chain takes (spec-0149 §3, a trial's load allowance).
-pub(crate) fn is_build_step_path(path: &str) -> bool {
-    function_id(path).is_some_and(|id| id.split_once(':').is_some_and(|(_, n)| is_build_step(n)))
-}
-
 fn is_build_step(name: &str) -> bool {
     [BUILD_STEP_FN, GROUND_STEP_FN].iter().any(|stem| {
         name == *stem
@@ -199,15 +191,7 @@ pub const POPULATION_LEDGER: &str = "validation/tag-population.json";
 /// stays at the game's fork limit. Only a tag under the engine's prefix is
 /// read: no authored line may write one (`DW1150`).
 pub fn populations(out: &BuildOutput) -> (Populations, Vec<(String, String)>) {
-    let declared: Populations = out
-        .get(POPULATION_LEDGER)
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-        .and_then(|v| v["tags"].as_object().cloned())
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(t, n)| Some((t, n.as_u64()?)))
-        .collect();
-    populations_of(out, &declared)
+    populations_of(out, &ledger_declared(out))
 }
 
 /// [`populations`] over the populations `declared` states, as the build
@@ -216,28 +200,8 @@ pub fn populations_of(
     out: &BuildOutput,
     declared: &Populations,
 ) -> (Populations, Vec<(String, String)>) {
-    let declared: Populations = declared
-        .iter()
-        .filter(|(t, _)| t.starts_with(crate::compiler::reserved::TAG_PREFIX))
-        .map(|(t, n)| (t.clone(), *n))
-        .collect();
-    let bodies: Vec<Vec<&str>> = out
-        .iter()
-        .filter(|(p, _)| function_id(p).is_some())
-        .filter_map(|(_, b)| std::str::from_utf8(b).ok())
-        .map(|b| b.lines().map(str::trim).collect())
-        .collect();
-    let mut confirmed = Populations::new();
-    let mut refused = Vec::new();
-    for (tag, n) in declared {
-        match bodies.iter().find_map(|body| unkept(&tag, body)) {
-            None => {
-                confirmed.insert(tag, n);
-            }
-            Some(why) => refused.push((tag, why)),
-        }
-    }
-    (confirmed, refused)
+    let reads = PackRead::of_every_pack(out, declared);
+    confirm(&reads.iter().collect::<Vec<_>>(), declared)
 }
 
 /// Does `line` remove, unconditionally, every entity that carries `tag`: a
@@ -254,7 +218,12 @@ fn removes(line: &str, tag: &str) -> bool {
 fn unkept(tag: &str, body: &[&str]) -> Option<String> {
     let quoted = format!("\"{tag}\"");
     for (i, line) in body.iter().enumerate() {
-        if line.starts_with('$') && line.contains(tag) {
+        // Every reason below needs the line to name the tag: a token is the
+        // line's own text, so a line without it is passed unparsed.
+        if !line.contains(tag) {
+            continue;
+        }
+        if line.starts_with('$') {
             return Some(format!("the macro line `{line}` names it"));
         }
         let parses = CommandTree::pinned().parse_line(line).unwrap_or_default();
@@ -314,7 +283,7 @@ fn unkept(tag: &str, body: &[&str]) -> Option<String> {
 
 /// How many executing sources a forking `execute` stage leaves for the rest
 /// of the line.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Fork {
     /// Over the players: never more than the party, and never more than the
     /// selector's `limit` when it states one.
@@ -357,10 +326,68 @@ impl Fork {
 /// (`pops`, the confirmed [`populations`]), whichever is less, and a selector
 /// that states neither the game's fork limit.
 pub fn selector_fork(token: &str, pops: &Populations) -> Option<Fork> {
+    fork_spec(token).and_then(|s| s.resolve(pops))
+}
+
+/// **A fork as the bytes state it, before the populations are known**: what
+/// [`selector_fork`] reads off the token alone. Every selector but a
+/// non-player `@e` forks the same whatever the populations; an `@e` keeps
+/// the tags it requires, which the confirmed populations bound.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ForkSpec {
+    /// A fork the populations do not move.
+    Fixed(Fork),
+    /// Over the entities an `@e` selector with no player `type` answers.
+    Entities {
+        /// The whole token, for the reason a fork at the game's limit gives.
+        token: String,
+        /// The selector's stated `limit`.
+        limit: Option<u64>,
+        /// The tags it requires, in the order it states them.
+        tags: Vec<String>,
+    },
+}
+
+impl ForkSpec {
+    /// The fork at the confirmed populations `pops`; `None` where it leaves
+    /// one source per source.
+    fn resolve(&self, pops: &Populations) -> Option<Fork> {
+        let fork = match self {
+            ForkSpec::Fixed(f) => return Some(f.clone()),
+            ForkSpec::Entities { token, limit, tags } => {
+                let populated = tags
+                    .iter()
+                    .filter_map(|t| pops.get(t).map(|n| (t.clone(), *n)))
+                    .min_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+                match (*limit, populated) {
+                    (limit, Some((tag, bound))) if limit.is_none_or(|n| bound < n) => {
+                        Fork::Bodies { tag, bound }
+                    }
+                    (Some(n), _) => Fork::AtMost(n),
+                    (None, _) => Fork::AtTheForkLimit(format!(
+                        "`{token}` states no `limit` and no player `type`, so any number of \
+                         entities may answer it"
+                    )),
+                }
+            }
+        };
+        kept_fork(fork)
+    }
+}
+
+/// A fork that leaves more than one source per source; `None` for one that
+/// leaves one.
+fn kept_fork(fork: Fork) -> Option<Fork> {
+    (fork != Fork::AtMost(1) && !matches!(fork, Fork::Bodies { bound: 1, .. })).then_some(fork)
+}
+
+/// What [`selector_fork`] reads off `token` before the populations are
+/// known: `None` where no population can make it fork.
+fn fork_spec(token: &str) -> Option<ForkSpec> {
     if token.contains("$(") {
-        return Some(Fork::AtTheForkLimit(format!(
+        return Some(ForkSpec::Fixed(Fork::AtTheForkLimit(format!(
             "`{token}` is a macro argument, which names its entities at run time"
-        )));
+        ))));
     }
     // A player name or a UUID: one entity.
     let sel = Selector::read(token)?;
@@ -373,43 +400,33 @@ pub fn selector_fork(token: &str, pops: &Populations) -> Option<Fork> {
         "@a" => Fork::Players { limit },
         "@n" => Fork::AtMost(limit.unwrap_or(1)),
         "@e" if sel.is_player_type() => Fork::Players { limit },
-        "@e" => match (limit, populated(&sel, pops)) {
-            (limit, Some((tag, bound))) if limit.is_none_or(|n| bound < n) => {
-                Fork::Bodies { tag, bound }
-            }
-            (Some(n), _) => Fork::AtMost(n),
-            (None, _) => Fork::AtTheForkLimit(format!(
-                "`{token}` states no `limit` and no player `type`, so any number of entities may \
-                 answer it"
-            )),
-        },
+        "@e" => {
+            return Some(ForkSpec::Entities {
+                token: token.to_string(),
+                limit,
+                tags: sel.required_tags().map(str::to_string).collect(),
+            });
+        }
         _ => Fork::AtTheForkLimit(format!("`{token}` is no selector the pinned game knows")),
     };
-    (fork != Fork::AtMost(1) && !matches!(fork, Fork::Bodies { bound: 1, .. })).then_some(fork)
-}
-
-/// The least population among the engine tags `sel` requires, with its tag.
-fn populated(sel: &Selector<'_>, pops: &Populations) -> Option<(String, u64)> {
-    sel.required_tags()
-        .filter_map(|t| pops.get(t).map(|n| (t.to_string(), *n)))
-        .min_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)))
+    kept_fork(fork).map(ForkSpec::Fixed)
 }
 
 /// The fork one `execute` sub-command clause makes: `as`, `at`, `positioned
 /// as`, `rotated as` and `facing entity` fork over their entity argument, `on
 /// passengers` over every passenger; every other stage keeps one source per
 /// source.
-fn fork_of(clause: &Clause, pops: &Populations) -> Option<Fork> {
+fn fork_of(clause: &Clause) -> Option<ForkSpec> {
     let path = clause.path();
     match path.as_slice() {
         ["execute", "as" | "at", "targets"]
         | ["execute", "positioned" | "rotated", "as", "targets"]
         | ["execute", "facing", "entity", "targets", ..] => {
-            clause.arg("targets").and_then(|t| selector_fork(t, pops))
+            clause.arg("targets").and_then(fork_spec)
         }
-        ["execute", "on", "passengers"] => Some(Fork::AtTheForkLimit(
+        ["execute", "on", "passengers"] => Some(ForkSpec::Fixed(Fork::AtTheForkLimit(
             "`on passengers` forks over every passenger, which no reading bounds".to_string(),
-        )),
+        ))),
         _ => None,
     }
 }
@@ -457,6 +474,159 @@ impl LineCost {
     }
 }
 
+/// The `scoreboard players add <targets> <objective> <score>` clause path.
+const ADD: [&str; 6] = [
+    "scoreboard",
+    "players",
+    "add",
+    "targets",
+    "objective",
+    "score",
+];
+/// The `scoreboard players set <targets> <objective> <score>` clause path.
+const SET: [&str; 6] = [
+    "scoreboard",
+    "players",
+    "set",
+    "targets",
+    "objective",
+    "score",
+];
+
+/// **One parse of a line, as the measure reads it** (spec-0152 §9): every
+/// part of the parse a chain, a counted loop or a declared quota is read
+/// from, and none of the line's other text. A line of dialogue reads as its
+/// stages, its forks and its call, which its words do not move.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ParseRead {
+    /// Each `execute` sub-command clause that ends in a redirect, and each
+    /// `return run`: one unit each.
+    pub stages: u64,
+    /// The forks the stages make, before the populations bound them.
+    pub forks: Vec<ForkSpec>,
+    /// The function the line calls — `ns:path`, or `#ns:path` for a tag.
+    pub calls: Option<String>,
+    /// The `if score <h> <o> matches <range>` stage before the line's first
+    /// `run`, as `(h, o, range)`.
+    pub guard: Option<(String, String, String)>,
+    /// The line as one `scoreboard players add` clause: `(targets,
+    /// objective, score)`.
+    pub add: Option<(String, String, String)>,
+    /// The line as one `scoreboard players set` clause: `(targets,
+    /// objective, score)`.
+    pub set: Option<(String, String, String)>,
+    /// The line as one `gamerule max_command_sequence_length <value>` clause:
+    /// its value.
+    pub gamerule: Option<String>,
+    /// Every two adjacent tokens of the parse whose second is a token the
+    /// pack names an objective by ([`PackRead::objectives`]), sorted, once
+    /// each: where the line can name a score a counted loop reads.
+    pub pairs: Vec<(String, String)>,
+}
+
+impl ParseRead {
+    /// What the measure reads of `parse`, its pairs not yet taken.
+    fn of(parse: &Parse) -> ParseRead {
+        let mut stages = 0u64;
+        let mut forks = Vec::new();
+        for clause in &parse.clauses {
+            match clause.end {
+                ClauseEnd::Redirect if clause.is_execute() => {
+                    stages += 1;
+                    forks.extend(fork_of(clause));
+                }
+                ClauseEnd::Run if clause.is(&["return", "run"]) => stages += 1,
+                _ => {}
+            }
+        }
+        let last = parse.last();
+        let calls = (last.path().first() == Some(&"function"))
+            .then(|| last.arg("name").map(str::to_string))
+            .flatten();
+        let guard = parse
+            .clauses
+            .iter()
+            .take_while(|c| c.end != ClauseEnd::Run)
+            .find(|c| {
+                c.end == ClauseEnd::Redirect
+                    && c.is(&[
+                        "execute",
+                        "if",
+                        "score",
+                        "target",
+                        "targetObjective",
+                        "matches",
+                        "range",
+                    ])
+            })
+            .and_then(|c| {
+                Some((
+                    c.arg("target")?.to_string(),
+                    c.arg("targetObjective")?.to_string(),
+                    c.arg("range")?.to_string(),
+                ))
+            });
+        let only = |path: &[&str], args: &[&str]| -> Option<Vec<String>> {
+            let [clause] = parse.clauses.as_slice() else {
+                return None;
+            };
+            if !clause.is(path) {
+                return None;
+            }
+            args.iter()
+                .map(|a| clause.arg(a).map(str::to_string))
+                .collect()
+        };
+        let triple = |path: &[&str]| {
+            only(path, &["targets", "objective", "score"]).map(|v| {
+                let [a, b, c]: [String; 3] = v.try_into().expect("three arguments");
+                (a, b, c)
+            })
+        };
+        ParseRead {
+            stages,
+            forks,
+            calls,
+            guard,
+            add: triple(&ADD),
+            set: triple(&SET),
+            gamerule: only(&["gamerule", SEQUENCE_RULE, "value"], &["value"])
+                .and_then(|v| v.into_iter().next()),
+            pairs: Vec::new(),
+        }
+    }
+
+    /// The line's cost at the confirmed populations `pops`.
+    fn cost(&self, pops: &Populations) -> LineCost {
+        LineCost {
+            stages: self.stages,
+            forks: self.forks.iter().filter_map(|f| f.resolve(pops)).collect(),
+            calls: self.calls.clone(),
+        }
+    }
+
+    /// Whether the measure reads nothing of it but one unit: no stage, no
+    /// fork, no call, and nothing a counted loop or a declaration reads.
+    fn is_plain(&self) -> bool {
+        self.stages == 0
+            && self.forks.is_empty()
+            && self.calls.is_none()
+            && self.guard.is_none()
+            && self.add.is_none()
+            && self.set.is_none()
+            && self.gamerule.is_none()
+            && self.pairs.is_empty()
+    }
+}
+
+/// The tokens of `parse`'s arguments that name an objective.
+fn objective_tokens(parse: &Parse) -> impl Iterator<Item = &str> {
+    parse
+        .steps()
+        .filter(|(_, s)| s.parser() == Some("minecraft:objective"))
+        .flat_map(|(_, s)| s.tokens.iter().map(String::as_str))
+}
+
 /// The cost of one parse of a line.
 ///
 /// Each `execute` sub-command clause that ends in a redirect is one stage
@@ -464,53 +634,16 @@ impl LineCost {
 /// so is a `return run`; a terminal `execute if …` clause is the command the
 /// line ends in. The line calls a function when its last clause is `function`.
 fn cost_of(parse: &Parse, pops: &Populations) -> LineCost {
-    let mut stages = 0u64;
-    let mut forks = Vec::new();
-    for clause in &parse.clauses {
-        match clause.end {
-            ClauseEnd::Redirect if clause.is_execute() => {
-                stages += 1;
-                forks.extend(fork_of(clause, pops));
-            }
-            ClauseEnd::Run if clause.is(&["return", "run"]) => stages += 1,
-            _ => {}
-        }
-    }
-    let last = parse.last();
-    let calls = (last.path().first() == Some(&"function"))
-        .then(|| last.arg("name").map(str::to_string))
-        .flatten();
-    LineCost {
-        stages,
-        forks,
-        calls,
-    }
+    ParseRead::of(parse).cost(pops)
 }
 
-/// One line read through the walk: its cost, and the parse it was taken
-/// from — the most adverse of the line's parses, the one whose tail runs for
-/// the most sources at a full party, then the one with the most stages. A
-/// line the pinned tree does not parse (a PackTest-only command in the
-/// validation overlay) is one command, with no fork and no call. `None` for a
-/// blank line or a comment.
-fn read_line(line: &str, pops: &Populations) -> Option<Line> {
-    let parses = match CommandTree::pinned().parse_line(line) {
-        Ok(p) if p.is_empty() => return None,
-        Ok(p) => p,
-        Err(_) => {
-            return Some(Line {
-                cost: LineCost {
-                    stages: 0,
-                    forks: Vec::new(),
-                    calls: None,
-                },
-                parse: None,
-            });
-        }
-    };
-    let mut best: Option<(LineCost, Parse)> = None;
+/// The parse of `parses` the measure takes: the most adverse, the one whose
+/// tail runs for the most sources at a full party, then the one with the
+/// most stages — the first of equals.
+fn adverse<'p>(parses: &'p [ParseRead], pops: &Populations) -> Option<(LineCost, &'p ParseRead)> {
+    let mut best: Option<(LineCost, &ParseRead)> = None;
     for parse in parses {
-        let cost = cost_of(&parse, pops);
+        let cost = parse.cost(pops);
         let worse = best
             .as_ref()
             .is_none_or(|(b, _)| (cost.sources(PARTY), cost.stages) > (b.sources(PARTY), b.stages));
@@ -518,16 +651,41 @@ fn read_line(line: &str, pops: &Populations) -> Option<Line> {
             best = Some((cost, parse));
         }
     }
-    best.map(|(cost, parse)| Line {
-        cost,
-        parse: Some(parse),
-    })
+    best
+}
+
+/// One line's parses as the measure reads them, its pairs not yet taken:
+/// `None` for a blank line or a comment, an empty list for a line the pinned
+/// tree does not parse (a PackTest-only command in the validation overlay),
+/// which is one command, with no fork and no call.
+fn read_parses(line: &str) -> Option<Vec<ParseRead>> {
+    match CommandTree::pinned().parse_line(line) {
+        Ok(p) if p.is_empty() => None,
+        Ok(p) => Some(p.iter().map(ParseRead::of).collect()),
+        Err(_) => Some(Vec::new()),
+    }
 }
 
 /// The cost of one line, with no population declared; `None` for a blank
 /// line or a comment.
 pub fn line_cost(line: &str) -> Option<LineCost> {
-    read_line(line, &Populations::new()).map(|l| l.cost)
+    line_cost_at(line, &Populations::new())
+}
+
+/// The cost of one line at the confirmed populations `pops`; `None` for a
+/// blank line or a comment.
+fn line_cost_at(line: &str, pops: &Populations) -> Option<LineCost> {
+    let parses = read_parses(line)?;
+    Some(adverse(&parses, pops).map_or_else(plain_cost, |(c, _)| c))
+}
+
+/// The cost of a line the measure reads nothing of: one command.
+fn plain_cost() -> LineCost {
+    LineCost {
+        stages: 0,
+        forks: Vec::new(),
+        calls: None,
+    }
 }
 
 /// Pack a one-shot sequence of lines that call no function into steps, each
@@ -768,68 +926,62 @@ fn tag_id(path: &str) -> Option<String> {
     (!ns.contains('/')).then(|| format!("#{ns}:{name}"))
 }
 
-/// One measured line: its cost and the parse it was read from.
-#[derive(serde::Serialize)]
-struct Line {
+/// One line of a function as the measure composes it: its cost at the
+/// confirmed populations, the parse it was read from (`None` for a run of
+/// lines the measure reads nothing of), how many lines the run stands for
+/// (`0` for a parsed line), and the objectives its pack names.
+struct Line<'r> {
     cost: LineCost,
-    parse: Option<Parse>,
+    read: Option<&'r ParseRead>,
+    run: u64,
+    objectives: &'r BTreeSet<String>,
 }
 
-impl Line {
-    /// The tokens the parse took, empty for a line the tree does not parse.
-    fn tokens(&self) -> Vec<&str> {
-        self.parse
-            .as_ref()
-            .map(|p| p.tokens().collect())
-            .unwrap_or_default()
-    }
-
-    /// The line as one clause at `path`, with the tokens of its arguments
-    /// `args` — `None` for any other line.
-    fn only<'a>(&'a self, path: &[&str], args: &[&str]) -> Option<Vec<&'a str>> {
-        let parse = self.parse.as_ref()?;
-        let [clause] = parse.clauses.as_slice() else {
-            return None;
-        };
-        if !clause.is(path) {
+impl Line<'_> {
+    /// Does the line name the score `h o` as two adjacent tokens? `None`
+    /// where its pack names no objective `o`: its pairs do not say, and a
+    /// line that sets the score names `o` as an objective.
+    fn touches(&self, h: &str, o: &str) -> Option<bool> {
+        if !self.objectives.contains(o) {
             return None;
         }
-        args.iter().map(|a| clause.arg(a)).collect()
+        Some(
+            self.read
+                .is_some_and(|r| r.pairs.iter().any(|(a, b)| a == h && b == o)),
+        )
     }
 
-    /// The `if score <h> <o> matches <range>` stage before the line's first
-    /// `run`, as `(h, o, range)`.
-    fn score_guard(&self) -> Option<(&str, &str, &str)> {
-        let parse = self.parse.as_ref()?;
-        parse
-            .clauses
-            .iter()
-            .take_while(|c| c.end != ClauseEnd::Run)
-            .find(|c| {
-                c.end == ClauseEnd::Redirect
-                    && c.is(&[
-                        "execute",
-                        "if",
-                        "score",
-                        "target",
-                        "targetObjective",
-                        "matches",
-                        "range",
-                    ])
-            })
-            .and_then(|c| Some((c.arg("target")?, c.arg("targetObjective")?, c.arg("range")?)))
+    /// Is the line `scoreboard players add <h> <o> 1`, alone?
+    fn is_add(&self, h: &str, o: &str) -> bool {
+        self.read
+            .and_then(|r| r.add.as_ref())
+            .is_some_and(|(a, b, c)| a == h && b == o && c == "1")
     }
-}
 
-/// Does the line name the score `h o` anywhere?
-fn touches(tokens: &[&str], h: &str, o: &str) -> bool {
-    tokens.windows(2).any(|w| w[0] == h && w[1] == o)
+    /// The number the line sets `h o` to, when it is `scoreboard players set
+    /// <h> <o> <k>` alone.
+    fn sets(&self, h: &str, o: &str) -> Option<i64> {
+        self.read
+            .and_then(|r| r.set.as_ref())
+            .filter(|(a, b, _)| a == h && b == o)
+            .and_then(|(_, _, k)| k.parse::<i64>().ok())
+    }
+
+    /// The `if score <h> <o> matches ..<n>` guard before the line's first
+    /// `run`, as `(h, o, n)`.
+    fn counted_guard(&self) -> Option<(String, String, i64)> {
+        let (h, o, range) = self.read?.guard.as_ref()?;
+        let n = range.strip_prefix("..")?.parse::<i64>().ok()?;
+        Some((h.clone(), o.clone(), n))
+    }
 }
 
 /// The counted loops of a tree, each with the most passes one entry runs: see
 /// the module docs. A self-calling function that does not have every part of
-/// the shape is not one, and stays a cycle no count bounds.
-fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> {
+/// the shape is not one, and stays a cycle no count bounds. A line whose pack
+/// names no objective of the loop's score cannot be told not to touch it, and
+/// is read as touching it.
+fn counted_loops(bodies: &BTreeMap<String, Vec<Line<'_>>>) -> BTreeMap<String, u64> {
     let mut loops = BTreeMap::new();
     for (id, body) in bodies {
         let self_calls: Vec<usize> = (0..body.len())
@@ -839,48 +991,27 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
             continue;
         };
         // The guard: `if score <h> <o> matches ..<n>`, the same on every self call.
-        let guard = |l: &Line| -> Option<(String, String, i64)> {
-            let (h, o, range) = l.score_guard()?;
-            let n = range.strip_prefix("..")?.parse::<i64>().ok()?;
-            Some((h.to_string(), o.to_string(), n))
-        };
-        let Some((h, o, n)) = guard(&body[first_call]) else {
+        let Some((h, o, n)) = body[first_call].counted_guard() else {
             continue;
         };
         if self_calls
             .iter()
-            .any(|&i| guard(&body[i]) != Some((h.clone(), o.clone(), n)))
+            .any(|&i| body[i].counted_guard() != Some((h.clone(), o.clone(), n)))
         {
             continue;
         }
         // The count: one unconditional `add <h> <o> 1` before the first call,
         // and no other line of the body writes the score.
-        const ADD: [&str; 6] = [
-            "scoreboard",
-            "players",
-            "add",
-            "targets",
-            "objective",
-            "score",
-        ];
-        const SET: [&str; 6] = [
-            "scoreboard",
-            "players",
-            "set",
-            "targets",
-            "objective",
-            "score",
-        ];
-        let is_add = |l: &Line| {
-            l.only(&ADD, &["targets", "objective", "score"])
-                .is_some_and(|a| a == [h.as_str(), o.as_str(), "1"])
-        };
-        let adds: Vec<usize> = (0..body.len()).filter(|&i| is_add(&body[i])).collect();
+        let adds: Vec<usize> = (0..body.len())
+            .filter(|&i| body[i].is_add(&h, &o))
+            .collect();
         if adds.len() != 1 || adds[0] > first_call {
             continue;
         }
         if (0..body.len()).any(|i| {
-            touches(&body[i].tokens(), &h, &o) && !is_add(&body[i]) && !self_calls.contains(&i)
+            body[i].touches(&h, &o).unwrap_or(true)
+                && !body[i].is_add(&h, &o)
+                && !self_calls.contains(&i)
         }) {
             continue;
         }
@@ -895,15 +1026,15 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
                 if line.cost.calls.as_deref() != Some(id.as_str()) {
                     continue;
                 }
-                let last = cbody[..i]
-                    .iter()
-                    .rev()
-                    .find(|l| touches(&l.tokens(), &h, &o));
-                let k = last.and_then(|l| {
-                    l.only(&SET, &["targets", "objective", "score"])
-                        .filter(|a| a[0] == h && a[1] == o)
-                        .and_then(|a| a[2].parse::<i64>().ok())
-                });
+                let mut k = None;
+                for l in cbody[..i].iter().rev() {
+                    match l.touches(&h, &o) {
+                        Some(false) => continue,
+                        Some(true) => k = l.sets(&h, &o),
+                        None => {}
+                    }
+                    break;
+                }
                 match k {
                     Some(k) => start = Some(start.map_or(k, |s| s.min(k))),
                     None => entered_bounded = false,
@@ -917,66 +1048,527 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
     loops
 }
 
+/// **One pack's functions, as the measure reads them** (spec-0152 §9): the
+/// demanded fact a pack — every function file and function tag the pack
+/// rooted at `root` ships, each line read once through the pinned command
+/// tree into what a chain is measured from ([`ParseRead`]), and, for each
+/// population the build declares, whether the pack keeps it. It reads that
+/// pack's files and the declared populations and nothing else; a measure of
+/// any set of packs is composed from their reads ([`measure_reads`]), so a
+/// pack is read once a build whichever measures read it. A line of dialogue
+/// reads as its stages, forks and call, so an edit to one leaves the read
+/// where it was.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PackRead {
+    /// The pack's root in the tree: everything before its `data/`.
+    pub root: String,
+    /// Every function file, by its path in the tree.
+    pub files: BTreeMap<String, FileRead>,
+    /// Every function tag file, by its path in the tree: `#ns:path` and its
+    /// values, in order.
+    pub tags: BTreeMap<String, (String, Vec<String>)>,
+    /// Every token an argument of a function of the pack names an objective
+    /// by: the second token of a pair a line's [`ParseRead::pairs`] keeps.
+    pub objectives: BTreeSet<String>,
+    /// The world-build steps among the pack's paths under the delve's
+    /// datapack (a `world_build` or `ground_step`, numbered or not): each
+    /// runs on a tick of its own on a fresh server, so their count bounds the
+    /// ticks the placement chain takes (spec-0149 §3, a trial's load
+    /// allowance).
+    pub build_steps: usize,
+    /// The populations it was read against, the engine's own tags alone.
+    pub declared: Populations,
+    /// Each declared tag the pack does not keep: the first file that does
+    /// not, and why ([`populations`]).
+    pub unkept: BTreeMap<String, (String, String)>,
+}
+
+/// One function file of a pack, as the measure reads it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FileRead {
+    /// The function, `ns:path`.
+    pub id: String,
+    /// Its lines, blank lines and comments left out.
+    pub lines: Vec<LineRead>,
+    /// Every token an argument of its lines names an objective by.
+    pub objectives: BTreeSet<String>,
+}
+
+/// One line of a function, or a run of lines the measure reads nothing of.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LineRead {
+    /// This many lines, each one command with no stage, fork or call, and
+    /// nothing a counted loop or a declaration reads.
+    Plain(u64),
+    /// One line, each parse the pinned tree takes of it.
+    Parsed(Vec<ParseRead>),
+}
+
+/// How often each pack was read in this process, and how many files a
+/// declaration re-read in place ([`derivations`]).
+static DERIVED: std::sync::Mutex<(BTreeMap<String, usize>, usize)> =
+    std::sync::Mutex::new((BTreeMap::new(), 0));
+
+/// Start counting the packs read afresh: once a build.
+pub fn reset_derivations() {
+    *DERIVED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = (BTreeMap::new(), 0);
+}
+
+/// How often each pack was read since [`reset_derivations`], by root, and
+/// how many files a declaration re-read in place.
+pub fn derivations() -> (BTreeMap<String, usize>, usize) {
+    DERIVED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// **The `chain measure:` clause that ends a build's `proofs:` line**
+/// (spec-0152 §9): how many times each pack's read was derived in this
+/// build, one a pack. A pack whose readers were all kept is not derived,
+/// and is not counted, as a kept check is not counted as ran.
+pub fn measure_line() -> String {
+    let (packs, reread) = derivations();
+    let n: usize = packs.values().sum();
+    let each: Vec<String> = packs.iter().map(|(r, k)| format!("{r} {k}")).collect();
+    format!(
+        "chain measure: {n} derivation(s) of {} pack(s) — {}; {}; {reread} file(s) re-read where \
+         a quota was declared",
+        packs.len(),
+        if each.is_empty() {
+            "none".to_string()
+        } else {
+            each.join(", ")
+        },
+        if packs.values().all(|k| *k == 1) {
+            "one a pack"
+        } else {
+            "a pack derived more than once"
+        },
+    )
+}
+
+/// A line of a file before its pairs are taken.
+enum Pass1 {
+    Unparsed,
+    Parsed(Vec<(ParseRead, Vec<String>)>),
+}
+
+/// A pack's files before their pairs are taken.
+struct Read1 {
+    files: Vec<(String, String, Vec<Pass1>, BTreeSet<String>)>,
+    tags: BTreeMap<String, (String, Vec<String>)>,
+    objectives: BTreeSet<String>,
+    build_steps: usize,
+    unkept: BTreeMap<String, (String, String)>,
+}
+
+/// Read `files` (path, bytes) of one pack, in path order, against the
+/// declared populations `declared` (the engine's own tags alone).
+fn read1<'a>(
+    files: impl Iterator<Item = (&'a String, &'a Vec<u8>)>,
+    declared: &Populations,
+) -> Read1 {
+    let mut r = Read1 {
+        files: Vec::new(),
+        tags: BTreeMap::new(),
+        objectives: BTreeSet::new(),
+        build_steps: 0,
+        unkept: BTreeMap::new(),
+    };
+    for (path, bytes) in files {
+        if let Some(id) = function_id(path) {
+            if path.starts_with("datapack/")
+                && id.split_once(':').is_some_and(|(_, n)| is_build_step(n))
+            {
+                r.build_steps += 1;
+            }
+            let Ok(body) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            let mut lines = Vec::new();
+            let mut named = BTreeSet::new();
+            for line in body.lines() {
+                match read_parses_with_tokens(line) {
+                    None => {}
+                    Some(None) => lines.push(Pass1::Unparsed),
+                    Some(Some(parses)) => {
+                        for (_, _, objectives) in &parses {
+                            named.extend(objectives.iter().cloned());
+                        }
+                        lines.push(Pass1::Parsed(
+                            parses.into_iter().map(|(p, t, _)| (p, t)).collect(),
+                        ));
+                    }
+                }
+            }
+            let trimmed: Vec<&str> = body.lines().map(str::trim).collect();
+            for tag in declared.keys() {
+                if !r.unkept.contains_key(tag)
+                    && let Some(why) = unkept(tag, &trimmed)
+                {
+                    r.unkept.insert(tag.clone(), (path.clone(), why));
+                }
+            }
+            r.objectives.extend(named.iter().cloned());
+            r.files.push((path.clone(), id, lines, named));
+        } else if let Some(id) = tag_id(path)
+            && let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes)
+        {
+            let values = v["values"].as_array().cloned().unwrap_or_default();
+            r.tags.insert(
+                path.clone(),
+                (
+                    id,
+                    values
+                        .iter()
+                        .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
+                        .map(str::to_string)
+                        .collect(),
+                ),
+            );
+        }
+    }
+    r
+}
+
+/// One line's parses with each parse's tokens and the tokens it names an
+/// objective by: `None` for a blank line or a comment, `Some(None)` for a
+/// line the pinned tree does not parse.
+#[allow(clippy::type_complexity)]
+fn read_parses_with_tokens(
+    line: &str,
+) -> Option<Option<Vec<(ParseRead, Vec<String>, Vec<String>)>>> {
+    match CommandTree::pinned().parse_line(line) {
+        Ok(p) if p.is_empty() => None,
+        Ok(p) => Some(Some(
+            p.iter()
+                .map(|parse| {
+                    (
+                        ParseRead::of(parse),
+                        parse.tokens().map(str::to_string).collect(),
+                        objective_tokens(parse).map(str::to_string).collect(),
+                    )
+                })
+                .collect(),
+        )),
+        Err(_) => Some(None),
+    }
+}
+
+/// A file's lines, their pairs taken against `objectives`, the runs the
+/// measure reads nothing of joined.
+fn finish_lines(lines: Vec<Pass1>, objectives: &BTreeSet<String>) -> Vec<LineRead> {
+    let mut out: Vec<LineRead> = Vec::new();
+    let plain = |out: &mut Vec<LineRead>| match out.last_mut() {
+        Some(LineRead::Plain(n)) => *n += 1,
+        _ => out.push(LineRead::Plain(1)),
+    };
+    for line in lines {
+        match line {
+            Pass1::Unparsed => plain(&mut out),
+            Pass1::Parsed(parses) => {
+                let reads: Vec<ParseRead> = parses
+                    .into_iter()
+                    .map(|(mut p, tokens)| {
+                        let pairs: BTreeSet<(String, String)> = tokens
+                            .windows(2)
+                            .filter(|w| objectives.contains(&w[1]))
+                            .map(|w| (w[0].clone(), w[1].clone()))
+                            .collect();
+                        p.pairs = pairs.into_iter().collect();
+                        p
+                    })
+                    .collect();
+                if reads.iter().all(ParseRead::is_plain) {
+                    plain(&mut out);
+                } else {
+                    out.push(LineRead::Parsed(reads));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The engine's own tags of `declared`: the only ones a population bounds.
+fn engine_tags(declared: &Populations) -> Populations {
+    declared
+        .iter()
+        .filter(|(t, _)| t.starts_with(crate::compiler::reserved::TAG_PREFIX))
+        .map(|(t, n)| (t.clone(), *n))
+        .collect()
+}
+
+/// Every pack root of `out` that ships a function or a function tag.
+pub fn roots(out: &BuildOutput) -> BTreeSet<String> {
+    out.keys()
+        .filter(|p| function_id(p).is_some() || tag_id(p).is_some())
+        .map(|p| pack_of(p).to_string())
+        .collect()
+}
+
+/// The paths of `out` that belong to the pack rooted at `root`, in order.
+fn functions_of_pack<'a>(
+    out: &'a BuildOutput,
+    root: &'a str,
+) -> impl Iterator<Item = (&'a String, &'a Vec<u8>)> {
+    out.range(root.to_string()..)
+        .take_while(move |(p, _)| p.starts_with(root))
+        .filter(move |(p, _)| {
+            (function_id(p).is_some() || tag_id(p).is_some()) && pack_of(p) == root
+        })
+}
+
+impl PackRead {
+    /// **Read the pack rooted at `root`** of `out` against the populations
+    /// `declared`: the one derivation of it a build makes, counted
+    /// ([`derivations`]).
+    pub fn of(out: &BuildOutput, root: &str, declared: &Populations) -> PackRead {
+        let started = std::time::Instant::now();
+        let declared = engine_tags(declared);
+        let r = read1(functions_of_pack(out, root), &declared);
+        let lines: usize = r.files.iter().map(|(_, _, l, _)| l.len()).sum();
+        let files = r.files.len();
+        let objectives = r.objectives;
+        let read = PackRead {
+            root: root.to_string(),
+            files: r
+                .files
+                .into_iter()
+                .map(|(path, id, lines, named)| {
+                    (
+                        path,
+                        FileRead {
+                            id,
+                            lines: finish_lines(lines, &objectives),
+                            objectives: named,
+                        },
+                    )
+                })
+                .collect(),
+            tags: r.tags,
+            objectives,
+            build_steps: r.build_steps,
+            declared,
+            unkept: r.unkept,
+        };
+        *DERIVED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
+            .entry(root.to_string())
+            .or_insert(0) += 1;
+        crate::compiler::notes::mark(&format!(
+            "chain measure: {root} derived in {} ms, {files} function file(s), {lines} line(s)",
+            started.elapsed().as_millis()
+        ));
+        read
+    }
+
+    /// Every pack of `out`, each read once, in the order of their roots.
+    pub fn of_every_pack(out: &BuildOutput, declared: &Populations) -> Vec<PackRead> {
+        roots(out)
+            .iter()
+            .map(|root| PackRead::of(out, root, declared))
+            .collect()
+    }
+
+    /// **The read after one file of the pack was written** — a quota line a
+    /// declaration put in, or the `load` tag that names it — taken from
+    /// `out`, which holds the pack as it now stands: the file alone is read
+    /// again where that gives what reading the pack whole gives, and the pack
+    /// is read whole where it does not.
+    fn reread(&mut self, out: &BuildOutput, path: &str) {
+        if !self.reread_one(out, path) {
+            *self = PackRead::of(out, &self.root, &self.declared);
+        }
+    }
+
+    /// [`PackRead::reread`] of the one file: `false` where the pack must be
+    /// read whole — the pack's objectives move, the file is a world-build
+    /// step, or it moves which file first leaves a population unkept.
+    fn reread_one(&mut self, out: &BuildOutput, path: &str) -> bool {
+        let Some(bytes) = out.get(path) else {
+            return false;
+        };
+        let one: BuildOutput = [(path.to_string(), bytes.clone())].into_iter().collect();
+        let r = read1(one.iter(), &self.declared);
+        let objectives: BTreeSet<String> = self
+            .files
+            .iter()
+            .filter(|(p, _)| p.as_str() != path)
+            .flat_map(|(_, f)| f.objectives.iter().cloned())
+            .chain(r.objectives.iter().cloned())
+            .collect();
+        if r.build_steps > 0
+            || objectives != self.objectives
+            || self.unkept.values().any(|(p, _)| p == path)
+            || !r.unkept.is_empty()
+        {
+            return false;
+        }
+        self.tags.remove(path);
+        self.files.remove(path);
+        self.tags.extend(r.tags);
+        for (p, id, lines, named) in r.files {
+            self.files.insert(
+                p,
+                FileRead {
+                    id,
+                    lines: finish_lines(lines, &self.objectives),
+                    objectives: named,
+                },
+            );
+        }
+        DERIVED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .1 += 1;
+        true
+    }
+}
+
+/// The populations a tree's ledger declares ([`POPULATION_LEDGER`]), as the
+/// build wrote them; none where it carries no ledger.
+pub fn ledger_declared(out: &BuildOutput) -> Populations {
+    out.get(POPULATION_LEDGER)
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        .and_then(|v| v["tags"].as_object().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(t, n)| Some((t, n.as_u64()?)))
+        .collect()
+}
+
+/// The populations `declared` states, each held to the packs `reads`: a tag
+/// is confirmed where no pack leaves it unkept, and refused with the reason
+/// of the first file, in path order, that does.
+///
+/// # Panics
+/// When a pack was read against populations that do not state a tag
+/// `declared` states: its read does not say whether it keeps it.
+fn confirm(reads: &[&PackRead], declared: &Populations) -> (Populations, Vec<(String, String)>) {
+    let mut confirmed = Populations::new();
+    let mut refused = Vec::new();
+    for (tag, n) in engine_tags(declared) {
+        let mut first: Option<&(String, String)> = None;
+        for r in reads {
+            assert!(
+                r.declared.contains_key(&tag),
+                "the pack `{}` was read against populations that do not state `{tag}`",
+                r.root
+            );
+            if let Some(u) = r.unkept.get(&tag)
+                && first.is_none_or(|f| u.0 < f.0)
+            {
+                first = Some(u);
+            }
+        }
+        match first {
+            None => {
+                confirmed.insert(tag, n);
+            }
+            Some((_, why)) => refused.push((tag, why.clone())),
+        }
+    }
+    (confirmed, refused)
+}
+
+/// **The measure of the packs `reads`**, as the server loads them side by
+/// side, at a full party ([`PARTY`]) and at one player, their forks bounded
+/// by the populations `declared` states that every pack keeps.
+pub fn measure_reads(reads: &[&PackRead], declared: &Populations) -> ChainLedger {
+    let (pops, unconfirmed) = confirm(reads, declared);
+    let mut l = compose_ledger(reads, PARTY, &pops, unconfirmed.clone());
+    l.solo_longest = longest(&compose_ledger(reads, 1, &pops, unconfirmed).chains)
+        .map(|(f, n)| (f.to_string(), n));
+    l
+}
+
 /// Measure every function every datapack of the tree ships — the delve's
 /// own, the creator overlay, the PackTest pack — against one name space, as
 /// the server loads them side by side, at a full party ([`PARTY`]).
 pub fn measure(out: &BuildOutput) -> ChainLedger {
-    let mut l = measure_at(out, PARTY);
-    l.solo_longest = longest(&measure_at(out, 1).chains).map(|(f, n)| (f.to_string(), n));
-    l
+    let declared = ledger_declared(out);
+    measure_with(out, &declared)
 }
 
 /// [`measure`] at a party of `party` players.
 pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
-    measured(out, party, populations(out))
+    let declared = ledger_declared(out);
+    let reads = PackRead::of_every_pack(out, &declared);
+    let reads: Vec<&PackRead> = reads.iter().collect();
+    let (pops, unconfirmed) = confirm(&reads, &declared);
+    compose_ledger(&reads, party, &pops, unconfirmed)
 }
 
 /// [`measure`] over the populations `declared` states, rather than the ledger
 /// a tree carries: the measure of the player tree, which carries none.
 pub fn measure_with(out: &BuildOutput, declared: &Populations) -> ChainLedger {
-    let mut l = measured(out, PARTY, populations_of(out, declared));
-    l.solo_longest = longest(&measured(out, 1, populations_of(out, declared)).chains)
-        .map(|(f, n)| (f.to_string(), n));
-    l
+    let reads = PackRead::of_every_pack(out, declared);
+    measure_reads(&reads.iter().collect::<Vec<_>>(), declared)
 }
 
-fn measured(
-    out: &BuildOutput,
+/// The packs `reads` composed into one measure at a party of `party`.
+fn compose_ledger(
+    reads: &[&PackRead],
     party: u64,
-    (pops, unconfirmed): (Populations, Vec<(String, String)>),
+    pops: &Populations,
+    unconfirmed: Vec<(String, String)>,
 ) -> ChainLedger {
-    let mut bodies: BTreeMap<String, Vec<Line>> = BTreeMap::new();
-    let mut tags: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut files: Vec<(&str, &FileRead, &PackRead)> = reads
+        .iter()
+        .flat_map(|r| r.files.iter().map(move |(p, f)| (p.as_str(), f, *r)))
+        .collect();
+    files.sort_by(|a, b| a.0.cmp(b.0));
+    let mut bodies: BTreeMap<String, Vec<Line<'_>>> = BTreeMap::new();
     let mut packs: BTreeMap<String, String> = BTreeMap::new();
-    for (path, bytes) in out {
-        if let Some(id) = function_id(path)
-            && let Ok(body) = std::str::from_utf8(bytes)
-        {
-            packs
-                .entry(id.clone())
-                .or_insert_with(|| pack_of(path).to_string());
-            bodies
-                .entry(id)
-                .or_default()
-                .extend(body.lines().filter_map(|l| read_line(l, &pops)));
-        } else if let Some(id) = tag_id(path)
-            && let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes)
-        {
-            let values = v["values"].as_array().cloned().unwrap_or_default();
-            tags.entry(id).or_default().extend(
-                values
-                    .iter()
-                    .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
-                    .map(str::to_string),
-            );
+    for (_, f, r) in &files {
+        packs.entry(f.id.clone()).or_insert_with(|| r.root.clone());
+        let body = bodies.entry(f.id.clone()).or_default();
+        for l in &f.lines {
+            body.push(match l {
+                LineRead::Plain(n) => Line {
+                    cost: plain_cost(),
+                    read: None,
+                    run: *n,
+                    objectives: &r.objectives,
+                },
+                LineRead::Parsed(parses) => {
+                    let (cost, read) =
+                        adverse(parses, pops).map_or((plain_cost(), None), |(c, p)| (c, Some(p)));
+                    Line {
+                        cost,
+                        read,
+                        run: 0,
+                        objectives: &r.objectives,
+                    }
+                }
+            });
         }
     }
-    let build_steps = out
-        .keys()
-        .filter(|p| p.starts_with("datapack/"))
-        .filter_map(|p| function_id(p))
-        .filter(|id| id.split_once(':').is_some_and(|(_, n)| is_build_step(n)))
-        .count();
+    let mut tag_files: Vec<(&str, &(String, Vec<String>))> = reads
+        .iter()
+        .flat_map(|r| r.tags.iter().map(|(p, t)| (p.as_str(), t)))
+        .collect();
+    tag_files.sort_by(|a, b| a.0.cmp(b.0));
+    let mut tags: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (_, (id, values)) in tag_files {
+        tags.entry(id.clone())
+            .or_default()
+            .extend(values.iter().cloned());
+    }
+    let pack_load = |pack: &str| -> Vec<String> {
+        let path = format!("{pack}data/minecraft/tags/function/load.json");
+        reads
+            .iter()
+            .find_map(|r| r.tags.get(&path))
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
     let loops = counted_loops(&bodies);
     let mut m = Measurer {
         bodies: &bodies,
@@ -989,12 +1581,25 @@ fn measured(
     for id in bodies.keys() {
         m.chain_of(id);
     }
+    let chains = m.chains;
+    let declared_in = |pack: &str| -> Option<u64> {
+        pack_load(pack)
+            .iter()
+            .filter_map(|f| bodies.get(f))
+            .flatten()
+            .filter_map(|l| {
+                l.read
+                    .and_then(|r| r.gamerule.as_ref())
+                    .and_then(|v| v.parse::<u64>().ok())
+            })
+            .rfind(|n| *n <= RULE_MAX)
+    };
     ChainLedger {
         functions: bodies.len(),
         counted_loops: loops.len(),
-        build_steps,
+        build_steps: reads.iter().map(|r| r.build_steps).sum(),
         party,
-        chains: m.chains,
+        chains,
         solo_longest: None,
         fork_limited: bodies
             .iter()
@@ -1016,18 +1621,18 @@ fn measured(
                     .any(|f| matches!(f, Fork::Bodies { .. }))
             })
             .count(),
-        populations: pops,
+        populations: pops.clone(),
         unconfirmed,
-        declared: declared(out, &bodies),
+        declared: declared_in(DELVE_PACK),
         pack_declared: packs
             .values()
             .filter(|p| p.as_str() != DELVE_PACK)
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .filter_map(|p| Some((p.clone(), declared_in(out, &bodies, p)?)))
+            .filter_map(|p| Some((p.clone(), declared_in(p)?)))
             .collect(),
-        packs,
         load_rooted: load_rooted(&bodies, &tags),
+        packs,
     }
 }
 
@@ -1038,46 +1643,22 @@ fn pack_of(path: &str) -> &str {
 
 /// The functions the delve's own `#minecraft:load` tag runs, in order.
 fn delve_load(out: &BuildOutput) -> Vec<String> {
-    pack_load(out, DELVE_PACK)
-}
-
-/// The functions `pack`'s own `#minecraft:load` tag runs, in order.
-fn pack_load(out: &BuildOutput, pack: &str) -> Vec<String> {
-    out.get(&format!("{pack}data/minecraft/tags/function/load.json"))
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-        .and_then(|v| v["values"].as_array().cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
-        .map(str::to_string)
-        .collect()
-}
-
-/// The quota the delve's `load` declares: the last unconditional `gamerule
-/// max_command_sequence_length <n>` line of a function its `#minecraft:load`
-/// tag names directly, as the game runs them in order.
-fn declared(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>) -> Option<u64> {
-    declared_in(out, bodies, DELVE_PACK)
-}
-
-/// The quota `pack`'s own `load` declares, read as [`declared`] reads the
-/// delve's.
-fn declared_in(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>, pack: &str) -> Option<u64> {
-    pack_load(out, pack)
-        .iter()
-        .filter_map(|f| bodies.get(f))
-        .flatten()
-        .filter_map(|l| {
-            l.only(&["gamerule", SEQUENCE_RULE, "value"], &["value"])
-                .and_then(|v| v[0].parse::<u64>().ok())
-        })
-        .rfind(|n| *n <= RULE_MAX)
+    out.get(&format!(
+        "{DELVE_PACK}data/minecraft/tags/function/load.json"
+    ))
+    .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+    .and_then(|v| v["values"].as_array().cloned())
+    .unwrap_or_default()
+    .iter()
+    .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
+    .map(str::to_string)
+    .collect()
 }
 
 /// Every function a `#minecraft:load` entry (of any datapack) runs in its own
 /// context: the entries, and everything they call in the same tick.
 fn load_rooted(
-    bodies: &BTreeMap<String, Vec<Line>>,
+    bodies: &BTreeMap<String, Vec<Line<'_>>>,
     tags: &BTreeMap<String, Vec<String>>,
 ) -> BTreeSet<String> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -1097,6 +1678,20 @@ fn load_rooted(
     seen
 }
 
+/// The read of the pack `path` belongs to after `path` was written in `out`:
+/// re-read in place, or read for the first time where `reads` holds no read
+/// of its pack.
+fn reread_in(reads: &mut Vec<PackRead>, out: &BuildOutput, path: &str, declared: &Populations) {
+    let root = pack_of(path).to_string();
+    match reads.iter_mut().find(|r| r.root == root) {
+        Some(r) => r.reread(out, path),
+        None => {
+            reads.push(PackRead::of(out, &root, declared));
+            reads.sort_by(|a, b| a.root.cmp(&b.root));
+        }
+    }
+}
+
 /// State the quota the tree's sources need: when a function any of its
 /// datapacks ships, outside `load`, measures past the default, write `gamerule
 /// max_command_sequence_length <its chain>` as the first line of the first
@@ -1106,23 +1701,44 @@ fn load_rooted(
 /// `load` to carry it), which [`check`] then refuses.
 pub fn declare(out: &mut BuildOutput) -> Option<u64> {
     let pops = populations(out).0;
-    declare_over(out, &pops)
+    declare_reads(out, &pops).1
 }
 
 /// [`declare`] over the player tree `out`, its forks bounded by the
 /// populations `declared` states (spec-0151 §2: the delve's quota is
-/// measured over what the player is served, and read off no proving file).
-pub fn declare_over(out: &mut BuildOutput, declared: &Populations) -> Option<u64> {
-    let mut need = measure_with(out, declared).need();
+/// measured over what the player is served, and read off no proving file):
+/// the reads of the tree's packs as the declaration leaves them, which every
+/// later measure of the player tree composes ([`measure_reads`]).
+pub fn declare_over(out: &mut BuildOutput, declared: &Populations) -> Vec<PackRead> {
+    declare_reads(out, declared).0
+}
+
+/// [`declare_over`], with the quota it declared.
+fn declare_reads(out: &mut BuildOutput, declared: &Populations) -> (Vec<PackRead>, Option<u64>) {
+    let mut reads = PackRead::of_every_pack(out, declared);
+    let need_of = |reads: &[PackRead]| {
+        let refs: Vec<&PackRead> = reads.iter().collect();
+        let (pops, unconfirmed) = confirm(&refs, declared);
+        compose_ledger(&refs, PARTY, &pops, unconfirmed).need()
+    };
+    let mut need = need_of(&reads);
     if need <= MAX_COMMAND_SEQUENCE_LENGTH || need > RULE_MAX {
-        return None;
+        return (reads, None);
     }
-    let (ns, name) = delve_load(out)
-        .first()?
-        .split_once(':')
-        .map(|(a, b)| (a.to_string(), b.to_string()))?;
+    let Some((ns, name)) = delve_load(out)
+        .first()
+        .and_then(|f| f.split_once(':'))
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+    else {
+        return (reads, None);
+    };
     let path = format!("{DELVE_PACK}data/{ns}/function/{name}.mcfunction");
-    let original = String::from_utf8(out.get(&path)?.clone()).ok()?;
+    let Some(original) = out
+        .get(&path)
+        .and_then(|b| String::from_utf8(b.clone()).ok())
+    else {
+        return (reads, None);
+    };
     // The line costs one unit wherever it stands, whatever it states, so a
     // second measure settles a `load` that some other source also calls.
     loop {
@@ -1130,9 +1746,10 @@ pub fn declare_over(out: &mut BuildOutput, declared: &Populations) -> Option<u64
             path.clone(),
             format!("gamerule {SEQUENCE_RULE} {need}\n{original}").into_bytes(),
         );
-        let settled = measure_with(out, declared).need();
+        reread_in(&mut reads, out, &path, declared);
+        let settled = need_of(&reads);
         if settled <= need {
-            return Some(need);
+            return (reads, Some(need));
         }
         need = settled;
     }
@@ -1149,7 +1766,25 @@ pub fn declare_packtest(out: &mut BuildOutput, ns: &str) -> Option<u64> {
     if !out.contains_key(&format!("{PACKTEST_PACK}pack.mcmeta")) {
         return None;
     }
-    state_pack_quota(out, PACKTEST_PACK, ns, PACKTEST_QUOTA_FN, ChainLedger::need)
+    let declared = ledger_declared(out);
+    let (mut read, others) = split_read(PackRead::of_every_pack(out, &declared), PACKTEST_PACK);
+    state_quota(
+        &others.iter().collect::<Vec<_>>(),
+        &mut read,
+        out,
+        PACKTEST_PACK,
+        ns,
+        PACKTEST_QUOTA_FN,
+        &declared,
+        ChainLedger::need,
+    )
+}
+
+/// The read of the pack rooted at `root` among `reads`, and the others.
+fn split_read(reads: Vec<PackRead>, root: &str) -> (Option<PackRead>, Vec<PackRead>) {
+    let (mine, others): (Vec<PackRead>, Vec<PackRead>) =
+        reads.into_iter().partition(|r| r.root == root);
+    (mine.into_iter().next(), others)
 }
 
 /// **A trial pack states the quota its functions need** (spec-0151 §2), as
@@ -1166,20 +1801,49 @@ pub fn declare_trial_pack(
     ns: &str,
     quota_fn: &str,
 ) -> Option<u64> {
-    state_pack_quota(out, root, ns, quota_fn, |l: &ChainLedger| l.need_in(root))
+    let declared = ledger_declared(out);
+    let (mut read, others) = split_read(PackRead::of_every_pack(out, &declared), root);
+    state_quota(
+        &others.iter().collect::<Vec<_>>(),
+        &mut read,
+        out,
+        root,
+        ns,
+        quota_fn,
+        &declared,
+        |l| l.need_in(root),
+    )
 }
 
-/// The one way a pack beside the delve's states its own quota: `need` of the
-/// tree's ledger, settled, in `ns:quota_fn` named first by `pack`'s own
-/// `#minecraft:load`.
-fn state_pack_quota(
+/// **The one way a pack beside the delve's states its own quota**: `need` of
+/// the measure of every pack of the tree — `others`, and `read`, the read of
+/// the pack rooted at `pack` (`None` where it ships no function yet) — the
+/// populations `declared` states bounding their forks, settled, written into
+/// `out` as `ns:quota_fn`, named first by the pack's own `#minecraft:load`,
+/// and `read` re-read as each file is written. `out` holds the pack's files,
+/// and takes the ones written. Returns the declared quota; `None` where the
+/// delve's own declaration, or the default, covers the pack.
+#[allow(clippy::too_many_arguments)]
+pub fn state_quota(
+    others: &[&PackRead],
+    read: &mut Option<PackRead>,
     out: &mut BuildOutput,
     pack: &str,
     ns: &str,
     quota_fn: &str,
+    declared: &Populations,
     need_of: impl Fn(&ChainLedger) -> u64,
 ) -> Option<u64> {
-    let ledger = measure(out);
+    let measured = |read: &Option<PackRead>| {
+        let refs: Vec<&PackRead> = others.iter().copied().chain(read.as_ref()).collect();
+        let (pops, unconfirmed) = confirm(&refs, declared);
+        compose_ledger(&refs, PARTY, &pops, unconfirmed)
+    };
+    let reread = |read: &mut Option<PackRead>, out: &BuildOutput, path: &str| match read {
+        Some(r) => r.reread(out, path),
+        None => *read = Some(PackRead::of(out, pack, declared)),
+    };
+    let ledger = measured(read);
     let mut need = need_of(&ledger);
     // The delve's own declaration, or the default, covers it: nothing to state.
     if need <= ledger.limit() || need > RULE_MAX {
@@ -1199,13 +1863,15 @@ fn state_pack_quota(
     let mut tag_bytes =
         serde_json::to_vec_pretty(&serde_json::json!({ "values": values })).expect("json");
     tag_bytes.push(b'\n');
-    out.insert(tag, tag_bytes);
+    out.insert(tag.clone(), tag_bytes);
+    reread(read, out, &tag);
     loop {
         out.insert(
             path.clone(),
             format!("gamerule {SEQUENCE_RULE} {need}\n").into_bytes(),
         );
-        let settled = need_of(&measure(out));
+        reread(read, out, &path);
+        let settled = need_of(&measured(read));
         if settled <= need {
             return Some(need);
         }
@@ -1213,8 +1879,8 @@ fn state_pack_quota(
     }
 }
 
-struct Measurer<'a> {
-    bodies: &'a BTreeMap<String, Vec<Line>>,
+struct Measurer<'a, 'r> {
+    bodies: &'a BTreeMap<String, Vec<Line<'r>>>,
     tags: &'a BTreeMap<String, Vec<String>>,
     loops: &'a BTreeMap<String, u64>,
     party: u64,
@@ -1222,7 +1888,7 @@ struct Measurer<'a> {
     on_stack: BTreeSet<String>,
 }
 
-impl Measurer<'_> {
+impl Measurer<'_, '_> {
     /// The quota a call to `id` spends (one for the call itself, then its
     /// body). A call to a name the tree does not ship costs its call alone.
     fn chain_of(&mut self, id: &str) -> Chain {
@@ -1259,6 +1925,11 @@ impl Measurer<'_> {
             let Chain::Bounded(p) = pass else {
                 break;
             };
+            // A run of lines the measure reads nothing of: one unit each.
+            if line.run > 0 {
+                pass = Chain::Bounded(p.saturating_add(line.run));
+                continue;
+            }
             let sources = line.cost.sources(self.party);
             // The stages once; the tail once per source: the command the
             // line ends in, or the call, whose own unit the callee's chain
@@ -1298,22 +1969,21 @@ fn refused_line(ledger: &ChainLedger, body: &str) -> usize {
     let refused: BTreeSet<&str> = ledger.refused().into_iter().map(|(f, _)| f).collect();
     let mut costliest = (0u64, 1usize);
     for (i, raw) in body.lines().enumerate() {
-        let Some(line) = read_line(raw, &ledger.populations) else {
+        let Some(cost) = line_cost_at(raw, &ledger.populations) else {
             continue;
         };
-        if let Some(callee) = &line.cost.calls
+        if let Some(callee) = &cost.calls
             && refused.contains(callee.as_str())
         {
             return i + 1;
         }
-        let tail = line
-            .cost
+        let tail = cost
             .calls
             .as_ref()
             .and_then(|c| ledger.chains.get(c))
             .and_then(Chain::bounded)
             .unwrap_or(1);
-        let u = units(&line.cost, line.cost.sources(ledger.party), tail);
+        let u = units(&cost, cost.sources(ledger.party), tail);
         if u > costliest.0 {
             costliest = (u, i + 1);
         }
@@ -1360,8 +2030,8 @@ fn calls_authored(
         };
         let mut callees: Vec<String> = body
             .lines()
-            .filter_map(|l| read_line(l, &ledger.populations))
-            .filter_map(|l| l.cost.calls)
+            .filter_map(|l| line_cost_at(l, &ledger.populations))
+            .filter_map(|c| c.calls)
             .collect();
         callees.reverse();
         stack.extend(callees);
@@ -1387,8 +2057,25 @@ pub fn check(
     out: &BuildOutput,
     authored: &crate::compiler::finished::Authored,
 ) -> Result<ChainLedger, ChainRefusal> {
-    let ledger = measure(out);
+    judge_ledger(measure(out), authored, || std::borrow::Cow::Borrowed(out))
+}
+
+/// **Judge a measure** (`DW0984`): [`check`] over a measure already composed
+/// ([`measure_reads`]). `tree` hands the bytes the measure was read from; it
+/// is asked for only when a function refuses, to name the line.
+///
+/// # Errors
+/// The first refused function, an authored one first.
+pub fn judge_ledger<'t>(
+    ledger: ChainLedger,
+    authored: &crate::compiler::finished::Authored,
+    tree: impl FnOnce() -> std::borrow::Cow<'t, BuildOutput>,
+) -> Result<ChainLedger, ChainRefusal> {
     let refused = ledger.refused();
+    if refused.is_empty() {
+        return Ok(ledger);
+    }
+    let out: &BuildOutput = &tree();
     let what = |f: &str, c: &Chain| {
         let limit = ledger.limit_of(f);
         match c {
@@ -2081,6 +2768,133 @@ mod tests {
             check(&grown, &Authored::default()).unwrap_err().code.id(),
             "DW0984",
             "a pack is judged against its own quota, never another pack's"
+        );
+    }
+
+    /// **A pack's read after a declaration is the read of the pack as
+    /// written** (spec-0152 §9): the reads the delve's declaration leaves,
+    /// and a trial pack's read after it states its quota, each equal the read
+    /// of the tree as it then stands — the file re-read in place is the pack
+    /// read whole.
+    #[test]
+    fn a_read_left_by_a_declaration_is_the_read_of_the_pack_as_written() {
+        let over = (MAX_COMMAND_SEQUENCE_LENGTH as usize) + 1979;
+        let mut out = delve(over, "function dw:setup");
+        let declared = Populations::new();
+        let reads = declare_over(&mut out, &declared);
+        assert!(
+            out["datapack/data/dw/function/load.mcfunction"]
+                .starts_with(b"gamerule max_command_sequence_length"),
+            "the declaration was written"
+        );
+        assert_eq!(reads, PackRead::of_every_pack(&out, &declared));
+        assert_eq!(
+            measure_reads(&reads.iter().collect::<Vec<_>>(), &declared),
+            measure_with(&out, &declared),
+            "the measure composed from the reads is the measure of the tree"
+        );
+
+        let trial = (MAX_COMMAND_SEQUENCE_LENGTH as usize) + 500;
+        let mut tree = delve(1000, "function dw:setup");
+        tree.insert(
+            "trials/a/data/dwt/function/a/tick.mcfunction".to_string(),
+            "setblock 0 0 0 minecraft:stone\n"
+                .repeat(trial)
+                .into_bytes(),
+        );
+        tree.insert(
+            "trials/a/data/dwt/function/a/load.mcfunction".to_string(),
+            b"say load\n".to_vec(),
+        );
+        tree.insert(
+            "trials/a/data/minecraft/tags/function/load.json".to_string(),
+            br#"{"values": ["dwt:a/load"]}"#.to_vec(),
+        );
+        let (mut read, others) = split_read(PackRead::of_every_pack(&tree, &declared), "trials/a/");
+        let mut files: BuildOutput = tree
+            .iter()
+            .filter(|(k, _)| k.starts_with("trials/a/"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let need = state_quota(
+            &others.iter().collect::<Vec<_>>(),
+            &mut read,
+            &mut files,
+            "trials/a/",
+            "dwt",
+            "a/quota",
+            &declared,
+            |l| l.need_in("trials/a/"),
+        );
+        assert_eq!(need, Some(trial as u64 + 1));
+        assert_eq!(
+            read,
+            Some(PackRead::of(&files, "trials/a/", &declared)),
+            "the trial pack's read after its quota is the read of its files as written"
+        );
+    }
+
+    /// **A line of dialogue does not move a pack's read** (spec-0152 §9): the
+    /// read keeps a line's stages, forks and call and none of its words, so
+    /// a check that composes its measure from the read is kept across an
+    /// edit to one; a line that forks otherwise moves it.
+    #[test]
+    fn a_line_of_dialogue_leaves_a_packs_read_where_it_was() {
+        let said = |words: &str, sel: &str| {
+            tree(&[(
+                "talk",
+                format!(
+                    "scoreboard players set #n dw.sys 1\n\
+                     execute as {sel} at @s run tellraw @s {{\"text\":\"{words}\"}}\n\
+                     tellraw @a [{{\"text\":\"{words}\"}}]"
+                ),
+            )])
+        };
+        let none = Populations::new();
+        let print = |out: &BuildOutput| {
+            crate::compiler::check::fingerprint::of(&PackRead::of_every_pack(out, &none))
+        };
+        let before = said("What is this place?", "@a");
+        assert_eq!(
+            print(&before),
+            print(&said("What is this hall?", "@a")),
+            "an edit to the words leaves the read where it was"
+        );
+        assert_ne!(
+            print(&before),
+            print(&said("What is this place?", "@e[tag=dw_x]")),
+            "a line that forks over other entities moves it"
+        );
+    }
+
+    /// **A counted loop entered from another pack** is read as the one-pack
+    /// tree reads it: the entry's `set` is a pair its pack keeps, and a pack
+    /// that names no objective of the loop's score is read as touching it.
+    #[test]
+    fn a_counted_loop_entered_from_another_pack_is_bounded_as_in_one() {
+        let ray = "scoreboard players add #ray dw.rh 1\n\
+                   execute if score #ray dw.rh matches ..255 run function dw:ray"
+            .to_string();
+        let mut out = tree(&[("ray", ray)]);
+        out.insert(
+            "packtest-datapack/data/dwp/function/cast.mcfunction".to_string(),
+            b"scoreboard players set #ray dw.rh 0\nfunction dw:ray\n".to_vec(),
+        );
+        let l = measure(&out);
+        assert_eq!(
+            l.counted_loops, 1,
+            "the entry in the other pack sets the count"
+        );
+        assert_eq!(l.chains["dw:ray"], Chain::Bounded(4 * 256));
+        let mut unset = out.clone();
+        unset.insert(
+            "packtest-datapack/data/dwp/function/cast.mcfunction".to_string(),
+            b"say dw.rh\nfunction dw:ray\n".to_vec(),
+        );
+        assert_eq!(
+            measure(&unset).counted_loops,
+            0,
+            "an entry whose pack never sets the score leaves it unbounded"
         );
     }
 

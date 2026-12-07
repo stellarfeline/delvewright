@@ -180,6 +180,7 @@ pub static REGISTRY: &[&Check] = &[
     &checks::E_LEDGERS,
     &checks::E_SIGNAL_COVERAGE,
     &checks::E_WORLD_WRITES,
+    &checks::E_PLAY_RECORD,
     &checks::E_PLAYS,
     &checks::E_UNTRANSLATED,
 ];

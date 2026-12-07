@@ -26,7 +26,7 @@ use crate::compiler::blockstate::BlockMap;
 use crate::compiler::nav::{Configuration, World};
 use crate::compiler::plan::Plan;
 use crate::compiler::view::beat::{AT_LOAD, PathModel, after_key, step_id};
-use crate::compiler::view::world::{EntityRecord, Ground, Nbt, WorldInput, WrittenWorld};
+use crate::compiler::view::world::{EntityRecord, Ground, Nbt, Taken, WorldInput, WrittenWorld};
 
 /// **A configuration's clock** (spec-0112 §7.6): the latest forced `set-time`
 /// and `set-weather` whose step is a causal ancestor of the arrival, else the
@@ -444,43 +444,45 @@ impl WorldMaker {
     pub fn block_entities(&self, blocks: &BlockMap) -> BTreeMap<[i32; 3], Nbt> {
         blocks
             .iter()
-            .filter_map(|(c, state)| {
-                let kind = crate::compiler::registry::block_entity_type(
-                    crate::compiler::assembled::base_id(state.as_str()),
-                )?;
-                let nbt = match self.template_block_entities.get(&c) {
-                    Some((placed, nbt)) if placed == state => nbt.clone(),
-                    _ => Nbt::Compound(vec![("id".to_string(), Nbt::Str(kind.to_string()))]),
-                };
-                Some((c, nbt))
-            })
+            .filter_map(|(c, state)| Some((c, self.block_entity(c, state)?)))
             .collect()
     }
 
-    /// **Encode a world**: `blocks` (a moment's bytes, every write and every
-    /// ledger block row already laid in firing order —
-    /// [`crate::compiler::view::moment::Laid`]) with the regions written
-    /// (`laid`) held out of the generator's ground, the ledger `rows` its
-    /// arrival holds put in (a container's item into the container's
-    /// compound, a sign's keys into its block entity, and — unless `bodies`
-    /// states them — each body into the entity file), its block entities, its
-    /// light and `day_time`. `extent` widens the box every chunk of which is
-    /// written beyond the build's loaded extent (a picture's horizon).
-    #[allow(clippy::too_many_arguments)]
-    pub fn encode_blocks(
+    /// The block entity the block `state` at `c` carries
+    /// ([`WorldMaker::block_entities`]'s rule, for one cell).
+    fn block_entity(
         &self,
-        blocks: BlockMap,
-        laid: &[Region],
-        day_time: i64,
-        rows: &[&crate::compiler::placed::Placed],
-        bodies: Option<&[EntityRecord]>,
-        extent: Option<([i32; 3], [i32; 3])>,
-    ) -> (BlockMap, WrittenWorld) {
-        use crate::compiler::placed::PlacedObject;
+        c: [i32; 3],
+        state: &crate::compiler::blockstate::BlockState,
+    ) -> Option<Nbt> {
+        let kind = crate::compiler::registry::block_entity_type(
+            crate::compiler::assembled::base_id(state.as_str()),
+        )?;
+        Some(match self.template_block_entities.get(&c) {
+            Some((placed, nbt)) if placed == state => nbt.clone(),
+            _ => Nbt::Compound(vec![("id".to_string(), Nbt::Str(kind.to_string()))]),
+        })
+    }
+
+    /// The generator's ground with the regions written (`laid`) held out of it.
+    fn ground_over(&self, laid: &[Region]) -> Ground {
         let mut ground = self.ground.clone();
         for (lo, hi) in laid {
             ground.mark_box(*lo, *hi);
         }
+        ground
+    }
+
+    /// The ledger `rows` put into `bes`, the block entities of a world's
+    /// blocks: a container's item into the container's compound, a sign's
+    /// keys into its block entity. Returns the bodies the rows summon — or
+    /// `bodies`, where the caller states them.
+    fn rows_into(
+        bes: &mut BTreeMap<[i32; 3], Nbt>,
+        rows: &[&crate::compiler::placed::Placed],
+        bodies: Option<&[EntityRecord]>,
+    ) -> Vec<EntityRecord> {
+        use crate::compiler::placed::PlacedObject;
         let mut items: BTreeMap<[i32; 3], Vec<(String, String)>> = BTreeMap::new();
         let mut data: Vec<([i32; 3], &str)> = Vec::new();
         let mut entities: Vec<EntityRecord> = Vec::new();
@@ -502,7 +504,6 @@ impl WorldMaker {
         if let Some(b) = bodies {
             entities = b.to_vec();
         }
-        let mut bes = self.block_entities(&blocks);
         for (cell, stacks) in &items {
             // An item goes into the container's block entity; a cell whose
             // block carries none holds no item, on the server as here.
@@ -533,19 +534,50 @@ impl WorldMaker {
                 entry.set(&k, v);
             }
         }
+        entities
+    }
+
+    /// The box every chunk of which is written: the build's loaded extent,
+    /// widened by `extent` (a picture's horizon).
+    fn extent_with(&self, extent: Option<([i32; 3], [i32; 3])>) -> ([i32; 3], [i32; 3]) {
+        match extent {
+            Some((lo, hi)) => (
+                std::array::from_fn(|i| lo[i].min(self.extent.0[i])),
+                std::array::from_fn(|i| hi[i].max(self.extent.1[i])),
+            ),
+            None => self.extent,
+        }
+    }
+
+    /// **Encode a world**: `blocks` (a moment's bytes, every write and every
+    /// ledger block row already laid in firing order —
+    /// [`crate::compiler::view::moment::Laid`]) with the regions written
+    /// (`laid`) held out of the generator's ground, the ledger `rows` its
+    /// arrival holds put in (a container's item into the container's
+    /// compound, a sign's keys into its block entity, and — unless `bodies`
+    /// states them — each body into the entity file), its block entities, its
+    /// light and `day_time`. `extent` widens the box every chunk of which is
+    /// written beyond the build's loaded extent (a picture's horizon).
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_blocks(
+        &self,
+        blocks: BlockMap,
+        laid: &[Region],
+        day_time: i64,
+        rows: &[&crate::compiler::placed::Placed],
+        bodies: Option<&[EntityRecord]>,
+        extent: Option<([i32; 3], [i32; 3])>,
+    ) -> (BlockMap, WrittenWorld) {
+        let ground = self.ground_over(laid);
+        let mut bes = self.block_entities(&blocks);
+        let entities = Self::rows_into(&mut bes, rows, bodies);
         let biome = |c: [i32; 3]| self.biome.at(c).0.to_string();
         let w = crate::compiler::view::world::encode_world(&WorldInput {
             blocks: &blocks,
             biome: &biome,
             spawn: self.spawn,
             ground: &ground,
-            extent: Some(match extent {
-                Some((lo, hi)) => (
-                    std::array::from_fn(|i| lo[i].min(self.extent.0[i])),
-                    std::array::from_fn(|i| hi[i].max(self.extent.1[i])),
-                ),
-                None => self.extent,
-            }),
+            extent: Some(self.extent_with(extent)),
             block_entities: &bes,
             entities: &entities,
             day_time: Some(day_time),
@@ -573,6 +605,143 @@ impl WorldMaker {
             None,
         )
     }
+
+    /// **A configuration's world, kept as the basis later worlds are encoded
+    /// from** ([`WorldMaker::encode_from`]): [`WorldMaker::encode`]'s world,
+    /// with what a difference from it is taken against.
+    fn encode_basis(
+        &self,
+        moment: Moment,
+        rows: &[&crate::compiler::placed::Placed],
+    ) -> (WrittenWorld, Basis) {
+        let ground = self.ground_over(&moment.regions);
+        let base_bes = self.block_entities(&moment.blocks);
+        let mut bes = base_bes.clone();
+        let entities = Self::rows_into(&mut bes, rows, None);
+        let biome = |c: [i32; 3]| self.biome.at(c).0.to_string();
+        let (w, kept) = crate::compiler::view::world::encode_world_kept(&WorldInput {
+            blocks: &moment.blocks,
+            biome: &biome,
+            spawn: self.spawn,
+            ground: &ground,
+            extent: Some(self.extent_with(None)),
+            block_entities: &bes,
+            entities: &entities,
+            day_time: Some(moment.day_time),
+        });
+        crate::compiler::notes::mark("review world: basis encoded");
+        let grid = crate::compiler::framing::VoxelGrid::build(&moment.blocks);
+        let regions = moment.regions.iter().copied().collect();
+        (
+            w,
+            Basis {
+                kept,
+                blocks: moment.blocks,
+                regions,
+                base_bes,
+                grid,
+            },
+        )
+    }
+
+    /// **A configuration's world encoded as its difference from `basis`**
+    /// (spec-0152 §8): the bytes [`WorldMaker::encode`] writes for it, with
+    /// the chunks no differing cell reaches taken from the basis
+    /// ([`crate::compiler::view::world::encode_world_from`]). The cells that
+    /// may differ are those either world's writes reach: both lay their
+    /// writes over one picture, under one generator. Returns the cells whose
+    /// block differs, each with the block it holds here, for the sight grid.
+    fn encode_from(
+        &self,
+        moment: &Moment,
+        rows: &[&crate::compiler::placed::Placed],
+        basis: &Basis,
+    ) -> (WrittenWorld, Taken, Vec<Moved>) {
+        let ground = self.ground_over(&moment.regions);
+        let mut regions: std::collections::BTreeSet<Region> = basis.regions.clone();
+        regions.extend(moment.regions.iter().copied());
+        let reached = || {
+            regions
+                .iter()
+                .flat_map(|(lo, hi)| crate::compiler::assembled::region_cells(*lo, *hi))
+        };
+        let mut moved: std::collections::BTreeMap<[i32; 3], Option<String>> = BTreeMap::new();
+        for c in reached() {
+            let now = moment.blocks.get(&c);
+            if now != basis.blocks.get(&c) {
+                moved.insert(c, now.map(|s| s.as_str().to_string()));
+            }
+        }
+        // The block entities the blocks carry: the basis's, where its block
+        // still stands.
+        let mut bes = basis.base_bes.clone();
+        for c in moved.keys() {
+            bes.remove(c);
+            if let Some(state) = moment.blocks.get(c)
+                && let Some(nbt) = self.block_entity(*c, state)
+            {
+                bes.insert(*c, nbt);
+            }
+        }
+        let entities = Self::rows_into(&mut bes, rows, None);
+        let biome = |c: [i32; 3]| self.biome.at(c).0.to_string();
+        let (w, taken) = crate::compiler::view::world::encode_world_from(
+            &WorldInput {
+                blocks: &moment.blocks,
+                biome: &biome,
+                spawn: self.spawn,
+                ground: &ground,
+                extent: Some(self.extent_with(None)),
+                block_entities: &bes,
+                entities: &entities,
+                day_time: Some(moment.day_time),
+            },
+            &basis.kept,
+            reached(),
+        );
+        (w, taken, moved.into_iter().collect())
+    }
+}
+
+/// A cell whose block differs from the basis's, with the block it holds
+/// (`None`: none).
+type Moved = ([i32; 3], Option<String>);
+
+/// A configuration's world before it is encoded: its blocks over the
+/// picture, the regions its writes reach, and its clock.
+struct Moment {
+    blocks: BlockMap,
+    regions: Vec<Region>,
+    day_time: i64,
+}
+
+impl Moment {
+    fn of(
+        plan: &Plan,
+        picture: &BlockMap,
+        config: &Configuration,
+        clock: &Clock,
+        rows: &[&crate::compiler::placed::Placed],
+    ) -> Moment {
+        let laid = crate::compiler::view::moment::Laid::of(&config.laid_writes(), rows);
+        Moment {
+            blocks: laid.bytes(picture),
+            regions: laid.regions(),
+            day_time: clock.day_time(plan),
+        }
+    }
+}
+
+/// **What a world encoded first keeps for the worlds encoded as its
+/// difference**: its encoder's kept state, its blocks, the regions its writes
+/// reach, the block entities its blocks carry before its rows are put in,
+/// and its sight grid.
+struct Basis {
+    kept: crate::compiler::view::world::Kept,
+    blocks: BlockMap,
+    regions: std::collections::BTreeSet<Region>,
+    base_bes: BTreeMap<[i32; 3], Nbt>,
+    grid: crate::compiler::framing::VoxelGrid,
 }
 
 /// A container slot's item compound from an `item replace` stack:
@@ -856,18 +1025,90 @@ pub fn write_review(
     let mut worlds_json = Vec::new();
     let mut shot_rows: BTreeMap<usize, Value> = BTreeMap::new();
     let mut sha_of: BTreeMap<String, String> = BTreeMap::new();
+    // A world is a function of its writes in firing order, its rows and its
+    // clock's day time; a world whose three equal an earlier one's is that
+    // world's bytes under its own key, and the shots standing in it are
+    // framed in the earlier one's grid.
+    type Identity = (Vec<crate::compiler::nav::LaidWrite>, Vec<usize>, i64);
+    let identity = |fw: &FrameWorld| -> Identity {
+        let rows: Vec<&crate::compiler::placed::Placed> =
+            fw.rows.iter().map(|i| &ledger.rows[*i]).collect();
+        (
+            crate::compiler::view::moment::Laid::of(&fw.config.laid_writes(), &rows).ops,
+            fw.rows.clone(),
+            fw.clock.day_time(plan),
+        )
+    };
+    let mut first_of: Vec<(Identity, String)> = Vec::new();
+    // Each key's world: the first key with its identity.
+    let mut same_as: BTreeMap<String, String> = BTreeMap::new();
     for key in &keys {
         let Some(fw) = frames.get(key) else { continue };
+        let id = identity(fw);
+        let first = match first_of.iter().find(|(i, _)| *i == id) {
+            Some((_, k)) => k.clone(),
+            None => {
+                first_of.push((id, key.clone()));
+                key.clone()
+            }
+        };
+        same_as.insert(key.clone(), first);
+    }
+    drop(first_of);
+    let mut written: BTreeMap<String, WrittenWorld> = BTreeMap::new();
+    let mut basis: Option<Basis> = None;
+    let mut taken = Taken::default();
+    let mut encoded = 0usize;
+    for key in &keys {
+        let Some(fw) = frames.get(key) else { continue };
+        let dir = format!("validation/worlds/{key}");
+        let first = same_as.get(key).cloned().unwrap_or_else(|| key.clone());
+        if first != *key {
+            // The earlier world's bytes under this key.
+            let w = written
+                .get(&first)
+                .expect("a world's first key is written before it")
+                .clone();
+            let from = format!("validation/worlds/{first}/");
+            let files: Vec<(String, Vec<u8>)> = out
+                .range(from.clone()..)
+                .take_while(|(k, _)| k.starts_with(&from))
+                .map(|(k, v)| (format!("{dir}/{}", &k[from.len()..]), v.clone()))
+                .collect();
+            out.extend(files);
+            crate::compiler::notes::mark(&format!("review world {key}: the bytes of {first}"));
+            lines.push(world_line(key, &w, &dir, None));
+            worlds_json.push(world_json(key, &w));
+            sha_of.insert(key.clone(), w.sha256.clone());
+            continue;
+        }
         let started = std::time::Instant::now();
         let rows: Vec<&crate::compiler::placed::Placed> =
             fw.rows.iter().map(|i| &ledger.rows[*i]).collect();
-        let (blocks, mut w) = maker.encode(plan, picture, &fw.config, &fw.clock, &rows);
+        let moment = Moment::of(plan, picture, &fw.config, &fw.clock, &rows);
+        crate::compiler::notes::mark(&format!("review world {key}: laid"));
+        encoded += 1;
+        // The first world encoded — the load world — is encoded whole and
+        // kept; every later one as its difference from it.
+        let (mut w, moved, moment) = match &basis {
+            None => {
+                let (w, b) = maker.encode_basis(moment, &rows);
+                taken.encoded += w.chunks;
+                basis = Some(b);
+                (w, None, None)
+            }
+            Some(b) => {
+                let (w, t, moved) = maker.encode_from(&moment, &rows, b);
+                taken.encoded += t.encoded;
+                taken.taken += t.taken;
+                (w, Some(moved), Some(moment))
+            }
+        };
         crate::compiler::notes::mark(&format!("review world {key}: encoded"));
         let bodies = body_targets(&rows);
         let mut targets = targets.clone();
         targets.extend(bodies.iter().map(|b| b.target.clone()));
         let ms = started.elapsed().as_millis();
-        let dir = format!("validation/worlds/{key}");
         crate::compiler::notes::mark(&format!("review world {key}: written in {ms} ms"));
         lines.push(world_line(key, &w, &dir, None));
         worlds_json.push(world_json(key, &w));
@@ -877,25 +1118,50 @@ pub fn write_review(
         for (rel, bytes) in std::mem::take(&mut w.files) {
             out.insert(format!("{dir}/{rel}"), bytes);
         }
-        drop(w);
+        written.insert(key.clone(), w);
         // What each shot standing in this world shows: one grid, one sight
-        // rule.
-        let grid = crate::compiler::framing::VoxelGrid::build(&blocks);
-        crate::compiler::notes::mark("review world: grid built");
+        // rule. The basis's grid, rewritten where this world's blocks differ
+        // and restored after; built whole where the rewrite would move its
+        // bounds.
+        let b = basis.as_mut().expect("the basis is encoded first");
+        let mut own: Option<crate::compiler::framing::VoxelGrid> = None;
+        let undo = match &moved {
+            None => None,
+            Some(moved) => {
+                let cells: Vec<([i32; 3], Option<&str>)> =
+                    moved.iter().map(|(c, s)| (*c, s.as_deref())).collect();
+                match b.grid.rewrite(&cells) {
+                    Some(undo) => Some(undo),
+                    None => {
+                        let blocks = &moment
+                            .as_ref()
+                            .expect("a difference keeps its moment")
+                            .blocks;
+                        own = Some(crate::compiler::framing::VoxelGrid::build(blocks));
+                        None
+                    }
+                }
+            }
+        };
         // The grid answers every sight question the shots ask; the world's
         // block map is not read again.
-        drop(blocks);
+        drop(moment);
+        crate::compiler::notes::mark("review world: grid built");
+        let grid = own.as_ref().unwrap_or(&b.grid);
         for (i, s) in shots.iter().enumerate() {
-            if s["world"].as_str() != Some(key.as_str()) {
+            let Some(at) = s["world"].as_str() else {
+                continue;
+            };
+            if same_as.get(at) != Some(key) {
                 continue;
             }
             let Some(cam) = shot_camera(s) else { continue };
-            let (shows, out_of_frame) = frame_row(&grid, &cam, size, &targets, &bodies);
+            let (shows, out_of_frame) = frame_row(grid, &cam, size, &targets, &bodies);
             shot_rows.insert(
                 i,
                 json!({
                     "id": s["id"],
-                    "world": key,
+                    "world": at,
                     "mode": s["mode"],
                     "sky": s["sky"],
                     "size": size,
@@ -904,7 +1170,22 @@ pub fn write_review(
                 }),
             );
         }
+        if let Some(undo) = undo {
+            b.grid.restore(undo);
+        }
     }
+    drop(basis);
+    let distinct: std::collections::BTreeSet<&String> = sha_of.values().collect();
+    let review_worlds = format!(
+        "review worlds: {} written, {} distinct by sha256, {encoded} encoded ({} the bytes of an \
+         earlier world's writes, rows and day time); {} chunk(s) encoded, {} taken from the load \
+         world",
+        sha_of.len(),
+        distinct.len(),
+        sha_of.len() - encoded,
+        taken.encoded,
+        taken.taken,
+    );
     let rows: Vec<Value> = shot_rows.into_values().collect();
     // The canonical hash: everything the engine derives about the set, and
     // never a pixel (spec-0112 §6.3).
@@ -973,6 +1254,7 @@ pub fn write_review(
             shots.len(),
         ),
     );
+    lines.insert(1, review_worlds);
     let record = json!({
         "worlds": worlds_json,
         "cutscenes": {
