@@ -231,6 +231,17 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 vec![format!("scoreboard players set {p} {os} 1")],
                 vec![format!("scoreboard players set {p} {os} 0")],
             ));
+            // Every settlement score the guard reads (expired, lapsed, failed):
+            // the one list the guard is written from, so the option is shown
+            // with each clear and hidden by each on its own — a sibling
+            // template's leftover settlement never decides the mask.
+            for s in super::super::quest::settlement_scores(c, objective) {
+                satisfied.push(format!("scoreboard players set {p} {s} 0"));
+                terms.push((
+                    vec![format!("scoreboard players set {p} {s} 1")],
+                    vec![format!("scoreboard players set {p} {s} 0")],
+                ));
+            }
             for (shut, open) in super::super::quorum::after_term_lines(plan.campaign, objective) {
                 satisfied.push(open.clone());
                 terms.push((vec![shut], vec![open]));
