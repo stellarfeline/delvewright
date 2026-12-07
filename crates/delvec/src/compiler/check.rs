@@ -276,7 +276,7 @@ impl Shortfalls {
     /// Record one.
     ///
     /// # Panics
-    /// When its code is of the validity kind: an input that gives nothing to
+    /// In a build with debug assertions, when its code is of the validity kind: an input that gives nothing to
     /// derive from is [`Underivable`], never a shortfall (spec-0151 §3).
     pub fn push(&mut self, f: Failure) {
         debug_assert!(
@@ -387,8 +387,9 @@ impl Underivable {
     ///
     /// # Panics
     /// When `code` is not of the validity kind: a derivation raises no
-    /// diagnostic of any other kind (ADR-0040 §1); or when it is not in
-    /// [`UNDERIVABLE`], the list a derivation's stops are held to.
+    /// diagnostic of any other kind (ADR-0040 §1); or, in a build with debug
+    /// assertions, when it is not in [`UNDERIVABLE`], the list a derivation's
+    /// stops are held to.
     pub fn new(code: DwCode, message: impl Into<String>) -> Self {
         Underivable::held_to(UNDERIVABLE, code, message)
     }
@@ -2702,8 +2703,12 @@ mod tests {
     static UNLISTED: &[&Check] = &[&UNLISTED_REFUSAL, &UNLISTED_FINDING];
 
     /// A check raises only the codes it lists (spec-0151 §5): a refusal …
+    ///
+    /// The stop is a debug assertion: in a build without debug assertions the
+    /// same call returns, so the test holds each profile to its own behaviour
+    /// (`hold_to_listed`), and the four below it likewise.
     #[test]
-    #[should_panic(expected = "which it does not list")]
+    #[cfg_attr(debug_assertions, should_panic(expected = "which it does not list"))]
     fn a_refusal_a_check_does_not_list_is_stopped() {
         let mut bench = Checks::new(Mode::Proven, UNLISTED);
         let _ = bench.run(&UNLISTED_REFUSAL, Reads::new());
@@ -2711,7 +2716,7 @@ mod tests {
 
     /// … and a finding.
     #[test]
-    #[should_panic(expected = "which it does not list")]
+    #[cfg_attr(debug_assertions, should_panic(expected = "which it does not list"))]
     fn a_finding_a_check_does_not_list_is_stopped() {
         let mut bench = Checks::new(Mode::Proven, UNLISTED);
         let _ = bench.run(&UNLISTED_FINDING, Reads::new());
@@ -2719,7 +2724,7 @@ mod tests {
 
     /// A shortfall is refused by a check that lists its code.
     #[test]
-    #[should_panic(expected = "which it does not list")]
+    #[cfg_attr(debug_assertions, should_panic(expected = "which it does not list"))]
     fn a_shortfall_a_check_does_not_list_is_stopped() {
         let mut bench = Checks::new(Mode::Look, UNLISTED);
         let mut short = Shortfalls::none();
@@ -2732,14 +2737,20 @@ mod tests {
 
     /// A shortfall is never of the validity kind: that is underivable.
     #[test]
-    #[should_panic(expected = "records no shortfall under one")]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "records no shortfall under one")
+    )]
     fn a_shortfall_under_a_validity_code_is_stopped() {
         Shortfalls::none().push(Failure::new(crate::compiler::plan::DW_BUILD, "x"));
     }
 
     /// Only a code of `UNDERIVABLE` stops a derivation.
     #[test]
-    #[should_panic(expected = "not in `check::UNDERIVABLE`")]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "not in `check::UNDERIVABLE`")
+    )]
     fn an_underivable_outside_the_list_is_stopped() {
         let _ = Underivable::held_to(&[], crate::compiler::plan::DW_NO_ENTRY_ANCHOR, "x");
     }

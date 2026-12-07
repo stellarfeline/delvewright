@@ -16,12 +16,12 @@
 
 | Build | Wall | Peak RSS | Checks ran |
 |---|---|---|---|
-| Cold (`--cold`) | 2,364.5 s (39:26) | 11.43 GB | 130 of 130 runs, 1,832.8 s |
+| Cold (`--cold`) | 2,364.5 s (39:24) | 11.43 GB | 130 of 130 runs, 1,832.8 s |
 | No edit | 738.6 s (12:19) | 4.85 GB | 0 of 130 |
 | One line of dialogue (`dlg.hedda.hedda-morning.opt.0.label` and its sidecar row) | 958.5 s (15:59) | 5.62 GB | 27 of 130, 233.9 s |
 | Look; one enclosed block | 578.3 s; 2,345.0 s | 4.04 GB; 9.32 GB | none; 86 of 130 |
 
-The 50 document checks of `delvec validate` and `delvec analyze` run in every build beside these and are not on the store: 22.0 s cold, 21.5 s with no edit.
+The 50 document checks of `delvec validate` and `delvec analyze` run in every build beside these and are not on the store: 22.0 s cold, 21.5 s with no edit. *As built:* with them, a cold build runs 180 check runs (130 on the store and 50 document runs), and the stamped log holds 180 `check … ran` marks; from §10 on, the document runs are on the store and the ledger counts 180.
 
 **Where a cold build of the town spends 2,364.5 s** (12,471.8 CPU seconds, 5.27 cores of 32 on the mean):
 
@@ -59,16 +59,16 @@ Checks, the document checks among them, are 1,854.8 s, 78.4% of the wall: `build
 | The tree checks' traces verified | 22.8 s | 3.1% | 4.85 GB |
 | Write the tree, exit | 0.4 s | 0.1% | 2.65 GB |
 
-**The gallery primary**, same instrument, prefabs from `tools/ci/gallery-prefabs.py` with the same binary: cold 111.9 s (GNU `time` 112.0 s), 2.63 GB, 269.2 CPU seconds; `build/edit-batch` is 79.0 s of it over 15 runs (70.6%), the review worlds and the tree checks after them 10.3 s, emission 4.1 s. No edit: 9.2 s, 0.48 GB, of which guidance and emission 3.4 s.
+**The gallery primary**, same instrument, prefabs from `tools/ci/gallery-prefabs.py` with the same binary: cold 111.9 s (GNU `time` 112.0 s), 2.63 GB (GNU `time`'s maximum resident set, 2,633,280 kB; *as built:* the largest of the sampler's 111 samples is 2.58 GB, its one-second grain missing the last second), 269.2 CPU seconds; `build/edit-batch` is 79.0 s of it over 15 runs (70.6%), the review worlds and the tree checks after them 10.3 s, emission 4.1 s. No edit: 9.2 s, 0.48 GB, of which guidance and emission 3.4 s.
 
 ## 2. What the profile says
 
 1. **Fingerprinting a world costs as much as assembling it.** A world fact is fingerprinted by serialising every cell: `SectionMap` serialises as a map of its cells, and the canonical encoder (`check::fingerprint`) encodes each entry on its own and sorts them. With no edit the stretch in which the pristine world's trace is verified is 11.9 s, against 13.2 s to assemble that world, and the edit replay takes 166.9 s where laying the same six batches takes 28.2 s in the cold build (593.4 s less 565.2 s of checks): each batch fingerprints `edit-world` and the `before` world inside `edit-laid`. About 160 s of the no-edit build is fingerprints of worlds that did not move.
 2. **One derivation is 14% of a cold build and 47% of a build that changes nothing.** `mayhold::close_dated` runs the whole closure once over all writes, once over the undated ones, once for each dated cause, once for each dated step and once for each complement it meets, one after another on one core, and each run builds its own index of the placed world (`Placed::of`, `MayHold::new`). On the town it derives 19 breaks and 13 reader cells.
 3. **A batch of the edit script is judged over the whole world, once a batch.** `edit::judge_batch` relights, seats, stances and walks the world after every batch. On the town the first batch costs 152.9 s and the five after it 54.2 to 94.4 s; of a batch of 88 s, about 22 s is fingerprinting its two worlds, 12 s deriving the judged world's geometry and light, and 50 s four reach closures and the graphs under them, each closure taken whole over a world that differs from the last batch's by that batch's writes. Three of the town's six batches and fourteen of the gallery's fifteen are applied at build, and no body ever stands in the world between two of them.
-4. **The tree checks run one after another on one core.** The 25 checks over the emitted tree hold 638.0 s. Sixteen review worlds are encoded in turn at 19 s each (6 s on one core counting ground, 10 s encoding on 9 cores, 3 s building the sight grid), and 10 of the 16 are distinct by SHA-256. The call chains of the same tree are measured by `tree/packtest-quota` (34.2 s), inside `tree/finished` (35.2 s to its `chain binding` line) and by `tree/plays` (34.0 s), and at least once more by emission (`chain::declare_over`). The absent-member census inside `tree/finished` is one stretch of 53.6 s.
+4. **The tree checks run one after another on one core.** The 25 checks over the emitted tree hold 638.0 s. Sixteen review worlds are encoded in turn at 19 s each (6 s on one core counting ground, 10 s encoding on 9 cores, 3 s building the sight grid), and 10 of the 16 are distinct by SHA-256. The call chains of the same tree are measured by `tree/packtest-quota` (34.2 s), inside `tree/finished` (35.2 s to its `chain binding` line) and by `tree/plays` (34.0 s), and at least once more by emission (`chain::declare_over`). The absent-member census inside `tree/finished` is one stretch of 53.6 s. *As built:* that stretch runs from the absent-member census's line to the end of `tree/finished`; the census itself is 0.1 s of it, and a sample by function puts it in the score-seeding census (`seeding::census`, 62%) and the batch-state judge (`batchstate::check_tree`, 34%).
 5. **The shut ways cast their eye lines seven configurations wide.** `world/shut-ways-learned` examines 749,001,777 eye lines and casts 149,111,982 of them in one stretch of 254.7 s at 6.3 cores: `nav::learned::verify_with_eye` maps over its 7 configurations and walks each configuration's cells on one thread.
-6. **Emission is one core.** Between the `shipped templates` line and the placements ledger a build spends 70.8 s cold and 69.5 s with no edit on one core: the sentinels, the resource pack, the expansions and `emit_player`.
+6. **Emission is one core.** Between the `shipped templates` line and the placements ledger a build spends 70.8 s cold and 69.5 s with no edit on one core: the sentinels, the resource pack, the expansions and `emit_player`. *As built:* a sample by function puts 92.6% of it in `chain::declare_over`, the last writer, and 85.1% in `chain::populations_of`, which parsed every line once per declared tag; the writers themselves are under 6%.
 7. **Memory peaks late.** The peak of 11.43 GB falls in the last tree checks, 1,047 s after the last reach closure is taken; the resident set falls to 4.0 GB after the edit replay, stands at 7.4 GB when emission starts and climbs through emission, the review worlds and the checks after them. That reads as memory held after its last use, and is not established: this instrument reads the resident set, not the heap.
 
 ## 3. A world's fingerprint is its sections' **[cited — `keyed-proofs.md` rule 5; ADR-0037 §1; mechanism authored]**
@@ -109,7 +109,7 @@ Checks, the document checks among them, are 1,854.8 s, 78.4% of the wall: `build
 
 - **A group.** `Checks::run_group(checks, reads)` runs checks that are handed the same facts. Each has its own recorder and its own sink. A member sees the kept values and the proving tree as they stood before the group, never what another member yields. The members' yields are folded in registry order, so the lines, the findings, the proving tree and the store are what running them in that order writes.
 - **The rule is the same at every thread count.** `DELVEC_THREADS=1` runs a group's members one after another under the same rule, and writes the same bytes.
-- **A member that needs another's yield is not of its group.** When the fold finds a member asked for a kept value or a proving file that another member of the group wrote, the build ends in the internal tier and names both. `Reads::has_kept` is held to the same rule.
+- **A member that needs another's yield is not of its group.** When the fold finds a member asked for a kept value or a proving file that another member of the group wrote, the build ends in the internal tier and names both. *As built:* the fold holds each member to the yields of the members before it in registry order — an earlier member's — which is what running them in that order would have handed it; a later member's yield is absent in both orders. `Reads::has_kept` is held to the same rule.
 - **The groups** are the runs of checks `emit_all` and `prove_world` already hand one set of facts: the proofs over the assembled world, the world block's runs, the checks after emission. The edit replay's world judgements form one group: each is handed its batch's world as laid (the store's sections are shared, ADR-0037), and the replay goes on laying.
 - **One thread budget.** A map inside a member takes threads from the process's count, not a count of its own: `par` hands out at most `DELVEC_THREADS` workers over every map in flight.
 - **Expected**: the 25 checks over the emitted tree, 638.0 s in turn at the ground, take the wall of their longest member; with §8 and §9 that is at most 100 s on the town. One line of dialogue re-runs 233.9 s of tree checks at the ground and at most 100 s after.
@@ -117,7 +117,7 @@ Checks, the document checks among them, are 1,854.8 s, 78.4% of the wall: `build
 
 ## 8. A story state's world is encoded as its difference **[authored; ADR-0037 §2 for the strips]**
 
-- A review world whose configuration, clock and placed rows equal an earlier one's is not encoded again: its files are the earlier world's bytes under its own key.
+- A review world whose configuration, clock and placed rows equal an earlier one's is not encoded again: its files are the earlier world's bytes under its own key. *As built:* the key is the world's writes in firing order, its ledger rows and its day time, the inputs the encode reads; two configurations that lay the same writes share it.
 - A review world that differs from the load world is encoded from it: the chunks within the light flood's reach of a differing cell are lit, encoded and compressed; every other chunk's payload is the load world's. The ground count and the sight grid are taken the same way, from the load world's and the difference.
 - Each world's line and SHA-256 are what they are at the ground.
 - **Expected**: town `tree/render-plan` 322.8 s → at most 60 s. The line `review worlds:` gains how many chunks were encoded and how many were taken from the load world, neither zero on the town.
@@ -133,8 +133,8 @@ Checks, the document checks among them, are 1,854.8 s, 78.4% of the wall: `build
 Each is one measured stretch whose inside this instrument does not see. The round that takes one samples it by function first, and its commit names what it found.
 
 - **The shut ways.** A configuration's cells are judged through `par::map` in chunks of the route's order and folded in that order. Expected: `world/shut-ways-learned` 259.3 s → at most 80 s.
-- **Emission.** The writers of the player tree that read no other writer's output run through `par::map` and are folded in path order. Expected: 70.8 s → at most 25 s, in every build, a look included.
-- **The absent-member census** inside `tree/finished`: 53.6 s on one core. Expected: at most 15 s.
+- **Emission.** The writers of the player tree that read no other writer's output run through `par::map` and are folded in path order. Expected: 70.8 s → at most 25 s, in every build, a look included. *As built:* the stretch was `chain::populations_of` (§2.6); a population's lines are parsed only where they name its tag, and the measure derives the populations once.
+- **The absent-member census** inside `tree/finished`: 53.6 s on one core. Expected: at most 15 s. *As built:* the stretch is the score-seeding census and the batch-state judge (§2.4); the seeding census indexes its co-writes once by objective, and the batch-state judge judges the templates through `par::map`, folded in path order.
 - **The document checks** are put on the store with the rest of the bench. Expected: 21.5 s → at most 2 s in a build that changes no document.
 
 ## 11. A build states what it spent **[cited — the constitution, *host hardware never caps a capability*]**
@@ -165,7 +165,7 @@ The ground's figures for the town's look and enclosed block, and for the gallery
 
 1. **A section fingerprint that omits what a cell holds** keeps a pass across a change to it. Direction: it can let something ship. The agreement test of §3 and the probes built from the primary's store (spec-0151 criterion 14) are what meet it.
 2. **A stored derivation whose value does not round-trip** hands emission a different value than deriving it would. Direction: it can move an emitted byte. §4's test compares the decoded value with the derived one and the trees of three builds.
-3. **A group member that reads a process-wide cell another member writes** is a race, and its result can differ from one run to the next. Direction: either. The thread-count test compares one thread with eight; spec-0151 §15.1's cells are enumerated again by the round that builds §7, and each is shown to be written before the first group or never.
+3. **A group member that reads a process-wide cell another member writes** is a race, and its result can differ from one run to the next. Direction: either. The thread-count test compares one thread with eight; spec-0151 §15.1's cells are enumerated again by the round that builds §7, and each is shown to be written before the first group or never. *As built:* one is written after the first group — the reach bank's cap (`nav::set_bank_cap`), set after the edit replay's group, so the replay's members run under no cap; the cap decides what a bank keeps, never an answer, and the trees are byte-identical.
 4. **The table of §6 is a reading.** A code the batch judgement raises over a world that no check of the final world raises would stop being raised for a batch applied at build. The test holds the table to the two `codes` lists, which `hold_to_listed` holds to what each check raises.
 5. **A review world encoded as a difference** is wrong where a chunk outside the light flood's reach of every differing cell differs. Each world's SHA-256 is compared with the ground's on the gallery, the town and every fixture that writes one.
 
