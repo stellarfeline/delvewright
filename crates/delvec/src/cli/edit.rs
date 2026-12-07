@@ -59,15 +59,18 @@ pub(crate) enum EditAction {
 ///
 /// Replays the stage-7 edit script — with an optional `--batch` candidate
 /// appended — through full validation, the deterministic replay with its
-/// per-batch invariant proofs, and one frame per batch
+/// per-batch judgement (spec-0152 §6), and one frame per batch
 /// (framing the batch's edited region over the final edited world). `apply`
 /// additionally persists the candidate into `world-edits.json` (canonical
 /// form) once the whole replay is green; `preview` never writes to the
 /// campaign directory. Editing sessions leave no state outside the script.
 ///
-/// **One proof tier, not two.** The per-batch invariants are a *subset* of what
-/// `build` proves — they cover gravity, relight, critical-path/checkpoint
-/// walkability and boundary safety, but not cutscene clipping (`DW0308`),
+/// **One proof tier, not two.** The replay's own judgement is a *subset* of what
+/// `build` proves: each batch is judged by what it wrote (gravity, placement
+/// delivery, trap hardware, block support), and the world a batch applied by an
+/// effect leaves is judged whole (relight, critical-path/checkpoint walkability,
+/// boundary safety); the world the batches applied at build leave is judged by
+/// the checks of the final world. It does not cover cutscene clipping (`DW0308`),
 /// stealth zones (`DW0327`), trap completability (`DW0342`), wave seating
 /// (`DW0312`), `move-npc`/`move-actor` routability, or the exported-route
 /// self-check. Persisting on that subset would write a script `build` rejects

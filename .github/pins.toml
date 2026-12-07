@@ -182,7 +182,7 @@ in it: a campaign is judged at its own release, by the engine it pins.
 
 [[pin]]
 id = "skill-page-engine"
-value = "delvec--v1.18.0"
+value = "delvec--v1.19.0"
 sites = [
     ".claude/skills/delvewright/skills/new-delve/versions.toml",
 ]
