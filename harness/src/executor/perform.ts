@@ -25,8 +25,10 @@ import { isRejection } from "../rejection.ts";
 import { BotDeathError } from "../death.ts";
 import {
   BLOCK_INTERACTION_REACH,
+  boxOf,
   INTERACTION_REACH,
   pickEntity,
+  rayBox,
   rayBlocks,
   type BlockNames,
   type BlockShapes,
@@ -518,13 +520,33 @@ function outlined(ctx: PerformContext, input: Input, extra: readonly { cell: Vec
   };
 }
 
+/**
+ * What a missed pick at a body was cast from and at: the eye, the look, the
+ * exported aim, and the target's box with the distance the ray enters it at
+ * (`null` when the ray misses the box at any distance).
+ */
+export function pickGeometry(eye: Vec3Like, dir: Vec3Like, input: Input, target: TrackedBody): string {
+  const r = (v: number): string => v.toFixed(2);
+  const v = (p: Vec3Like): string => `[${r(p.x)}, ${r(p.y)}, ${r(p.z)}]`;
+  const box = boxOf(target.hitbox);
+  const t = rayBox(eye, dir, box);
+  return (
+    `eye ${v(eye)}, look ${v(dir)}, aim ${input.aim === undefined ? "none" : JSON.stringify(input.aim)}, ` +
+    `exported at ${JSON.stringify(input.target !== undefined && "at" in input.target ? input.target.at : null)} body ${JSON.stringify(input.body ?? null)}, ` +
+    `${target.type} #${target.hitbox.id} feet ${v(target.hitbox.position)} box ${v(box.min)}–${v(box.max)}, ` +
+    `entered at ${t === null ? "no distance" : `${r(t)} blocks`}`
+  );
+}
+
 /** The client's pick at a body: the first thing met must be that body. */
 function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): string {
   const world = outlined(ctx, input, []);
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, INTERACTION_REACH + 3).map((b) => b.hitbox);
   const pick = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
-  if (pick === null) return fail("pick", `from where the body stands the click meets nothing within ${INTERACTION_REACH} blocks`);
+  if (pick === null) {
+    return fail("pick", `from where the body stands the click meets nothing within ${INTERACTION_REACH} blocks (${pickGeometry(eye, dir, input, target)})`);
+  }
   if (pick.hit === null) {
     return fail("pick", `from where the body stands the click lands on ${pick.block.name} at ${JSON.stringify(pick.block.cell)} first`);
   }
