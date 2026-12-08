@@ -25,8 +25,10 @@ import { isRejection } from "../rejection.ts";
 import { BotDeathError } from "../death.ts";
 import {
   BLOCK_INTERACTION_REACH,
+  boxOf,
   INTERACTION_REACH,
   pickEntity,
+  rayBox,
   rayBlocks,
   type BlockNames,
   type BlockShapes,
@@ -293,18 +295,21 @@ async function lookSent(ctx: PerformContext): Promise<void> {
 }
 
 /**
- * **How far from its stance's centre a body that turns to a `look` may stand**
- * (blocks, horizontally). The build proves a look from the eye at the centre of
- * its stance (`compiler::click`'s `Eye::Foot`), and a shot's look is the arc it
- * proved: an eye a tenth of a block off moves the arrow's hit by as much, and a
- * target's full signal is a hit within a thirtieth of a block of its face's
- * centre. Live (the closing round): a body the walk left off the centre loosed
- * twenty arrows past the works' bullseye.
+ * **How far from its stance's centre a body that makes an act aimed from it
+ * may stand** (blocks, horizontally): a `look`, a use on a block, a use or a
+ * blow on a body, and a mount. The build proves each from the eye at the
+ * centre of its stance (`compiler::click`'s `Eye::Foot`). A shot's look is the
+ * arc it proved: an eye a tenth of a block off moves the arrow's hit by as
+ * much, and a target's full signal is a hit within a thirtieth of a block of
+ * its face's centre (live: twenty arrows past the works' bullseye). A click's
+ * ray is proved to enter its target within the reach from the centre: a body
+ * 0.19 behind it entered the town's boat at 3.02 blocks, past the 3.0 the
+ * client picks a body within, where the centre's ray entered at 2.93.
  */
 export const CENTRE_TOLERANCE = 0.01;
 
 /**
- * **Bring the body to its stance's centre** before a `look`: a move inside the
+ * **Bring the body to its stance's centre** before an act aimed from it: a move inside the
  * cell it already stands in, written by the client as any step of a walk is,
  * and read back from the server, as a rider is put at its seat before a turn.
  * A server that does not hold it there fails the step as `leg`.
@@ -518,13 +523,33 @@ function outlined(ctx: PerformContext, input: Input, extra: readonly { cell: Vec
   };
 }
 
+/**
+ * What a missed pick at a body was cast from and at: the eye, the look, the
+ * exported aim, and the target's box with the distance the ray enters it at
+ * (`null` when the ray misses the box at any distance).
+ */
+export function pickGeometry(eye: Vec3Like, dir: Vec3Like, input: Input, target: TrackedBody): string {
+  const r = (v: number): string => v.toFixed(2);
+  const v = (p: Vec3Like): string => `[${r(p.x)}, ${r(p.y)}, ${r(p.z)}]`;
+  const box = boxOf(target.hitbox);
+  const t = rayBox(eye, dir, box);
+  return (
+    `eye ${v(eye)}, look ${v(dir)}, aim ${input.aim === undefined ? "none" : JSON.stringify(input.aim)}, ` +
+    `exported at ${JSON.stringify(input.target !== undefined && "at" in input.target ? input.target.at : null)} body ${JSON.stringify(input.body ?? null)}, ` +
+    `${target.type} #${target.hitbox.id} feet ${v(target.hitbox.position)} box ${v(box.min)}–${v(box.max)}, ` +
+    `entered at ${t === null ? "no distance" : `${r(t)} blocks`}`
+  );
+}
+
 /** The client's pick at a body: the first thing met must be that body. */
 function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): string {
   const world = outlined(ctx, input, []);
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, INTERACTION_REACH + 3).map((b) => b.hitbox);
   const pick = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
-  if (pick === null) return fail("pick", `from where the body stands the click meets nothing within ${INTERACTION_REACH} blocks`);
+  if (pick === null) {
+    return fail("pick", `from where the body stands the click meets nothing within ${INTERACTION_REACH} blocks (${pickGeometry(eye, dir, input, target)})`);
+  }
   if (pick.hit === null) {
     return fail("pick", `from where the body stands the click lands on ${pick.block.name} at ${JSON.stringify(pick.block.cell)} first`);
   }
@@ -682,7 +707,10 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
  * aboard seam.
  */
 async function mountInput(ctx: PerformContext, input: Input, state: PerformerState): Promise<StepResult> {
-  if (input.stand !== undefined) await reachStance(ctx, input.stand, state);
+  if (input.stand !== undefined) {
+    await reachStance(ctx, input.stand, state);
+    await centreOn(ctx, input.stand);
+  }
   const body = await findBody(ctx, input);
   await turn(ctx, input.aim!);
   const picked = pickBody(ctx, input, body);
@@ -708,14 +736,19 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
   // A step made from a seat makes no leg of its own (§2).
   const stance = async (): Promise<string | undefined> =>
     input.stand !== undefined && !aboard ? reachStance(ctx, input.stand, state) : undefined;
+  // An act aimed from its stance is made from the stance's centre, where the
+  // build's eye stands (`click::Eye::Foot`).
+  const aimedStance = async (): Promise<void> => {
+    await stance();
+    if (!aboard && input.stand !== undefined) await centreOn(ctx, input.stand);
+  };
   switch (input.do) {
     case "go": {
       const reading = input.stand !== undefined && !aboard ? await reachStance(ctx, input.stand, state, true) : undefined;
       return { do: "go", ends: word, reading: reading ?? "" };
     }
     case "look": {
-      await stance();
-      if (!aboard && input.stand !== undefined) await centreOn(ctx, input.stand);
+      await aimedStance();
       await turn(ctx, input.aim!, aboard);
       return { do: "look", ends: word, reading: await readTurn(ctx, input.aim!) };
     }
@@ -741,7 +774,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       };
     }
     case "use-block": {
-      await stance();
+      await aimedStance();
       const hand = await setHand(ctx, input.match);
       await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
@@ -754,7 +787,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "use-body":
     case "strike-body": {
-      await stance();
+      await aimedStance();
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
       await turn(ctx, input.aim!, aboard);
