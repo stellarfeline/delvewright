@@ -27,6 +27,7 @@ import {
 } from "../src/input.ts";
 import { CENTRE_TOLERANCE, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
 import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
+import type { TrackedBody } from "../src/executor/perform.ts";
 
 const go = (stand: Vec3Tuple) => parseInput({ do: "go", granted: false, stand }, "/s");
 
@@ -468,6 +469,53 @@ test("a look is turned from its stance's centre: a body off it is brought there,
   (near.entity.position as { x: number }).x = 0.5 + CENTRE_TOLERANCE / 2;
   near.server.pos = [0.5 + CENTRE_TOLERANCE / 2, 64, 0.5];
   assert.equal((await run(near, look)).finding, undefined);
+});
+
+test("every act aimed from a stance is made from its centre: the town's boat, mounted from a body the walk left 0.19 behind it", async () => {
+  // The festival town's ride, as the live bot met it: the boat at its mark,
+  // the walk's body at z 471.31 in the stance [113, 64, 471]. The build proved
+  // the click from the centre, where the ray at the aim enters the boat at 2.93
+  // blocks; from where the walk left the body it enters at 3.02, past the
+  // client's 3.0, and the pick met nothing.
+  const boat = (): TrackedBody => ({
+    hitbox: { id: 50, name: "oak_boat", position: { x: 113.5, y: 62.523, z: 473.5 }, width: 1.375, height: 0.5625 },
+    uuid: "u-boat",
+    type: "oak_boat",
+  });
+  const target = { body: "@e[tag=dw_vehicle_boat_1]", kind: "minecraft:oak_boat", at: [113.5, 62.523, 473.5], box: { lo: [112.8125, 62.523, 472.8125], hi: [114.1875, 63.0855, 474.1875] } };
+  const aim = [112.935, 63.086, 472.859];
+  const offCentre = () => {
+    const r = rig({ bodies: [boat()] });
+    const pos = r.entity.position as { x: number; y: number; z: number; set?(x: number, y: number, z: number): void };
+    pos.x = 113.5;
+    pos.y = 64;
+    pos.z = 471.31;
+    r.server.pos = [113.5, 64, 471.31];
+    pos.set = (x, y, z) => {
+      pos.x = x;
+      pos.y = y;
+      pos.z = z;
+      r.server.pos = [x, y, z];
+    };
+    return r;
+  };
+  const acts: Record<string, Record<string, unknown>> = {
+    mount: { do: "mount", granted: false, stand: [113, 64, 471], target, aim, aboard: "vehicle/boat-1", vehicle_kind: "boat", body: [[113, 62, 473], [113, 63, 473]] },
+    "use-body": { do: "use-body", granted: false, stand: [113, 64, 471], target, aim },
+    "strike-body": { do: "strike-body", granted: false, stand: [113, 64, 471], target, aim },
+  };
+  for (const [kind, raw] of Object.entries(acts)) {
+    const r = offCentre();
+    const made = await run(r, raw);
+    assert.equal(made.finding, undefined, `${kind}: ${JSON.stringify(made)}`);
+    assert.deepEqual(r.server.pos, [113.5, 64, 471.5], `${kind}: made from the stance's centre`);
+    assert.equal(written(r.packets, "use_entity").length, 1, `${kind}: the click was written`);
+  }
+  // A use on a block is brought to the centre as well.
+  const r = offCentre();
+  r.server.hotbar[0] = null;
+  const used = await run(r, { do: "use-block", granted: false, stand: [113, 64, 471], target: { cell: [113, 63, 473] }, aim: [113.5, 64, 473.5], face: "up" });
+  assert.deepEqual(r.server.pos, [113.5, 64, 471.5], `use-block: made from the stance's centre (${JSON.stringify(used)})`);
 });
 
 test("a yield that lands after the first read is read in the window, and one that never lands fails after it", async () => {
