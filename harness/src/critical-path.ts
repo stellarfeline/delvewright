@@ -364,6 +364,9 @@ export interface TalkToStep extends PresentationMarkers, Pursued {
   readonly pos: Vec3Tuple;
   /** The exact chat command the bot sends (`bot.chat(command)`). */
   readonly command: string;
+  /** The buttons pressed before `command`, in order, from the dialog the click
+   * opens to the one that offers it; absent when the click opens that one. */
+  readonly via?: readonly string[];
   /** Cross-area teleport destination on completion, if any (gap 8). */
   readonly transport?: Transport;
 }
@@ -380,6 +383,8 @@ export interface ChooseStep extends PresentationMarkers, Pursued {
   readonly pos: Vec3Tuple;
   /** The exact chat command the bot sends. */
   readonly command: string;
+  /** As {@link TalkToStep.via}. */
+  readonly via?: readonly string[];
   /** The flags the option sets, each a term that must hold once it is taken;
    * never empty. */
   readonly sets: readonly GateTerm[];
@@ -1250,6 +1255,16 @@ function parseStep(value: unknown, pointer: string): Step {
   return step;
 }
 
+/** A talk's `via`: absent, or a non-empty array of commands. */
+function viaField(obj: Record<string, unknown>, pointer: string): { via?: readonly string[] } {
+  const via = obj["via"];
+  if (via === undefined) return {};
+  if (!(Array.isArray(via) && via.length > 0 && via.every((c) => typeof c === "string" && c.length > 0))) {
+    fail(`${pointer}/via`, `must be a non-empty array of commands when present, got ${describe(via)}`);
+  }
+  return { via: via as string[] };
+}
+
 function parseStepBody(value: unknown, pointer: string): Step {
   const obj = requireObject(value, pointer);
   const action = obj["action"];
@@ -1268,7 +1283,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "talk-to": {
       rejectUnknownKeys(
         obj,
-        ["action", "objective", "npc", "pos", "command", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "race_wait_ticks", "keep_out"],
+        ["action", "objective", "npc", "pos", "command", "via", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "race_wait_ticks", "keep_out"],
         pointer,
       );
       return {
@@ -1277,6 +1292,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
         npc: requireString(obj, "npc", pointer),
         pos: requirePos(obj, pointer),
         command: requireString(obj, "command", pointer),
+        ...viaField(obj, pointer),
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
       };
@@ -1284,7 +1300,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "choose": {
       rejectUnknownKeys(
         obj,
-        ["action", "npc", "pos", "command", "sets", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        ["action", "npc", "pos", "command", "via", "sets", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
         pointer,
       );
       const raw = obj["sets"];
@@ -1297,6 +1313,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
         npc: requireString(obj, "npc", pointer),
         pos: requirePos(obj, pointer),
         command: requireString(obj, "command", pointer),
+        ...viaField(obj, pointer),
         sets: raw.map((t, i) => requireTerm(t, `${pointer}/sets/${i}`)),
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),

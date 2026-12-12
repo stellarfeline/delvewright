@@ -3205,24 +3205,12 @@ impl<'a> Flow<'a> {
         t: &TreeModel,
         st: &ReplayState,
     ) -> Option<String> {
-        let Some(cast) = casts.get(npc) else {
-            return Some(t.root.clone());
-        };
-        let scene = crate::compiler::cast::governing_scene(
-            cast,
+        crate::compiler::cast::scene_node(
+            casts.get(npc),
+            &t.root,
             |q| st.active.contains(q),
-            |cl| {
-                cl.requires_flags.iter().all(|f| st.flags.contains(f))
-                    && !cl.forbids_flags.iter().any(|f| st.flags.contains(f))
-            },
-        );
-        match scene {
-            0 => Some(t.root.clone()),
-            i => match cast.scenes.iter().find(|s| s.index == i).map(|s| &s.action) {
-                Some(crate::compiler::cast::SceneAction::Root(r)) => Some(r.clone()),
-                _ => None,
-            },
-        }
+            &st.flags,
+        )
     }
 
     /// The position of quest `id` in the quests document — the index its JSON

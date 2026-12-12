@@ -3524,7 +3524,8 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   option that completes no objective, which the world's path takes because its
   selection chose it or because a flag a later step reads comes from it
   (`flow::Flow::story_debts`). The harness walks to the NPC and proves the body
-  reachable as for a `talk-to`, chats `command`, and passes when every `sets`
+  reachable as for a `talk-to`, answers the dialog its click opens with
+  `via` then `command`, and passes when every `sets`
   term (the option's flags, `dw.f_<flag>` at 1 on the party) holds on the server.
   `pos` is where the cast ledger stations the NPC for that beat, read with the
   flags held before the choice. **A step may be
@@ -3809,6 +3810,16 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   resolving to `"offstage"`/`"dead"` is an internal-invariant error (`DW0195` /
   `DW0461` own the refusal upstream). A campaign with no ledger anywhere
   keeps the stage-2 anchor.
+
+  **A `talk-to` or `choose` step whose option is not on the node the click
+  opens carries `via`**: the commands of the buttons a player presses before
+  `command`, in order. The opened node is the scene `cast::scene_node` selects
+  (the emitted `dw.cast` dispatch, shared with the flow replay) over the quests
+  begun before the step and the quest it plays, under the flags held then;
+  the walk is `NpcPlan::hops`, the shortest chain of `next` options drawn under
+  those flags (first-declared wins a tie). Absent when the click opens the
+  option's node, and when no drawn walk reaches it: the bot then reads the
+  option missing from the dialog it is shown and fails the step naming it.
 
   **A `reach` step carries the volume the SERVER adjudicates in**, as
   `completion`, beside the authored `radius`. The two are different facts and the

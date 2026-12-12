@@ -4363,6 +4363,32 @@ import type { TalkToStep } from "../src/critical-path.ts";
  * so a leg that needed recovery can be told from one that walked clean.
  */
 class TalkToFakeBot extends InteractFakeBot {
+  /** The NPC's `interaction` body, a real box one across and two tall on its
+   * cell, so the crosshair ray can meet it as a player's does. */
+  readonly npcBody = { id: 300, name: "interaction", width: 1, height: 2, position: new FakeVec3(7.5, 64, 9.5) };
+  /** The buttons the NPC's dialog offers, as the server's registry carries
+   * them; a click shows it (`show_dialog`, registry index 0). */
+  offered = ["/trigger dw.dlg_eurylochus set 4"];
+  constructor() {
+    super();
+    this.entities[this.npcBody.id] = this.npcBody;
+  }
+  async lookAt(): Promise<void> {}
+  /** A click on the NPC's body shows its dialog, as the server's `talk_<npc>` does. */
+  override onWrite(name: string, params: Record<string, unknown>): void {
+    super.onWrite(name, params);
+    if (name === "use_entity" && params["target"] === this.npcBody.id) {
+      this.calls.push(`use_entity(${String(params["target"])})`);
+      const actions = this.offered.map((command) => ({ action: { type: "minecraft:run_command", command } }));
+      setTimeout(() => {
+        this._client.emit("registry_data", {
+          id: "minecraft:dialog",
+          entries: [{ key: "nobodys-cave-island:eurylochus_root", value: { type: "minecraft:multi_action", actions } }],
+        });
+        this._client.emit("show_dialog", { dialog: { dialog: 0 } });
+      }, 5);
+    }
+  }
   /** Every pathfind goal the executor asked for, in order. */
   goals: Array<[number, number, number]> = [];
   /** How many of the next pathfinds reject before one is allowed to land. */
@@ -4424,6 +4450,7 @@ test("talk-to walks to the NPC, THEN chats the dialog trigger", async () => {
 
   assert.deepEqual(bot.calls, [
     "goto(7,63,9)",
+    "use_entity(300)",
     "chat(/trigger dw.dlg_eurylochus set 4)",
   ]);
   // …and the bot really is standing at the NPC when it speaks.
@@ -4431,6 +4458,30 @@ test("talk-to walks to the NPC, THEN chats the dialog trigger", async () => {
     Math.hypot(bot.entity.position.x - 7.5, bot.entity.position.z - 9.5) <= 3,
     `bot spoke from ${bot.entity.position.x}, ${bot.entity.position.z}`,
   );
+});
+
+test("a talk-to whose option the clicked dialog does not offer fails, naming the offer, and presses nothing", async () => {
+  // A player who clicks the NPC is shown one dialog and can press only its
+  // buttons. A step whose command is not among them is a player stranded there,
+  // however the server would take the chat line.
+  const bot = new TalkToFakeBot();
+  bot.entity.position = new FakeVec3(7.5, 63.0, 9.5);
+  bot.offered = ["/trigger dw.dlg_eurylochus set 1", "/trigger dw.dlg_eurylochus set 2"];
+  const executor = attach(bot);
+  executor.useCampaign("nobodys-cave-island");
+  executor.beginStep(1);
+  await within("executor.talkTo(talkToStep()) to reject", assert.rejects(
+    () => executor.talkTo(talkToStep()),
+    (err: Error) => {
+      assert.equal(
+        err.message,
+        "talk-to npc/eurylochus: dialog nobodys-cave-island:eurylochus_root offered " +
+          "[/trigger dw.dlg_eurylochus set 1, /trigger dw.dlg_eurylochus set 2], not /trigger dw.dlg_eurylochus set 4",
+      );
+      return true;
+    },
+  ));
+  assert.ok(!bot.calls.some((c) => c.startsWith("chat(")), `nothing is pressed; calls were ${bot.calls.join(" | ")}`);
 });
 
 test("a talk-to fires its dialog trigger however the walk ended", async () => {
