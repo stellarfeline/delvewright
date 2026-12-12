@@ -223,10 +223,16 @@ impl VehiclePlan {
     }
 }
 
+/// **How high over its rail cell's floor a cart rests on level rail**: the
+/// track's centre (`OldMinecartBehavior.getPos`, the record §17). A cart
+/// summoned on the floor of a level rail cell reads `Pos` y this much higher
+/// at once and holds it (the record §11).
+pub const CART_TRACK_OVER_RAIL_CELL: f64 = 0.0625;
+
 /// How high over its rail cell's floor a cart can rest: the track's centre
-/// (`OldMinecartBehavior.getPos`, `0.0625`) raised half a block on a slope
-/// (the record §17).
-const CART_REST_OVER_RAIL_CELL: f64 = 0.5625;
+/// ([`CART_TRACK_OVER_RAIL_CELL`]) raised half a block on a slope (the record
+/// §17).
+const CART_REST_OVER_RAIL_CELL: f64 = CART_TRACK_OVER_RAIL_CELL + 0.5;
 
 /// A source water cell's fluid height, as the game holds it: a `float`, 8/9.
 const SOURCE_WATER_HEIGHT: f32 = 8.0 / 9.0;
