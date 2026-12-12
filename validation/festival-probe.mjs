@@ -58,6 +58,12 @@
 //       the way a server that falls behind runs; `T18_DRAW=ticks` holds the
 //       bow until the game time (read over rcon) has advanced that solver's
 //       `SHOT_DRAW_TICKS`, instead of 1.2 s of wall time.
+//   T19 a boat moored as a build moors one, nobody in it: in a basin one deep
+//       held on the floor by a rim a block high, summoned at the build's rest
+//       height one column in from the rim. Where it stands after 10 s alone;
+//       after a chicken with its AI is loosed in the water column beside it;
+//       and after the bot stands in that column and then walks at it. The
+//       boat's `Pos` and its passengers read every half second.
 //
 // One mineflayer bot is the player wherever a player is the question. Everything
 // else is read back over rcon through the repo's one rejection rule
@@ -1257,6 +1263,75 @@ async function t16(bot) {
   await rcon.probe(`fill ${B.x1} ${FLOOR_Y} ${B.z1} ${B.x2} ${FLOOR_Y} ${B.z2} minecraft:stone`)
 }
 
+// ---- T19: a moored boat nobody rides, and the bodies beside it --------------------
+/** How many bodies `execute as <sel> on <rel>` reaches, counted one by one. */
+async function countOn(sel, rel) {
+  await rcon.probe(`scoreboard players set #on ${OBJ} 0`)
+  await rcon.probe(`execute as ${sel} on ${rel} run scoreboard players add #on ${OBJ} 1`)
+  return score('#on')
+}
+async function t19(bot) {
+  await home(bot)
+  await clearBodies()
+  await rcon.run(`gamemode survival ${BOT}`)
+  // The gallery's basin in small: water one deep on the floor, a rim a block
+  // high round it, the boat one water column in from the west rim.
+  const B = { x1: H.x + 30, z1: H.z + 30, x2: H.x + 33, z2: H.z + 36 }
+  const Y = FLOOR_Y + 1
+  await rcon.run(`fill ${B.x1 - 1} ${Y} ${B.z1 - 1} ${B.x2 + 1} ${Y} ${B.z2 + 1} minecraft:stone`)
+  await rcon.run(`fill ${B.x1} ${Y} ${B.z1} ${B.x2} ${Y} ${B.z2} minecraft:water`)
+  // `nav::vehicle::boat_rest_y`: the water level summed in float, less 0.365625.
+  const restY = Math.fround(Math.fround(Y) + Math.fround(8 / 9)) - 0.365625
+  const mark = [B.x1 + 1.5, restY, B.z1 + 1.5]
+  const summon = async () => {
+    await rcon.probe('kill @e[tag=dw_t19_boat]')
+    await rcon.run(`summon minecraft:oak_boat ${mark[0]} ${mark[1]} ${mark[2]} {Invulnerable:1b,Rotation:[0f,0f],Tags:["dw_t19_boat"]}`)
+    await sleep(500)
+  }
+  const read = async (label) => {
+    const p = parsePos(await entityGet('@e[tag=dw_t19_boat,limit=1]', 'Pos'))
+    const passengers = await countOn('@e[tag=dw_t19_boat]', 'passengers')
+    const off = p ? Math.hypot(p[0] - mark[0], p[1] - mark[1], p[2] - mark[2]) : null
+    row(label, `boatPos=${p?.map((n) => n.toFixed(5))}`, `offMark=${off == null ? '-' : off.toFixed(5)}`, `passengers=${passengers}`)
+    return off
+  }
+  const watchFor = async (label, ms) => {
+    let most = 0
+    for (let t = 0; t < ms; t += 500) {
+      await sleep(500)
+      most = Math.max(most, (await read(`${label} +${t + 500}ms`)) ?? 0)
+    }
+    row(`${label} done`, `mostOffMark=${most.toFixed(5)}`)
+  }
+  begin('T19-boat-alone', `basin x ${B.x1}..${B.x2} z ${B.z1}..${B.z2} at y ${Y}, rim a block high; boat at [${mark.join(', ')}], nobody near`)
+  await summon()
+  await watchFor('alone', 10000)
+
+  begin('T19-boat-and-a-chicken', 'a chicken with its AI summoned in the water column west of the boat, beside its hull')
+  await summon()
+  await rcon.run(`summon minecraft:chicken ${B.x1 + 0.5} ${Y} ${mark[2]} {Tags:["dw_t19_hen"],PersistenceRequired:1b}`)
+  await watchFor('chicken', 20000)
+  row('chicken', `chickenPos=${parsePos(await entityGet('@e[tag=dw_t19_hen,limit=1]', 'Pos'))?.map(f2)}`,
+    `chickenRides=${await countOn('@e[tag=dw_t19_hen]', 'vehicle')}`)
+  await rcon.probe('kill @e[tag=dw_t19_hen]')
+  await sleep(500)
+  await read('chicken killed')
+
+  begin('T19-boat-and-the-bot', 'the bot set in the water column west of the boat, still for 3 s, then walking east at the hull for 1.5 s')
+  await summon()
+  await rcon.run(`tp ${BOT} ${B.x1 + 0.5} ${Y} ${mark[2]} -90 0`)
+  await sleep(500)
+  await watchFor('bot still beside', 3000)
+  bot.setControlState('forward', true)
+  await sleep(1500)
+  bot.clearControlStates()
+  row('bot', `botPos=${(await botPos())?.map(f2)}`)
+  await watchFor('bot walked at it', 3000)
+  await home(bot)
+  await rcon.probe('kill @e[tag=dw_t19_boat]')
+  await rcon.probe(`fill ${B.x1 - 1} ${Y} ${B.z1 - 1} ${B.x2 + 1} ${Y} ${B.z2 + 1} minecraft:air`)
+}
+
 // ---- T18: the belfry's shot -------------------------------------------------------
 const T18_ARROWS = Number(process.env.T18_ARROWS ?? 100)
 // The wall-clock draw the harness held before it counted the draw in game ticks.
@@ -1501,6 +1576,7 @@ try {
   if (wants('T16')) await t16(bot)
   if (wants('T17')) await t17(bot)
   if (wants('T18')) await t18(bot)
+  if (wants('T19')) await t19(bot)
   console.log('== probe complete ==')
 } catch (e) {
   console.error(`probe failed: ${e.stack ?? e}`)
