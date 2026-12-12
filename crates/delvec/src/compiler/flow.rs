@@ -3525,12 +3525,48 @@ impl<'a> Flow<'a> {
             &BTreeSet::new(),
             &default_lapsed(self.c),
             &BTreeSet::new(),
+            &BTreeSet::new(),
         )
+    }
+
+    /// **The quests that can have begun, and the flags that can be set, while
+    /// `objective` is still pending**: one `(begun, flags)` state per branch
+    /// world whose fixpoint begins the objective's quest, deduplicated — each
+    /// world's fixpoint with that objective held never completed, so neither
+    /// its quest's completion nor anything waiting on either can fire. Both
+    /// sets only grow, so each state is one the party can reach before the
+    /// objective completes and every pending state of its world can still
+    /// reach — what `DW0858` judges the objective's NPC at.
+    pub fn settled_while_pending(
+        &self,
+        quest: &str,
+        objective: &str,
+    ) -> Vec<(BTreeSet<String>, BTreeSet<String>)> {
+        let held: BTreeSet<String> = [objective.to_string()].into();
+        let mut out: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
+        for w in &self.worlds {
+            let s = self.solve_with(
+                w,
+                &default_credit,
+                &BTreeSet::new(),
+                &BTreeSet::new(),
+                &default_lapsed(self.c),
+                &BTreeSet::new(),
+                &held,
+            );
+            let state = (s.active, s.flags);
+            if state.0.contains(quest) && !out.contains(&state) {
+                out.push(state);
+            }
+        }
+        out
     }
 
     /// [`Self::solve`] crediting only the ambient producers `credit` admits and
     /// never activating a quest in `barred` — a story world's fixpoint
-    /// (spec-0108 §4.1): an elective act not performed produces nothing.
+    /// (spec-0108 §4.1): an elective act not performed produces nothing. An
+    /// objective in `held` never completes.
+    #[allow(clippy::too_many_arguments)]
     fn solve_with(
         &self,
         world: &World,
@@ -3539,6 +3575,7 @@ impl<'a> Flow<'a> {
         expired: &BTreeSet<String>,
         lapsed: &BTreeSet<String>,
         failed: &BTreeSet<String>,
+        held: &BTreeSet<String>,
     ) -> Solution {
         let mut s = Solution {
             lapsed: lapsed.clone(),
@@ -3597,7 +3634,7 @@ impl<'a> Flow<'a> {
                 }
                 for obj in &q.objectives {
                     let oid = obj.id().as_str();
-                    if s.completable.contains(oid) {
+                    if s.completable.contains(oid) || held.contains(oid) {
                         continue;
                     }
                     let by_act = |a: &str| {

@@ -445,7 +445,7 @@ pub fn check_cast(c: &Campaign) -> Vec<Diagnostic> {
 
     diags.extend(check_unchanged_and_staleness(c, &order));
     diags.extend(check_clause_liveness(c));
-    diags.extend(check_talk_answerable(c, &order));
+    diags.extend(check_talk_answerable(c).0);
     diags
 }
 
@@ -453,82 +453,79 @@ pub fn check_cast(c: &Campaign) -> Vec<Diagnostic> {
 // An objective that cannot be completed is refused (DW0858)
 // ---------------------------------------------------------------------------
 
-/// The quests that have certainly begun once `quest` has opened.
-///
-/// A quest begins when its trigger fires, and `dw.qa_*` is never cleared. The
-/// only triggers are `campaign-start` and `quest-complete`, so a quest's trigger
-/// chain is a path of completions: every quest on it has completed by the time
-/// `quest` opens, and every quest one of those completions opens — the siblings
-/// `quest` opens beside, in the same tick, among them — has begun too, as has
-/// every `campaign-start` quest.
-fn begun_at_open(c: &Campaign, quest: &str) -> BTreeSet<String> {
-    use delvewright_dsl::Trigger;
-    let quests = &c.quests.content.quests;
-    let trigger = |id: &str| {
-        quests
-            .iter()
-            .find(|q| q.id.as_str() == id)
-            .map(|q| &q.trigger)
-    };
-    let mut done: BTreeSet<&str> = BTreeSet::new();
-    let mut cur = quest;
-    while let Some(Trigger::QuestComplete { quest: src }) = trigger(cur) {
-        if !done.insert(src.as_str()) {
-            break; // a trigger cycle is another proof's finding
-        }
-        cur = src.as_str();
-    }
-    let mut out: BTreeSet<String> = done.iter().map(|q| q.to_string()).collect();
-    out.insert(quest.to_string());
-    for q in quests {
-        let opened = match &q.trigger {
-            Trigger::CampaignStart => true,
-            Trigger::QuestComplete { quest: src } => done.contains(src.as_str()),
-        };
-        if opened {
-            out.insert(q.id.as_str().to_string());
-        }
-    }
-    out
+/// What a proof knows of one clause's gate at a state.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GateAt {
+    /// It holds.
+    Holds,
+    /// It does not hold.
+    Fails,
+    /// It may hold: it reads a datum or a condition the state does not fix.
+    Open,
 }
 
-/// Every quest transitively opened by `quest` completing: none of them can have
-/// begun while an objective of `quest` is still pending.
-fn opened_by_completion<'a>(c: &'a Campaign, quest: &str) -> BTreeSet<&'a str> {
-    let mut blocked: BTreeSet<&str> = BTreeSet::new();
-    loop {
-        let mut changed = false;
-        for q in &c.quests.content.quests {
-            if let delvewright_dsl::Trigger::QuestComplete { quest: src } = &q.trigger
-                && (src.as_str() == quest || blocked.contains(src.as_str()))
-                && blocked.insert(q.id.as_str())
-            {
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
+/// A clause's gate at a state whose flags are exactly `flags`: the flag terms
+/// are decided, and a datum term or a condition the proof cannot lean on
+/// leaves a gate whose flag terms pass open.
+fn gate_at(cl: &CastClause, flags: &BTreeSet<String>) -> GateAt {
+    let by_flags = cl.requires_flags.iter().all(|f| flags.contains(f))
+        && !cl.forbids_flags.iter().any(|f| flags.contains(f));
+    if !by_flags {
+        GateAt::Fails
+    } else if cl.requires_state.is_empty() && cl.unleaned.is_empty() {
+        GateAt::Holds
+    } else {
+        GateAt::Open
     }
-    blocked
 }
 
 /// The scenes that can govern `cast`'s NPC once exactly the quests in `begun`
-/// have begun, with every branch gate left open (any of them may hold), and the
-/// quests whose clauses supply them.
+/// have begun and the flags in `flags` are set.
 ///
-/// It is [`governing_scene`] read over every gate assignment at once: walk the
-/// begun quests from the last-ranked down, collect each one's scenes, and stop at
-/// the first quest whose entry always overrides what lies below it — an ungated
-/// placement with a scene and no `"unchanged"` placement after it. A quest
-/// that only carries the NPC forward contributes nothing and stops nothing.
-/// `0` (the stage-6 root) is in the answer when no begun quest stops the walk.
+/// It is [`governing_scene`] read with every open gate both ways: walk the
+/// begun quests from the last-ranked down and each quest's clauses from its
+/// last, collecting every scene whose gate does not fail. A clause whose gate
+/// holds decides its quest: a scene stops the walk — unless an `"unchanged"`
+/// clause after it may pass, which puts back what lies below — and an
+/// `"unchanged"` passes the walk to the quest below. `0` (the stage-6 root) is
+/// in the answer when the walk reaches the bottom.
 fn scenes_that_can_govern(
     cast: &NpcCast,
     begun: &BTreeSet<String>,
-) -> (BTreeSet<u32>, Vec<String>) {
+    flags: &BTreeSet<String>,
+) -> BTreeSet<u32> {
     let mut scenes = BTreeSet::new();
-    let mut by: Vec<String> = Vec::new();
+    for block in quest_blocks(cast).into_iter().rev() {
+        if !begun.contains(&block[0].quest) {
+            continue;
+        }
+        let mut passes_back = false;
+        for cl in block.iter().rev() {
+            let gate = gate_at(cl, flags);
+            if gate == GateAt::Fails {
+                continue;
+            }
+            match cl.scene {
+                Some(i) => {
+                    scenes.insert(i);
+                    if gate == GateAt::Holds {
+                        if !passes_back {
+                            return scenes;
+                        }
+                        break;
+                    }
+                }
+                None if gate == GateAt::Holds => break,
+                None => passes_back = true,
+            }
+        }
+    }
+    scenes.insert(0);
+    scenes
+}
+
+/// `cast`'s clauses cut into one run per quest, in ladder order.
+fn quest_blocks(cast: &NpcCast) -> Vec<&[CastClause]> {
     let mut blocks: Vec<&[CastClause]> = Vec::new();
     let mut rest = cast.by_quest.as_slice();
     while let Some(first) = rest.first() {
@@ -536,31 +533,7 @@ fn scenes_that_can_govern(
         blocks.push(&rest[..n]);
         rest = &rest[n..];
     }
-    for block in blocks.into_iter().rev() {
-        if !begun.contains(&block[0].quest) {
-            continue;
-        }
-        let own: Vec<u32> = block.iter().filter_map(|cl| cl.scene).collect();
-        if !own.is_empty() {
-            scenes.extend(own);
-            by.push(block[0].quest.clone());
-        }
-        let ungated = |cl: &&CastClause| {
-            cl.requires_flags.is_empty()
-                && cl.forbids_flags.is_empty()
-                && cl.requires_state.is_empty()
-                && cl.unleaned.is_empty()
-        };
-        let overrides = block
-            .iter()
-            .rposition(|cl| cl.scene.is_some() && ungated(&cl))
-            .is_some_and(|i| block[i + 1..].iter().all(|cl| cl.scene.is_some()));
-        if overrides {
-            return (scenes, by);
-        }
-    }
-    scenes.insert(0);
-    (scenes, by)
+    blocks
 }
 
 /// **An objective that cannot be completed is refused** (`DW0858`).
@@ -590,59 +563,70 @@ fn scenes_that_can_govern(
 /// * The deep fixpoint's `DW0203` is cast-blind by construction: it is monotone
 ///   and has no notion of *when*, whereas the ledger is entirely about when.
 ///
-/// The states judged are the ones the objective can be live in: the moment its
-/// quest opens ([`begun_at_open`]), and that moment plus any one quest that can
-/// still open before the objective's quest completes, with everything that
-/// quest's opening implies. At each state the scenes that can govern are
-/// [`scenes_that_can_govern`], the selector's own order. The objective passes
-/// when, at some such state, one of those scenes opens a tree from which an
-/// option completing it is reachable. One quest at a time is enough: adding a
-/// begun quest can only add an override above a scene, never remove one, so a
-/// scene that governs under several later openings governs under the smallest.
+/// Every state the objective can be pending in is judged, by the states it
+/// cannot leave: a begun quest's `dw.qa_*` is never cleared, so a later-ranked
+/// quest whose scene overrides the NPC holds that override until the
+/// objective's quest completes. In each branch world, every pending state can
+/// still reach the **settled** state — every quest that world's fixpoint
+/// begins, and every flag it sets, with this objective held never completed
+/// ([`crate::compiler::flow::Flow::settled_while_pending`]), so a quest whose
+/// opening waits on this quest's completion, or on a flag only that completion
+/// sets, is not in it. No pending state strands the party exactly when every
+/// settled state answers: if one does, every pending state of its world can
+/// still reach an answer; if one does not, a party that does what it can
+/// before this beat stands in a state it never leaves. At a settled state the
+/// scenes that can govern are [`scenes_that_can_govern`], the selector's own
+/// order with each clause's flag terms decided by the settled flags (a datum
+/// term or a condition the proof cannot lean on is left open), and the state
+/// answers when one of them opens a tree from which an option completing the
+/// objective is reachable. An objective a later opening
+/// answers is legal; one a later opening silences is refused.
 /// A silent scene on its own stays legal — an NPC with nothing to say during a
 /// quest they are not part of is ordinary and common.
 ///
 /// Inert on a campaign with no ledger (pre-0.7): with no clause to consult there
 /// is no scene to be wrong about, and `DW0123` keeps its old verdict unchanged.
-fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
+fn check_talk_answerable(c: &Campaign) -> (Vec<Diagnostic>, String) {
     use delvewright_dsl::Objective;
 
     let mut diags = Vec::new();
+    let (mut talk_to, mut no_ledger, mut undeclared, mut no_tree, mut never) = (0usize, 0, 0, 0, 0);
+    let (mut judged, mut states_judged) = (0usize, 0usize);
+    let mut sizes: Vec<usize> = Vec::new();
     let casts = npc_casts(c);
+    let mut flow: Option<crate::compiler::flow::Flow> = None;
 
     for (qi, q) in c.quests.content.quests.iter().enumerate() {
         let qid = q.id.as_str();
-        let mut states: Option<Vec<BTreeSet<String>>> = None;
         for (oi, obj) in q.objectives.iter().enumerate() {
             let Objective::TalkTo { id, npc, .. } = obj else {
                 continue;
             };
+            talk_to += 1;
             let Some(cast) = casts.get(npc.as_str()) else {
+                no_ledger += 1;
                 continue; // no ledger for this npc: DW0123 owns the question
             };
             // Only judge a quest that declares this NPC itself. Where it does
             // not, the body is absent or the campaign is pre-ledger, and another
             // proof owns that.
             if !cast.by_quest.iter().any(|cl| cl.quest == qid) {
+                undeclared += 1;
                 continue;
             }
             let Some(tree) = c.dialogue.content.tree_for(npc.as_str()) else {
+                no_tree += 1;
                 continue; // DW0122: the npc has no tree at all
             };
-            let states = states.get_or_insert_with(|| {
-                let at_open = begun_at_open(c, qid);
-                let blocked = opened_by_completion(c, qid);
-                let mut out = vec![at_open.clone()];
-                for x in order {
-                    if at_open.contains(x) || blocked.contains(x.as_str()) {
-                        continue;
-                    }
-                    let mut s = at_open.clone();
-                    s.extend(begun_at_open(c, x));
-                    out.push(s);
-                }
-                out
-            });
+            // The states the objective cannot leave while it is pending: one
+            // per branch world, every quest that world can begin before it
+            // completes begun (`dw.qa_*` is never cleared).
+            let flow = flow.get_or_insert_with(|| crate::compiler::flow::Flow::new(c));
+            let settled = flow.settled_while_pending(qid, id.as_str());
+            if settled.is_empty() {
+                never += 1;
+                continue; // DW0202: the quest never begins
+            }
 
             let roots_of = |scenes: &BTreeSet<u32>| -> Vec<&str> {
                 scenes
@@ -663,18 +647,32 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                     })
                     .collect()
             };
-            let answered = states.iter().any(|s| {
-                let (scenes, _) = scenes_that_can_govern(cast, s);
-                tree.completes_from(&roots_of(&scenes))
-                    .contains(id.as_str())
-            });
-            if answered {
+            judged += 1;
+            states_judged += settled.len();
+            sizes.extend(settled.iter().map(|(begun, _)| begun.len()));
+            let Some((scenes, (begun, flags))) = settled
+                .iter()
+                .map(|(begun, flags)| (scenes_that_can_govern(cast, begun, flags), (begun, flags)))
+                .find(|(scenes, _)| !tree.completes_from(&roots_of(scenes)).contains(id.as_str()))
+            else {
                 continue;
-            }
+            };
+            // Every begun quest ranked after this one that can set a scene for
+            // the NPC at the stranding state: each is a clause to carry forward.
+            let blocks = quest_blocks(cast);
+            let own_rank = blocks.iter().position(|b| b[0].quest == qid);
+            let others: Vec<String> = blocks
+                .iter()
+                .enumerate()
+                .filter(|(i, b)| {
+                    own_rank.is_some_and(|r| *i > r)
+                        && begun.contains(&b[0].quest)
+                        && b.iter()
+                            .any(|cl| cl.scene.is_some() && gate_at(cl, flags) != GateAt::Fails)
+                })
+                .map(|(_, b)| format!("`{}`", b[0].quest))
+                .collect();
 
-            // The message reads the moment the quest opens: the first state the
-            // player meets, and the one every later state only overrides further.
-            let (scenes, by) = scenes_that_can_govern(cast, &states[0]);
             let roots = roots_of(&scenes);
             let mut silent = 0usize;
             let mut barks = 0usize;
@@ -713,22 +711,19 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                         .join(", ")
                 )
             };
-            let others: Vec<String> = by
-                .iter()
-                .filter(|b| b.as_str() != qid)
-                .map(|b| format!("`{b}`"))
-                .collect();
             let overridden = if others.is_empty() {
                 String::new()
             } else {
                 format!(
-                    " Quest `{qid}`'s own clause does not govern: {} {} begun by the time it \
-                     opens and {} after it in the quest order, so {} cast clause overrides \
-                     `{qid}`'s for as long as both are open. Where {} no claim on `{npc}` \
-                     during this beat, declare `\"unchanged\"` there — an `\"unchanged\"` \
-                     clause claims nothing, so `{qid}`'s own declaration governs.",
+                    " Quest `{qid}`'s own clause does not govern once {} {} begun: {} can begin \
+                     while `{id}` is still pending, {} after `{qid}` in the quest order, and a \
+                     begun quest is never un-begun, so from that moment {} cast clause overrides \
+                     `{qid}`'s until `{qid}` completes, which it now cannot. Where {} no claim on \
+                     `{npc}` during this beat, declare `\"unchanged\"` there — an \
+                     `\"unchanged\"` clause claims nothing, so `{qid}`'s own declaration governs.",
                     others.join(", "),
                     if others.len() == 1 { "has" } else { "have" },
+                    if others.len() == 1 { "it" } else { "they" },
                     if others.len() == 1 { "ranks" } else { "rank" },
                     if others.len() == 1 { "its" } else { "their" },
                     if others.len() == 1 {
@@ -772,7 +767,24 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
             ));
         }
     }
-    diags
+    let refused = diags.len();
+    let binding = format!(
+        "talk-to binding (DW0858): {judged} of {talk_to} `talk-to` objective(s) judged, at \
+         {states_judged} settled state(s) they cannot leave while pending (the distinct ones over the \
+         branch worlds that begin the quest), of {min}–{max} begun quest(s); {refused} refused; not judged: \
+         {no_ledger} whose npc has no `cast` ledger, {undeclared} whose own quest does not \
+         declare its npc, {no_tree} whose npc has no dialogue tree, {never} whose quest never \
+         begins.",
+        min = sizes.iter().min().copied().unwrap_or(0),
+        max = sizes.iter().max().copied().unwrap_or(0),
+    );
+    (diags, binding)
+}
+
+/// The binding line of [`check_talk_answerable`]: how many `talk-to` objectives
+/// `DW0858` judged, over how many begun quests, and why each other one was not.
+pub fn talk_answerable_binding(c: &Campaign) -> String {
+    check_talk_answerable(c).1
 }
 
 /// How a diagnostic or a generated comment names what a clause selects.
