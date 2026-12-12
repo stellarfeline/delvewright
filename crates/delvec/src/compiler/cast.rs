@@ -445,7 +445,7 @@ pub fn check_cast(c: &Campaign) -> Vec<Diagnostic> {
 
     diags.extend(check_unchanged_and_staleness(c, &order));
     diags.extend(check_clause_liveness(c));
-    diags.extend(check_talk_answerable(c, &order));
+    diags.extend(check_talk_answerable(c, &order).0);
     diags
 }
 
@@ -609,10 +609,12 @@ fn scenes_that_can_govern(
 ///
 /// Inert on a campaign with no ledger (pre-0.7): with no clause to consult there
 /// is no scene to be wrong about, and `DW0123` keeps its old verdict unchanged.
-fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
+fn check_talk_answerable(c: &Campaign, order: &[String]) -> (Vec<Diagnostic>, String) {
     use delvewright_dsl::Objective;
 
     let mut diags = Vec::new();
+    let (mut talk_to, mut no_ledger, mut undeclared, mut no_tree) = (0usize, 0, 0, 0);
+    let mut judged: Vec<usize> = Vec::new();
     let casts = npc_casts(c);
 
     for (qi, q) in c.quests.content.quests.iter().enumerate() {
@@ -622,16 +624,20 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
             let Objective::TalkTo { id, npc, .. } = obj else {
                 continue;
             };
+            talk_to += 1;
             let Some(cast) = casts.get(npc.as_str()) else {
+                no_ledger += 1;
                 continue; // no ledger for this npc: DW0123 owns the question
             };
             // Only judge a quest that declares this NPC itself. Where it does
             // not, the body is absent or the campaign is pre-ledger, and another
             // proof owns that.
             if !cast.by_quest.iter().any(|cl| cl.quest == qid) {
+                undeclared += 1;
                 continue;
             }
             let Some(tree) = c.dialogue.content.tree_for(npc.as_str()) else {
+                no_tree += 1;
                 continue; // DW0122: the npc has no tree at all
             };
             // Every state the objective can be pending in reaches this one:
@@ -667,6 +673,7 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                     })
                     .collect()
             };
+            judged.push(settled.len());
             let (scenes, by) = scenes_that_can_govern(cast, settled);
             if tree
                 .completes_from(&roots_of(&scenes))
@@ -774,7 +781,22 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
             ));
         }
     }
-    diags
+    let refused = diags.len();
+    let binding = format!(
+        "talk-to binding (DW0858): {j} of {talk_to} `talk-to` objective(s) judged, each at the \
+         one settled state it cannot leave, of {min}–{max} begun quest(s); {refused} refused; not judged: {no_ledger} whose npc has no `cast` ledger, {undeclared} \
+         whose own quest does not declare its npc, {no_tree} whose npc has no dialogue tree.",
+        j = judged.len(),
+        min = judged.iter().min().copied().unwrap_or(0),
+        max = judged.iter().max().copied().unwrap_or(0),
+    );
+    (diags, binding)
+}
+
+/// The binding line of [`check_talk_answerable`]: how many `talk-to` objectives
+/// `DW0858` judged, over how many begun quests, and why each other one was not.
+pub fn talk_answerable_binding(c: &Campaign) -> String {
+    check_talk_answerable(c, &quest_dag_order(c)).1
 }
 
 /// How a diagnostic or a generated comment names what a clause selects.

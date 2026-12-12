@@ -622,6 +622,7 @@ fn d_npc_continuity(r: &Reads, s: &mut Sink) -> Verdict {
 /// where each live NPC is, what they are doing, and what their right-click
 /// offers.
 fn d_cast(r: &Reads, s: &mut Sink) -> Verdict {
+    s.examined(crate::compiler::cast::talk_answerable_binding(campaign(r)));
     s.warn_all(crate::compiler::cast::check_cast(campaign(r)));
     Ok(())
 }

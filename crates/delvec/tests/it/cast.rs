@@ -963,6 +963,14 @@ fn dw0858_a_later_opening_that_silences_the_npc_is_refused() {
     assert!(d.message.contains("`quest/four`"), "{}", d.message);
     assert!(d.message.contains("bark pool"), "{}", d.message);
     assert!(d.message.contains("`\"unchanged\"`"), "{}", d.message);
+    // Not vacuous: both talk-to objectives are judged, `obj/ask` at the state
+    // in which all four quests have begun.
+    let binding = cast::talk_answerable_binding(&c);
+    assert!(
+        binding.contains("2 of 2 `talk-to` objective(s) judged")
+            && binding.contains("of 1–4 begun quest(s); 1 refused"),
+        "{binding}"
+    );
 
     // The remedy the message names is reachable: quest/four declares
     // `"unchanged"` for the scout and the objective passes.
