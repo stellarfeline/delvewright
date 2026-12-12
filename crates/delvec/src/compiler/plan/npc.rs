@@ -62,6 +62,47 @@ pub struct OptionPlan {
     pub spawns_npcs: Vec<String>,
 }
 
+impl NpcPlan {
+    /// **The buttons a player presses to go from node `from` to node `to`**:
+    /// the trigger values of the options whose `next` leads there, in order,
+    /// along the shortest such walk (the first-declared option wins a tie).
+    /// Only options drawn under `flags` are walked (every `requires_flags`
+    /// held, no `forbids_flags` held). `Some(vec![])` when `from` is `to`;
+    /// `None` when no drawn walk reaches it.
+    pub fn hops(&self, from: &str, to: &str, flags: &BTreeSet<String>) -> Option<Vec<i32>> {
+        let mut came: BTreeMap<&str, (&str, i32)> = BTreeMap::new();
+        let mut queue: std::collections::VecDeque<&str> = std::collections::VecDeque::new();
+        queue.push_back(from);
+        let mut seen: BTreeSet<&str> = BTreeSet::from([from]);
+        while let Some(node) = queue.pop_front() {
+            if node == to {
+                let mut out = Vec::new();
+                let mut at = node;
+                while let Some(&(prev, n)) = came.get(at) {
+                    out.push(n);
+                    at = prev;
+                }
+                out.reverse();
+                return Some(out);
+            }
+            for o in self.options.iter().filter(|o| o.node_id == node) {
+                let drawn = o.requires_flags.iter().all(|f| flags.contains(f))
+                    && !o.forbids_flags.iter().any(|f| flags.contains(f));
+                if !drawn {
+                    continue;
+                }
+                if let Some(next) = o.next.as_deref()
+                    && seen.insert(next)
+                {
+                    came.insert(next, (node, o.n));
+                    queue.push_back(next);
+                }
+            }
+        }
+        None
+    }
+}
+
 impl<'a> Plan<'a> {
     /// The area an NPC or quest belongs to.
     pub fn npc_area(&self, npc_id: &str) -> Option<&str> {
@@ -139,5 +180,58 @@ pub(super) fn plan_npc(campaign: &Campaign, npc: &Npc, tree: &NpcDialogue) -> Np
         root: tree.root.as_str().to_string(),
         safe,
         options,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opt(n: i32, node: &str, next: Option<&str>, requires: &[&str]) -> OptionPlan {
+        OptionPlan {
+            n,
+            node_id: node.into(),
+            label: String::new(),
+            tooltip: None,
+            next: next.map(Into::into),
+            completes: Vec::new(),
+            sets_flags: Vec::new(),
+            requires_flags: requires.iter().map(|f| (*f).to_string()).collect(),
+            forbids_flags: Vec::new(),
+            requires_state: Vec::new(),
+            unleaned: Vec::new(),
+            sets_time: Vec::new(),
+            sets_weather: Vec::new(),
+            sets_checkpoints: Vec::new(),
+            spawns_npcs: Vec::new(),
+        }
+    }
+
+    /// root —1→ a —3→ b, root —2→ b only once `flag/x` is set; b offers 4.
+    fn npc() -> NpcPlan {
+        NpcPlan {
+            npc_id: "npc/m".into(),
+            safe: "m".into(),
+            trigger_objective: "dw.dlg_m".into(),
+            tag: "dw_npc_m".into(),
+            root: "root".into(),
+            options: vec![
+                opt(1, "root", Some("a"), &[]),
+                opt(2, "root", Some("b"), &["flag/x"]),
+                opt(3, "a", Some("b"), &[]),
+                opt(4, "b", None, &[]),
+            ],
+        }
+    }
+
+    #[test]
+    fn the_walk_to_a_node_is_the_shortest_chain_of_buttons_drawn() {
+        let none = BTreeSet::new();
+        let x = BTreeSet::from(["flag/x".to_string()]);
+        assert_eq!(npc().hops("root", "root", &none), Some(vec![]));
+        assert_eq!(npc().hops("root", "b", &none), Some(vec![1, 3]));
+        // The gated shortcut is drawn only once its flag holds.
+        assert_eq!(npc().hops("root", "b", &x), Some(vec![2]));
+        assert_eq!(npc().hops("b", "root", &none), None);
     }
 }
