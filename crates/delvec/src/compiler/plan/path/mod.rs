@@ -63,6 +63,10 @@ pub enum Step {
         pos: [i32; 3],
         /// The chat command the bot sends.
         command: String,
+        /// The buttons pressed before `command`, in order, from the node the
+        /// right-click opens to the node that offers it ([`NpcPlan::hops`]);
+        /// empty when the click opens that node itself.
+        via: Vec<String>,
         /// A choice's proof: the scoreboard terms of the flags its option sets,
         /// each held once it is taken. Empty for an objective's talk.
         sets: Vec<GateTerm>,
@@ -576,6 +580,50 @@ pub fn completed_on_landing(walked: &[Step], transports: &[Option<[i32; 3]>], i:
     completion.completes_on_landing(*landing, exact)
 }
 
+/// **The buttons a talk presses before its own** (`Step::TalkTo::via`): the
+/// walk ([`NpcPlan::hops`]) from the node a right-click opens at path step
+/// `si` ([`crate::compiler::cast::scene_node`], over the quests begun before
+/// that step and the quest it plays) to the node offering option `n`. Empty
+/// when the click opens that node, and when no walk reaches it: the bot then
+/// finds the option missing from the dialog it is shown, and says so.
+#[allow(clippy::too_many_arguments)]
+fn talk_via(
+    campaign: &Campaign,
+    npc: &NpcPlan,
+    n: i32,
+    qid: &str,
+    begun: &BTreeSet<String>,
+    journal: &[crate::compiler::flow::JournalStep],
+    si: usize,
+    flags: &BTreeSet<String>,
+) -> Vec<String> {
+    let Some(target) = npc
+        .options
+        .iter()
+        .find(|o| o.n == n)
+        .map(|o| o.node_id.as_str())
+    else {
+        return Vec::new();
+    };
+    let later: BTreeSet<&str> = journal
+        .iter()
+        .skip(si)
+        .flat_map(|j| j.opened.iter().map(String::as_str))
+        .collect();
+    let begun_now = |q: &str| q == qid || (begun.contains(q) && !later.contains(q));
+    let casts = crate::compiler::cast::npc_casts(campaign);
+    let Some(opened) =
+        crate::compiler::cast::scene_node(casts.get(&npc.npc_id), &npc.root, begun_now, flags)
+    else {
+        return Vec::new();
+    };
+    npc.hops(&opened, target, flags)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|h| format!("/trigger {} set {h}", npc.trigger_objective))
+        .collect()
+}
+
 /// **The choices a story world's path takes in front of path step `si`**
 /// (`flow::StoryCtx::choices`): one `talk-to` per option, with no objective,
 /// standing where the cast ledger stations the NPC for this beat, read with the
@@ -622,20 +670,16 @@ fn choices_before(
     let qid = path.steps[si].quest.as_str();
     let mut out = Vec::new();
     for c in due {
-        let trigger = npcs
-            .iter()
-            .find(|n| n.npc_id == c.npc)
-            .map(|n| n.trigger_objective.clone())
-            .ok_or_else(|| {
-                PlanError::new(
-                    DW_BUILD,
-                    format!(
-                        "internal invariant violation: a story world's choice speaks to npc \
+        let npc_plan = npcs.iter().find(|n| n.npc_id == c.npc).ok_or_else(|| {
+            PlanError::new(
+                DW_BUILD,
+                format!(
+                    "internal invariant violation: a story world's choice speaks to npc \
                          `{}` with no build-time plan. This is a compiler bug; stop and escalate",
-                        c.npc
-                    ),
-                )
-            })?;
+                    c.npc
+                ),
+            )
+        })?;
         let Some((_, pos)) =
             triggers::npc_beat_cell(campaign, anchors, &c.npc, qid, area, begun, &held)
         else {
@@ -651,11 +695,14 @@ fn choices_before(
             ));
             continue;
         };
+        let trigger = &npc_plan.trigger_objective;
+        let n = i32::try_from(c.n).unwrap_or(0);
         out.push(Step::TalkTo {
             objective_id: None,
             npc_id: c.npc.clone(),
             pos,
             command: format!("/trigger {trigger} set {}", c.n),
+            via: talk_via(campaign, npc_plan, n, qid, begun, journal, si, &held),
             sets: c
                 .sets
                 .iter()
@@ -2082,6 +2129,16 @@ pub(super) fn build_critical_path(
                         npc_id: npc.as_str().to_string(),
                         pos,
                         command: format!("/trigger {} set {}", npc_plan.trigger_objective, opt.n),
+                        via: talk_via(
+                            campaign,
+                            npc_plan,
+                            opt.n,
+                            qid,
+                            &begun,
+                            &journal,
+                            si,
+                            flags_at.get(si).unwrap_or(&BTreeSet::new()),
+                        ),
                         sets: Vec::new(),
                     });
                     obj_areas.push((id.as_str().to_string(), npc_area, steps.len() - 1));

@@ -907,6 +907,34 @@ pub fn governing_scene(
     sel
 }
 
+/// **The dialogue node a right-click opens**, given which quests have begun
+/// and which flags hold: the node of the scene [`governing_scene`] selects
+/// (the emitted `dw.cast` dispatch), the stage-6 `root` when no clause
+/// governs or the NPC has no ledger, and `None` when the governing scene is a
+/// bark pool or silence — a body with no dialog to show. A clause gate is read
+/// on its flags; a numeric or condition term is not known at this granularity.
+pub fn scene_node(
+    cast: Option<&NpcCast>,
+    root: &str,
+    begun: impl Fn(&str) -> bool,
+    flags: &BTreeSet<String>,
+) -> Option<String> {
+    let Some(cast) = cast else {
+        return Some(root.to_string());
+    };
+    let scene = governing_scene(cast, begun, |cl| {
+        cl.requires_flags.iter().all(|f| flags.contains(f))
+            && !cl.forbids_flags.iter().any(|f| flags.contains(f))
+    });
+    match scene {
+        0 => Some(root.to_string()),
+        i => match cast.scenes.iter().find(|s| s.index == i).map(|s| &s.action) {
+            Some(SceneAction::Root(r)) => Some(r.clone()),
+            _ => None,
+        },
+    }
+}
+
 /// One same-quest-later clause's violable terms, in deterministic order.
 enum Violation<'a> {
     /// Violate a `requires_flags` term: force the flag to 0.

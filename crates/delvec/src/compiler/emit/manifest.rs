@@ -483,20 +483,34 @@ pub(super) fn critical_path_json(
                 Step::SelectClass { class_id, command } => json!({
                     "action": "select-class", "class": class_id, "command": command
                 }),
-                Step::TalkTo { objective_id: Some(objective_id), npc_id, pos, command, .. } => json!({
-                    "action": "talk-to", "objective": objective_id, "npc": npc_id,
-                    "pos": pos, "command": command
-                }),
+                Step::TalkTo { objective_id: Some(objective_id), npc_id, pos, command, via, .. } => {
+                    let mut v = json!({
+                        "action": "talk-to", "objective": objective_id, "npc": npc_id,
+                        "pos": pos, "command": command
+                    });
+                    // The buttons the click's dialog is answered with before
+                    // `command`; present only where there is one.
+                    if !via.is_empty() && let Some(obj) = v.as_object_mut() {
+                        obj.insert("via".to_string(), json!(via));
+                    }
+                    v
+                }
                 // A story world's choice (format 10): an option that completes
                 // no objective, passed on the flags it sets (`sets`), read as
                 // the mock step reads its terms.
-                Step::TalkTo { objective_id: None, npc_id, pos, command, sets } => json!({
-                    "action": "choose", "npc": npc_id, "pos": pos, "command": command,
-                    "sets": sets.iter().map(|t| json!({
-                        "objective": t.objective, "holder": t.holder(),
-                        "min": t.min, "max": t.max, "negate": t.negate,
-                    })).collect::<Vec<_>>(),
-                }),
+                Step::TalkTo { objective_id: None, npc_id, pos, command, via, sets } => {
+                    let mut v = json!({
+                        "action": "choose", "npc": npc_id, "pos": pos, "command": command,
+                        "sets": sets.iter().map(|t| json!({
+                            "objective": t.objective, "holder": t.holder(),
+                            "min": t.min, "max": t.max, "negate": t.negate,
+                        })).collect::<Vec<_>>(),
+                    });
+                    if !via.is_empty() && let Some(obj) = v.as_object_mut() {
+                        obj.insert("via".to_string(), json!(via));
+                    }
+                    v
+                }
                 // `completion` is the volume the server adjudicates in, not a
                 // second description of it: it comes off the same
                 // `plan::reach_completion` call the tick line is formatted from.
