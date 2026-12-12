@@ -12,7 +12,10 @@ use super::*;
 /// back at the mark and the re-seat re-armed itself (one schedule cleared) —
 /// a stripped bounds test or a stripped `schedule` reds it. Calling the re-seat
 /// stands for the 100 ticks its schedule steps, so the template asserts the
-/// function and not the clock.
+/// function and not the clock. It then seats the body again, shoves it a
+/// block and a quarter inside its bounds, and asserts the re-seat brings that
+/// body back too — a tolerance loose enough to leave a shoved body where it
+/// was shoved reds it.
 ///
 /// A vehicle that stays where its rider left it (`left: where-left`) has
 /// `vehicle_<s>_stays` in place of `_reseats`: seated, its passengers set
@@ -173,6 +176,31 @@ pub(super) fn emit_vehicle_packtests(plan: &Plan, out: &mut BuildOutput) {
         r.push(format!("schedule clear {ns}:vehicle_reseat_{s}"));
         r.push(format!("function {ns}:vehicle_reseat_{s}"));
         r.extend(one_at_mark.iter().cloned());
+        // A body shoved a block and a quarter inside its bounds — what a
+        // body in a boat's water does to it (the record §5, T19) — is seated
+        // again too: the proof of the click that boards it was made against
+        // its rest.
+        let rest = super::super::rest_point(v);
+        let near_rest = format!(
+            "x={},y={},z={},distance=..0.5",
+            fmt_f64(rest[0]),
+            fmt_f64(rest[1]),
+            fmt_f64(rest[2])
+        );
+        r.push(format!("function {ns}:vehicle_seat_{s}"));
+        r.push(format!(
+            "execute as @e[tag={tag}] on passengers run ride @s dismount"
+        ));
+        r.push(format!(
+            "execute as @e[tag={tag}] at @s run tp @s ~0.9 ~ ~0.85"
+        ));
+        r.push(format!("assert not entity @e[tag={tag},{near_rest}]"));
+        r.push(format!("function {ns}:vehicle_reseat_{s}"));
+        r.push(format!(
+            "execute store result score {count} if entity @e[tag={tag}]"
+        ));
+        r.push(format!("assert score {count} matches 1"));
+        r.push(format!("assert entity @e[tag={tag},{near_rest}]"));
         r.push(format!(
             "execute store result score {cleared} run schedule clear {ns}:vehicle_reseat_{s}"
         ));

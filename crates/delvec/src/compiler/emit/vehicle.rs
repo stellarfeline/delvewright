@@ -2,7 +2,7 @@
 //! boarding one does.
 
 use super::*;
-use crate::compiler::nav::vehicle::{VehiclePlan, boat_rest_y};
+use crate::compiler::nav::vehicle::{CART_TRACK_OVER_RAIL_CELL, VehiclePlan, boat_rest_y};
 use delvewright_dsl::{EquipSlot, VehicleKind};
 
 /// Ticks between two re-seat checks: a replace-mode `schedule`, so a vehicle
@@ -13,11 +13,32 @@ pub(crate) const RESEAT_TICKS: u32 = 100;
 /// one function call that follows.
 const RESEAT_TAG: &str = "dw_vehicle_reseat";
 
-/// How far (blocks) a body may stand from its mark and still be at it.
-const AT_MARK: &str = "1.5";
+/// **How far (blocks) a body may stand from where it rests at its mark and
+/// still be at it** ([`rest_point`]). A body nobody has moved reads its rest
+/// to the save's precision — a boat within 1e-11, a mount held without its
+/// AI and a cart on its level rail exactly (the record §5, §11) — and every
+/// proof of a ride, a click on the body among them, is made against that
+/// rest. A body a hundredth of a block off has been moved, and is seated
+/// again: a body in a boat's water shoves it more than a block in half a
+/// second (the record §5, T19), and a click proved with seven hundredths of
+/// a block to spare misses a body moved by more.
+const AT_MARK: &str = "0.01";
 
 /// The advancement a boarding answers through, and its reward function.
 pub(super) const BOARD: &str = "vehicle_board";
+
+/// **Where a seated body rests at its mark**: where it is summoned
+/// ([`summon_point`]), a cart lifted onto its level rail's track
+/// ([`CART_TRACK_OVER_RAIL_CELL`]), where the game puts it at once. The point
+/// the re-seat measures a body against.
+pub(super) fn rest_point(v: &VehiclePlan) -> [f64; 3] {
+    let p = summon_point(v);
+    if v.kind == VehicleKind::Minecart {
+        [p[0], p[1] + CART_TRACK_OVER_RAIL_CELL, p[2]]
+    } else {
+        p
+    }
+}
 
 /// Where a vehicle's body is summoned: the mark's cell centre, a boat afloat
 /// in its water cell where the server keeps it ([`boat_rest_y`]).
@@ -325,7 +346,7 @@ pub(super) fn emit_vehicle_functions(plan: &Plan) -> Vec<(String, String)> {
             seat.extend(rider_aboard_lines(plan, r.as_str()));
         }
         fns.push((format!("vehicle_seat_{}", v.safe), lines(&seat)));
-        let p = summon_point(v);
+        let p = rest_point(v);
         let mut reseat = vec![
             format!(
                 "execute as @e[tag={tag}] unless entity @s[x={},y={},z={},distance=..{AT_MARK}] run tag @s add {RESEAT_TAG}",

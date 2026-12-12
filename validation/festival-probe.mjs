@@ -63,7 +63,8 @@
 //       height one column in from the rim. Where it stands after 10 s alone;
 //       after a chicken with its AI is loosed in the water column beside it;
 //       and after the bot stands in that column and then walks at it. The
-//       boat's `Pos` and its passengers read every half second.
+//       boat's `Pos` and its passengers read every half second. Then a
+//       minecart summoned on the floor of a level rail cell: its `Pos`.
 //
 // One mineflayer bot is the player wherever a player is the question. Everything
 // else is read back over rcon through the repo's one rejection rule
@@ -1330,6 +1331,20 @@ async function t19(bot) {
   await home(bot)
   await rcon.probe('kill @e[tag=dw_t19_boat]')
   await rcon.probe(`fill ${B.x1 - 1} ${Y} ${B.z1 - 1} ${B.x2 + 1} ${Y} ${B.z2 + 1} minecraft:air`)
+
+  begin('T19-cart-at-rest', 'a minecart summoned as a build seats one: on the floor of a cell of level plain rail, a stone at each end of the line')
+  const R = { x: H.x - 30, z1: H.z + 30, z2: H.z + 36 }
+  await rcon.run(`fill ${R.x} ${Y} ${R.z1} ${R.x} ${Y} ${R.z2} minecraft:rail[shape=north_south]`)
+  await rcon.run(`fill ${R.x} ${Y} ${R.z1 - 1} ${R.x} ${Y} ${R.z1 - 1} minecraft:stone`)
+  await rcon.run(`fill ${R.x} ${Y} ${R.z2 + 1} ${R.x} ${Y} ${R.z2 + 1} minecraft:stone`)
+  await rcon.run(`summon minecraft:minecart ${R.x + 0.5} ${Y} ${R.z1 + 3.5} {Invulnerable:1b,Rotation:[0f,0f],Tags:["dw_t19_cart"]}`)
+  for (const ms of [0, 1000, 10000]) {
+    await sleep(ms === 0 ? 50 : ms - (ms === 10000 ? 1000 : 0))
+    const p = parsePos(await entityGet('@e[tag=dw_t19_cart,limit=1]', 'Pos'))
+    row(`cart +${ms}ms`, `summoned=[${R.x + 0.5}, ${Y}, ${R.z1 + 3.5}]`, `cartPos=${p?.map((n) => n.toFixed(5))}`)
+  }
+  await rcon.probe('kill @e[tag=dw_t19_cart]')
+  await rcon.probe(`fill ${R.x} ${Y} ${R.z1 - 1} ${R.x} ${Y} ${R.z2 + 1} minecraft:air`)
 }
 
 // ---- T18: the belfry's shot -------------------------------------------------------
