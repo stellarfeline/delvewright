@@ -912,6 +912,72 @@ fn dw0858_an_objective_a_later_opening_answers_passes() {
     );
 }
 
+/// The shape that stranded the festival town: the objective's own quest gives
+/// the scout her root and every quest open beside it carries her forward, but a
+/// quest that can open while `obj/ask` is still pending (`quest/four`, opened by
+/// `quest/three` completing) ranks after `quest/two` and gives her an ungated
+/// bark pool. Once it begins it never un-begins, so a party that finishes
+/// `quest/three` first can never ask. The moment `quest/two` opens answers the
+/// objective — a check that asks whether SOME state answers passes this — and the
+/// state it cannot leave does not.
+#[test]
+fn dw0858_a_later_opening_that_silences_the_npc_is_refused() {
+    let four = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "busy at the gate", "dialogue": { "barks": ["Busy."] } }
+    }"#;
+    let c = siblings(TWO_ASKS, THREE_UNCHANGED, Some(("quest/three", four)));
+    let scout = &cast::npc_casts(&c)["npc/scout"];
+    let ask = scout
+        .scenes
+        .iter()
+        .find(|s| s.action == cast::SceneAction::Root("dlg/scout-ask".into()))
+        .unwrap()
+        .index;
+    let none = Default::default();
+    assert_eq!(
+        cast::eval_ladder(
+            scout,
+            &begun(&["quest/one", "quest/two", "quest/three"]),
+            &none,
+            &none
+        ),
+        ask,
+        "the moment quest/two opens, its own root governs"
+    );
+    assert_ne!(
+        cast::eval_ladder(
+            scout,
+            &begun(&["quest/one", "quest/two", "quest/three", "quest/four"]),
+            &none,
+            &none
+        ),
+        ask,
+        "once quest/four begins, its bark pool governs for as long as obj/ask is pending"
+    );
+    let d = cast::check_cast(&c)
+        .into_iter()
+        .find(|d| d.code == "DW0858")
+        .expect("an objective a later opening silences for good must be refused");
+    assert!(d.message.contains("obj/ask"), "{}", d.message);
+    assert!(d.message.contains("`quest/four`"), "{}", d.message);
+    assert!(d.message.contains("bark pool"), "{}", d.message);
+    assert!(d.message.contains("`\"unchanged\"`"), "{}", d.message);
+
+    // The remedy the message names is reachable: quest/four declares
+    // `"unchanged"` for the scout and the objective passes.
+    let four_unchanged = four.replace(r#"{ "barks": ["Busy."] }"#, r#""unchanged""#);
+    let diags = cast::check_cast(&siblings(
+        TWO_ASKS,
+        THREE_UNCHANGED,
+        Some(("quest/three", &four_unchanged)),
+    ));
+    assert!(
+        !diags.iter().any(|d| d.code == "DW0858"),
+        "the named remedy must clear the refusal: {diags:#?}"
+    );
+}
+
 /// `"unchanged"` is resolved at run time, never to the clause ranked before it:
 /// inside a per-branch list it does not copy its own quest's other placement,
 /// and after a gated clause it does not carry that clause's scene ungated.

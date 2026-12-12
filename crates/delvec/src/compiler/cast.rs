@@ -590,15 +590,20 @@ fn scenes_that_can_govern(
 /// * The deep fixpoint's `DW0203` is cast-blind by construction: it is monotone
 ///   and has no notion of *when*, whereas the ledger is entirely about when.
 ///
-/// The states judged are the ones the objective can be live in: the moment its
-/// quest opens ([`begun_at_open`]), and that moment plus any one quest that can
-/// still open before the objective's quest completes, with everything that
-/// quest's opening implies. At each state the scenes that can govern are
-/// [`scenes_that_can_govern`], the selector's own order. The objective passes
-/// when, at some such state, one of those scenes opens a tree from which an
-/// option completing it is reachable. One quest at a time is enough: adding a
-/// begun quest can only add an override above a scene, never remove one, so a
-/// scene that governs under several later openings governs under the smallest.
+/// Every state the objective can be pending in is judged, and judged by the
+/// one it cannot leave: a begun quest's `dw.qa_*` is never cleared, so a
+/// later-ranked quest whose scene overrides the NPC holds that override until
+/// the objective's quest completes. From any pending state the party can still
+/// open every quest that does not wait on this quest's completion, so they all
+/// reach the **settled** state — [`begun_at_open`] of this quest, plus that of
+/// every quest [`opened_by_completion`] does not exclude. No pending state
+/// strands the party exactly when the settled state answers: if it does, every
+/// pending state can still reach an answer; if it does not, a party that opens
+/// what it can before this beat stands in a state it never leaves. At the
+/// settled state the scenes that can govern are [`scenes_that_can_govern`], the
+/// selector's own order, and the objective passes when one of them opens a tree
+/// from which an option completing it is reachable. An objective a later opening
+/// answers is legal; one a later opening silences is refused.
 /// A silent scene on its own stays legal — an NPC with nothing to say during a
 /// quest they are not part of is ordinary and common.
 ///
@@ -612,7 +617,7 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
 
     for (qi, q) in c.quests.content.quests.iter().enumerate() {
         let qid = q.id.as_str();
-        let mut states: Option<Vec<BTreeSet<String>>> = None;
+        let mut settled: Option<BTreeSet<String>> = None;
         for (oi, obj) in q.objectives.iter().enumerate() {
             let Objective::TalkTo { id, npc, .. } = obj else {
                 continue;
@@ -629,19 +634,18 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
             let Some(tree) = c.dialogue.content.tree_for(npc.as_str()) else {
                 continue; // DW0122: the npc has no tree at all
             };
-            let states = states.get_or_insert_with(|| {
-                let at_open = begun_at_open(c, qid);
+            // Every state the objective can be pending in reaches this one:
+            // `dw.qa_*` is never cleared, and every quest that can open before
+            // this quest completes can still be opened from any of them.
+            let settled = settled.get_or_insert_with(|| {
+                let mut s = begun_at_open(c, qid);
                 let blocked = opened_by_completion(c, qid);
-                let mut out = vec![at_open.clone()];
                 for x in order {
-                    if at_open.contains(x) || blocked.contains(x.as_str()) {
-                        continue;
+                    if !s.contains(x) && !blocked.contains(x.as_str()) {
+                        s.extend(begun_at_open(c, x));
                     }
-                    let mut s = at_open.clone();
-                    s.extend(begun_at_open(c, x));
-                    out.push(s);
                 }
-                out
+                s
             });
 
             let roots_of = |scenes: &BTreeSet<u32>| -> Vec<&str> {
@@ -663,18 +667,14 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                     })
                     .collect()
             };
-            let answered = states.iter().any(|s| {
-                let (scenes, _) = scenes_that_can_govern(cast, s);
-                tree.completes_from(&roots_of(&scenes))
-                    .contains(id.as_str())
-            });
-            if answered {
+            let (scenes, by) = scenes_that_can_govern(cast, settled);
+            if tree
+                .completes_from(&roots_of(&scenes))
+                .contains(id.as_str())
+            {
                 continue;
             }
 
-            // The message reads the moment the quest opens: the first state the
-            // player meets, and the one every later state only overrides further.
-            let (scenes, by) = scenes_that_can_govern(cast, &states[0]);
             let roots = roots_of(&scenes);
             let mut silent = 0usize;
             let mut barks = 0usize;
@@ -722,13 +722,15 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                 String::new()
             } else {
                 format!(
-                    " Quest `{qid}`'s own clause does not govern: {} {} begun by the time it \
-                     opens and {} after it in the quest order, so {} cast clause overrides \
-                     `{qid}`'s for as long as both are open. Where {} no claim on `{npc}` \
-                     during this beat, declare `\"unchanged\"` there — an `\"unchanged\"` \
-                     clause claims nothing, so `{qid}`'s own declaration governs.",
+                    " Quest `{qid}`'s own clause does not govern once {} {} begun: {} can begin \
+                     while `{id}` is still pending, {} after `{qid}` in the quest order, and a \
+                     begun quest is never un-begun, so from that moment {} cast clause overrides \
+                     `{qid}`'s until `{qid}` completes, which it now cannot. Where {} no claim on \
+                     `{npc}` during this beat, declare `\"unchanged\"` there — an \
+                     `\"unchanged\"` clause claims nothing, so `{qid}`'s own declaration governs.",
                     others.join(", "),
                     if others.len() == 1 { "has" } else { "have" },
+                    if others.len() == 1 { "it" } else { "they" },
                     if others.len() == 1 { "ranks" } else { "rank" },
                     if others.len() == 1 { "its" } else { "their" },
                     if others.len() == 1 {
