@@ -12,10 +12,12 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 ### Highlights
 
 - The critical-path bot no longer fails a click the build proved. It stands where the build proved the click, at the centre of its stance, before every act aimed from there.
+- A riderless vehicle that something pushes off its mark is seated again, so a boarding click proved against the mark still lands.
 
 ### Fixed
 
 - The bot brings its body to the centre of the stance before a use on a block, a use or a blow on a body, and a mount, as it already did before a look. A click the build proved from the centre no longer misses the body from a hand's breadth beside it; the festival town's boat is the case that failed.
+- A riderless vehicle declared `at-its-mark` that is pushed off its mark, even by a hundredth of a block, is put back within a re-seat period (100 ticks); a body wading into a moored boat's water no longer leaves it where the boarding click misses. The generated re-seat test now shoves the vehicle and checks it returns.
 - A missed pick at a body states the eye, the look, the aim, the target and the distance at which the ray enters the target's box, so the failure says where it stood and what it missed.
 
 The entry leaves out documentation, tests and release machinery, which change nothing in what a creator does.
