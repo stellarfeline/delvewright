@@ -703,12 +703,26 @@ fn each_kind_is_seated_in_its_medium() {
             "{reseat}"
         );
         assert!(reseat.contains("on passengers on vehicle"), "{reseat}");
-        // A riderless body away from its mark is the one re-seated.
+        // A riderless body off where it rests at its mark — by a hundredth of
+        // a block, never more: the click that boards it is proven against
+        // that rest — is the one re-seated.
         assert!(
             reseat.contains(&format!(
                 "execute as @e[tag=dw_vehicle_{s}] unless entity @s[x="
-            )) && reseat.contains(",distance=..1.5] run tag @s add dw_vehicle_reseat"),
+            )) && reseat.contains(",distance=..0.01] run tag @s add dw_vehicle_reseat"),
             "{reseat}"
+        );
+        // Its PackTest shoves the body a block and a quarter inside its
+        // bounds and asserts the re-seat brings it back.
+        let reseats = text(
+            &out,
+            &format!("packtest-datapack/data/hello-world/test/vehicle_{s}_reseats.mcfunction"),
+        );
+        assert!(
+            reseats.contains(&format!(
+                "execute as @e[tag=dw_vehicle_{s}] at @s run tp @s ~0.9 ~ ~0.85"
+            )),
+            "{reseats}"
         );
     }
     // A boat is summoned afloat in its water cell, where the pinned server's
@@ -735,6 +749,23 @@ fn each_kind_is_seated_in_its_medium() {
     );
     let reseat = function(&out, "vehicle_reseat_gull");
     assert!(reseat.contains(&format!(",y={y:?},")), "{reseat}");
+    // A cart is measured where the game rests it: on its level rail's track,
+    // a sixteenth over the floor it is summoned on (the record §11).
+    let cart = function(&out, "vehicle_seat_cart");
+    let summon = cart
+        .lines()
+        .find(|l| l.starts_with("summon minecraft:minecart "))
+        .unwrap_or_else(|| panic!("{cart}"));
+    let cy: f64 = summon
+        .split(' ')
+        .nth(3)
+        .and_then(|t| t.parse().ok())
+        .expect(summon);
+    let reseat = function(&out, "vehicle_reseat_cart");
+    assert!(
+        reseat.contains(&format!(",y={:?},", cy + 0.0625)),
+        "the cart's re-seat does not measure it on its track: {reseat}"
+    );
     // A riderless mount waits without its AI — it neither walks nor turns
     // from the yaw it was seated at (the record §13: with its AI, a mount at
     // speed nothing turned within a second, and the save held the turn) — and
@@ -1421,7 +1452,7 @@ fn a_vehicle_left_where_its_rider_leaves_it_stays() {
     let stays = with_vehicle_field(pig(), r#""left": "where-left""#);
     let out = build("left-where-left", bay, &stays);
     let reseat = function(&out, "vehicle_reseat_race_pig");
-    assert!(!reseat.contains("distance=..1.5"), "{reseat}");
+    assert!(!reseat.contains("distance=..0.01"), "{reseat}");
     assert!(
         reseat.contains(
             "execute as @e[tag=dw_vehicle_race_pig,tag=dw_vehicle_reseat] run data merge entity @s {NoAI:1b}"
@@ -1469,7 +1500,7 @@ fn a_vehicle_left_where_its_rider_leaves_it_stays() {
     // At its mark (the default), the riderless body away from it is re-seated.
     let out = build("left-at-its-mark", bay, pig());
     let reseat = function(&out, "vehicle_reseat_race_pig");
-    assert!(reseat.contains("distance=..1.5"), "{reseat}");
+    assert!(reseat.contains("distance=..0.01"), "{reseat}");
     assert!(!reseat.contains("NoAI"), "{reseat}");
 }
 
