@@ -359,6 +359,16 @@ export const methods = {
       };
     })._client;
     typeClient?.on?.("registry_data", (packet: unknown) => this.damageTypes.observe(packet));
+    // The dialog registry, and every dialog the server shows the bot: what a
+    // talk's click opened and which buttons it offers (`dialog.ts`).
+    typeClient?.on?.("registry_data", (packet: unknown) => this.dialogs.observe(packet));
+    typeClient?.on?.("show_dialog", (packet: unknown) => {
+      const shown = this.dialogs.shown(packet);
+      this.shownDialogs.push(shown);
+      process.stderr.write(
+        `[shown] dialog during step ${this.currentStep}: ${shown ? `${shown.id} [${shown.commands.join(", ")}]` : "unreadable"}\n`,
+      );
+    });
     // What the bot is shown (`heard.ts`), written into the log when it
     // changes: the action-bar line — a race's credit, a missed checkpoint —
     // and where the engine's compass points.

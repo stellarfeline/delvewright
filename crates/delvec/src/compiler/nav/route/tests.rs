@@ -206,6 +206,7 @@ fn the_leg_on_from_a_landing_is_walked_from_the_landing() {
             npc_id: "npc/baker".into(),
             pos: [2, 67, 4],
             command: "/trigger dw.dlg_baker set 1".into(),
+            via: Vec::new(),
             sets: Vec::new(),
         },
         Step::Reach {

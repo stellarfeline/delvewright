@@ -29,6 +29,7 @@ import {
 import { type MusterBody, type MusterSummary, type MusterVerdict } from "./muster.ts";
 import { ReplyBrackets } from "./command-reply.ts";
 import { DamageTypes } from "./damage-type.ts";
+import { DialogRegistry, type ShownDialog } from "./dialog.ts";
 import { type Box, type DeathPlan, type LethalCase } from "./death-loop.ts";
 import type { CrushCase } from "./crush-death.ts";
 import { type ClientLoadedState } from "./client-loaded.ts";
@@ -702,6 +703,11 @@ export class MineflayerExecutor implements StepExecutor {
   stepRaceWaitMs = 0;
   /** The damage-type registry this connection was sent (`damage-type.ts`). */
   readonly damageTypes = new DamageTypes();
+  /** The dialog registry this connection was sent (`dialog.ts`). */
+  readonly dialogs = new DialogRegistry();
+  /** Every dialog the server showed the bot, in order (`show_dialog`); an
+   * entry is `undefined` where the packet named no dialog the registry holds. */
+  readonly shownDialogs: (ShownDialog | undefined)[] = [];
   /** The damage type of the bot's last hit, as the server named it, and when. */
   lastBotDamageType: { readonly type: string | undefined; readonly at: number } | undefined;
   /** Client id → health the bot lost to that body's named blows, not yet refunded. */
