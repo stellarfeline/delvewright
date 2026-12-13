@@ -1100,7 +1100,9 @@ fn two_endings(patch: impl Fn(String) -> String) -> Campaign {
 /// that branch never sets. The flee world ends through `obj/bolt`; its
 /// pending `obj/watch` is never one the party needs, and judging it there
 /// refuses the declared fork itself. The hold world still asks it, and is
-/// still judged: silence the keeper there and the objective is refused.
+/// still judged: silence the keeper there and the objective is refused. (An
+/// objective no world completes is judged in every world that begins its
+/// quest: `dw0858_an_objective_a_later_opening_answers_passes`.)
 #[test]
 fn dw0858_a_branch_world_that_never_completes_the_objective_is_not_judged() {
     let c = two_endings(|q| q);
@@ -1112,7 +1114,7 @@ fn dw0858_a_branch_world_that_never_completes_the_objective_is_not_judged() {
     let binding = cast::talk_answerable_binding(&c);
     assert!(
         binding.contains("2 of 2 `talk-to` objective(s) judged")
-            && binding.contains("; 0 refused; 1 branch world(s) not judged"),
+            && binding.contains("; 0 refused; 1 settled state(s) left out"),
         "{binding}"
     );
 

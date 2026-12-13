@@ -566,11 +566,13 @@ fn quest_blocks(cast: &NpcCast) -> Vec<&[CastClause]> {
 /// Every state the objective can be pending in is judged, by the states it
 /// cannot leave: a begun quest's `dw.qa_*` is never cleared, so a later-ranked
 /// quest whose scene overrides the NPC holds that override until the
-/// objective's quest completes. A branch world that begins the objective's
-/// quest but whose own fixpoint never completes the objective — no entry point
-/// of the NPC reaches a completing option there — does not ask it of the party
-/// and is not judged (whether that world reaches its ending is `DW0201`'s).
-/// In each branch world that asks it, every pending state can
+/// objective's quest completes. Where some branch world's own fixpoint
+/// completes the objective, a world that begins its quest and never completes
+/// it — no entry point of the NPC reaches a completing option there — is a
+/// fork the story declared away from the objective and is left out (whether
+/// that world reaches its ending is `DW0201`'s); where no world completes it,
+/// every world that begins the quest is judged. In each judged world, every
+/// pending state can
 /// still reach the **settled** state — every quest that world's fixpoint
 /// begins, and every flag it sets, with this objective held never completed
 /// ([`crate::compiler::flow::Flow::settled_while_pending`]), so a quest whose
@@ -596,9 +598,9 @@ fn check_talk_answerable(c: &Campaign) -> (Vec<Diagnostic>, String) {
     let mut diags = Vec::new();
     let (mut talk_to, mut no_ledger, mut undeclared, mut no_tree, mut never) = (0usize, 0, 0, 0, 0);
     let (mut judged, mut states_judged) = (0usize, 0usize);
-    // Branch worlds that begin an objective's quest but never complete the
-    // objective, and objectives every such world leaves unasked.
-    let (mut unasked_worlds, mut unasked) = (0usize, 0usize);
+    // Settled states of branch worlds that never complete the objective while
+    // another world does: forks declared away from it, left out.
+    let mut left_out = 0usize;
     let mut sizes: Vec<usize> = Vec::new();
     let casts = npc_casts(c);
     let mut flow: Option<crate::compiler::flow::Flow> = None;
@@ -630,13 +632,9 @@ fn check_talk_answerable(c: &Campaign) -> (Vec<Diagnostic>, String) {
             // before it completes begun (`dw.qa_*` is never cleared). A world
             // whose own fixpoint never completes the objective does not ask it.
             let flow = flow.get_or_insert_with(|| crate::compiler::flow::Flow::new(c));
-            let (settled, worlds_unasked) = flow.settled_while_pending(qid, id.as_str());
-            unasked_worlds += worlds_unasked;
+            let (settled, out) = flow.settled_while_pending(qid, id.as_str());
+            left_out += out;
             if settled.is_empty() {
-                if worlds_unasked > 0 {
-                    unasked += 1;
-                    continue; // DW0201/DW0123: no world completes it
-                }
                 never += 1;
                 continue; // DW0202: the quest never begins
             }
@@ -784,12 +782,11 @@ fn check_talk_answerable(c: &Campaign) -> (Vec<Diagnostic>, String) {
     let binding = format!(
         "talk-to binding (DW0858): {judged} of {talk_to} `talk-to` objective(s) judged, at \
          {states_judged} settled state(s) they cannot leave while pending (the distinct ones over the \
-         branch worlds that begin the quest and complete it), of {min}–{max} begun quest(s); \
-         {refused} refused; {unasked_worlds} branch world(s) not judged that begin an objective's \
-         quest and never complete the objective; not judged: {no_ledger} whose npc has no `cast` \
-         ledger, {undeclared} whose own quest does not declare its npc, {no_tree} whose npc has \
-         no dialogue tree, {never} whose quest never begins, {unasked} that no world which \
-         begins its quest completes.",
+         branch worlds that begin the quest), of {min}–{max} begun quest(s); {refused} refused; \
+         {left_out} settled state(s) left out, of branch worlds that never complete the objective \
+         while another world does; not judged: {no_ledger} whose npc has no `cast` ledger, \
+         {undeclared} whose own quest does not declare its npc, {no_tree} whose npc has no \
+         dialogue tree, {never} whose quest never begins.",
         min = sizes.iter().min().copied().unwrap_or(0),
         max = sizes.iter().max().copied().unwrap_or(0),
     );
