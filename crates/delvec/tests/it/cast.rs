@@ -755,6 +755,16 @@ fn sibling_plan(four: Option<&str>) -> String {
 /// Three (or four) quests; the scout's tree gains `dlg/scout-ask`, the one node
 /// whose option completes `obj/ask`. `four` is `quest/four`'s parent and cast.
 fn siblings(two: &str, three: &str, four: Option<(&str, &str)>) -> Campaign {
+    siblings_patched(two, three, four, |q| q)
+}
+
+/// [`siblings`] with its quests document passed through `patch` first.
+fn siblings_patched(
+    two: &str,
+    three: &str,
+    four: Option<(&str, &str)>,
+    patch: impl Fn(String) -> String,
+) -> Campaign {
     let four_q = four
         .map(|(parent, c)| {
             format!(
@@ -781,6 +791,7 @@ fn siblings(two: &str, three: &str, four: Option<(&str, &str)>) -> Campaign {
   ] }}
 }}"#
     );
+    let quests = patch(quests);
     let dialogue = DIALOGUE.replace(
         r#"{ "id": "dlg/scout-later", "text": "We are clear.", "options": [] }"#,
         r#"{ "id": "dlg/scout-later", "text": "We are clear.", "options": [] },
@@ -910,6 +921,221 @@ fn dw0858_an_objective_a_later_opening_answers_passes() {
         codes(&siblings(two, THREE_BARKS, None)).contains(&"DW0858".to_string()),
         "with no later opening the objective is unanswerable"
     );
+}
+
+/// The shape that stranded the festival town: the objective's own quest gives
+/// the scout her root and every quest open beside it carries her forward, but a
+/// quest that can open while `obj/ask` is still pending (`quest/four`, opened by
+/// `quest/three` completing) ranks after `quest/two` and gives her an ungated
+/// bark pool. Once it begins it never un-begins, so a party that finishes
+/// `quest/three` first can never ask. The moment `quest/two` opens answers the
+/// objective — a check that asks whether SOME state answers passes this — and the
+/// state it cannot leave does not.
+#[test]
+fn dw0858_a_later_opening_that_silences_the_npc_is_refused() {
+    let four = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "busy at the gate", "dialogue": { "barks": ["Busy."] } }
+    }"#;
+    let c = siblings(TWO_ASKS, THREE_UNCHANGED, Some(("quest/three", four)));
+    let scout = &cast::npc_casts(&c)["npc/scout"];
+    let ask = scout
+        .scenes
+        .iter()
+        .find(|s| s.action == cast::SceneAction::Root("dlg/scout-ask".into()))
+        .unwrap()
+        .index;
+    let none = Default::default();
+    assert_eq!(
+        cast::eval_ladder(
+            scout,
+            &begun(&["quest/one", "quest/two", "quest/three"]),
+            &none,
+            &none
+        ),
+        ask,
+        "the moment quest/two opens, its own root governs"
+    );
+    assert_ne!(
+        cast::eval_ladder(
+            scout,
+            &begun(&["quest/one", "quest/two", "quest/three", "quest/four"]),
+            &none,
+            &none
+        ),
+        ask,
+        "once quest/four begins, its bark pool governs for as long as obj/ask is pending"
+    );
+    let d = cast::check_cast(&c)
+        .into_iter()
+        .find(|d| d.code == "DW0858")
+        .expect("an objective a later opening silences for good must be refused");
+    assert!(d.message.contains("obj/ask"), "{}", d.message);
+    assert!(d.message.contains("`quest/four`"), "{}", d.message);
+    assert!(d.message.contains("bark pool"), "{}", d.message);
+    assert!(d.message.contains("`\"unchanged\"`"), "{}", d.message);
+    // Not vacuous: both talk-to objectives are judged, `obj/ask` at the state
+    // in which all four quests have begun.
+    let binding = cast::talk_answerable_binding(&c);
+    assert!(
+        binding.contains("2 of 2 `talk-to` objective(s) judged")
+            && binding.contains("of 1–4 begun quest(s); 1 refused"),
+        "{binding}"
+    );
+
+    // The remedy the message names is reachable: quest/four declares
+    // `"unchanged"` for the scout and the objective passes.
+    let four_unchanged = four.replace(r#"{ "barks": ["Busy."] }"#, r#""unchanged""#);
+    let diags = cast::check_cast(&siblings(
+        TWO_ASKS,
+        THREE_UNCHANGED,
+        Some(("quest/three", &four_unchanged)),
+    ));
+    assert!(
+        !diags.iter().any(|d| d.code == "DW0858"),
+        "the named remedy must clear the refusal: {diags:#?}"
+    );
+}
+
+/// The same silencing quest, out of reach while the objective is pending:
+/// `quest/four` opens only once `quest/three` completes, and `quest/three`'s
+/// objective waits on a flag only `quest/two`'s completion sets. No state in
+/// which `obj/ask` is pending has `quest/four` begun, so nothing is refused —
+/// what the trigger chain alone would call reachable, the fixpoint does not.
+#[test]
+fn dw0858_a_silencing_quest_that_waits_on_the_objective_passes() {
+    let four = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "busy at the gate", "dialogue": { "barks": ["Busy."] } }
+    }"#;
+    let gate = |q: String| {
+        let exit = r#""id": "obj/exit", "anchor": "anchor/exit", "radius": 2 }"#;
+        assert_eq!(q.matches(exit).count(), 1, "the fixture patch must apply");
+        let q = q.replacen(
+            exit,
+            r#""id": "obj/exit", "anchor": "anchor/exit", "radius": 2, "requires_flags": ["flag/asked"] }"#,
+            1,
+        );
+        let marker = r#""objectives": [ { "type": "talk-to", "id": "obj/ask", "npc": "npc/scout" } ],
+       "on_complete": [],"#;
+        assert_eq!(q.matches(marker).count(), 1, "the fixture patch must apply");
+        q.replacen(
+            marker,
+            r#""objectives": [ { "type": "talk-to", "id": "obj/ask", "npc": "npc/scout" } ],
+       "on_complete": [ { "type": "set-flag", "flag": "flag/asked" } ],"#,
+            1,
+        )
+    };
+    let c = siblings_patched(TWO_ASKS, THREE_UNCHANGED, Some(("quest/three", four)), gate);
+    let diags = cast::check_cast(&c);
+    assert!(
+        !diags.iter().any(|d| d.code == "DW0858"),
+        "quest/four cannot begin while obj/ask is pending: {diags:#?}"
+    );
+    let binding = cast::talk_answerable_binding(&c);
+    assert!(
+        binding.contains("2 of 2 `talk-to` objective(s) judged")
+            && binding.contains("of 1–3 begun quest(s); 0 refused"),
+        "{binding}"
+    );
+}
+
+/// The kettil shape: the sibling ranked after `quest/two` gives the scout a
+/// fallback scene gated only by `forbids_flags` on a flag nothing sets while
+/// `obj/ask` is pending. A gate is not a maybe when the state decides it: that
+/// fallback holds, governs, and opens no completing option. Reading every gate
+/// as "may hold" let the asking quest's root count, and passed it.
+#[test]
+fn dw0858_a_fallback_whose_gate_holds_while_pending_is_refused() {
+    let three = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "about the day", "dialogue": "dlg/scout-later",
+                      "forbids_flags": ["flag/asked"] }
+    }"#;
+    let c = siblings(TWO_ASKS, three, None);
+    let d = cast::check_cast(&c)
+        .into_iter()
+        .find(|d| d.code == "DW0858")
+        .expect("a fallback whose gate holds while the objective is pending must be refused");
+    assert!(d.message.contains("`quest/three`"), "{}", d.message);
+    assert!(d.message.contains("dlg/scout-later"), "{}", d.message);
+    let carried = three.replace(
+        r#""dialogue": "dlg/scout-later","#,
+        r#""dialogue": "unchanged","#,
+    );
+    assert_ne!(carried, three, "the remedy patch must apply");
+    assert!(
+        !codes(&siblings(TWO_ASKS, &carried, None)).contains(&"DW0858".to_string()),
+        "carried forward, the asking quest's root governs"
+    );
+}
+
+/// The two-ending fixture, read from disk with its quests document passed
+/// through `patch`.
+fn two_endings(patch: impl Fn(String) -> String) -> Campaign {
+    let dir = common::compiler_fixtures_dir().join("branch-two-endings");
+    let read = |f: &str| std::fs::read_to_string(dir.join(f)).expect("fixture file");
+    parse_campaign(&RawCampaign {
+        world: read("world.json"),
+        npcs: read("npcs.json"),
+        classes: read("classes.json"),
+        quest_plan: read("quest-plan.json"),
+        quests: patch(read("quests.json")),
+        dialogue: read("dialogue.json"),
+        world_edits: None,
+        geometry_brief: None,
+        layout_graph: None,
+        site_plan: None,
+        detail_plan: None,
+        design: None,
+    })
+    .expect("fixture must parse")
+}
+
+/// A branch world that begins the asking quest but never completes the
+/// objective does not ask it of the party. In the two-ending fixture both
+/// `quest/bolt` and `quest/hold` open when `quest/decide` completes; on the
+/// flee branch `quest/hold` gives the keeper a bark pool, and `dlg/watch` —
+/// the only node completing `obj/watch` — opens only on `flag/wait`, which
+/// that branch never sets. The flee world ends through `obj/bolt`; its
+/// pending `obj/watch` is never one the party needs, and judging it there
+/// refuses the declared fork itself. The hold world still asks it, and is
+/// still judged: silence the keeper there and the objective is refused. (An
+/// objective no world completes is judged in every world that begins its
+/// quest: `dw0858_an_objective_a_later_opening_answers_passes`.)
+#[test]
+fn dw0858_a_branch_world_that_never_completes_the_objective_is_not_judged() {
+    let c = two_endings(|q| q);
+    let diags = cast::check_cast(&c);
+    assert!(
+        !diags.iter().any(|d| d.code == "DW0858"),
+        "the flee branch never asks obj/watch: {diags:#?}"
+    );
+    let binding = cast::talk_answerable_binding(&c);
+    assert!(
+        binding.contains("2 of 2 `talk-to` objective(s) judged")
+            && binding.contains("; 0 refused; 1 settled state(s) left out"),
+        "{binding}"
+    );
+
+    // Not vacuous: the hold world is judged. Its own clause silenced, the
+    // keeper still holds `dlg/watch` behind the greeting's `flag/wait` option —
+    // an entry point reaches it, so the world completes the objective — but
+    // right-click opens the bark, and the objective is refused.
+    let wait_clause = r#""dialogue": "dlg/watch""#;
+    let silenced = two_endings(|q| {
+        assert_eq!(
+            q.matches(wait_clause).count(),
+            1,
+            "the fixture patch must apply"
+        );
+        q.replacen(wait_clause, r#""dialogue": { "barks": ["Not yet."] }"#, 1)
+    });
+    let d = cast::check_cast(&silenced)
+        .into_iter()
+        .find(|d| d.code == "DW0858")
+        .expect("the hold world asks obj/watch and the keeper only barks");
+    assert!(d.message.contains("obj/watch"), "{}", d.message);
 }
 
 /// `"unchanged"` is resolved at run time, never to the clause ranked before it:

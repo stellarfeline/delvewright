@@ -232,6 +232,10 @@ struct ChoiceGroup {
     alts: Vec<Alt>,
 }
 
+/// A state an objective can be pending in: the quests begun and the flags set
+/// ([`Flow::settled_while_pending`]).
+pub type PendingState = (BTreeSet<String>, BTreeSet<String>);
+
 /// A branch world: per choice group, the selected alternative, or `None` for an
 /// unconstrained group (every alternative selectable — see [`MAX_WORLDS`]).
 type World = Vec<Option<usize>>;
@@ -3525,12 +3529,70 @@ impl<'a> Flow<'a> {
             &BTreeSet::new(),
             &default_lapsed(self.c),
             &BTreeSet::new(),
+            &BTreeSet::new(),
         )
+    }
+
+    /// **The quests that can have begun, and the flags that can be set, while
+    /// `objective` is still pending**: one `(begun, flags)` state per branch
+    /// world whose fixpoint begins the objective's quest, deduplicated — each
+    /// world's fixpoint with that objective held never completed, so neither
+    /// its quest's completion nor anything waiting on either can fire. Both
+    /// sets only grow, so each state is one the party can reach before the
+    /// objective completes and every pending state of its world can still
+    /// reach — what `DW0858` judges the objective's NPC at.
+    ///
+    /// Where some world's own fixpoint completes the objective, a world that
+    /// begins the quest and never completes it — no entry point of the NPC
+    /// reaches a completing option there, as on a branch that never sets the
+    /// flag the option or its root requires — is a fork the story declared
+    /// away from the objective, not a world that asks it of the party: its
+    /// state is left out and counted (the second value). Where no world
+    /// completes it, every world that begins the quest is kept.
+    pub fn settled_while_pending(
+        &self,
+        quest: &str,
+        objective: &str,
+    ) -> (Vec<PendingState>, usize) {
+        let held: BTreeSet<String> = [objective.to_string()].into();
+        let (mut asked, mut unasked): (Vec<PendingState>, Vec<PendingState>) =
+            (Vec::new(), Vec::new());
+        for w in &self.worlds {
+            let s = self.solve_with(
+                w,
+                &default_credit,
+                &BTreeSet::new(),
+                &BTreeSet::new(),
+                &default_lapsed(self.c),
+                &BTreeSet::new(),
+                &held,
+            );
+            if !s.active.contains(quest) {
+                continue;
+            }
+            let into = if self.solve(w).completable.contains(objective) {
+                &mut asked
+            } else {
+                &mut unasked
+            };
+            let state = (s.active, s.flags);
+            if !into.contains(&state) {
+                into.push(state);
+            }
+        }
+        if asked.is_empty() {
+            (unasked, 0)
+        } else {
+            let left_out = unasked.iter().filter(|s| !asked.contains(s)).count();
+            (asked, left_out)
+        }
     }
 
     /// [`Self::solve`] crediting only the ambient producers `credit` admits and
     /// never activating a quest in `barred` — a story world's fixpoint
-    /// (spec-0108 §4.1): an elective act not performed produces nothing.
+    /// (spec-0108 §4.1): an elective act not performed produces nothing. An
+    /// objective in `held` never completes.
+    #[allow(clippy::too_many_arguments)]
     fn solve_with(
         &self,
         world: &World,
@@ -3539,6 +3601,7 @@ impl<'a> Flow<'a> {
         expired: &BTreeSet<String>,
         lapsed: &BTreeSet<String>,
         failed: &BTreeSet<String>,
+        held: &BTreeSet<String>,
     ) -> Solution {
         let mut s = Solution {
             lapsed: lapsed.clone(),
@@ -3597,7 +3660,7 @@ impl<'a> Flow<'a> {
                 }
                 for obj in &q.objectives {
                     let oid = obj.id().as_str();
-                    if s.completable.contains(oid) {
+                    if s.completable.contains(oid) || held.contains(oid) {
                         continue;
                     }
                     let by_act = |a: &str| {

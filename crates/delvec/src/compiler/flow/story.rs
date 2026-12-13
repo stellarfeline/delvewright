@@ -1117,6 +1117,7 @@ impl<'a> Flow<'a> {
             &expired,
             &lapsed,
             &failed,
+            &BTreeSet::new(),
         );
         let flags = sol.flags.clone();
         let completed = sol.completed.clone();
