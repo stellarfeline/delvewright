@@ -1070,6 +1070,72 @@ fn dw0858_a_fallback_whose_gate_holds_while_pending_is_refused() {
     );
 }
 
+/// The two-ending fixture, read from disk with its quests document passed
+/// through `patch`.
+fn two_endings(patch: impl Fn(String) -> String) -> Campaign {
+    let dir = common::compiler_fixtures_dir().join("branch-two-endings");
+    let read = |f: &str| std::fs::read_to_string(dir.join(f)).expect("fixture file");
+    parse_campaign(&RawCampaign {
+        world: read("world.json"),
+        npcs: read("npcs.json"),
+        classes: read("classes.json"),
+        quest_plan: read("quest-plan.json"),
+        quests: patch(read("quests.json")),
+        dialogue: read("dialogue.json"),
+        world_edits: None,
+        geometry_brief: None,
+        layout_graph: None,
+        site_plan: None,
+        detail_plan: None,
+        design: None,
+    })
+    .expect("fixture must parse")
+}
+
+/// A branch world that begins the asking quest but never completes the
+/// objective does not ask it of the party. In the two-ending fixture both
+/// `quest/bolt` and `quest/hold` open when `quest/decide` completes; on the
+/// flee branch `quest/hold` gives the keeper a bark pool, and `dlg/watch` —
+/// the only node completing `obj/watch` — opens only on `flag/wait`, which
+/// that branch never sets. The flee world ends through `obj/bolt`; its
+/// pending `obj/watch` is never one the party needs, and judging it there
+/// refuses the declared fork itself. The hold world still asks it, and is
+/// still judged: silence the keeper there and the objective is refused.
+#[test]
+fn dw0858_a_branch_world_that_never_completes_the_objective_is_not_judged() {
+    let c = two_endings(|q| q);
+    let diags = cast::check_cast(&c);
+    assert!(
+        !diags.iter().any(|d| d.code == "DW0858"),
+        "the flee branch never asks obj/watch: {diags:#?}"
+    );
+    let binding = cast::talk_answerable_binding(&c);
+    assert!(
+        binding.contains("2 of 2 `talk-to` objective(s) judged")
+            && binding.contains("; 0 refused; 1 branch world(s) not judged"),
+        "{binding}"
+    );
+
+    // Not vacuous: the hold world is judged. Its own clause silenced, the
+    // keeper still holds `dlg/watch` behind the greeting's `flag/wait` option —
+    // an entry point reaches it, so the world completes the objective — but
+    // right-click opens the bark, and the objective is refused.
+    let wait_clause = r#""dialogue": "dlg/watch""#;
+    let silenced = two_endings(|q| {
+        assert_eq!(
+            q.matches(wait_clause).count(),
+            1,
+            "the fixture patch must apply"
+        );
+        q.replacen(wait_clause, r#""dialogue": { "barks": ["Not yet."] }"#, 1)
+    });
+    let d = cast::check_cast(&silenced)
+        .into_iter()
+        .find(|d| d.code == "DW0858")
+        .expect("the hold world asks obj/watch and the keeper only barks");
+    assert!(d.message.contains("obj/watch"), "{}", d.message);
+}
+
 /// `"unchanged"` is resolved at run time, never to the clause ranked before it:
 /// inside a per-branch list it does not copy its own quest's other placement,
 /// and after a gated clause it does not carry that clause's scene ungated.

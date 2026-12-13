@@ -3531,19 +3531,27 @@ impl<'a> Flow<'a> {
 
     /// **The quests that can have begun, and the flags that can be set, while
     /// `objective` is still pending**: one `(begun, flags)` state per branch
-    /// world whose fixpoint begins the objective's quest, deduplicated — each
-    /// world's fixpoint with that objective held never completed, so neither
-    /// its quest's completion nor anything waiting on either can fire. Both
-    /// sets only grow, so each state is one the party can reach before the
-    /// objective completes and every pending state of its world can still
-    /// reach — what `DW0858` judges the objective's NPC at.
+    /// world whose fixpoint begins the objective's quest **and completes the
+    /// objective**, deduplicated — each world's fixpoint with that objective
+    /// held never completed, so neither its quest's completion nor anything
+    /// waiting on either can fire. Both sets only grow, so each state is one
+    /// the party can reach before the objective completes and every pending
+    /// state of its world can still reach — what `DW0858` judges the
+    /// objective's NPC at.
+    ///
+    /// A world that begins the quest but whose own fixpoint never completes
+    /// the objective — no entry point of the NPC reaches a completing option
+    /// there, as on a branch that never sets the flag the option or its root
+    /// requires — does not ask the objective of the party: it is counted (the
+    /// second value), never judged.
     pub fn settled_while_pending(
         &self,
         quest: &str,
         objective: &str,
-    ) -> Vec<(BTreeSet<String>, BTreeSet<String>)> {
+    ) -> (Vec<(BTreeSet<String>, BTreeSet<String>)>, usize) {
         let held: BTreeSet<String> = [objective.to_string()].into();
         let mut out: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
+        let mut unasked = 0usize;
         for w in &self.worlds {
             let s = self.solve_with(
                 w,
@@ -3554,12 +3562,19 @@ impl<'a> Flow<'a> {
                 &BTreeSet::new(),
                 &held,
             );
+            if !s.active.contains(quest) {
+                continue;
+            }
+            if !self.solve(w).completable.contains(objective) {
+                unasked += 1;
+                continue;
+            }
             let state = (s.active, s.flags);
-            if state.0.contains(quest) && !out.contains(&state) {
+            if !out.contains(&state) {
                 out.push(state);
             }
         }
-        out
+        (out, unasked)
     }
 
     /// [`Self::solve`] crediting only the ambient producers `credit` admits and
