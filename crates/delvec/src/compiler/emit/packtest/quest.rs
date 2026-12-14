@@ -71,7 +71,8 @@ pub(super) fn emit_campaign_packtest(
         // `#party`; the dummy is still what DRIVES it (`execute as {sel} run …`),
         // which is exactly the multiplayer claim — one player's action advances
         // the party.
-        let mut drive: Vec<String> = campaign_progression_baseline(c, &comp_obj);
+        let mut drive: Vec<String> = campaign_world_baseline(plan);
+        drive.extend(campaign_progression_baseline(c, &comp_obj));
         let drives: Vec<plan::Drive> = c
             .quests
             .content
@@ -218,6 +219,65 @@ pub(super) fn fresh_ledger(plan: &Plan) -> Vec<String> {
     campaign_progression_baseline(plan.campaign, &comp_obj)
 }
 
+/// The campaign-playthrough template's opening **world** baseline: the bodies
+/// and drops an earlier drive left standing are gone, as they are in a fresh
+/// delve, before [`campaign_progression_baseline`] and the drive run.
+///
+/// Each phase of the template re-drives the campaign, and the drive seats every
+/// wave on its path; a seated wave is never removed by the drive, so without
+/// this each phase adds its waves to the bodies every earlier phase left. The
+/// stacks it hands out drop as item entities once the dummy's inventory is
+/// full. Measured on the town campaign (30 phases, one dummy): 269 sheep, 120
+/// cows, 119 pillagers and ~60 items standing by the last phase; the hostile
+/// waves killed the template's own dummy; and the drops of a crowd of bodies
+/// on the server (2.7 thousand items in one entity section with 90 bodies
+/// present) collapsed the tick rate. What a phase costs, and whom its waves
+/// fight, then depended on how many phases ran before it.
+///
+/// Per declared wave: its bodies and mounts are killed, and the holders a
+/// seating writes — the countdown, and a resting wave's seated mark — are
+/// reset to no entry, the state of a wave never seated (a countdown at no
+/// entry completes no `kill` objective, and an unseated wave is not re-seated
+/// by a rest). Then every item entity and experience orb
+/// in the world is killed, so the deaths' own drops go with them.
+///
+/// The item kill is world-wide, so it makes the template solo
+/// (`crate::compiler::solo`): it runs in a batch of its own, where every other
+/// body on the server is dismissed at its entry and no sibling's item exists.
+fn campaign_world_baseline(plan: &Plan) -> Vec<String> {
+    let mut b: Vec<String> = Vec::new();
+    for w in &plan.campaign.quests.content.waves {
+        let id = w.id.as_str();
+        b.push(format!("kill @e[tag={}]", plan::wave_tag(id)));
+        if super::super::mount::wave_rides(w) {
+            b.push(format!(
+                "kill @e[tag={}]",
+                super::super::mount::wave_mount_tag(id)
+            ));
+        }
+        b.push(format!(
+            "scoreboard players reset {} {}",
+            plan::wave_counter(id),
+            plan::WAVE_OBJECTIVE
+        ));
+        if w.respawns_on_rest {
+            b.push(format!(
+                "scoreboard players reset {} dw.sys",
+                super::super::wave::wave_seated_holder(id)
+            ));
+        }
+    }
+    b.push(format!("kill @e[type={WORLD_DROP_ITEM}]"));
+    b.push(format!("kill @e[type={WORLD_DROP_ORB}]"));
+    b
+}
+
+/// The item entity the world baseline clears.
+const WORLD_DROP_ITEM: &str = "minecraft:item";
+
+/// The experience orb the world baseline clears.
+const WORLD_DROP_ORB: &str = "minecraft:experience_orb";
+
 fn campaign_progression_baseline(c: &delvewright_dsl::Campaign, comp_obj: &str) -> Vec<String> {
     let party = plan::PARTY;
     let mut b: Vec<String> = Vec::new();
@@ -357,6 +417,7 @@ fn emit_branch_campaign_packtest(
             "# coherent path only (its scripted dialogue choices emulated as the flags".to_string(),
         );
         run.push("# those options set, at their real path positions).".to_string());
+        run.extend(campaign_world_baseline(plan));
         run.extend(campaign_progression_baseline(c, comp_obj));
         let drives: Vec<plan::Drive> = r
             .path
