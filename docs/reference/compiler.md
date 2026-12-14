@@ -2198,6 +2198,22 @@ omits it. Zeroing is safe because every term zeroed is written
 again by the drive that follows it inside the same atomic mcfunction, so no
 sibling can observe the zeroed state.
 
+**Every drive opens on a fresh world first** (`campaign_world_baseline`,
+before the progression re-baseline, in `pt_camp_drive` and in each
+`pt_camp_run_<i>`): per declared wave, `kill @e[tag=dw_wave_<w>]` (and
+`kill @e[tag=dw_wmount_<w>]` for a mounted wave), `scoreboard players reset
+#<w> dw.wave` and, for a `respawns_on_rest` wave, `scoreboard players reset
+#wseat_<w> dw.sys` — the state of a wave never seated, whose countdown
+completes no `kill` objective and which no rest re-seats; then `kill
+@e[type=minecraft:item]` and `kill @e[type=minecraft:experience_orb]`, after
+the deaths whose drops they take. Each phase re-drives the campaign and seats
+every wave on its path; without this the bodies and dropped stacks of every
+earlier phase stay, and a phase's cost and what its waves fight depend on how
+many phases ran before it. The item kill is world-wide, so the campaign
+template is always solo (`compiler::solo`, below). Tests:
+`packtest_campaign::every_campaign_drive_clears_the_world_an_earlier_drive_left`,
+`packtest_campaign::every_branch_phase_clears_the_world`.
+
 **The baseline and drive are hoisted into `pt_camp_drive` in every non-branch
 shape** (`pt_camp_run_<i>` is the branch shape's equivalent), so the template's
 own body touches exactly one `#party` score — the one it asserts or awaits.
@@ -2610,12 +2626,26 @@ CI-enforced over every fixture family by `tests/it/packtest_batch.rs`):
   (`execute … store … if|unless entity @a…`, `solo::counts_every_body`) — a
   scaling wave's party-size measurement (spec-0134 §4) — makes a template solo
   too: in a shared batch it counts every sibling's dummy standing at that tick.
-  A selector narrowed by `limit=`, `distance=`, `dx=`/`dy=`/`dz=`,
-  `name=` or a positive `tag=` is not party-wide. The build prints
-  `packtest solo binding: S of T template(s) take every body and run in their own
-  test environment` and writes `validation/packtest-solo.json` (`templates`,
+  A line that **kills a world-wide `@e`** (`[execute … run] kill @e[…]`,
+  `solo::kills_world_wide`) — the campaign template's world baseline — makes a
+  template solo too: it kills what a sibling spawned. A selector narrowed by
+  `limit=`, `distance=`, `dx=`/`dy=`/`dz=`, `name=` or a positive `tag=` is not
+  party-wide or world-wide (`type=` names a kind, not a few). A batch of its own
+  is not yet a server of its own: PackTest dismisses a finished test's dummy
+  only when it stands inside that test's box, so a dummy a campaign function
+  teleported or killed elsewhere stays on the server for the rest of the suite,
+  and a later `@a` reaches it (measured on the town campaign: the dead dummies
+  earlier batches left at its gathering points were handed every party grant
+  its drive issued, and their full inventories dropped the stacks — thousands
+  of item entities, the tick rate collapsing). So a solo template's first
+  commands (`solo::dismissal`) dismiss every other player: `tag @s add
+  dw_pt_alone`, `execute as @a[tag=!dw_pt_alone] run dummy @s leave`, `tag @s
+  remove dw_pt_alone` for a `# @dummy` template (its dummy is `@s` at entry),
+  `execute as @a run dummy @s leave` for one without. The build prints
+  `packtest solo binding: S of T template(s) take every body, run in their own
+  test environment and dismiss every other body at entry` and writes `validation/packtest-solo.json` (`templates`,
   `solo_count`, and per solo template the function and line that took the
-  bodies). Gallery primary: 50 of 325.
+  bodies).
 - **Own name, fresh (`compiler::freshbody`).** A score belongs to a player's
   name, and PackTest names its dummies from a small pool, so a dummy is born
   holding whatever an earlier dummy of the same name left: a dummy that died

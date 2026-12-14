@@ -530,3 +530,71 @@ fn every_branch_phase_clears_the_world() {
         assert!(items < progression, "{name}:\n{body}");
     }
 }
+
+/// The gallery — the engine's own campaign, built on every PR — carries the
+/// same isolation: its campaign template is solo, dismisses every other body
+/// first, and opens every drive by killing each of the gallery's declared
+/// waves and every dropped item before its first progression write.
+#[test]
+fn the_gallery_campaign_template_runs_alone_on_a_fresh_world() {
+    let root = common::repo_root();
+    let quests: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("gallery/quests.json")).unwrap()).unwrap();
+    let ns = quests["campaign_id"].as_str().unwrap().to_string();
+    let waves: Vec<String> = quests["content"]["waves"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|w| w["id"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(!waves.is_empty(), "the gallery declares waves");
+    let dir = common::gallery_primary_built();
+    let read =
+        |rel: &str| std::fs::read_to_string(dir.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+    let test = read(&format!(
+        "packtest-datapack/data/{ns}/test/campaign.mcfunction"
+    ));
+    assert!(
+        test.contains(&format!("# @environment {ns}:solo/campaign")),
+        "the gallery's campaign template runs alone:\n{test}"
+    );
+    assert!(
+        test.contains("execute as @a[tag=!dw_pt_alone] run dummy @s leave"),
+        "and dismisses every other body:\n{test}"
+    );
+    let fn_dir = dir.join(format!("packtest-datapack/data/{ns}/function"));
+    let mut drives = 0;
+    for entry in std::fs::read_dir(&fn_dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".mcfunction") else {
+            continue;
+        };
+        if stem != "pt_camp_drive" && !stem.starts_with("pt_camp_run_") {
+            continue;
+        }
+        drives += 1;
+        let body = std::fs::read_to_string(fn_dir.join(&name)).unwrap();
+        let lines: Vec<&str> = body.lines().collect();
+        let progression = lines
+            .iter()
+            .position(|l| l.starts_with("scoreboard players set #party "))
+            .unwrap_or_else(|| panic!("{stem} re-baselines the progression"));
+        for w in &waves {
+            let kill = format!(
+                "kill @e[tag=dw_wave_{}]",
+                delvec::compiler::plan::safe_local(w)
+            );
+            assert!(
+                lines[..progression].contains(&kill.as_str()),
+                "{stem} opens with `{kill}`:\n{body}"
+            );
+        }
+        assert!(
+            lines[..progression].contains(&"kill @e[type=minecraft:item]"),
+            "{stem} kills the dropped items first:\n{body}"
+        );
+    }
+    assert!(drives > 0, "the gallery's campaign template has a drive");
+}
