@@ -529,6 +529,23 @@ fn every_branch_phase_clears_the_world() {
             .unwrap();
         assert!(items < progression, "{name}:\n{body}");
     }
+    // The world-wide item kill alone makes this template solo: the fixture
+    // takes no body by any other line, so the solo record names the kill.
+    let solo: serde_json::Value =
+        serde_json::from_slice(&out["validation/packtest-solo.json"]).unwrap();
+    let campaign = solo["solo"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["template"] == "campaign")
+        .unwrap_or_else(|| panic!("the campaign template runs alone: {solo}"));
+    assert!(
+        campaign["takes"]
+            .as_str()
+            .unwrap()
+            .ends_with("kill @e[type=minecraft:item]"),
+        "the item kill is what makes it solo: {campaign}"
+    );
 }
 
 /// The gallery — the engine's own campaign, built on every PR — carries the
