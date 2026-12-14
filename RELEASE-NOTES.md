@@ -7,33 +7,28 @@ Each of the three lines is released on its own clock — a plugin release needs 
 An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a short `### Highlights` section, then the changes as bullets under at least one `### <group>` — the Keep a Changelog kinds (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`) or the areas of the engine they touch — within the ceilings `tools/lib/release_notes.py` states, every line written for the reader: a line that is a merged change's own title is refused, and so is an entry for a version the tree has moved past. A closing paragraph may say what the entry leaves out.
 
 
-## delvec 1.19.1
+## delvec 1.19.2
 
 ### Highlights
 
-- The critical-path bot no longer fails a click the build proved. It stands where the build proved the click, at the centre of its stance, before every act aimed from there.
-- A riderless vehicle that something pushes off its mark is seated again, so a boarding click proved against the mark still lands.
-- The critical-path bot answers an NPC the way a player does: it opens the dialog and presses only a button that dialog shows. A talk-to step whose button is not on screen now fails the bot run instead of passing.
-- The build refuses a talk-to step that a later scene can leave unanswerable: it judges every state the quest flow can settle in while the step is pending, so an order of play that hides the step's button is caught at compile time (`DW0858`).
+- A campaign's generated PackTest no longer slows or fails depending on which tests ran before it: its template runs alone on an empty server, and each drive clears the waves, items and orbs the previous one left.
 
 ### Fixed
 
-- The bot brings its body to the centre of the stance before a use on a block, a use or a blow on a body, and a mount, as it already did before a look. A click the build proved from the centre no longer misses the body from a hand's breadth beside it; the festival town's boat is the case that failed.
-- A riderless vehicle declared `at-its-mark` that is pushed off its mark, even by a hundredth of a block, is put back within a re-seat period (100 ticks); a body wading into a moored boat's water no longer leaves it where the boarding click misses. The generated re-seat test now shoves the vehicle and checks it returns.
-- The bot presses a dialog button only when the dialog on screen offers it. A step whose button is not offered fails with the dialog id, the buttons offered and the one wanted, rather than passing by typing the trigger; the build's critical path now carries the shortest chain of buttons from the node a click opens to the one wanted.
-- `DW0858` judges every state the quest flow can settle in while a talk-to step is pending, not any one reachable state. A begun quest is never un-begun, so an NPC that falls to a later quest's scene stays there; that order of play is now refused, naming the begun quests that override and the `"unchanged"` remedy. `validate` prints how many objectives were judged and how many settled states were checked.
-- A missed pick at a body states the eye, the look, the aim, the target and the distance at which the ray enters the target's box, so the failure says where it stood and what it missed.
+- A test that takes every body now runs with only its own dummy online: its first commands dismiss every other player, so a dummy an earlier test left standing or dead at a gathering point is no longer handed the party's gives, whose dropped stacks piled up as thousands of items and stalled the run.
+- The campaign template opens each drive on a fresh world: every declared wave's bodies and mounts are killed, its countdown and resting mark are reset, and every item and experience orb is removed, so the waves a previous phase seated no longer crowd the next one or kill the template's own dummy.
+- A line that kills every entity of a world-wide selector now makes its template run alone, because it would kill what a sibling spawned.
 
 The entry leaves out documentation, tests and release machinery, which change nothing in what a creator does.
 
-## delvewright 1.19.1
+## delvewright 1.19.2
 
 ### Highlights
 
-- The page pins `delvec` 1.19.1.
+- The page pins `delvec` 1.19.2.
 
 ### Changed
 
-- The page is proven against `delvec` 1.19.1.
+- The page is proven against `delvec` 1.19.2.
 
 The entry leaves out the release machinery itself, which changes nothing in what a creator does.
