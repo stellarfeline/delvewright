@@ -418,3 +418,200 @@ fn synchronous_branch_campaign_still_gets_per_branch_phases() {
     );
     assert!(!run0.contains("complete_o_bolt"));
 }
+
+/// The campaign template's drive functions: `pt_camp_drive` (one coherent
+/// drive) or each `pt_camp_run_<i>` (one per branch phase), by name.
+fn campaign_drive_fns(out: &BuildOutput, ns: &str) -> Vec<(String, String)> {
+    let prefix = format!("packtest-datapack/data/{ns}/function/");
+    out.iter()
+        .filter_map(|(p, b)| {
+            let name = p.strip_prefix(&prefix)?.strip_suffix(".mcfunction")?;
+            (name == "pt_camp_drive" || name.starts_with("pt_camp_run_"))
+                .then(|| (name.to_string(), String::from_utf8(b.clone()).unwrap()))
+        })
+        .collect()
+}
+
+/// Every drive of the campaign template opens on the world a fresh delve
+/// has: each declared wave's bodies killed and its seating holders reset,
+/// then every item entity and experience orb killed, all before the first
+/// progression write — so what a phase costs, and what its waves fight,
+/// does not depend on the phases or batches before it. Quantified over the
+/// fixture's declared waves, which the fixture is checked to have.
+#[test]
+fn every_campaign_drive_clears_the_world_an_earlier_drive_left() {
+    let dir = common::compiler_fixtures_dir().join("souls-bonfire");
+    let raw = delvec::compiler::load::load_campaign_dir(&dir).unwrap().raw;
+    let campaign = parse_campaign(&raw).unwrap();
+    let ns = campaign.quests.campaign_id.as_str().to_string();
+    let waves: Vec<&delvewright_dsl::Wave> = campaign.quests.content.waves.iter().collect();
+    assert!(
+        waves.len() >= 2 && waves.iter().any(|w| w.respawns_on_rest),
+        "the fixture declares waves, one of them resting"
+    );
+    let out = build_dir(&dir);
+    let drives = campaign_drive_fns(&out, &ns);
+    assert!(!drives.is_empty(), "the campaign template has a drive");
+    for (name, body) in &drives {
+        let lines: Vec<&str> = body.lines().collect();
+        let first_progression = lines
+            .iter()
+            .position(|l| l.starts_with("scoreboard players set #party "))
+            .unwrap_or_else(|| panic!("{name} re-baselines the progression:\n{body}"));
+        let world = &lines[..first_progression];
+        let at = |want: &str| {
+            world
+                .iter()
+                .position(|l| *l == want)
+                .unwrap_or_else(|| panic!("{name} opens with `{want}`:\n{body}"))
+        };
+        let mut last_wave = 0;
+        for w in &waves {
+            let safe = delvec::compiler::plan::safe_local(w.id.as_str());
+            last_wave = last_wave.max(at(&format!("kill @e[tag=dw_wave_{safe}]")));
+            at(&format!("scoreboard players reset #{safe} dw.wave"));
+            let seat = format!("scoreboard players reset #wseat_{safe} dw.sys");
+            assert_eq!(
+                world.contains(&seat.as_str()),
+                w.respawns_on_rest,
+                "{name}: a resting wave's seated mark is reset, and only a resting wave's:\n{body}"
+            );
+        }
+        let items = at("kill @e[type=minecraft:item]");
+        let orbs = at("kill @e[type=minecraft:experience_orb]");
+        assert!(
+            last_wave < items && last_wave < orbs,
+            "{name}: the drops are killed after the bodies whose deaths drop them:\n{body}"
+        );
+    }
+
+    // The world-wide kill puts the template in a batch of its own, whose first
+    // commands dismiss every body but its own dummy.
+    let test = text(
+        &out,
+        &format!("packtest-datapack/data/{ns}/test/campaign.mcfunction"),
+    );
+    assert!(
+        test.contains(&format!("# @environment {ns}:solo/campaign")),
+        "the campaign template runs alone:\n{test}"
+    );
+    let commands: Vec<&str> = test
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .collect();
+    assert_eq!(
+        commands[..4],
+        [
+            "scoreboard players reset @s",
+            "tag @s add dw_pt_alone",
+            "execute as @a[tag=!dw_pt_alone] run dummy @s leave",
+            "tag @s remove dw_pt_alone",
+        ],
+        "the campaign template dismisses every other body first:\n{test}"
+    );
+}
+
+/// The branch shape clears the world at the head of every phase, not only
+/// the first.
+#[test]
+fn every_branch_phase_clears_the_world() {
+    let out = build_dir(&common::compiler_fixtures_dir().join("branch-two-endings"));
+    let drives = campaign_drive_fns(&out, "hello-world");
+    assert_eq!(drives.len(), 2, "one drive per branch phase");
+    for (name, body) in &drives {
+        let items = body
+            .lines()
+            .position(|l| l == "kill @e[type=minecraft:item]")
+            .unwrap_or_else(|| panic!("{name} kills the items:\n{body}"));
+        let progression = body
+            .lines()
+            .position(|l| l.starts_with("scoreboard players set #party "))
+            .unwrap();
+        assert!(items < progression, "{name}:\n{body}");
+    }
+    // The world-wide item kill alone makes this template solo: the fixture
+    // takes no body by any other line, so the solo record names the kill.
+    let solo: serde_json::Value =
+        serde_json::from_slice(&out["validation/packtest-solo.json"]).unwrap();
+    let campaign = solo["solo"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["template"] == "campaign")
+        .unwrap_or_else(|| panic!("the campaign template runs alone: {solo}"));
+    assert!(
+        campaign["takes"]
+            .as_str()
+            .unwrap()
+            .ends_with("kill @e[type=minecraft:item]"),
+        "the item kill is what makes it solo: {campaign}"
+    );
+}
+
+/// The gallery — the engine's own campaign, built on every PR — carries the
+/// same isolation: its campaign template is solo, dismisses every other body
+/// first, and opens every drive by killing each of the gallery's declared
+/// waves and every dropped item before its first progression write.
+#[test]
+fn the_gallery_campaign_template_runs_alone_on_a_fresh_world() {
+    let root = common::repo_root();
+    let quests: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("gallery/quests.json")).unwrap()).unwrap();
+    let ns = quests["campaign_id"].as_str().unwrap().to_string();
+    let waves: Vec<String> = quests["content"]["waves"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|w| w["id"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(!waves.is_empty(), "the gallery declares waves");
+    let dir = common::gallery_primary_built();
+    let read =
+        |rel: &str| std::fs::read_to_string(dir.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+    let test = read(&format!(
+        "packtest-datapack/data/{ns}/test/campaign.mcfunction"
+    ));
+    assert!(
+        test.contains(&format!("# @environment {ns}:solo/campaign")),
+        "the gallery's campaign template runs alone:\n{test}"
+    );
+    assert!(
+        test.contains("execute as @a[tag=!dw_pt_alone] run dummy @s leave"),
+        "and dismisses every other body:\n{test}"
+    );
+    let fn_dir = dir.join(format!("packtest-datapack/data/{ns}/function"));
+    let mut drives = 0;
+    for entry in std::fs::read_dir(&fn_dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".mcfunction") else {
+            continue;
+        };
+        if stem != "pt_camp_drive" && !stem.starts_with("pt_camp_run_") {
+            continue;
+        }
+        drives += 1;
+        let body = std::fs::read_to_string(fn_dir.join(&name)).unwrap();
+        let lines: Vec<&str> = body.lines().collect();
+        let progression = lines
+            .iter()
+            .position(|l| l.starts_with("scoreboard players set #party "))
+            .unwrap_or_else(|| panic!("{stem} re-baselines the progression"));
+        for w in &waves {
+            let kill = format!(
+                "kill @e[tag=dw_wave_{}]",
+                delvec::compiler::plan::safe_local(w)
+            );
+            assert!(
+                lines[..progression].contains(&kill.as_str()),
+                "{stem} opens with `{kill}`:\n{body}"
+            );
+        }
+        assert!(
+            lines[..progression].contains(&"kill @e[type=minecraft:item]"),
+            "{stem} kills the dropped items first:\n{body}"
+        );
+    }
+    assert!(drives > 0, "the gallery's campaign template has a drive");
+}

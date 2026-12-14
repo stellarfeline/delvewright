@@ -20,13 +20,33 @@
 //! siblings have started and finished: the same template seated 3 bodies in
 //! one run and 6 in another, and its counts failed by turns.
 //!
+//! A function that kills every entity of a kind the world holds (`kill
+//! @e[type=minecraft:item]`, the campaign template's world baseline) kills
+//! what a sibling spawned and is about to assert on.
+//!
+//! A batch of its own is not yet a server of its own. PackTest dismisses a
+//! finished test's dummy only when it stands inside that test's own box; a
+//! dummy a campaign function moved out of it (a party teleport, a cutscene's
+//! return) or killed stays on the server for the rest of the suite, at the
+//! place it was taken to. Each later `@a` reaches it: measured on the town
+//! campaign, the dead dummies left at its gathering points by earlier batches
+//! were each handed every party grant its drive issued, and their full
+//! inventories dropped the stacks as item entities — 51–65 items with one
+//! body on the server, ~1.7 thousand with 31, 2.7 thousand and rising with
+//! 91, the tick rate falling with them. So a solo template's first command
+//! dismisses every player on the server but its own dummy (`dummy @s leave`,
+//! PackTest's own removal), and its `@a` is its party of one whatever ran
+//! before it.
+//!
 //! The rule is read off the finished tree, so it reaches templates not yet
 //! written: a template is **solo** when its body, or any function it dispatches
 //! (transitively, `tick` and `schedule` included), holds a line that teleports,
-//! re-modes or makes spectate a party-wide `@a`, or stores a count of one. Each solo template gains
-//! `# @environment <ns>:solo/<template>` and the environment
+//! re-modes or makes spectate a party-wide `@a`, stores a count of one, or
+//! kills a world-wide `@e`. Each solo template gains
+//! `# @environment <ns>:solo/<template>`, the environment
 //! `test_environment/solo/<template>.json` (an empty `all_of`, the world as it
-//! is). Every other template stays in `minecraft:default`.
+//! is), and [`dismissal`] as its first command. Every other template stays in
+//! `minecraft:default`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,7 +75,7 @@ impl SoloBinding {
     /// The build line.
     pub fn line(&self) -> String {
         format!(
-            "packtest solo binding: {} of {} template(s) take every body and run in their own test environment",
+            "packtest solo binding: {} of {} template(s) take every body, run in their own test environment and dismiss every other body at entry",
             self.solo.len(),
             self.templates
         )
@@ -65,10 +85,27 @@ impl SoloBinding {
 /// Whether an `@a` selector reaches every player: bare, or filtered by nothing
 /// that narrows it to a named, counted, placed or tagged few.
 fn party_wide(sel: &str) -> bool {
-    if sel == "@a" {
+    unnarrowed("@a", sel)
+}
+
+/// Whether an `@e` selector reaches every entity of the kinds it names, in the
+/// whole world: filtered by nothing that narrows it to a named, counted,
+/// placed or tagged few (`type=` names a kind, not a few).
+fn world_wide(sel: &str) -> bool {
+    unnarrowed("@e", sel)
+}
+
+/// Whether selector `sel`, of variable `head`, is narrowed by no name, count,
+/// place or tag.
+fn unnarrowed(head: &str, sel: &str) -> bool {
+    if sel == head {
         return true;
     }
-    let Some(inner) = sel.strip_prefix("@a[").and_then(|s| s.strip_suffix(']')) else {
+    let Some(inner) = sel
+        .strip_prefix(head)
+        .and_then(|s| s.strip_prefix('['))
+        .and_then(|s| s.strip_suffix(']'))
+    else {
         return false;
     };
     !inner.split(',').any(|term| {
@@ -113,11 +150,46 @@ pub(crate) fn counts_every_body(line: &str) -> bool {
             .any(|w| matches!(w[0], "if" | "unless") && w[1] == "entity" && party_wide(w[2]))
 }
 
-/// The first line in a function that takes or counts every body, if any.
+/// Whether a line kills every entity of a kind the world holds:
+/// `[execute … run] kill <world-wide @e>`.
+pub(crate) fn kills_world_wide(line: &str) -> bool {
+    let line = line.trim();
+    if line.starts_with('#') {
+        return false;
+    }
+    let payload = match line.rfind(" run ") {
+        Some(i) if line.starts_with("execute ") => &line[i + " run ".len()..],
+        _ => line,
+    };
+    let toks: Vec<&str> = payload.split_whitespace().collect();
+    toks.first() == Some(&"kill") && toks.get(1).is_some_and(|t| world_wide(t))
+}
+
+/// The first line in a function that takes, counts or kills every body, if any.
 fn own_take(body: &str) -> Option<&str> {
     body.lines()
-        .find(|l| takes_every_body(l) || counts_every_body(l))
+        .find(|l| takes_every_body(l) || counts_every_body(l) || kills_world_wide(l))
         .map(str::trim)
+}
+
+/// The tag a solo template's own dummy wears while every other body is
+/// dismissed.
+pub const ALONE_TAG: &str = "dw_pt_alone";
+
+/// **A solo template's first commands**: every player on the server but the
+/// template's own dummy leaves (PackTest's `dummy <player> leave`). A
+/// `# @dummy` template's dummy is `@s` at entry, so it is tagged around the
+/// dismissal; a template with no dummy of its own dismisses every player.
+pub fn dismissal(has_dummy: bool) -> Vec<String> {
+    if has_dummy {
+        vec![
+            format!("tag @s add {ALONE_TAG}"),
+            format!("execute as @a[tag=!{ALONE_TAG}] run dummy @s leave"),
+            format!("tag @s remove {ALONE_TAG}"),
+        ]
+    } else {
+        vec!["execute as @a run dummy @s leave".to_string()]
+    }
 }
 
 /// Make every body-taking template solo, in place, and return the binding.
@@ -173,6 +245,17 @@ pub fn isolate(ns: &str, out: &mut BTreeMap<String, Vec<u8>>) -> SoloBinding {
             continue;
         };
         let mut lines: Vec<&str> = body.lines().collect();
+        // The directives are the comment lines above the first command; the
+        // dismissal goes before that command (or at the end of an empty body).
+        let first = lines
+            .iter()
+            .position(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .unwrap_or(lines.len());
+        let has_dummy = lines[..first].iter().any(|l| l.trim() == "# @dummy");
+        let dismiss = dismissal(has_dummy);
+        for (k, l) in dismiss.iter().enumerate() {
+            lines.insert(first + k, l);
+        }
         let at = usize::from(lines.first().is_some_and(|l| l.starts_with("#>")));
         let directive = format!("# @environment {ns}:solo/{name}");
         lines.insert(at, &directive);
@@ -302,7 +385,7 @@ mod tests {
         );
         assert_eq!(
             std::str::from_utf8(&out["packtest-datapack/data/n/test/drives.mcfunction"]).unwrap(),
-            "#> drives\n# @environment n:solo/drives\n# @dummy\nfunction n:complete\n"
+            "#> drives\n# @environment n:solo/drives\n# @dummy\ntag @s add dw_pt_alone\nexecute as @a[tag=!dw_pt_alone] run dummy @s leave\ntag @s remove dw_pt_alone\nfunction n:complete\n"
         );
         assert!(out.contains_key("packtest-datapack/data/n/test_environment/solo/drives.json"));
         assert_eq!(
@@ -310,5 +393,77 @@ mod tests {
             "#> stays\n# @dummy\nfunction n:quiet\n"
         );
         assert!(!out.contains_key("packtest-datapack/data/n/test_environment/solo/stays.json"));
+    }
+
+    #[test]
+    fn a_world_wide_kill_is_told_from_a_narrowed_one() {
+        assert!(kills_world_wide("kill @e[type=minecraft:item]"));
+        assert!(kills_world_wide("kill @e"));
+        assert!(kills_world_wide("kill @e[tag=!dw_npc]"));
+        assert!(kills_world_wide(
+            "execute if score #x dw.sys matches 1 run kill @e[type=minecraft:experience_orb]"
+        ));
+        assert!(!kills_world_wide("kill @e[tag=dw_wave_x]"));
+        assert!(!kills_world_wide(
+            "kill @e[type=minecraft:item,distance=..4]"
+        ));
+        assert!(!kills_world_wide("kill @e[type=minecraft:item,limit=1]"));
+        assert!(!kills_world_wide("kill @s"));
+        assert!(!kills_world_wide("# kill @e"));
+        assert!(!kills_world_wide("tp @e[type=minecraft:item] 0 0 0"));
+    }
+
+    /// A template whose drive kills a world-wide kind runs alone, and its
+    /// first commands dismiss every other body; a template with no dummy of
+    /// its own dismisses every player.
+    #[test]
+    fn a_template_reaching_a_world_kill_runs_alone_and_dismisses_the_rest() {
+        let mut out = tree(&[
+            (
+                "packtest-datapack/data/n/function/pt_camp_run_0.mcfunction",
+                "kill @e[tag=dw_wave_w]\nkill @e[type=minecraft:item]\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/campaign.mcfunction",
+                "#> campaign\n# @dummy\n# @timeout 100\n\nfunction n:setup\nfunction n:pt_camp_run_0\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/sweep.mcfunction",
+                "#> sweep\nkill @e[type=minecraft:item]\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/narrow.mcfunction",
+                "#> narrow\n# @dummy\nkill @e[tag=dw_wave_w]\n",
+            ),
+        ]);
+        let b = isolate("n", &mut out);
+        assert_eq!(
+            b.solo,
+            vec![
+                (
+                    "campaign".to_string(),
+                    "pt_camp_run_0: kill @e[type=minecraft:item]".to_string()
+                ),
+                (
+                    "sweep".to_string(),
+                    "sweep: kill @e[type=minecraft:item]".to_string()
+                ),
+            ]
+        );
+        assert_eq!(
+            std::str::from_utf8(&out["packtest-datapack/data/n/test/campaign.mcfunction"]).unwrap(),
+            "#> campaign\n# @environment n:solo/campaign\n# @dummy\n# @timeout 100\n\n\
+             tag @s add dw_pt_alone\nexecute as @a[tag=!dw_pt_alone] run dummy @s leave\n\
+             tag @s remove dw_pt_alone\nfunction n:setup\nfunction n:pt_camp_run_0\n"
+        );
+        assert_eq!(
+            std::str::from_utf8(&out["packtest-datapack/data/n/test/sweep.mcfunction"]).unwrap(),
+            "#> sweep\n# @environment n:solo/sweep\nexecute as @a run dummy @s leave\n\
+             kill @e[type=minecraft:item]\n"
+        );
+        assert_eq!(
+            std::str::from_utf8(&out["packtest-datapack/data/n/test/narrow.mcfunction"]).unwrap(),
+            "#> narrow\n# @dummy\nkill @e[tag=dw_wave_w]\n"
+        );
     }
 }
