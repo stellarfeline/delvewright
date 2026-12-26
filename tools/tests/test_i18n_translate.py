@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -192,6 +193,80 @@ def test_api_key_comes_from_the_named_env_var_only(tmp_path):
     assert cfg.api_key(env={"TEST_I18N_KEY": "  "}) is None
     assert cfg.api_key(env={"TEST_I18N_KEY": "secret-value"}) == "secret-value"
     assert "secret-value" not in json.dumps(cfg.__dict__)
+
+
+# -------------------------------------------------------------------- check --
+
+#: A name no document recommends: a probe of any fixed name cannot find it.
+OWN_NAME = "MY_OWN_PROVIDER_KEY"
+
+
+def engine_copy(root: Path) -> Path:
+    """A checkout holding just the tool and its library, so `--check` resolves
+    the config from `root` exactly as a run there would."""
+    for rel in ("tools/creator/i18n-translate.py", "tools/lib/local_config.py"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(TOOL.parents[2] / rel, root / rel)
+    return root / "tools" / "creator" / "i18n-translate.py"
+
+
+def run_check(tool: Path, **env: str):
+    return subprocess.run(
+        [sys.executable, str(tool), "--check"],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"], **env},
+    )
+
+
+@pytest.mark.parametrize("name", ["DELVEWRIGHT_I18N_API_KEY", OWN_NAME])
+@pytest.mark.parametrize("value", [None, "", "  ", "sk-secret-value"])
+def test_check_answers_from_the_variable_the_config_names(tmp_path, name, value):
+    tool = engine_copy(tmp_path)
+    write_config(tmp_path / t.LOCAL_CONFIG_FILE, CONFIG.replace("TEST_I18N_KEY", name))
+    # Every other plausible name is set, so only the named one can decide.
+    env = {
+        n: "other"
+        for n in ("DEEPSEEK_API_KEY", "DELVEWRIGHT_I18N_API_KEY", OWN_NAME)
+        if n != name
+    }
+    if value is not None:
+        env[name] = value
+    proc = run_check(tool, **env)
+    said = proc.stdout + proc.stderr
+    if value and value.strip():
+        assert proc.returncode == 0, said
+        assert said == f"configured: openai-compatible/test-model, key variable {name} set\n"
+        assert value not in said
+    else:
+        assert proc.returncode == 1, said
+        assert said.startswith("not configured:") and name in said
+
+
+def test_check_names_a_missing_section(tmp_path):
+    proc = run_check(engine_copy(tmp_path), DELVEWRIGHT_I18N_API_KEY="x")
+    assert proc.returncode == 1
+    assert "no [i18n] section" in proc.stdout
+
+
+def test_check_reports_a_malformed_section_as_an_error(tmp_path):
+    tool = engine_copy(tmp_path)
+    write_config(tmp_path / t.LOCAL_CONFIG_FILE, '[i18n]\nmodel = "m"\n')
+    proc = run_check(tool)
+    assert proc.returncode == 2
+    assert "base_url" in proc.stderr
+
+
+def test_check_reads_the_main_checkouts_config_from_a_worktree(tmp_path):
+    main, linked = tmp_path / "main", tmp_path / "linked"
+    main.mkdir()
+    git = ["git", "-C", str(main), "-c", "user.name=t", "-c", "user.email=t@t.test"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(linked)], check=True)
+    write_config(main / t.LOCAL_CONFIG_FILE, CONFIG)
+    proc = run_check(engine_copy(linked), TEST_I18N_KEY="x")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 # ---------------------------------------------------------------- inventory --

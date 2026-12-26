@@ -144,9 +144,9 @@ Once Init is finished, ask the user **one message** carrying only the items belo
 - **(a)** only when the prompt is too thin to pick a theme and a length: two or three questions about the delve — *what kind of place, what kind of story, roughly how long an evening*.
 - **(b)** *English only, or shall it also be playable in <the language the prompt is written in>?* Asked even when the prompt is silent about language: a prompt written in Chinese is neither a request for a Chinese delve nor a refusal of one. The answer is `world.json`'s `languages`.
 - **(c)** on the drawing path only (no approved `design/`, Init I7), and only when neither `GEMINI_API_KEY` nor `IDEOGRAM_API_KEY` is set: *The design will be shown to you as pictures. I can draw them with a paid image service you have an account with — Google Gemini or Ideogram — if you paste its key; otherwise you will review the design as text and plans.*
-- **(d)** only when (b) chose a language other than English and no translation key is set (`references/other-languages.md`): *<That language>'s text is written by a translation service; paste a DeepSeek key, or it is written here, which a native-reader trial found worse.*
+- **(d)** only when (b) chose a language other than English and the translation check of `references/other-languages.md` exits 1: *<That language>'s text is written by a translation service; paste a DeepSeek key, or it is written here, which a native-reader trial found worse.*
 
-A key pasted under (c) or (d) goes into `.out/env.sh` under its provider's name, and you say so in one line. An item declined is the user's choice, and the run proceeds on the other path.
+A key pasted under (c) goes into `.out/env.sh` under its provider's name, one pasted under (d) under the variable the translation check names, and you say so in one line. An item declined is the user's choice, and the run proceeds on the other path.
 
 ## The map is a site plan
 
