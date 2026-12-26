@@ -176,7 +176,7 @@ Pages: `compiler.md` (the trigger row, the stage-5 `waves[]` and `actors[]` rows
 15. **The harness's lines are the harness's** (§12.1). Every build the test helper proves is read: each line holding `[dw:` is told to `@a[tag=dw_harness]`, no line puts the tag on a player, and the completion, expiry, census, actor and muster tokens are each found. `harness/test/enrolment.test.ts` and `placement.test.ts`: the walking bot is enrolled before the placement wait, a late member by the walking bot's hand; a bot that does not hear the line fails by its name.
 16. **A `once` trigger's earlier marker passes its `when` step** (§12.2), and one that re-fires owes a fresh marker: `harness/test/performance.test.ts`, both; `critical-path.test.ts` refuses `once` on any other verb.
 17. **A talk beat is judged where its own gate is open** (§12.3): `dw0858_a_row_after_the_objectives_own_forbidden_flag_hides_nothing`, `dw0858_a_line_shown_only_after_the_forbidden_flag_is_refused`, `dw0858_a_row_before_the_objectives_own_required_flag_hides_nothing`.
-18. **A lane is walked at each body's size**: `a_lane_leg_is_walked_at_the_bodys_own_size`, a ravager stopped by the doorways the same beast at half its size marches through.
+18. **A lane is walked at each body's size**: `a_lane_leg_is_walked_at_the_bodys_own_size`, a vindicator three cells tall stopped by a ceiling the same body at its kind's size marches under.
 
 ## 11. Measurements this spec states
 

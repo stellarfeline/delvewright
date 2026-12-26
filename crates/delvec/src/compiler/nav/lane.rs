@@ -117,7 +117,7 @@ pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
                 }
                 return Err(fail(format!(
                     "lane wave `{}`: the leg `{prev_name}` ({prev:?}) → `{}` ({cell:?}) is not \
-                     walkable by {who} at its own size (spec-0016 §6). The squad marches this polyline on foot with native \
+                     walkable by {who} (spec-0016 §6). The squad marches this polyline on foot with native \
                      pathfinding; a leg the compiler cannot walk is a leg the mobs cannot walk. \
                      Note lane mobs cannot open fence gates — the proof runs on the same \
                      no-gate-use view wave seating uses.",

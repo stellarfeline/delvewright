@@ -1308,7 +1308,7 @@ test("the path names the harness's tag, and `once` is a `when` step's alone", ()
 
   const waiting = (verb: string, once: unknown) => {
     const raw = fixture(file);
-    const step = { action: "perform", of: { verb, id: "trigger/bell" }, given: [], steps: [], passes: [{ fired: "trigger/bell", once }], tries: 1 };
+    const step = { action: "perform", of: { verb, id: "trigger/bell" }, given: [], steps: [], passes: [{ fired: "trigger/bell", once }], tries: 1, pursuers: [] };
     (raw["steps"] as unknown[])[2] = step;
     return raw;
   };
