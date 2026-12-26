@@ -116,6 +116,8 @@ export class PartyRun {
   private enrolments = 0;
   private stand: Vec3Tuple | undefined;
   private standDeaths = 0;
+  /** The checkpoint in force at the last boundary the idler was read at. */
+  private standCp: number | undefined;
   private idlerReadings = 0;
   private awayLeftAt: Vec3Tuple | undefined;
   /** The party's crossing count when the away member left. */
@@ -337,12 +339,18 @@ export class PartyRun {
       this.o.log(`[party] ${IDLER} fell with the party and stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ") ?? "nowhere"}`);
     } else {
       this.idlerReadings += 1;
-      const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, at, this.crossing);
+      const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, at, this.crossing, false, this.standCp);
       if (f !== undefined) {
         this.failures.push(f);
         this.o.log(`[party] FAIL ${f}`);
+      } else if (inPlay(idler) && (idler.deaths ?? 0) > this.standDeaths) {
+        // It died and came back where it should: that is where it stands now,
+        // whatever checkpoint the party arms later.
+        this.stand = idler.pos;
+        this.standDeaths = idler.deaths ?? 0;
       }
     }
+    this.standCp = idler.cp;
     const s = this.o.schedule;
     if (index === s.dropAfter) {
       const leaving = (await this.read()).get(AWAY);
@@ -409,7 +417,7 @@ export class PartyRun {
       if (this.stand !== undefined) {
         const idler = await this.readUntil(IDLER, inPlay);
         this.idlerReadings += 1;
-        const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, "after the path", this.crossing, true);
+        const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, "after the path", this.crossing, true, this.standCp);
         if (f !== undefined) this.fail(f);
       }
       // Settled before the final grant reading: the last beat's grant reaches a
