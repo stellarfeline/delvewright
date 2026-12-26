@@ -1316,7 +1316,7 @@ pub fn branch_path_routes(
 ) -> Vec<LegRoute> {
     route_walked_legs(
         world,
-        &positions_of(start, steps, transports, shots, false),
+        &walked_positions_of(start, steps, transports, shots),
         region_events,
         ancestor,
     )

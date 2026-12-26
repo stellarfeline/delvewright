@@ -408,6 +408,50 @@ fn a_performed_wipe_stands_the_party_on_the_active_checkpoint() {
     assert!(!got.iter().any(|(c, _, _)| c == "DW0315"), "{got:#?}");
 }
 
+/// **A world's walk goes on from a landing**: where an objective's bundle puts
+/// the party down away from the next step, every world path's exported legs hold
+/// the walk from that landing, as the critical path's do, and the step names the
+/// stance it ends on.
+#[test]
+fn a_world_path_walks_on_from_a_landing() {
+    let carry = json!({"type": "teleport", "from": "party", "to": {"anchor": "anchor/latch"},
+        "happening": {"text": "the party is set down at the latch", "verb": "arrives"}});
+    let dir = forked("landing", |_| {}, beyond(vec![carry]));
+    let t = built(&dir);
+    let landing = cell(&t, &dir, "anchor/latch");
+    let worlds = read(&t, "validation/branch-plan.json")["branches"]
+        .as_array()
+        .unwrap()
+        .len();
+    let mut paths = vec![(
+        "critical-path.json".to_string(),
+        "validation/critical-path-waypoints.json".to_string(),
+    )];
+    paths.extend((0..worlds).map(|k| {
+        (
+            format!("validation/world-path-{k}.json"),
+            format!("validation/world-waypoints-{k}.json"),
+        )
+    }));
+    assert!(paths.len() > 1, "no world path");
+    for (path, legs) in &paths {
+        let steps = read(&t, path)["steps"].as_array().unwrap().clone();
+        let exit = steps
+            .iter()
+            .position(|s| id_of(s) == Some("obj/exit"))
+            .unwrap();
+        assert_eq!(steps[exit]["transport"], landing, "{path}: {steps:#?}");
+        assert_eq!(id_of(&steps[exit + 1]), Some("obj/beyond"), "{path}");
+        assert!(
+            steps[exit + 1]["steps"][0]["stand"].is_array(),
+            "{path}: the walk from the landing has no stance: {}",
+            steps[exit + 1]
+        );
+        let last = read(&t, legs)["legs"].as_array().unwrap().last().unwrap()["from"].clone();
+        assert_eq!(last, landing, "{legs}");
+    }
+}
+
 /// **Every wipe trigger has its witness** (acceptance 6): one `wipe_<trigger>`
 /// per trigger, with no bonfire and with a gate on either axis, asserting in
 /// order that the fallen party fires nothing, that the return fires it, leaves
