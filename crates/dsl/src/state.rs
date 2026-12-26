@@ -882,7 +882,7 @@ fn check_player_state_not_scheduled(
                 stage,
                 format!("{path}/by"),
                 "a `damage` effect declares `by: actor` in a bundle that runs with no acting \
-                 player (a polled trigger's effects, a trap's payload, a shortcut's `on_unlock`, \
+                 player (a polled or `wipe` trigger's effects, a trap's payload, a shortcut's `on_unlock`, \
                  an `on_arrive`, an `on_rest`, a cutscene's `then`, and every step of a timeline \
                  started there). There is no player to credit the blow to. Move the beat onto a \
                  site a player drives, or drop `by`"
@@ -896,7 +896,7 @@ fn check_player_state_not_scheduled(
                 path.to_string(),
                 format!(
                     "a `{}` effect declares `audience: actor` in a bundle that runs with no \
-                     acting player (a polled trigger's effects, a trap's payload and a shortcut's \
+                     acting player (a polled or `wipe` trigger's effects, a trap's payload and a shortcut's \
                      `on_unlock` run from the server command source; so do a `move-npc`/\
                      `move-actor` `on_arrive`, a `bonfire`'s `on_rest`, a cutscene's `then`, and every step of a \
                      timeline started there). There is no actor to address. Move the beat onto a \

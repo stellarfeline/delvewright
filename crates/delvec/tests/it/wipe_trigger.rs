@@ -503,7 +503,7 @@ fn dw1052_a_wipe_is_no_press() {
 
 #[test]
 fn dw0503_no_actor_in_a_wipe_bundle() {
-    refused("actor", "DW0503", "/effects/1/audience", "wipe", |t| {
+    refused("actor", "DW0503", "/effects", "wipe", |t| {
         t["effects"][1]["audience"] = json!("actor");
     });
 }

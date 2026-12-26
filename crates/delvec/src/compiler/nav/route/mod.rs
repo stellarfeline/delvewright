@@ -567,11 +567,22 @@ pub(in crate::compiler::nav) fn positions_of(
         if step.pos().is_some() {
             lapse_aboard = false;
         }
-        // A wipe leaves nobody aboard (spec-0153 §2): the party comes back on
-        // the step's landing.
-        if matches!(step, Step::Wipe { .. }) {
+        // A wipe leaves nobody aboard (spec-0153 §2). The party comes back on
+        // the step's landing, a carry like a ride's, and walks on from there
+        // whether or not the caller reads other landings.
+        if let Step::Wipe { seat, .. } = step {
             seated = false;
             lapse_aboard = false;
+            transport_pending = false;
+            out.push(VisitedPos {
+                pos: transports.get(i).copied().flatten().unwrap_or(*seat),
+                transport_before: true,
+                talk_to: false,
+                src_step: i,
+                by_link: false,
+                by_loop: true,
+            });
+            continue;
         }
         // An act done from the seat: the party is where the ride left it, and
         // the move into the act is the ride's — a carry like a landing.
