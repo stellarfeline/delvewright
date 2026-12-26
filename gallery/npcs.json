@@ -75,6 +75,7 @@
         "deferred": true,
         "id": "npc/marshal",
         "name": "The Marshal",
+        "name_plate": "shown",
         "offset": [
           1,
           0,
