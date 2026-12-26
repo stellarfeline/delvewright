@@ -670,7 +670,8 @@ export type PerformOf =
 export type Oracle =
   | { readonly complete: string }
   | { readonly expired: string; readonly within: number }
-  | { readonly fired: string }
+  /** `once` (a `when` step alone): the trigger fires once in a world, so a marker this run has already heard passes. */
+  | { readonly fired: string; readonly once?: true }
   | { readonly holds: readonly GateTerm[]; readonly within: number };
 
 /**
@@ -1721,7 +1722,8 @@ function parsePerformOf(v: unknown, pointer: string): PerformOf {
   return { verb: verb as PerformVerb, id: requireString(o, "id", pointer) };
 }
 
-function parseOracle(v: unknown, pointer: string): Oracle {
+/** `waits`: whether the step waits on a condition (the `when` verb). */
+function parseOracle(v: unknown, pointer: string, waits: boolean): Oracle {
   const o = requireObject(v, pointer);
   if ("complete" in o) {
     rejectUnknownKeys(o, ["complete"], pointer);
@@ -1732,8 +1734,14 @@ function parseOracle(v: unknown, pointer: string): Oracle {
     return { expired: requireId(o["expired"], "obj", `${pointer}/expired`), within: requireWithin(o, pointer) };
   }
   if ("fired" in o) {
-    rejectUnknownKeys(o, ["fired"], pointer);
-    return { fired: requireId(o["fired"], "trigger", `${pointer}/fired`) };
+    rejectUnknownKeys(o, ["fired", "once"], pointer);
+    const fired = requireId(o["fired"], "trigger", `${pointer}/fired`);
+    if (o["once"] === undefined) return { fired };
+    if (o["once"] !== true) fail(`${pointer}/once`, `must be true when present, got ${describe(o["once"])}`);
+    if (!waits) {
+      fail(`${pointer}/once`, "is a `when` step's alone — a step that makes a trigger fire passes on a fresh marker");
+    }
+    return { fired, once: true };
   }
   if ("holds" in o) {
     rejectUnknownKeys(o, ["holds", "within"], pointer);
@@ -1769,7 +1777,8 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
   });
   const rawPasses = obj["passes"];
   if (!Array.isArray(rawPasses)) fail(`${pointer}/passes`, `must be an array, got ${describe(rawPasses)}`);
-  const passes = rawPasses.map((o, k) => parseOracle(o, `${pointer}/passes/${k}`));
+  const waits = "verb" in of && of.verb === "when";
+  const passes = rawPasses.map((o, k) => parseOracle(o, `${pointer}/passes/${k}`, waits));
   const tries = obj["tries"];
   if (typeof tries !== "number" || !Number.isInteger(tries) || tries < 1) {
     fail(`${pointer}/tries`, `must be a positive integer, got ${describe(tries)}`);

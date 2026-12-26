@@ -165,7 +165,9 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
     }
     for (const o of step.passes) {
       if ("fired" in o) {
-        base.set(o.fired, host.owed.get(o.fired) ?? host.arrivals(o.fired));
+        // A once `when` trigger that fired earlier in this run never fires
+        // again: any marker of it this run heard is the one the step waits for.
+        base.set(o.fired, o.once ? 0 : (host.owed.get(o.fired) ?? host.arrivals(o.fired)));
         host.owed.delete(o.fired);
       }
     }

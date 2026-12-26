@@ -268,6 +268,14 @@ test("a fired oracle is owed the arrivals the play in front of it brought, and a
   assert.equal((await runPerform(host, when, 3)).verdict, "performed", "the ring the play brought is the when step's own");
   assert.equal(owed.size, 0, "and is owed once");
   assert.equal((await runPerform(host, when, 4)).finding?.class, "outcome", "a second when on the bell needs a fresh ring");
+  // A trigger that fires once in a world: the ring this run already heard is
+  // the one the step waits for. One the run never heard still fails it.
+  const once: PerformStep = { ...when, passes: [{ fired: "trigger/bell", once: true }] };
+  assert.equal((await runPerform(host, once, 4)).verdict, "performed", "a marker heard earlier in the run");
+  bells = 0;
+  const silent = await runPerform(host, once, 4);
+  assert.equal(silent.finding?.class, "outcome", "no marker heard at all");
+  assert.match(silent.finding!.says, /no marker of trigger\/bell arrived/);
   const lapse: PerformStep = { action: "perform", of: { verb: "expire", id: "obj/lapse" }, given: [], steps: [], passes: [{ expired: "obj/lapse", within: 40 }], tries: 1 };
   const red = await runPerform(host, lapse, 5);
   assert.equal(red.finding?.class, "outcome");

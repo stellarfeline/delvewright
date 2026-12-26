@@ -397,7 +397,7 @@ fn a_path_that_needs_an_act_performs_it_with_a_when_step() {
     // hello-world's one room, so a cell of its floor.
     assert_eq!(
         step["passes"],
-        serde_json::json!([{"fired": "trigger/w"}]),
+        serde_json::json!([{"fired": "trigger/w", "once": true}]),
         "{step}"
     );
     let stand = crate::common::stand_of(step).expect("walked into its place");

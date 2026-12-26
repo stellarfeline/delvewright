@@ -340,6 +340,25 @@ pub fn fired(trigger: &str) -> Value {
     json!({ "fired": trigger })
 }
 
+/// **The oracle a `when` trigger's firing is.** Its condition may come true
+/// anywhere on the path, so one that fires once in a world may have fired
+/// before the step that waits on it, and never fires again: `once` lets the
+/// marker the run has already heard pass the step. One that re-fires is owed a
+/// firing of its own.
+pub fn fired_when(trigger: &str, once: bool) -> Value {
+    let mut v = fired(trigger);
+    if once {
+        v["once"] = json!(true);
+    }
+    v
+}
+
+/// Whether the campaign's trigger `id` fires at most once in a world.
+fn fires_once(plan: &Plan, id: &str) -> bool {
+    let triggers = &plan.campaign.quests.content.triggers;
+    triggers.iter().any(|t| t.id.as_str() == id && t.once)
+}
+
 /// **The oracle an objective's lapse is.**
 pub fn expired(objective: &str, within: u32) -> Value {
     json!({ "expired": objective, "within": within })
@@ -1523,7 +1542,7 @@ pub fn restate(
             steps.extend(last);
             let pass = match of {
                 WhenOf::Objective(id) => complete(id),
-                WhenOf::Trigger(id) => fired(id),
+                WhenOf::Trigger(id) => fired_when(id, fires_once(ctx.plan, id)),
             };
             Perform::verb("when", of.id(), steps, vec![pass])
         }
