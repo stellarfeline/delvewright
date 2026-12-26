@@ -327,7 +327,7 @@ fn volumes(plan: &Plan, moves: &[MovePlan], actor_moves: &[ActorMovePlan]) -> Ve
             },
             dims: match s.body {
                 delvewright_dsl::BodyRef::Npc(n) => {
-                    entity_dims(&crate::compiler::nav::npc_body_entity(n))
+                    entity_dims(&crate::compiler::nav::npc_body_entity(n), None)
                 }
                 delvewright_dsl::BodyRef::Actor(a) => {
                     crate::compiler::nav::actor_body_dims(plan.campaign, a)
@@ -349,7 +349,7 @@ fn volumes(plan: &Plan, moves: &[MovePlan], actor_moves: &[ActorMovePlan]) -> Ve
         let Some((entity, path)) = npc_body(plan, &m.npc) else {
             continue;
         };
-        let dims = entity_dims(&entity);
+        let dims = entity_dims(&entity, None);
         for (t, wp) in m.waypoints.iter().enumerate() {
             out.push(Volume {
                 id: m.npc.clone(),
@@ -379,7 +379,7 @@ fn volumes(plan: &Plan, moves: &[MovePlan], actor_moves: &[ActorMovePlan]) -> Ve
             .iter()
             .find(|a| a.id.as_str() == m.actor)
             .map_or_else(
-                || entity_dims(&entity),
+                || entity_dims(&entity, None),
                 |a| crate::compiler::nav::actor_body_dims(plan.campaign, a),
             );
         for (t, wp) in m.waypoints.iter().enumerate() {
@@ -616,7 +616,7 @@ mod tests {
         Volume {
             id: "actor/polyphemus-walker".to_string(),
             entity: "minecraft:warden".to_string(),
-            dims: entity_dims("minecraft:warden"),
+            dims: entity_dims("minecraft:warden", None),
             pos: cell_feet(cell),
             path: "/content/actors/0".to_string(),
             stage: "quests",
@@ -720,7 +720,7 @@ mod tests {
         let world = World::from_solid_cells(solid);
         let mut v = giant_at([3, 69, 3]);
         v.entity = "minecraft:mannequin".to_string();
-        v.dims = entity_dims(&v.entity);
+        v.dims = entity_dims(&v.entity, None);
         let (w, h) = v.dims;
         assert!(verdict(&world, &v, w, h).is_none());
     }
@@ -779,7 +779,7 @@ mod tests {
         let world = World::from_solid_cells(solid);
         let mut v = giant_at([3, 69, 3]);
         v.entity = "minecraft:mannequin".to_string();
-        v.dims = entity_dims(&v.entity);
+        v.dims = entity_dims(&v.entity, None);
         let (w, h) = v.dims;
         assert_eq!(w, 0.6);
         assert!(verdict(&world, &v, w, h).is_none());

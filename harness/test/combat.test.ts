@@ -121,6 +121,8 @@ const PLAN = {
             dropped_facts: [],
             reads_attack_damage: false,
             reads_follow_range: false,
+            reads_scale: false,
+            reads_knockback_resistance: false,
           },
         ],
         profiles: [
@@ -134,6 +136,8 @@ const PLAN = {
             attack_damage: null,
             movement_speed: null,
             follow_range: null,
+            scale: null,
+            knockback_resistance: null,
             armor_at_least: 0,
             armor_toughness_at_least: 0,
           },

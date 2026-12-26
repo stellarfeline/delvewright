@@ -172,7 +172,7 @@ pub(super) fn npc_summon_rows(
     // lands on the box vanilla names the striker for. A body up to `1.0 × 2.0`
     // wears the box it always wore.
     let (w, h) = dsl_npc.map_or_else(
-        || crate::compiler::bodies::answer_box_dims(base),
+        || crate::compiler::bodies::answer_box_dims(base, None),
         crate::compiler::bodies::npc_hitbox_dims,
     );
     out.push(format!(

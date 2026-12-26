@@ -36,6 +36,7 @@ mod blockout;
 mod body_answers;
 mod body_classes_engine;
 mod body_moves;
+mod body_size;
 mod body_use;
 mod bothways;
 mod boundary_assembled;

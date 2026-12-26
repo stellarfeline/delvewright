@@ -427,7 +427,7 @@ pub fn free_body_reach(
                 everywhere = true;
                 continue;
             }
-            let fp = crate::compiler::nav::entity_footprint(&mob.entity);
+            let fp = crate::compiler::nav::mob_footprint(mob);
             reach.extend(closure(roots, |c| opened.mob_moves(c, &fp)));
         }
         out.push((
@@ -447,7 +447,7 @@ pub fn free_body_reach(
             .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS));
         let reach = match root {
             Some(r) if bound(&a.entity) => {
-                let fp = crate::compiler::nav::entity_footprint(&a.entity);
+                let fp = crate::compiler::nav::entity_footprint(&a.entity, a.attributes.as_ref());
                 FreeReach::Cells(closure([r], |c| opened.mob_moves(c, &fp)))
             }
             _ => FreeReach::Everywhere,
@@ -514,7 +514,7 @@ fn made_reach(plan: &Plan, opened: &World, m: &delvewright_dsl::MadeBody) -> Fre
     ) {
         return FreeReach::Everywhere;
     }
-    let fp = crate::compiler::nav::entity_footprint(&m.entity);
+    let fp = crate::compiler::nav::entity_footprint(&m.entity, None);
     FreeReach::Cells(closure(roots, |c| opened.mob_moves(c, &fp)))
 }
 
@@ -852,7 +852,7 @@ pub fn check(
                 .collect();
             seat += mob.count.max() as usize;
             if !roots.is_empty() {
-                mob_roots.push((roots, crate::compiler::nav::entity_footprint(&mob.entity)));
+                mob_roots.push((roots, crate::compiler::nav::mob_footprint(mob)));
             }
         }
     }

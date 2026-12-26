@@ -388,6 +388,24 @@ fn body_entity(plan: &Plan, subject: &CameraSubject) -> Option<String> {
     }
 }
 
+/// The attribute overrides a body subject declares: an actor's.
+fn body_attributes<'a>(
+    plan: &'a Plan,
+    subject: &CameraSubject,
+) -> Option<&'a delvewright_dsl::MobAttributes> {
+    let CameraSubject::Actor(s) = subject else {
+        return None;
+    };
+    plan.campaign
+        .quests
+        .content
+        .actors
+        .iter()
+        .find(|a| a.id == s.actor)?
+        .attributes
+        .as_ref()
+}
+
 /// A subject resolved over one shot window: per tick (`len == ticks + 1`, or
 /// one entry for a fixed subject), its reference point, its sight box and —
 /// for a body — the position its entity stands at.
@@ -970,6 +988,15 @@ fn judge_subject(
         rec.entity = Some(entity.clone());
         rec.body_at = Some(Track::at(&track.body, 0));
         if let Some(body) = entity_body(&entity) {
+            // Drawn at the size it declares: the client culls by the box's own
+            // extents, and `nav::entity_dims` is what says them.
+            let (width, height) =
+                crate::compiler::nav::entity_dims(&entity, body_attributes(plan, subject));
+            let body = EntityBody {
+                width,
+                height,
+                ..body
+            };
             rec.tracking_range = Some(body.tracking_blocks().min(served));
             let drawn_by_type = !matches!(subject, CameraSubject::Assembly(_));
             if drawn_by_type {

@@ -64,7 +64,7 @@ use delvewright_dsl::{
 };
 use serde_json::{Value, json};
 
-use crate::compiler::nav::{World, entity_dims};
+use crate::compiler::nav::World;
 use crate::compiler::plan::{self, Plan, Step};
 use crate::compiler::registry::{DamageTypeRegistry, ItemCombatRegistry};
 use delvewright_dsl::{DwCode, ExitTier};
@@ -836,8 +836,7 @@ pub fn hostile_actors(c: &Campaign) -> Vec<&Actor> {
 /// `check_critical_path` already owns that question. What this catches is the
 /// thing no other proof does: a body with no fighting cell beside it at all,
 /// walled in on every side.
-fn has_fighting_cell(world: &World, cell: [i32; 3], entity: &str) -> bool {
-    let (width, height) = entity_dims(entity);
+fn has_fighting_cell(world: &World, cell: [i32; 3], (width, height): (f64, f64)) -> bool {
     // How many cells the body's footprint spans on each horizontal axis, and how
     // many its height spans vertically — both rounded up, so a wide body's
     // shoulders are included.
@@ -859,9 +858,9 @@ fn has_fighting_cell(world: &World, cell: [i32; 3], entity: &str) -> bool {
     false
 }
 
-/// One seated hostile: the wave that owns it, the entity, and the exact cell the
-/// datapack will summon it on.
-type SeatedHostile = (String, String, [i32; 3]);
+/// One seated hostile: the wave that owns it, the entity, its body's size and the
+/// exact cell the datapack will summon it on.
+type SeatedHostile = (String, String, (f64, f64), [i32; 3]);
 
 /// Pair each mandatory wave's mobs with the standable cells `plan_wave_spawns`
 /// seated them on, in declaration order (each stack takes `count` seats).
@@ -878,8 +877,13 @@ fn seated_hostiles(
         let Some(cells) = placements.get(wave.id.as_str()) else {
             continue;
         };
-        for (entity, cell) in crate::compiler::plan::wave_seats(wave, cells) {
-            out.push((wave.id.as_str().to_string(), entity.to_string(), cell));
+        for (mob, cell) in crate::compiler::plan::wave_seats(wave, cells) {
+            out.push((
+                wave.id.as_str().to_string(),
+                mob.entity.clone(),
+                crate::compiler::nav::mob_body_dims(mob),
+                cell,
+            ));
         }
     }
     out
@@ -915,8 +919,8 @@ fn undamageable_hostiles(waves: &[Wave], mandatory: &BTreeSet<String>) -> Vec<St
 fn unreachable_hostiles(world: &World, seated: &[SeatedHostile]) -> Vec<String> {
     seated
         .iter()
-        .filter(|(_, entity, cell)| !has_fighting_cell(world, *cell, entity))
-        .map(|(wave, entity, cell)| {
+        .filter(|(_, _, dims, cell)| !has_fighting_cell(world, *cell, *dims))
+        .map(|(wave, entity, _, cell)| {
             format!(
                 "  {entity} of {wave} is seated at [{}, {}, {}] with no standable cell \
                  anywhere around it",
@@ -2008,6 +2012,7 @@ mod tests {
         let seated = vec![(
             "wave/pit".to_string(),
             "minecraft:zombie".to_string(),
+            crate::compiler::nav::entity_dims("minecraft:zombie", None),
             [0, 0, 0],
         )];
         let found = unreachable_hostiles(&world, &seated);

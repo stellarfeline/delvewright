@@ -289,7 +289,7 @@ mod mob_reach_tests {
     }
 
     fn zombie() -> Footprint {
-        entity_footprint("minecraft:zombie")
+        entity_footprint("minecraft:zombie", None)
     }
 
     /// The jump arc is the one movement a mob does not have: across a one-column

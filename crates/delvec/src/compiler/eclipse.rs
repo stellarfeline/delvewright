@@ -444,7 +444,7 @@ fn bodies(plan: &Plan) -> Vec<Body> {
         out.push(Body {
             kind: "npc",
             id: n.id.as_str().to_string(),
-            dims: entity_dims(&entity),
+            dims: entity_dims(&entity, None),
             entity,
             anchor: delvewright_dsl::BodyRef::Npc(n).mark().display(),
             pos,
@@ -1094,7 +1094,7 @@ mod tests {
     /// same-anchor check (`DW0350`) can never see.
     #[test]
     fn a_ravager_eclipses_the_neighbouring_cell() {
-        let (w, h) = entity_dims("minecraft:ravager");
+        let (w, h) = entity_dims("minecraft:ravager", None);
         let b = body_box([10, 64, 10], w, h);
         assert!(matches!(
             verdict(b, affordance_box([11, 64, 10])),

@@ -71,7 +71,7 @@ pub fn answer_box_tag(actor: &str) -> String {
 }
 
 /// **The enclosing rule**: the `(width, height)` of the interaction box a body
-/// of shipping kind `entity` wears — its standing hitbox
+/// of shipping kind `entity` and declared `attributes` wears — its standing hitbox
 /// ([`crate::compiler::nav::entity_dims`]) grown by
 /// [`crate::compiler::clickbox::CLICK_MARGIN`] past every face a ray meets
 /// first (both sides, and the top), never smaller than the `1.0 × 2.0` box every
@@ -84,8 +84,11 @@ pub fn answer_box_tag(actor: &str) -> String {
 /// this rule for every body up to that size, so a villager's or a zombie's box
 /// is the box it always was. Computed in hundredths so the emitted figure is
 /// exactly what the rule reads (ADR-0006).
-pub fn answer_box_dims(entity: &str) -> (f64, f64) {
-    let (w, h) = crate::compiler::nav::entity_dims(entity);
+pub fn answer_box_dims(
+    entity: &str,
+    attributes: Option<&delvewright_dsl::MobAttributes>,
+) -> (f64, f64) {
+    let (w, h) = crate::compiler::nav::entity_dims(entity, attributes);
     let m = crate::compiler::clickbox::CLICK_MARGIN_CENTI;
     let centi = |v: f64| (v * 100.0).round() as i64;
     let width = (centi(w) + 2 * m).max(centi(crate::compiler::emit::NPC_HITBOX_WIDTH));
@@ -100,7 +103,7 @@ pub fn answer_box_dims(entity: &str) -> (f64, f64) {
 /// [`crate::compiler::approach::within_interaction_reach`]) ask here, so the
 /// box judged is the box that ships.
 pub fn npc_hitbox_dims(n: &delvewright_dsl::Npc) -> (f64, f64) {
-    answer_box_dims(&crate::compiler::nav::npc_body_entity(n))
+    answer_box_dims(&crate::compiler::nav::npc_body_entity(n), None)
 }
 
 /// A box dimension as the summon NBT spells it: one decimal where one is
@@ -558,11 +561,16 @@ pub fn stations(plan: &Plan, body: BodyRef<'_>) -> Vec<([i32; 3], String)> {
     out
 }
 
-/// The standing box of a body of shipping kind `entity` on `cell`: its hitbox
+/// The standing box of a body of shipping kind `entity`, at the size its
+/// `attributes` declare, on `cell`: its hitbox
 /// centred on the cell's centre, rising from the cell floor — as `eclipse.rs`
 /// sizes a body.
-pub fn body_box(entity: &str, cell: [i32; 3]) -> crate::compiler::nav::BodyBox {
-    let (w, h) = crate::compiler::nav::entity_dims(entity);
+pub fn body_box(
+    entity: &str,
+    attributes: Option<&delvewright_dsl::MobAttributes>,
+    cell: [i32; 3],
+) -> crate::compiler::nav::BodyBox {
+    let (w, h) = crate::compiler::nav::entity_dims(entity, attributes);
     let [x, y, z] = cell.map(f64::from);
     crate::compiler::nav::BodyBox {
         lo: [x + 0.5 - w / 2.0, y, z + 0.5 - w / 2.0],
@@ -642,7 +650,7 @@ pub fn check(
                         world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan))
                     });
                     reading.reach = stations(plan, body).into_iter().find_map(|(cell, why)| {
-                        reach_cells(world, &body_box(kind, cell), walk)
+                        reach_cells(world, &body_box(kind, body.attributes(), cell), walk)
                             .first()
                             .map(|s| (why, cell, *s))
                     });

@@ -646,7 +646,7 @@ pub fn enchantment_component(item: &str) -> &'static str {
 
 /// Attribute overrides for a wave mob (DSL v0.4). Each field maps to a 1.21.11
 /// `minecraft:` attribute component; an unset field keeps the vanilla base value.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MobAttributes {
     /// `minecraft:max_health` base value.
@@ -661,6 +661,102 @@ pub struct MobAttributes {
     /// `minecraft:follow_range` base value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_range: Option<f64>,
+    /// `minecraft:scale` base value, 0.0625–16 (spec-0153 §3): how many times
+    /// the kind's own size the body is. Every proof that asks where the body
+    /// fits reads it. A `resize` is a move, kept until the next one; a body
+    /// whose size is its own declares it here.
+    #[schemars(range(min = 0.0625, max = 16.0))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// `minecraft:knockback_resistance` base value, 0–1 (spec-0153 §3): the
+    /// share of a blow's push the body does not take. The staged body of a
+    /// `vulnerable` actor holds the engine's own 1 whatever is declared here;
+    /// the declared value is its unleashed twin's.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knockback_resistance: Option<f64>,
+}
+
+/// One declared [`MobAttributes`] block and where it is written.
+#[derive(Clone, Debug)]
+pub struct AttributeSite<'a> {
+    /// The JSON pointer of the `attributes` object in stage 5.
+    pub path: String,
+    /// The block.
+    pub attributes: &'a MobAttributes,
+}
+
+/// **Every `attributes` block the campaign declares**: each wave's mobs and
+/// their mounts, then the actors, then the vehicles, each in declaration
+/// order. The one enumeration of the type's holders.
+pub fn attribute_sites(c: &Campaign) -> Vec<AttributeSite<'_>> {
+    fn push<'a>(
+        out: &mut Vec<AttributeSite<'a>>,
+        body: String,
+        attributes: &'a Option<MobAttributes>,
+    ) {
+        if let Some(attributes) = attributes {
+            out.push(AttributeSite {
+                path: format!("{body}/attributes"),
+                attributes,
+            });
+        }
+    }
+    let q = &c.quests.content;
+    let mut out = Vec::new();
+    for (wi, w) in q.waves.iter().enumerate() {
+        for (mi, m) in w.mobs.iter().enumerate() {
+            let body = format!("/content/waves/{wi}/mobs/{mi}");
+            push(&mut out, body.clone(), &m.attributes);
+            if let Some(mount) = &m.mount {
+                push(&mut out, format!("{body}/mount"), &mount.attributes);
+            }
+        }
+    }
+    for (i, a) in q.actors.iter().enumerate() {
+        push(&mut out, format!("/content/actors/{i}"), &a.attributes);
+    }
+    for (i, v) in q.vehicles.iter().enumerate() {
+        push(&mut out, format!("/content/vehicles/{i}"), &v.attributes);
+    }
+    out
+}
+
+/// The least `knockback_resistance` the pinned game keeps.
+pub const MIN_KNOCKBACK_RESISTANCE: f64 = 0.0;
+/// The greatest `knockback_resistance` the pinned game keeps.
+pub const MAX_KNOCKBACK_RESISTANCE: f64 = 1.0;
+
+/// `DW0100` for a declared `scale` or `knockback_resistance` outside the range
+/// the pinned game keeps, at every holder of the type ([`attribute_sites`]).
+pub(crate) fn attribute_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    for site in attribute_sites(c) {
+        let a = site.attributes;
+        for (field, value, lo, hi) in [
+            ("scale", a.scale, crate::MIN_SCALE, crate::MAX_SCALE),
+            (
+                "knockback_resistance",
+                a.knockback_resistance,
+                MIN_KNOCKBACK_RESISTANCE,
+                MAX_KNOCKBACK_RESISTANCE,
+            ),
+        ] {
+            let Some(v) = value else { continue };
+            if (lo..=hi).contains(&v) {
+                continue;
+            }
+            d.push(Diagnostic::new(
+                codes::SCHEMA,
+                "quests",
+                format!("{}/{field}", site.path),
+                format!(
+                    "`attributes` `{field}` is {v}. The pinned game keeps `minecraft:{field}` \
+                     between {lo} and {hi} and clamps anything else to the nearer end, so the \
+                     body would not be the one written. Write a value in that range"
+                ),
+            ));
+        }
+    }
 }
 
 /// One permanent status effect on a wave mob (DSL v0.4), emitted as an ambient,

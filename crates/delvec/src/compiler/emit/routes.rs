@@ -1378,16 +1378,23 @@ fn w_door_leaves(r: &Reads, s: &mut Sink) -> Verdict {
             body: "the party sets it before it moves".to_string(),
         })
         .collect();
-    walked.extend(scripted.iter().map(|l| crate::compiler::nav::WalkedLeg {
-        label: format!("`{}` `{}` → `{}`", l.verb, l.id, l.to_anchor),
-        cells: l.cells,
-        fp: if l.verb == "move-actor" {
-            crate::compiler::nav::entity_footprint(&l.entity)
-        } else {
-            crate::compiler::nav::Footprint::player()
-        },
-        may_use: false,
-        body: format!("a `{}` body opens no door or trapdoor", l.entity),
+    walked.extend(scripted.iter().map(|l| {
+        crate::compiler::nav::WalkedLeg {
+            label: format!("`{}` `{}` → `{}`", l.verb, l.id, l.to_anchor),
+            cells: l.cells,
+            fp: plan
+                .campaign
+                .quests
+                .content
+                .actors
+                .iter()
+                .find(|a| l.verb == "move-actor" && a.id.as_str() == l.id)
+                .map_or_else(crate::compiler::nav::Footprint::player, |a| {
+                    crate::compiler::nav::actor_footprint(plan.campaign, a)
+                }),
+            may_use: false,
+            body: format!("a `{}` body opens no door or trapdoor", l.entity),
+        }
     }));
     let (leaves, refusals) = crate::compiler::nav::check_leaves(world, &walked);
     s.line(leaves.line());

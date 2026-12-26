@@ -54,7 +54,7 @@ use delvewright_dsl::metrics::PLAYER_EYE_HEIGHT;
 use delvewright_dsl::{DwCode, ExitTier, Objective};
 
 use crate::compiler::failure::Failure;
-use crate::compiler::nav::{Footprint, World, entity_footprint};
+use crate::compiler::nav::{Footprint, World, mob_footprint};
 use crate::compiler::plan::Plan;
 
 delvewright_dsl::dw_code! {
@@ -313,7 +313,7 @@ pub fn check(
             b.stacks += 1;
             b.seats += roots.len();
             let radius = crate::compiler::nav::follow::mob_reach(w, mob).0;
-            let fp = entity_footprint(&mob.entity);
+            let fp = mob_footprint(mob);
             if let Some(s) = strand(mobs, &party, &roots, &fp, radius, &mut b) {
                 b.stranded.push(Stranding {
                     wave: w.id.as_str().to_string(),
@@ -440,7 +440,7 @@ mod tests {
         let w = shelf();
         let party = party_on_shelf(&w);
         let mut b = StrandBinding::default();
-        let fp = entity_footprint("minecraft:zombie");
+        let fp = crate::compiler::nav::entity_footprint("minecraft:zombie", None);
         let s = strand(&w, &party, &[[1, 9, 1]], &fp, 16.0, &mut b).expect("stranded");
         assert!(s.1 > 0);
         assert_eq!(s.0.first(), Some(&[1, 9, 1]));
@@ -466,7 +466,7 @@ mod tests {
         let w = shelf();
         let party = w.body_region(&[[1, 9, 1], [10, 1, 1]]);
         let mut b = StrandBinding::default();
-        let fp = entity_footprint("minecraft:zombie");
+        let fp = crate::compiler::nav::entity_footprint("minecraft:zombie", None);
         assert!(strand(&w, &party, &[[1, 9, 1]], &fp, 16.0, &mut b).is_none());
     }
 

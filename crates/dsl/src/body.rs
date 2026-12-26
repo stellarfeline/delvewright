@@ -371,6 +371,15 @@ impl<'a> BodyRef<'a> {
         }
     }
 
+    /// The body's declared attribute overrides, its size among them. An NPC
+    /// declares none.
+    pub fn attributes(self) -> Option<&'a crate::MobAttributes> {
+        match self {
+            BodyRef::Npc(_) => None,
+            BodyRef::Actor(a) => a.attributes.as_ref(),
+        }
+    }
+
     /// **The mark this body is placed on** — the anchor and offset the engine
     /// summons it at, for every class alike (spec-0066).
     ///

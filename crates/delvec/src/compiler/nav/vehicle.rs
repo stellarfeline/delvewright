@@ -58,6 +58,8 @@ pub struct VehiclePlan {
     pub index: usize,
     /// The entity.
     pub entity: String,
+    /// The attribute overrides its body wears, its size among them.
+    pub attributes: Option<delvewright_dsl::MobAttributes>,
     /// The kind.
     pub kind: VehicleKind,
     /// The medium.
@@ -125,7 +127,7 @@ impl VehiclePlan {
 
     /// The vehicle's body footprint.
     pub fn footprint(&self) -> Footprint {
-        entity_footprint(&self.entity)
+        entity_footprint(&self.entity, self.attributes.as_ref())
     }
 
     /// **The cells its body stands in at its mark**: the mark's own column,
@@ -169,7 +171,7 @@ impl VehiclePlan {
         };
         Some([
             f64::from(m[0]) + 0.5,
-            rest + player_eye_over(&self.entity),
+            rest + player_eye_over((&self.entity, self.attributes.as_ref())),
             f64::from(m[2]) + 0.5,
         ])
     }
@@ -181,7 +183,7 @@ impl VehiclePlan {
     /// [`boat_rest_y`]), a mount on the floor the model gives the cell, a
     /// cart on its rail cell's floor.
     pub fn body_box(&self, world: &World, m: [i32; 3]) -> crate::compiler::nav::BodyBox {
-        let (w, h) = crate::compiler::nav::entity_dims(&self.entity);
+        let (w, h) = crate::compiler::nav::entity_dims(&self.entity, self.attributes.as_ref());
         let rest = match self.kind {
             VehicleKind::Boat => boat_rest_y(m[1]),
             VehicleKind::Mount => world.feet_y(m),
@@ -213,7 +215,7 @@ impl VehiclePlan {
                     / delvewright_dsl::metrics::FULL_16 as f64
             }
         };
-        rest + player_eye_over(&self.entity)
+        rest + player_eye_over((&self.entity, self.attributes.as_ref()))
     }
 
     /// **The clear cells over its floor a rider of this vehicle needs at `m`**:
@@ -310,6 +312,7 @@ pub fn vehicle_plans(
                 threshold: crate::compiler::emit::party_threshold(v.count, body),
                 count: v.count,
                 entity: delvewright_dsl::namespaced_entity(&v.entity),
+                attributes: v.body_attributes().copied(),
                 kind: s.kind,
                 medium: s.medium,
                 // spec-0135 §13: an actor seated on it takes one seat.
@@ -581,7 +584,7 @@ impl World {
     /// body's eye reaches the vehicle's hitbox at its seat within the
     /// interaction reach, nearest the seat first.
     pub fn boarding_cells(&self, v: &VehiclePlan) -> Vec<[i32; 3]> {
-        let (w, h) = crate::compiler::nav::entity_dims(&v.entity);
+        let (w, h) = crate::compiler::nav::entity_dims(&v.entity, v.attributes.as_ref());
         let r = 4;
         let mut out = Vec::new();
         for dy in -r..=r {
@@ -1343,6 +1346,7 @@ mod tests {
             threshold: None,
             count: delvewright_dsl::MobCount::Fixed(1),
             entity: "minecraft:oak_boat".into(),
+            attributes: None,
             kind: VehicleKind::Boat,
             medium: VehicleMedium::Water,
             seats: 2,
@@ -1575,23 +1579,29 @@ mod tests {
         use crate::compiler::nav::{ridden_dims, rider_feet_over};
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
         assert!(near(
-            rider_feet_over("minecraft:player", "minecraft:pig"),
+            rider_feet_over(("minecraft:player", None), ("minecraft:pig", None)),
             0.268_75
         ));
         assert!(near(
-            rider_feet_over("minecraft:player", "minecraft:oak_boat"),
+            rider_feet_over(("minecraft:player", None), ("minecraft:oak_boat", None)),
             -0.4125
         ));
         assert!(near(
-            rider_feet_over("minecraft:zombie", "minecraft:zombie_horse"),
+            rider_feet_over(("minecraft:zombie", None), ("minecraft:zombie_horse", None)),
             0.618_75
         ));
-        let (w, h) = ridden_dims("minecraft:mannequin", Some("minecraft:pig"));
+        let (w, h) = ridden_dims(("minecraft:mannequin", None), Some(("minecraft:pig", None)));
         assert!(near(w, 0.9) && near(h, 2.068_75), "{w} x {h}");
-        let (w, h) = ridden_dims("minecraft:zombie", Some("minecraft:zombie_horse"));
+        let (w, h) = ridden_dims(
+            ("minecraft:zombie", None),
+            Some(("minecraft:zombie_horse", None)),
+        );
         assert!(near(w, 1.396_484_4) && near(h, 2.568_75), "{w} x {h}");
         // A rider wholly under its carrier's top leaves the carrier's box.
-        let (_, h) = ridden_dims("minecraft:silverfish", Some("minecraft:camel"));
+        let (_, h) = ridden_dims(
+            ("minecraft:silverfish", None),
+            Some(("minecraft:camel", None)),
+        );
         assert!(near(h, 2.375), "{h}");
     }
 

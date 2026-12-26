@@ -1200,7 +1200,7 @@ pub enum ChosenBy {
 /// [`crate::compiler::nav::npc_body_entity`], so a skinned NPC is measured as the mannequin
 /// it ships as rather than as the `base_entity` it declares.
 fn npc_body(n: &delvewright_dsl::Npc) -> delvewright_dsl::metrics::Body {
-    let (w, h) = crate::compiler::nav::entity_dims(&crate::compiler::nav::npc_body_entity(n));
+    let (w, h) = crate::compiler::nav::entity_dims(&crate::compiler::nav::npc_body_entity(n), None);
     delvewright_dsl::metrics::Body::new(w, h)
 }
 
@@ -1314,10 +1314,10 @@ pub fn posted_places(
         let Some(cells) = wave_seats.get(w.id.as_str()) else {
             continue;
         };
-        for (entity, cell) in crate::compiler::plan::wave_seats(w, cells) {
-            let (bw, bh) = crate::compiler::nav::entity_dims(entity);
+        for (mob, cell) in crate::compiler::plan::wave_seats(w, cells) {
+            let (bw, bh) = crate::compiler::nav::mob_body_dims(mob);
             out.push(PostedPlace {
-                label: format!("wave `{}`'s seat for `{entity}`", w.id),
+                label: format!("wave `{}`'s seat for `{}`", w.id, mob.entity),
                 cell,
                 body: delvewright_dsl::metrics::Body::new(bw, bh),
                 chosen_by: ChosenBy::WaveSeating,
@@ -1755,7 +1755,7 @@ pub fn wave_reach(
             b.stacks += 1;
             b.seats += roots.len();
             let radius = crate::compiler::nav::follow::mob_reach(w, mob).0;
-            let fp = crate::compiler::nav::entity_footprint(&mob.entity);
+            let fp = crate::compiler::nav::mob_footprint(mob);
             let built = shut.reach_into_volumes(&roots, &fp, true, Some(radius), &vols);
             b.reached += built.reached.len();
             let opened = opened_owned

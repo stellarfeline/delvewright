@@ -164,10 +164,7 @@ pub fn plan_actor_moves(plan: &Plan, world: &World) -> Result<Vec<ActorMovePlan>
             ),
         })?;
         // spec-0135 §13: a rider is walked as the mount and the rider stacked.
-        let fp = {
-            let (w, h) = actor_body_dims(plan.campaign, a);
-            Footprint::for_dims(w, h)
-        };
+        let fp = actor_footprint(plan.campaign, a);
         // The destination is a mark (spec-0066): the snap starts from its cell.
         let to_mark = to.display();
         let dest = actor_anchor_pos(plan, to.anchor.as_str())
