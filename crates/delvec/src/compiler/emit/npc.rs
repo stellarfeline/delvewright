@@ -84,6 +84,9 @@ pub fn npc_variant_nbt(base: &str, variant: Option<&delvewright_dsl::BodyVariant
     out
 }
 
+/// The field that takes a mannequin's own label off it.
+const HIDDEN_LABEL_NBT: &str = "hide_description:1b";
+
 /// The ledger rows of [`npc_summon_commands`]: the body and its hitbox
 /// (spec-0112 §4), fired at setup; the caller states another firing when the
 /// rows are a `spawn-npc`'s.
@@ -123,6 +126,7 @@ pub(super) fn npc_summon_rows(
         };
     let p = ent_xyz(pos);
     let mut out = Vec::new();
+    let hidden = dsl_npc.is_some_and(delvewright_dsl::Npc::hides_its_name);
     if let Some(skin) = dsl_npc.and_then(|n| n.skin.as_ref()) {
         // DSL v0.4 mannequin NPC (spec-0008 §6 / spec-0009). The label is
         // emitted as `description`, a **text-component SNBT compound**
@@ -135,19 +139,31 @@ pub(super) fn npc_summon_rows(
         // it serializes its pose as `DYING` (a gametest save-teardown warning),
         // wrong data for a standing NPC. Valid 1.21.11 mannequin poses: standing,
         // crouching, swimming, fall_flying, sleeping (spec-0009 template).
+        // A plate the NPC hides is `hide_description`: a mannequin given no
+        // `description` wears the game's own label (`npc-moves.md` §8).
+        let label = if hidden {
+            HIDDEN_LABEL_NBT.to_string()
+        } else {
+            format!("description:{}", snbt_text_component(name))
+        };
         out.push(format!(
-            "summon minecraft:mannequin {} {} {} {{profile:{{texture:\"delvewright:npc/{}\",model:\"{}\"}}{},immovable:1b,pose:\"standing\",Invulnerable:1b,Silent:1b,Rotation:[{yaw}f,0f],description:{},Tags:[\"dw_npc\",\"{}\"{watch_tag}]}}",
+            "summon minecraft:mannequin {} {} {} {{profile:{{texture:\"delvewright:npc/{}\",model:\"{}\"}}{},immovable:1b,pose:\"standing\",Invulnerable:1b,Silent:1b,Rotation:[{yaw}f,0f],{label},Tags:[\"dw_npc\",\"{}\"{watch_tag}]}}",
             p[0], p[1], p[2], skin.texture_id, skin.model.token(),
-            mannequin_hidden_layers_nbt(skin), snbt_text_component(name), npc.tag
+            mannequin_hidden_layers_nbt(skin), npc.tag
         ));
     } else {
         // CustomName is a 1.21.11 text component, emitted as a plain SNBT string
         // (renders correctly, incl. death messages).
-        let cname_field = snbt_component(name);
         let pose = mannequin_pose_nbt(base);
+        let plate = match (hidden, pose.is_empty()) {
+            (false, _) => format!(",CustomName:{},CustomNameVisible:1b", snbt_component(name)),
+            // A mannequin with no skin draws the game's own label.
+            (true, false) => format!(",{HIDDEN_LABEL_NBT}"),
+            (true, true) => String::new(),
+        };
         out.push(format!(
-            "summon {base} {} {} {} {{NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b{pose},Rotation:[{yaw}f,0f],Tags:[\"dw_npc\",\"{}\"{watch_tag}],CustomName:{},CustomNameVisible:1b{}}}",
-            p[0], p[1], p[2], npc.tag, cname_field,
+            "summon {base} {} {} {} {{NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b{pose},Rotation:[{yaw}f,0f],Tags:[\"dw_npc\",\"{}\"{watch_tag}]{plate}{}}}",
+            p[0], p[1], p[2], npc.tag,
             npc_variant_nbt(base, dsl_npc.and_then(|n| n.variant.as_ref()))
         ));
     }

@@ -298,3 +298,89 @@ fn deferred_build_is_deterministic() {
     let b = build(&c, &prefabs);
     assert_eq!(a, b, "two builds of the same deferred campaign must match");
 }
+
+/// The keeper with `plate` as its `name_plate`, skinned or not, summoned at
+/// load and by `spawn-npc`.
+fn with_plate(
+    plate: Option<delvewright_dsl::NamePlate>,
+    skinned: bool,
+    deferred: bool,
+) -> BuildOutput {
+    let mut c = parse_hw(deferred);
+    let n = &mut c.npcs.content.npcs[0];
+    n.name_plate = plate;
+    if skinned {
+        n.skin = Some(delvewright_dsl::NpcSkin {
+            texture_id: "keeper".to_string(),
+            model: delvewright_dsl::SkinModel::Wide,
+            hidden_layers: Vec::new(),
+        });
+    }
+    delvewright_dsl::tag_translatables(&mut c);
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    build(&c, &prefabs)
+}
+
+/// spec-0153 §4: a hidden plate takes the name off the body's own summon, at
+/// load and by `spawn-npc`, and off nothing else: every other line and file
+/// of the pack, the dialog's title and its translation key among them, is the
+/// one a shown plate ships. Absent is `shown`.
+#[test]
+fn a_hidden_name_plate_summons_no_name() {
+    use delvewright_dsl::NamePlate::{Hidden, Shown};
+    for skinned in [false, true] {
+        for deferred in [false, true] {
+            let case = format!("skinned {skinned}, deferred {deferred}");
+            let absent = with_plate(None, skinned, deferred);
+            assert!(
+                absent == with_plate(Some(Shown), skinned, deferred),
+                "{case}: absent is `shown`"
+            );
+            let hidden = with_plate(Some(Hidden), skinned, deferred);
+            assert!(
+                absent.keys().eq(hidden.keys()),
+                "{case}: the pack holds the same files"
+            );
+            let mut bodies = 0;
+            for (path, bytes) in absent.iter().filter(|(p, _)| p.starts_with("datapack/")) {
+                let (a, h) = (
+                    String::from_utf8_lossy(bytes).to_string(),
+                    String::from_utf8_lossy(&hidden[path]).to_string(),
+                );
+                assert_eq!(a.lines().count(), h.lines().count(), "{case}: {path}");
+                for (a, h) in a.lines().zip(h.lines()) {
+                    if !(a.contains("summon ") && a.contains("Tags:[\"dw_npc\",\"dw_npc_keeper\""))
+                    {
+                        assert_eq!(a, h, "{case}: {path}");
+                        continue;
+                    }
+                    bodies += 1;
+                    assert!(
+                        !h.contains("CustomName") && !h.contains("description:{"),
+                        "{case}: {path}: {h}"
+                    );
+                    if skinned {
+                        // A mannequin given no description wears the game's own
+                        // label, so the hidden plate says so.
+                        assert!(a.contains(",description:{"), "{case}: {a}");
+                        assert!(h.contains(",hide_description:1b,"), "{case}: {h}");
+                    } else {
+                        let at = a.find(",CustomName:").expect("a shown plate is written");
+                        let mark = ",CustomNameVisible:1b";
+                        let end = a.find(mark).expect("and drawn") + mark.len();
+                        assert_eq!(format!("{}{}", &a[..at], &a[end..]), h, "{case}: {path}");
+                    }
+                }
+            }
+            // `trigger/entrance` spawns it; a body that is not deferred is
+            // summoned at load as well.
+            assert_eq!(bodies, if deferred { 1 } else { 2 }, "{case}");
+            // What the name is owed for is still there.
+            let title = hidden
+                .iter()
+                .filter(|(p, _)| p.contains("/dialog/") || p.contains("/lang/"))
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("keeper.name"));
+            assert!(title, "{case}: the name's key is still shipped");
+        }
+    }
+}
