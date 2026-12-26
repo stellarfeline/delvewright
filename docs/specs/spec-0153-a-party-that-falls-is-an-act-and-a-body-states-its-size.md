@@ -3,7 +3,7 @@
 - **Status**: Proposed
 - **Ground**: written against `feature/replay-endings` at `723dac56c` (`delvec 1.19.2`, `dsl 0.94.0`, `critical-path.json` format 23), read for: `TriggerOn`, `needs_anchor`, `attributes_its_actor`, the anchor rule (`DW0194`), `press_answer_checks` (`DW0427`) and the inert-field rule (`DW1052`) in `crates/dsl/src/trigger.rs`; the party-wipe detector `party_wipe_tick`, `cp_respawn_fire`, `cp_reset_<i>` and `party_reseat` in `crates/delvec/src/compiler/emit/checkpoint.rs`, and `WIPE`, `WIPED`, `wipes` in `emit/respawn.rs`; the death drive of `emit/packtest/checkpoint.rs`; the story worlds, acts, losses and debts of `compiler::flow` (`docs/reference/delvec/compiler/flow.md`), the ending reading of `compiler::ending` (`ending.md`) and the branch plan (`branch.md`); `Perform::verb("trigger", …)` in `compiler/plan/path/perform.rs` and `mock.rs`; `harness/src/critical-path.ts`, `sequencer.ts` (`assertEndgameNotReached`), `death.ts`; `MobAttributes` in `crates/dsl/src/wave.rs` and its one renderer `emit::equipment::attribute_entries`; `Footprint`, `entity_dims` and `entity_footprint` in `compiler/nav/world/body.rs` with their callers (`nav/counted.rs`, `nav/actor.rs`, `nav/furniture.rs`, `nav/vehicle.rs`, `nav/lethal.rs`, `lethal.rs`, `sculk.rs`, `strand.rs`, `emit/routes.rs`); `BodyPose` and `DW1101` in `crates/dsl/src/moves.rs` and `Verb::Resize` in `emit/moves.rs`; the NPC summon in `emit/npc.rs` (`CustomNameVisible:1b`); `docs/reference/authored-content.md` (what a campaign's own content may make and write), `multiplayer-semantics.md`, `npc-moves.md`.
 - **What it is for**: a night a party can lose and take again. A story that ends badly when everyone falls, sends the party back to its last fire and lets it try for another ending needs the fall itself to be something the story can answer and the machine can perform. The same story has one body far larger than a person that a blade must not push about, an animal the party talks to that nothing may point at, and that animal sitting. None of the four belongs to that story: each is a mechanism any campaign configures.
-- **Numbers**: spec `0153`. It needs **one `dsl_version` step** (the schema gains units), **one `critical-path.json` format step** (a `wipe` step, §2.5) and **no new DW code**: every refusal below lands on a rule the tree already has (§6). No number is chosen here.
+- **Numbers**: spec `0153`. `dsl_version` `0.95.0` (the schema gains units), `critical-path.json` format `24` (the `wipe` step, §2.5, the `once` of a `when` step's oracle and the path's `harness_tag`, §12) and **no new DW code**: every refusal below lands on a rule the tree already has (§6).
 - **Non-goals**: an ending that is not the end of the run (§7 says why none is needed); a body that walks to a place the story names; a dialog the story opens by itself; any campaign's story.
 
 ## 1. Four parts, two of them independent
@@ -81,7 +81,9 @@ Both ride every body the type rides, by `attribute_entries`: a wave's spawn and 
 
 **One function answers how large a body is.** `entity_dims` and `entity_footprint` take the body's declared `scale` (1 where none is declared) and multiply the kind's width and height by it before the footprint is cut; every caller that holds a wave mob, an actor or a mount passes that body's attributes, and a caller that holds only a kind passes none. No caller multiplies for itself.
 
-What follows with no new rule: a wave's spawn cells and an aggro-edge ring are standable at the scaled footprint (`DW0312`, `DW0387`); a census box is reached at it (`DW1089`); an actor's `move-actor` route is walked at it; a lethal volume, a trap and an answer box meet the scaled hitbox. A body declared too large for where it is seated is refused where a body too large by kind is refused today.
+**Each body of a wave is seated where the whole of it stands.** A stack larger than a walker — by its kind, its mount or its `scale` — takes the first cells that hold every column and cell it fills, and takes them before the smaller stacks choose, so a wave whose bodies differ in size seats them in another order than its document lists them. A wave of walkers is seated as it was.
+
+What follows with no new rule: a wave's spawn cells and an aggro-edge ring are standable at the scaled footprint (`DW0312`, `DW0387`); a census box is reached at it (`DW1089`); an actor's `move-actor` route is walked at it; a wave's `lane` is walked at it, every distinct body of the squad over every leg (`DW0386`), where one route at a player's footprint stood for them all; a lethal volume, a trap and an answer box meet the scaled hitbox. A body declared too large for where it is seated is refused where a body too large by kind is refused today.
 
 `resize` stays what spec-0136 made it: a move, kept until the next, unjudged. A body whose size is its own carries `scale`; a body that grows on a beat is resized.
 
@@ -121,7 +123,7 @@ No code is added. Reused, each with the new shape named in its message:
 | `DW0311` | the step after a performed wipe cannot be reached from the seat the party comes back on |
 | `DW1030` | unchanged in what it asks; a `wipe` trigger is now a writer a world can perform |
 | `DW0100` | `scale` or `knockback_resistance` outside its bound; an unknown `name_plate` value |
-| `DW0312`, `DW0387`, `DW1089` | a scaled body that does not fit its spawn cells, its ring or its census box |
+| `DW0312`, `DW0387`, `DW1089`, `DW0386` | a scaled body that does not fit its spawn cells, its ring, its census box or a leg of its lane |
 | `DW1101` | `sitting` on a body that cannot sit; a mannequin pose on a body that is none |
 
 ## 7. What it leaves out, by name
@@ -137,7 +139,9 @@ No code is added. Reused, each with the new shape named in its message:
 
 ## 8. The gallery, the harness and the pages **[authored, under spec-0039]**
 
-The gallery binds every unit the schema gains, each moving an emitted byte when its declaration is perturbed: a `wipe` trigger beside the gallery's bonfire, whose bundle writes a datum a gallery ending reads, so the gallery's `endings.json` lists a world that performs it; `scale` and `knockback_resistance` on one mob of `wave/muster`; `name_plate: "hidden"` on `npc/groom`; a `pose: sitting` on `npc/groom` in a bundle the gallery's path fires. Probes, each refused with its code: a `wipe` trigger with `audience: presser` (`DW0427`), one with a `prop` (`DW1052`), a `scale` of 20 (`DW0100`), a wave mob scaled past its spawn cell (`DW0312`), `sitting` on a villager (`DW1101`).
+The gallery binds every unit the schema gains, each moving an emitted byte when its declaration is perturbed: a `wipe` trigger beside the gallery's bonfire, whose bundle writes a datum a gallery ending reads and tells the party, so the gallery's `endings.json` lists a world that performs it; `scale` and `knockback_resistance` on one mob of `wave/muster`; `name_plate: "hidden"` on `npc/groom`; a `pose: sitting` on `npc/groom` in a bundle the gallery's path fires. Probes, each refused with its code: a `wipe` trigger with `audience: presser` (`DW0427`), one with a `prop` (`DW1052`), a `scale` of 20 (`DW0100`), a wave mob scaled past its spawn cell (`DW0312`), `sitting` on a villager (`DW1101`).
+
+The gallery's second play scoops a body no objective needs, so a story world may perform it before or after the objective beside it.
 
 The gallery's PackTest suite carries `wipe_<trigger>`; the gallery bot walks the wipe witness's path and performs the `wipe` step; the gallery party run performs it with every member down.
 
@@ -169,7 +173,29 @@ Pages: `compiler.md` (the trigger row, the stage-5 `waves[]` and `actors[]` rows
 12. **The seat.** `body_moves.rs::a_body_that_can_sit_takes_the_pose`: the merge line for `sitting` and for `standing` on a cat; `dw1101_a_body_that_cannot_sit` (a villager, a mannequin) and `dw1101_a_mannequin_pose_on_an_animal`; the table's kinds equal the dumper's output for the pinned jar. `docs/reference/npc-moves.md` states the server run.
 13. **The gallery.** `check-gallery-coverage.py` reports 0 in neither state with the units of §8 bound; every probe of §8 is refused with its code; the gallery analyzes and builds.
 14. **Codes and pages.** `check-dw-codes.py`, `check-diagnostic-messages.py`, `check-capability-ownership.py`, `check-effect-roots.py`, `check-party-semantics.py`, `check-skill-page.py` and `version_sites.py verify` are green.
+15. **The harness's lines are the harness's** (§12.1). Every build the test helper proves is read: each line holding `[dw:` is told to `@a[tag=dw_harness]`, no line puts the tag on a player, and the completion, expiry, census, actor and muster tokens are each found. `harness/test/enrolment.test.ts` and `placement.test.ts`: the walking bot is enrolled before the placement wait, a late member by the walking bot's hand; a bot that does not hear the line fails by its name.
+16. **A `once` trigger's earlier marker passes its `when` step** (§12.2), and one that re-fires owes a fresh marker: `harness/test/performance.test.ts`, both; `critical-path.test.ts` refuses `once` on any other verb.
+17. **A talk beat is judged where its own gate is open** (§12.3): `dw0858_a_row_after_the_objectives_own_forbidden_flag_hides_nothing`, `dw0858_a_line_shown_only_after_the_forbidden_flag_is_refused`, `dw0858_a_row_before_the_objectives_own_required_flag_hides_nothing`.
+18. **A lane is walked at each body's size**: `a_lane_leg_is_walked_at_the_bodys_own_size`, a ravager stopped by the doorways the same beast at half its size marches through.
 
 ## 11. Measurements this spec states
 
 Written into the commit bodies that land the implementation: each server run of §9's first row with its instrument and the pinned jar's hash; the gallery's coverage line before and after; the ticks between the last respawn and the trigger's marker, read on the server.
+
+## 12. Three faults the parts met, closed with them **[authored]**
+
+A path that walks through a fall performs acts in an order no path performed them in before, and a story that turns on hidden deeds must not print them. Each fault below stood between the parts above and a walk of them.
+
+### 12.1 The harness's lines reach only the harness
+
+Every line the bot reads from chat — completion and expiry markers, a wave's and an actor's census, the muster — was told to every player, so a player's chat printed each objective as it completed, hidden ones included. One function, `plan::tell_harness`, now writes them all, to the players who wear one tag. The path names the tag (`harness_tag`), and nothing the datapack emits sets it: a play with no harness prints none.
+
+The harness enrols each bot as it joins: the walking bot on its spawn, before it waits for the world to be placed, so no marker is spoken before it can hear one; every other member by the walking bot's hand, at every join. A bot is enrolled once its own client has heard a line spoken to the tag, and one that does not hear it fails the run by its name. Lines written for players stay told to every player, and no judge reads one.
+
+### 12.2 A trigger that fires once is heard once
+
+A `when` trigger's condition may come true anywhere on a path. Where it fires once in a world and came true before the step that waits on it, no second marker ever comes. The path states `once` on that step's `fired` oracle, and a marker the run has already heard passes it. **This asserts less**: the step no longer shows that the firing came after it began, only that the trigger fired in this run. A trigger that re-fires, and every trigger a step presses, still owes a marker of its own.
+
+### 12.3 An objective's own gate is part of its being pending
+
+`DW0858` judges a talk beat in every settled state in which it is pending, and read a `cast` row as hiding the body even where the objective's own `forbids_flags` had already closed it. The objective's gate is now read with its quest's: a flag it forbids is unset in every state judged, and a state that never sets a flag it requires is left out, counted.
