@@ -1,6 +1,6 @@
 {
   "campaign_id": "hello-world",
-  "format_version": 23,
+  "format_version": 24,
   "non_combatants": {
     "ambiguous": [],
     "examined": 1,

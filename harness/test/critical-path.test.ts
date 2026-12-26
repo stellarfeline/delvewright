@@ -219,7 +219,7 @@ test("rejects an unknown action with the closed enum in the message", () => {
     (err: unknown) =>
       err instanceof CriticalPathParseError &&
       err.pointer === "/steps/1/action" &&
-      /select-class, talk-to, choose, kill, collect, rest, witness-strike, loop, mock, perform, assert-complete/.test(err.message),
+      /select-class, talk-to, choose, kill, collect, rest, witness-strike, loop, mock, wipe, perform, assert-complete/.test(err.message),
   );
 });
 
@@ -1161,10 +1161,10 @@ test("format 13: a kill step carries the triggers its fight's bodies may fire wh
   }
 });
 
-test("format 23: the constant moved, and a format-22 artifact is refused", () => {
-  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 23);
+test("format 24: the constant moved, and a format-23 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 24);
   const raw = validRaw();
-  raw["format_version"] = 22;
+  raw["format_version"] = 23;
   assert.throws(
     () => parseCriticalPath(raw),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",
@@ -1234,28 +1234,28 @@ test("a reach that runs a course carries how long its race may still run", () =>
 // --- format 23 (spec-0150 §3): the perform step ----------------------------------
 
 const FIXTURES = [
-  "critical-path-format-23-built.json",
-  "world-path-1-format-23-built.json",
-  "critical-path-format-23-play.json",
+  "critical-path-format-24-built.json",
+  "world-path-1-format-24-built.json",
+  "critical-path-format-24-play.json",
 ];
 
 function fixture(name: string): Record<string, unknown> {
   return JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")) as Record<string, unknown>;
 }
 
-test("every committed format-23 path a delvec build wrote is parsed whole", () => {
+test("every committed format-24 path a delvec build wrote is parsed whole", () => {
   let performs = 0;
   for (const f of FIXTURES) {
     const path = parseStrict(fixture(f));
     performs += path.steps.filter((s) => s.action === "perform").length;
-    assert.equal(path.formatVersion, 23, f);
+    assert.equal(path.formatVersion, 24, f);
   }
-  process.stdout.write(`format-23 paths parsed: ${FIXTURES.length}, ${performs} perform step(s)\n`);
+  process.stdout.write(`format-24 paths parsed: ${FIXTURES.length}, ${performs} perform step(s)\n`);
   assert.ok(performs > 0);
 });
 
 test("a play's perform step parses its premise, what it is for, its given and its holds", () => {
-  const path = parseStrict(fixture("critical-path-format-23-play.json"));
+  const path = parseStrict(fixture("critical-path-format-24-play.json"));
   const play = path.steps[2]!;
   if (play.action !== "perform" || !("play" in play.of)) throw new Error("not a play's perform step");
   assert.equal(play.of.play, "play/run-the-laps");
@@ -1275,16 +1275,16 @@ test("no second way: a format-22 path, a `play` step, a `grant` key and an unkno
     );
     refusals.push(what);
   };
-  const old = fixture("critical-path-format-23-play.json");
+  const old = fixture("critical-path-format-24-play.json");
   old["format_version"] = 22;
   refuse("a format-22 path", old, /^\/format_version$/);
-  const play = fixture("critical-path-format-23-play.json");
+  const play = fixture("critical-path-format-24-play.json");
   (play["steps"] as Record<string, unknown>[])[2] = { ...(play["steps"] as Record<string, unknown>[])[2], action: "play" };
   refuse("a `play` step", play, /^\/steps\/2\/action$/);
-  const grant = fixture("critical-path-format-23-play.json");
+  const grant = fixture("critical-path-format-24-play.json");
   (grant["steps"] as Record<string, unknown>[])[2]!["grant"] = { function: "x:y", before: [], after: [] };
   refuse("a `grant` key", grant, /^\/steps\/2\/grant$/);
-  const blow = fixture("critical-path-format-23-play.json");
+  const blow = fixture("critical-path-format-24-play.json");
   ((blow["steps"] as Record<string, unknown>[])[2]!["steps"] as Record<string, unknown>[])[3]!["do"] = "strike-block";
   refuse("an input the bot does not know", blow, /^\/steps\/2\/steps\/3\/do$/);
   process.stdout.write(`refused: ${refusals.length} — ${refusals.join("; ")}\n`);
@@ -1310,7 +1310,7 @@ test("a perform step's keys are refused by name: a verb's `given`, a `sets` row,
 });
 
 test("only a shot is made twice: `tries` over 1 needs a `look` and a held `use-item` last", () => {
-  const built = parseStrict(fixture("critical-path-format-23-built.json"));
+  const built = parseStrict(fixture("critical-path-format-24-built.json"));
   const shot = built.steps.find((s) => s.action === "perform" && s.tries > 1);
   assert.ok(shot !== undefined, "the fixture carries a shot");
   const verb = { ...performRaw("when", "obj/hit", [8, 65, 24]), tries: 20 };

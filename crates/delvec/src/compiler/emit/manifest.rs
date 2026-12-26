@@ -685,6 +685,11 @@ pub(super) fn critical_path_json(
                         "after": after.iter().map(term).collect::<Vec<_>>(),
                     })
                 }
+                // Format 24 (spec-0153 §2): the party falls and comes back on
+                // `seat`.
+                Step::Wipe { trigger_id, seat } => json!({
+                    "action": "wipe", "trigger": trigger_id, "seat": seat
+                }),
                 // spec-0133 §8: a lapse — walk to `stand`, do nothing, pass on
                 // the expiry marker. `stand` is a cell of the proven route.
                 Step::Expire { objective_id, wait_ticks, pos, aboard, .. } => {
@@ -795,7 +800,10 @@ pub(super) fn critical_path_json(
             // gap 8: mark a step whose completion teleports the player to another
             // area with the absolute destination, so the harness waits for the
             // position discontinuity before starting the next step.
-            if let (Some(pos), Some(obj)) = (transport, step.as_object_mut()) {
+            // A `wipe` whose landing is its own seat carries nobody on: `seat`
+            // says where the party stands.
+            let seated = matches!(s, Step::Wipe { seat, .. } if *transport == Some(*seat));
+            if let (Some(pos), Some(obj), false) = (transport, step.as_object_mut(), seated) {
                 obj.insert("transport".to_string(), json!(pos));
             }
             // A reach the previous step's landing puts the party inside completes

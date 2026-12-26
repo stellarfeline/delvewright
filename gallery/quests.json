@@ -7517,6 +7517,22 @@
         "requires_flags": [
           "flag/cistern-landed"
         ]
+      },
+      {
+        "effects": [
+          {
+            "state": "state/hearth-struck",
+            "type": "set-state",
+            "value": 0
+          }
+        ],
+        "id": "trigger/the-party-falls",
+        "on": {
+          "on": "wipe"
+        },
+        "requires_flags": [
+          "flag/muster-cleared"
+        ]
       }
     ],
     "vehicles": [

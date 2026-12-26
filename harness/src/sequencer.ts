@@ -16,6 +16,7 @@ import type {
   SelectClassStep,
   Step,
   TalkToStep,
+  WipeStep,
   WitnessStrikeStep,
 } from "./critical-path.ts";
 import { landingCarrier, pursuersOf, censusOf, stepObjective } from "./critical-path.ts";
@@ -56,6 +57,11 @@ export interface StepExecutor {
    * fakes keep compiling; a path carrying a `mock` step against an executor
    * without it is a hard failure, never a silent skip. */
   mock?(step: MockStep): Promise<void>;
+  /** Take the whole party down and back (spec-0153 §2), passing on the `wipe`
+   * trigger's marker. Proves no objective. Optional so existing fakes keep
+   * compiling; a path carrying a `wipe` step against an executor without it is a
+   * hard failure, never a silent skip. */
+  wipe?(step: WipeStep): Promise<void>;
   /**
    * Perform a `perform` step (spec-0150 §4): a play's step or a verb's, made as
    * the inputs a player's client sends, passed on its oracles. `next` is the
@@ -286,6 +292,14 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
         );
       }
       return executor.mock(step);
+    case "wipe":
+      if (!executor.wipe) {
+        throw new Error(
+          `critical path performs ${step.trigger} by the party's fall but this executor cannot take ` +
+            `the party down — the world would walk on without the fall that makes it this world`,
+        );
+      }
+      return executor.wipe(step);
     case "perform":
       return executor.performStep(step, next);
     case "assert-complete":

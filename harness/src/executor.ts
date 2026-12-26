@@ -59,6 +59,8 @@ import { methods as cutsceneMethods } from "./executor/cutscene.ts";
 import { methods as transportMethods } from "./executor/transport.ts";
 import { methods as loopMethods } from "./executor/loop.ts";
 import { methods as mockMethods } from "./executor/mock.ts";
+import { methods as wipeMethods } from "./executor/wipe.ts";
+import { RespawnLatch, type WipeBody } from "./wipe.ts";
 import { methods as censusMethods } from "./executor/census.ts";
 import { DRIVE_HELD_BUDGET_MS, type Seat } from "./executor/aboard.ts";
 import { methods as performStepMethods, type Aboard } from "./executor/perform-step.ts";
@@ -135,6 +137,11 @@ export class MineflayerExecutor implements StepExecutor {
    * boundaries). Absent on a run walked alone.
    */
   boundaryHook: ((index: number) => Promise<void>) | undefined;
+  /** The members present, as a `wipe` step takes them down beside the walker
+   * (spec-0153 §2). Absent on a run walked alone. */
+  partyBodies: ((trigger: string) => readonly WipeBody[]) | undefined;
+  /** Holds the bot's respawn while a `wipe` step has the party down. */
+  readonly respawnLatch = new RespawnLatch();
   /**
    * How many players this run puts in the world: 1 walked alone, the walker
    * and its members in a party run. A wave's seating that states a larger
@@ -760,6 +767,7 @@ type Methods = typeof connectionMethods &
   typeof transportMethods &
   typeof loopMethods &
   typeof mockMethods &
+  typeof wipeMethods &
   typeof censusMethods &
   typeof performStepMethods &
   typeof sustainMethods &
@@ -785,4 +793,4 @@ type Methods = typeof connectionMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

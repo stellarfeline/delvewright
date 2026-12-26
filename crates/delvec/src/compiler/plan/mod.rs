@@ -1408,6 +1408,7 @@ impl<'a> Plan<'a> {
             PathLinks {
                 links: &links,
                 takes: &link_takes,
+                wipes: None,
             },
             short,
         )?;

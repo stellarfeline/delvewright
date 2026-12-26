@@ -273,7 +273,9 @@ fn trigger_root_step(
         ),
         // spec-0145 §5.3: a condition turning true has no firing cell of its
         // own; a `when` the path performs is rooted at its step above.
-        delvewright_dsl::TriggerOn::When { .. } => return None,
+        // Nor has the party's fall: a `wipe` the path performs is rooted at its
+        // step above.
+        delvewright_dsl::TriggerOn::When { .. } | delvewright_dsl::TriggerOn::Wipe => return None,
     };
     let r = radius.ceil() as i32;
     let r2 = radius * radius;

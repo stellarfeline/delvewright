@@ -14,6 +14,8 @@ import type { BracketedReply } from "./command-reply.ts";
 import type { Seat } from "./death-loop.ts";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
+import { DEATH_SCREEN_HOLD_MS } from "./executor/death.ts";
+import { RespawnLatch, pressRespawn, watchBody, type WatchedBot, type WipeBody } from "./wipe.ts";
 import {
   AWAY,
   IDLER,
@@ -94,6 +96,8 @@ interface Member {
   bot: Bot | undefined;
   readonly heard: Heard[];
   readonly presence: { from: number; to?: number }[];
+  /** Holds its respawn while a `wipe` step has the party down. */
+  readonly latch: RespawnLatch;
 }
 
 export class PartyRun {
@@ -121,7 +125,7 @@ export class PartyRun {
 
   constructor(options: PartyRunOptions) {
     this.o = options;
-    for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [] });
+    for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [], latch: new RespawnLatch() });
     options.walker.on("messagestr", (line: string) => this.hear(this.walkerHeard, line));
   }
 
@@ -145,8 +149,12 @@ export class PartyRun {
       username: name,
       version: this.o.connection.version,
       auth: this.o.connection.auth,
-      // A member's death is the server's to seat; a friend clicks Respawn.
-      respawn: true,
+      // A member's death is the server's to seat; a friend clicks Respawn, one
+      // beat after the screen shows it, as the walker does.
+      respawn: false,
+    });
+    bot.on("death", () => {
+      setTimeout(() => m.latch.when(() => pressRespawn(bot as never)), DEATH_SCREEN_HOLD_MS).unref();
     });
     bot.on("messagestr", (line: string) => this.hear(m.heard, line));
     // A member's socket error after its join is logged, never left to an
@@ -183,6 +191,15 @@ export class PartyRun {
     if (open && open.to === undefined) open.to = Date.now();
     m.bot = undefined;
     this.o.log(`[party] ${name} left`);
+  }
+
+  /** Every member present, for a `wipe` step to take down beside the walker. */
+  bodies(trigger: string): readonly WipeBody[] {
+    return [...this.members.values()].flatMap((m) =>
+      m.bot === undefined
+        ? []
+        : [watchBody(m.name, m.bot as unknown as WatchedBot, this.o.campaignId, trigger, m.latch)],
+    );
   }
 
   /** Ask the server about every member. */
@@ -288,6 +305,12 @@ export class PartyRun {
       }
       this.stand = idler.pos;
       this.standDeaths = idler.deaths ?? 0;
+    } else if (this.o.steps[index]?.action === "wipe") {
+      // The idler fell with the party, and the step held it to the seat: from
+      // here on it stands where the fall left it.
+      this.stand = idler.pos;
+      this.standDeaths = idler.deaths ?? 0;
+      this.o.log(`[party] ${IDLER} fell with the party and stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ") ?? "nowhere"}`);
     } else {
       this.idlerReadings += 1;
       const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, at, this.crossing);

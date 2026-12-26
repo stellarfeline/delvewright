@@ -169,6 +169,7 @@ fn the_trigger_union_gains_strike_assembly() {
             "strike-npc",
             "strike-assembly",
             "when",
+            "wipe",
             "shot",
             "use-item",
             "strike-actor",

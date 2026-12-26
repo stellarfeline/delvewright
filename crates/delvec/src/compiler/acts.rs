@@ -117,9 +117,12 @@ pub struct ActWalks {
 
 /// Whether a trigger is an act (spec-0104 §1): a `use`, `strike`,
 /// `strike-npc` or `strike-assembly` is a thing the party presses; an
-/// `approach` or `step` is a place on the route.
+/// `approach` or `step` is a place on the route, and a `wipe` the party's fall.
 pub fn trigger_is_act(t: &EnvTrigger) -> bool {
-    !matches!(t.on, TriggerOn::Approach { .. } | TriggerOn::Step)
+    !matches!(
+        t.on,
+        TriggerOn::Approach { .. } | TriggerOn::Step | TriggerOn::Wipe
+    )
 }
 
 /// The acts of one path's steps, `transport` aligned 1:1 with them, departing
@@ -159,7 +162,16 @@ pub fn acts_of_from(
     let mut acts = Vec::new();
     let mut passes = Vec::new();
     for (i, step) in steps.iter().enumerate() {
-        let Some(pos) = step.pos() else { continue };
+        let Some(pos) = step.pos() else {
+            // A fallen party's next act is judged from where it comes back
+            // (spec-0153 §2).
+            if let (Step::Wipe { trigger_id, .. }, Some(dest)) =
+                (step, transport.get(i).copied().flatten())
+            {
+                from = Some((dest, format!("where `{trigger_id}` leaves the party")));
+            }
+            continue;
+        };
         let act = if let Some(oid) = step.objective() {
             objectives.get(oid).map(|(qi, oi, o)| Act {
                 step: i,
