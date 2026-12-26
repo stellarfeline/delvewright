@@ -397,18 +397,25 @@ function parseVibrations(
     if (distSqToRoute(sensor, waypoints) > LISTENER_RADIUS_SQ) {
       fail(`${at}/sensor`, "is not within 8 blocks of its leg's route");
     }
-    const list = v["shriekers"];
-    if (!Array.isArray(list)) {
-      fail(`${at}/shriekers`, `must be an array, got ${describe(list)}`);
-    }
-    const shriekers = list.map((k, i) => {
-      const cell = requireVec3(k, `${at}/shriekers/${i}`);
-      if (distSq(cell, sensor) > LISTENER_RADIUS_SQ) {
-        fail(`${at}/shriekers/${i}`, "is not within 8 blocks of its sensor");
+    const cells = (list: unknown, where: string): Vec3Tuple[] => {
+      if (!Array.isArray(list)) {
+        fail(where, `must be an array, got ${describe(list)}`);
       }
-      return cell;
-    });
-    return { sensor, shriekers };
+      return list.map((k, i) => {
+        const cell = requireVec3(k, `${where}/${i}`);
+        if (distSq(cell, sensor) > LISTENER_RADIUS_SQ) {
+          fail(`${where}/${i}`, "is not within 8 blocks of its sensor");
+        }
+        return cell;
+      });
+    };
+    const shriekers = cells(v["shriekers"], `${at}/shriekers`);
+    const held = v["withheld"];
+    if (held === undefined) return { sensor, shriekers };
+    if (!isRecord(held)) {
+      fail(`${at}/withheld`, `must be an object, got ${describe(held)}`);
+    }
+    return { sensor, shriekers, withheld: cells(held["shriekers"], `${at}/withheld/shriekers`) };
   });
 }
 

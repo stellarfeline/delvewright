@@ -427,7 +427,7 @@ on is printed by name), or one that arrived within a
 second of any shriek the run heard, predicted or not — a shriek's darkness and a
 warden's pulse look alike to the client, and only the shriek's absence tells them
 apart; the rest, a warden's pulse with no shriek around it (`E`); every shriek
-(`world_event` 3007) at a cell no leg of the proven route predicts (`S`), counted
+(`world_event` 3007) at a cell no leg of the proven route predicts or withholds (`S`; a withheld shrieker answers unless a loose body clicks its sensor first, so its shriek is neither owed nor a surprise), counted
 whatever stands near it; every `warden` that spawned (`W`); and the server's own
 count of wardens standing at the end that wear no `dw_actor` tag (`U` — a warden an
 actor declares is the campaign's, spec-0132 §5.7). `D`, `S` or `U` non-zero fails
