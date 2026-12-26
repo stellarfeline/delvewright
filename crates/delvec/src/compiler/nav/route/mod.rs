@@ -90,7 +90,12 @@ impl World {
         let st = crate::compiler::nav::shot::fix_stances(plan, self);
         route_walked_legs(
             self,
-            &critical_positions_with(plan, Some(&st)),
+            &exported_positions_of(
+                plan.campaign_start().map(|(_, pos)| pos),
+                &plan.critical_path,
+                &plan.critical_path_transport,
+                Some(&st),
+            ),
             &plan.region_events,
             &|g, s| plan.gate_fired_before(g, s),
         )
@@ -504,6 +509,26 @@ pub(in crate::compiler::nav) fn walked_positions_of(
     shots: Option<&BTreeMap<String, [i32; 3]>>,
 ) -> Vec<VisitedPos> {
     positions_of(start, steps, transports, shots, true)
+}
+
+/// [`walked_positions_of`] **as the bot walks it**: a `reach` the landing before
+/// it completes ([`crate::compiler::plan::completed_on_landing`]) is walked by
+/// nobody, so the move into it is the carry's and no leg of it is exported. The
+/// bot consumes a path's legs in order, and a leg of nothing would be the one it
+/// matches the next walk against.
+fn exported_positions_of(
+    start: Option<[i32; 3]>,
+    steps: &[Step],
+    transports: &[Option<[i32; 3]>],
+    shots: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
+    let mut out = walked_positions_of(start, steps, transports, shots);
+    for p in &mut out {
+        if crate::compiler::plan::completed_on_landing(steps, transports, p.src_step) {
+            p.transport_before = true;
+        }
+    }
+    out
 }
 
 /// [`critical_positions`] over an arbitrary exported step list — the shared core,
@@ -1316,7 +1341,7 @@ pub fn branch_path_routes(
 ) -> Vec<LegRoute> {
     route_walked_legs(
         world,
-        &walked_positions_of(start, steps, transports, shots),
+        &exported_positions_of(start, steps, transports, shots),
         region_events,
         ancestor,
     )

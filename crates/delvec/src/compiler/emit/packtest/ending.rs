@@ -282,18 +282,14 @@ pub(super) fn observe(
             asserts.push(format!("assert score {h} dw.sys matches 1.."));
         }
         Some("absent") => {
-            let Some(tag) = obs["tag"].as_str() else {
-                return None;
-            };
+            let tag = obs["tag"].as_str()?;
             asserts.push(format!(
                 "execute store result score {h} dw.sys if entity @e[tag={tag}]"
             ));
             asserts.push(format!("assert score {h} dw.sys matches 0"));
         }
         Some("time") => {
-            let Some(daytime) = obs["daytime"].as_i64() else {
-                return None;
-            };
+            let daytime = obs["daytime"].as_i64()?;
             asserts.push(format!(
                 "execute store result score {h} dw.sys run time query daytime"
             ));
@@ -335,9 +331,7 @@ pub(super) fn observe(
                     (None, Some(add)) => before(obj).map(|base| base + add),
                     _ => None,
                 };
-                let Some(value) = value else {
-                    return None;
-                };
+                let value = value?;
                 asserts.push(format!("assert score {holder} {obj} matches {value}"));
             } else {
                 return None;
