@@ -173,9 +173,14 @@ import { InputParseError, parseInput, type Input } from "./input.ts";
  *   oracles. The `play` step, its `grant` and `transport`, and the `when`
  *   step's `sets` are gone. A format-22 bot would refuse the kind.
  *
+ * * `24` — a step may be `wipe` (spec-0153 §2): `{trigger, seat}` — the whole
+ *   party falls and comes back. The harness kills every bot of the run, lets
+ *   each respawn, holds each to `seat` and passes on the trigger's own marker.
+ *   A format-23 bot would refuse the kind.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 23;
+export const CRITICAL_PATH_FORMAT_VERSION = 24;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -253,6 +258,7 @@ export const STEP_ACTIONS = [
   "witness-strike",
   "loop",
   "mock",
+  "wipe",
   "perform",
   "assert-complete",
 ] as const;
@@ -622,6 +628,21 @@ export interface MockStep extends Pursued {
   readonly after: readonly GateTerm[];
 }
 
+/**
+ * spec-0153 §2: the party falls and comes back. Every bot of the run is killed
+ * together and respawned; the `wipe` trigger fires once the last of them is
+ * back. Proves no objective; the party walks on from `transport` where the
+ * trigger's bundle carries it, else from `seat`.
+ */
+export interface WipeStep extends PresentationMarkers, Pursued {
+  readonly action: "wipe";
+  /** The `trigger/<id>` performed. */
+  readonly trigger: string;
+  /** The cell the party comes back on: the seat of the checkpoint in force. */
+  readonly seat: Vec3Tuple;
+  readonly transport?: Vec3Tuple;
+}
+
 /** The kinds of vehicle a ride step names (spec-0135 §1). */
 export const VEHICLE_KINDS = ["boat", "minecart", "mount"] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
@@ -680,6 +701,7 @@ export type Step =
   | WitnessStrikeStep
   | LoopStep
   | MockStep
+  | WipeStep
   | PerformStep
   | AssertCompleteStep;
 
@@ -1563,6 +1585,24 @@ function parseStepBody(value: unknown, pointer: string): Step {
         after,
       };
     }
+    case "wipe": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "trigger", "seat", "transport", "cutscene_seconds", "keep_out"],
+        pointer,
+      );
+      const trigger = requireString(obj, "trigger", pointer);
+      if (!/^trigger\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trigger)) {
+        fail(`${pointer}/trigger`, `must be a \`trigger/<kebab>\` id, got ${JSON.stringify(trigger)}`);
+      }
+      return {
+        action: "wipe",
+        trigger,
+        seat: requireVec3(obj, "seat", pointer),
+        ...transportFields(obj, pointer),
+        ...presentationFields(obj, pointer),
+      };
+    }
     case "perform": {
       return parsePerformStep(obj, pointer);
     }
@@ -1777,6 +1817,8 @@ export function landingCarrier(steps: readonly Step[], index: number): number | 
   for (let j = index - 1; j >= 0; j--) {
     const s = steps[j]!;
     if (s.action === "rest") continue;
+    // A fallen party is put down on the seat, whether or not it is then carried.
+    if (s.action === "wipe") return j;
     return "transport" in s && s.transport !== undefined ? j : undefined;
   }
   return undefined;

@@ -233,6 +233,8 @@ async function main(): Promise<number> {
         criticalPath.steps.map((s) => {
           const token = stepToken(s);
           const fires = s.action === "perform" && "verb" in s.of && s.of.verb === "trigger";
+          // So is the party's fall, which the path performs whole (spec-0153 §2).
+          if (s.action === "wipe") return { action: "trigger", trigger: s.trigger };
           return {
             action: fires ? "trigger" : s.action,
             ...(fires && token !== undefined ? { trigger: token } : {}),
@@ -590,6 +592,7 @@ async function main(): Promise<number> {
             executor.partyCap = 1 + MEMBERS.length;
             const run = party;
             executor.boundaryHook = (index) => run.boundary(index);
+            executor.partyBodies = (trigger) => run.bodies(trigger);
           }
           // From here the executor is the authority on which stage a crash is in.
           crashStage = "critical-path";
