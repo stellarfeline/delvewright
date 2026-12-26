@@ -21,7 +21,9 @@ human-in-the-loop: it is never called from a build.
 Config lives in the gitignored `delvewright.local.toml` under `[refimg]`; see the
 commented convention block in `delvewright.toml` and `docs/reference/tools.md`.
 The API key NEVER enters a file: `api_key_env` names an environment variable,
-read at call time, never stored, printed, or logged.
+read at call time, never stored, printed, or logged. `--check` answers whether a
+provider is available: the `[refimg]` a run would load, and whether the variable
+it names is set.
 
 The FRAME — the shape and size of the picture — is per CALL, not per
 installation: a series of views of one subject wants a different frame per view,
@@ -247,6 +249,34 @@ def load_config() -> dict:
     return cfg
 
 
+def api_key(cfg: dict) -> str | None:
+    """The key from the variable `api_key_env` names, or `None` when unset or blank."""
+    return os.environ.get(cfg["api_key_env"], "").strip() or None
+
+
+def check() -> int:
+    """`--check`: is an image provider available to a run from here?
+
+    The config a run would load, and the variable it names. Prints names, never
+    the key. Exit 0 configured, 1 not configured, 2 a config that is malformed.
+    """
+    try:
+        cfg = load_config()
+    except MissingConfig as exc:
+        print(f"not configured: {exc}")
+        return 1
+    except (ConfigError, ValueError) as exc:  # ValueError: not TOML at all
+        print(f"refimg: {exc}", file=sys.stderr)
+        return 2
+    model = cfg.get("model") or "(default model)"
+    who = f"{cfg['provider']}/{model}, key variable {cfg['api_key_env']}"
+    if api_key(cfg) is None:
+        print(f"not configured: {who} is unset or empty")
+        return 1
+    print(f"configured: {who} set")
+    return 0
+
+
 def resolve_frame(cfg: dict, args) -> dict[str, str]:
     """The frame this call actually asks for: flag first, config second, default last.
 
@@ -449,7 +479,7 @@ def _timeout_reason(exc: BaseException) -> BaseException | None:
 
 def call(cfg: dict, payload, files: list[tuple[str, Path]]) -> dict:
     provider = PROVIDERS[cfg["provider"]]
-    key = os.environ.get(cfg["api_key_env"])
+    key = api_key(cfg)
     if not key:
         raise SystemExit(
             f"environment variable {cfg['api_key_env']} is not set.\n"
@@ -687,7 +717,7 @@ def save(result: dict, out: Path, request: dict | None = None) -> Saved:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    src = ap.add_mutually_exclusive_group(required=True)
+    src = ap.add_mutually_exclusive_group()
     src.add_argument("--prompt")
     src.add_argument("--prompt-file", type=Path)
     ap.add_argument("--out", type=Path, default=Path(".refimg/ref"),
@@ -726,7 +756,15 @@ def main(argv: list[str] | None = None) -> int:
                          "the providers that have no aspect ratio")
     ap.add_argument("--dry-run", action="store_true",
                     help="print the request that would be sent; call nothing, need no key")
+    ap.add_argument("--check", action="store_true",
+                    help="say whether a provider is configured and its key variable "
+                         "set; exit 0 or 1 (2: malformed config)")
     args = ap.parse_args(argv)
+
+    if args.check:
+        return check()
+    if args.prompt is None and args.prompt_file is None:
+        ap.error("one of the arguments --prompt --prompt-file is required (or --check)")
 
     if args.prompt_file:
         args.prompt = args.prompt_file.read_text().strip()

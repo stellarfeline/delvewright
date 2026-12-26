@@ -336,14 +336,14 @@ A campaign being re-made carries `design/README.md` (the approved names), `desig
 
 - a `[refimg]` section in `"$DELVEWRIGHT_ENGINE/delvewright.local.toml"`. The tool reads that one file and takes no `--config`. **Expect it to be absent, and write it — that is this bullet's whole instruction.** `delvewright.local.toml*` is gitignored in the engine, so no clone carries one and the checkout I2 just made has none. It is owed **once per checkout**, which means again the next time I2 clones the engine, however many times you have set one up before. Where the section comes from: the committed `"$DELVEWRIGHT_ENGINE/delvewright.toml"`, which documents the shape and stays inert. Copy its commented `[refimg]` block out, strip the `# `, and fill in `provider`, `model`, `api_key_env` and the frame keys that provider takes. `.local` overrides the committed file section by section, so `[refimg]` is the only section this file needs;
 - **the key never enters that file, and there is nothing to paste into it.** `api_key_env` is the NAME of an environment variable, read at call time and never stored or logged, and an inline `api_key =` is refused outright. So the key lives in **the environment your shell sees**, under the name that section gives.
-  - **The variable is named for its provider, and only such a name is read.** The key is `GEMINI_API_KEY` for `gemini-native` and `IDEOGRAM_API_KEY` for `ideogram-v3`; write that name into `api_key_env` and set `provider`/`model` to match it. Read the environment for the two names; this prints NAMES and never values:
+  - **Whether the key is there is the tool's answer, never a look at the environment.** `--check` reads the `[refimg]` a run would read and the variable its `api_key_env` names, and prints names, never the key:
 
     ```sh
-    env | grep -Eo '^(GEMINI_API_KEY|IDEOGRAM_API_KEY)=' | sort
+    "$DELVEWRIGHT_PYTHON" "$DELVEWRIGHT_ENGINE/tools/creator/refimg.py" --check
     ```
 
-    A variable whose name says what a key is *for* and nothing about *whose* it is names no provider and is treated as absent.
-  - **Neither name set is the ordinary case on a clean machine**, and the key is the opening check's item (c) on the page: one message, before step 1, with the run's other opening items, never a stop of its own here. A key the user pasted goes in as an `export` line of the provider's name in `.out/env.sh`, which every command already sources and which no repository tracks — say to the user, in one line, that you have done so and where the file is. With no key the run proceeds and the design gate is reviewed as text and plans;
+    Exit 0: configured. Exit 1: it says what is missing. Exit 2: the config is malformed; fix it. The committed block documents both providers, each naming its own variable. A section already there is kept as it stands. A section you are writing starts as the `gemini-native` one; if the check exits 1, put the `ideogram-v3` one in its place and check again, and if that exits 1 too, put `gemini-native` back.
+  - **Exit 1 is the ordinary case on a clean machine**, and the key is the opening check's item (c) on the page: one message, before step 1, with the run's other opening items, never a stop of its own here. A key the user pasted goes in as an `export` line in `.out/env.sh`, which every command already sources and which no repository tracks, under the variable the check names with the section set to that key's provider — say to the user, in one line, that you have done so and where the file is. With no key the run proceeds and the design gate is reviewed as text and plans;
 - a confirmation that costs no call:
 
 ```sh

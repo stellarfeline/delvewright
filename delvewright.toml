@@ -54,7 +54,8 @@
 #
 # NEVER put an API key in this file (or in delvewright.local.toml). `api_key_env`
 # is the NAME of an environment variable, read at call time, never stored or
-# logged; an inline `api_key =` is refused outright.
+# logged; an inline `api_key =` is refused outright. Whether it is set is asked
+# of the tool: `python3 tools/creator/refimg.py --check`.
 #
 # The provider name carries CAPABILITY, not just wire format. A provider that
 # cannot accept a style anchor must fail loudly rather than silently drop it.
