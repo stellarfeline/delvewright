@@ -5639,7 +5639,6 @@
               "type": "spawn-actor"
             },
             {
-              "carrier": "one",
               "count": 1,
               "item": "minecraft:water_bucket",
               "type": "give-item"
