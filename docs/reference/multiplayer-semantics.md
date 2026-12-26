@@ -39,6 +39,7 @@ A row is read from the emitted commands, never from the DSL's prose: the questio
 | crossing into another area | every member present, each on a seat of their own around the entry point, whoever completed the objective; a member who was away, dead or still choosing a class is put where the party is once back: on the checkpoint armed since, else on the entry point |
 | checkpoint, bonfire | the party's respawn point; every respawn is seated on it |
 | death, respawn wait, stake, stealth | each player's own |
+| the party's fall (`on: wipe`) | the party's: every member present is down, and it answers once, when the last of them is back or gone |
 | shop | each player buys for themself |
 | state | `scope` says party or player; a player's datum is seeded on their first tick |
 | waves, vehicles | one set in the world; a `per_player` count measures the players present |

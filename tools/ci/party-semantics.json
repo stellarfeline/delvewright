@@ -941,6 +941,16 @@
     }
   },
   "units": {
+    "NamePlate::hidden": {
+      "class": "no-runtime",
+      "evidence": "Written into the body's `summon` line, or left out of it (`emit::npc`).",
+      "semantics": "How a body the engine places looks, stands and moves. A body is one thing in the world, seen alike by every player."
+    },
+    "NamePlate::shown": {
+      "class": "no-runtime",
+      "evidence": "Written into the body's `summon` line, or left out of it (`emit::npc`).",
+      "semantics": "How a body the engine places looks, stands and moves. A body is one thing in the world, seen alike by every player."
+    },
     "Objective::collect": {
       "class": "party",
       "evidence": "`emit::functions`: every player's count summed into `#hold dw.sys`; PackTest `party_collect`.",
@@ -1325,6 +1335,11 @@
       "class": "party",
       "evidence": "`emit::trigger`: `if entity @a[distance=..r,tag=!dw_cutscene]`; `DW0427` refuses `presser`.",
       "semantics": "Fires when any member in play comes within range; it names no acting player."
+    },
+    "TriggerOn::wipe": {
+      "class": "party",
+      "evidence": "`emit::respawn::wipe_trigger_tick`: `if entity @a unless entity @a[tag=dw_wiped]`, one `#wipe_back` latch on `dw.sys`; `DW0427` refuses `presser`.",
+      "semantics": "Fires once per wipe, when every member who was down is back or has left; it names no acting player and waits for all of them."
     },
     "WorldContent.boundary": {
       "class": "present",
