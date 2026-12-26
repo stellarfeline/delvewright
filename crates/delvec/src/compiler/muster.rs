@@ -564,7 +564,7 @@ pub fn functions(ns: &str, m: &Muster) -> Vec<(String, Vec<String>)> {
                  minecraft:attack_damage get {MUSTER_SCALE}"
             ));
         }
-        body.push(format!("tellraw @a {}", body_component(ns, wave_id)));
+        body.push(plan::tell_harness(&body_component(ns, wave_id)));
         out.push((muster_one_fn(wave_id, ti), body));
     }
 
@@ -581,7 +581,7 @@ pub fn functions(ns: &str, m: &Muster) -> Vec<(String, Vec<String>)> {
             muster_one_fn(wave_id, ti)
         ));
     }
-    top.push(format!("tellraw @a {}", summary_component(ns, wave_id)));
+    top.push(plan::tell_harness(&summary_component(ns, wave_id)));
     out.push((muster_fn(wave_id), top));
 
     out.push((

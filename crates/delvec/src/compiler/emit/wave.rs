@@ -785,7 +785,7 @@ pub(super) fn wave_fns(
                         .to_string(),
                     "execute store result score #wcen_z dw.sys run data get entity @s Pos[2] 100"
                         .to_string(),
-                    format!("tellraw @a {}", census_mob_component(ns, wid)),
+                    plan::tell_harness(&census_mob_component(ns, wid)),
                 ]),
             ));
             // The census itself: zero the accumulators, walk the tag, then state
@@ -800,7 +800,7 @@ pub(super) fn wave_fns(
                     "scoreboard players set #wcen_b dw.sys 0".to_string(),
                     "scoreboard players set #wcen_d dw.sys 0".to_string(),
                     format!("execute as @e[tag={tag}] run function {ns}:wave_census_one_{safe}"),
-                    format!("tellraw @a {}", census_summary_component(ns, wid)),
+                    plan::tell_harness(&census_summary_component(ns, wid)),
                 ]),
             ));
         }

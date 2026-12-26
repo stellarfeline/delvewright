@@ -2323,12 +2323,13 @@ the anchored form
 ```
 
 `<token>` is `campaign` (the whole delve, from `campaign-complete`), the
-completing objective's own `obj/<kebab>` id (broadcast by `complete_o_<obj>`, as
+completing objective's own `obj/<kebab>` id (spoken by `complete_o_<obj>`, as
 the score flips, before that objective's effects run), or a fired environment
-trigger's own `trigger/<kebab>` id (broadcast first thing in `trig_<id>` by every
-trigger a path could perform — the proof a `trigger` step passes on). Both are `tellraw @a`,
-dark-gray. The harness matches the **whole line**, exactly (`harness/src/markers.ts`
+trigger's own `trigger/<kebab>` id (spoken first thing in `trig_<id>` by every
+trigger a path could perform — the proof a `trigger` step passes on). The harness matches the **whole line**, exactly (`harness/src/markers.ts`
 mirrors `plan::marker_line`) — never a substring of a longer line.
+
+**Who is told.** Every line the harness reads from chat is written by one function, `plan::tell_harness`, as `tellraw @a[tag=dw_harness] …`, dark-gray: the completion and expiry markers, a wave's census (`[dw:census …]`, `[dw:censusmob …]`), an actor's (`[dw:actor …]`) and the muster (`[dw:muster …]`, `[dw:musterbody …]`). The path names the tag as `harness_tag`, and nothing the datapack emits puts it on anyone, so a play with no harness attached prints none and no player is told that a hidden objective moved. The harness enrols every bot of a run as it joins (`harness/src/enrolment.ts`): the walking bot on its spawn, before it waits for the world to be placed, and every other member by the walking bot's hand, the late one and the one who returns included. Each must then hear, on its own client, a line spoken to the tag; one that does not fails the run by its name before anything is walked. Every line written for players — an announcement, `Objective complete`, `Time's up`, a party's waiting line — is told to `@a` and is read by no judge.
 
 Why this shape. A substring match lets authored or translated content forge a
 completion, and a `reach`/`interact`/`talk-to` step that passes on arrival or on

@@ -1,6 +1,7 @@
 {
   "campaign_id": "hello-world",
   "format_version": 24,
+  "harness_tag": "dw_harness",
   "non_combatants": {
     "ambiguous": [],
     "examined": 1,

@@ -87,6 +87,7 @@ import { methods as crosshairMethods } from "./executor/crosshair.ts";
 import { methods as collectMethods } from "./executor/collect.ts";
 import { methods as settleMethods } from "./executor/settle.ts";
 import { methods as placementMethods } from "./executor/placement.ts";
+import { methods as enrolmentMethods } from "./executor/enrolment.ts";
 import { methods as clockMethods } from "./executor/clock.ts";
 import { methods as pursuitMethods, type PursuedStep } from "./executor/pursuit.ts";
 import type { Arrival, PursuitStepRecord, PursuitVerdict } from "./pursuit.ts";
@@ -124,6 +125,10 @@ export class MineflayerExecutor implements StepExecutor {
    * content can never satisfy this run's steps.
    */
   campaignId: string | undefined;
+  /** The player tag the delve speaks the harness's lines to (`enrolment.ts`). */
+  harnessTag: string | undefined;
+  /** Enrolments asked on this connection; numbers each one's line. */
+  enrolments = 0;
   /**
    * Objective ids whose anchored completion marker has arrived, and the 0-based
    * step index that was executing when it did. Buffered from connect, because an
@@ -790,7 +795,8 @@ type Methods = typeof connectionMethods &
   typeof collectMethods &
   typeof settleMethods &
   typeof placementMethods &
+  typeof enrolmentMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, enrolmentMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

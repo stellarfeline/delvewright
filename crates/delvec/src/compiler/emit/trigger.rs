@@ -721,13 +721,10 @@ pub(super) fn env_trigger_fns(
         // delve. Only a trigger a path could perform carries one
         // (`plan::trigger_may_be_performed`), so no other bundle moves a byte.
         if plan::trigger_may_be_performed(plan.campaign, t) {
-            body.push(format!(
-                "tellraw @a {}",
-                json!({
-                    "text": plan::marker_line(&plan.namespace, t.id.as_str()),
-                    "color": "dark_gray"
-                })
-            ));
+            body.push(plan::tell_harness(&json!({
+                "text": plan::marker_line(&plan.namespace, t.id.as_str()),
+                "color": "dark_gray"
+            })));
         }
         // Striker capture. The click record is still on
         // the hitbox here — `env_trigger_tick` clears every record only after every

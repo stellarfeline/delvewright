@@ -459,23 +459,20 @@ pub(super) fn quest_completion_fns(
                 plan::PARTY,
                 obj_score(oid)
             ));
-            // Machine completion-marker for the validation bot, broadcast the
+            // Machine completion-marker for the validation bot, spoken the
             // instant this objective's score flips — BEFORE any effect that may
             // teleport, open a cutscene or complete the campaign, so the harness
             // observes each objective's own completion in path order. The critical
             // path names the objective a step must prove; this is the only evidence
             // the bot accepts for it (see `plan::marker_line`). Player chat can
             // never start with the sigil and `DW0182` reserves it in authored /
-            // translated text, so it cannot be forged. `@a` for the same reason the
-            // campaign marker uses it: a bot filling a seat in a multiplayer delve
-            // must still see it.
-            body.push(format!(
-                "tellraw @a {}",
-                json!({
-                    "text": plan::marker_line(ns, oid),
-                    "color": "dark_gray"
-                })
-            ));
+            // translated text, so it cannot be forged. Told to the harness's
+            // enrolled clients alone (`plan::tell_harness`), every one of a party's
+            // bots among them: a player is never told a hidden line has moved.
+            body.push(plan::tell_harness(&json!({
+                "text": plan::marker_line(ns, oid),
+                "color": "dark_gray"
+            })));
             // v0.3 objective-completion feedback (M2 fix 4): a confirmation line +
             // sound so progress is legible. Every objective with a title
             // (spec-0137 §3): a hidden task is hidden only before it starts,
@@ -697,19 +694,16 @@ pub(super) fn campaign_complete_fns(
     // Machine-readable completion marker for the validation bot. The bot reads
     // `dw.campaign` from the sidebar per the amended contract, BUT mineflayer
     // 4.37.x cannot parse 1.21.11 scoreboard score packets (verified live: no
-    // score updates ever surface). Broadcasting a stable token in chat — which
+    // score updates ever surface). Speaking a stable token in chat — which
     // mineflayer DOES parse reliably — lets the bot observe completion. Same
     // anchored grammar as the per-objective markers, with the `campaign` token;
     // the harness treats its arrival anywhere before the final step as a hard
     // error (branch incoherence: the campaign completed while steps remained).
-    // `@a` so a bot filling a seat in a future multiplayer delve still sees it.
-    cc.push(format!(
-        "tellraw @a {}",
-        json!({
-            "text": plan::marker_line(ns, plan::MARKER_TOKEN_CAMPAIGN),
-            "color": "dark_gray"
-        })
-    ));
+    // Told to the enrolled clients alone, as every line of that channel is.
+    cc.push(plan::tell_harness(&json!({
+        "text": plan::marker_line(ns, plan::MARKER_TOKEN_CAMPAIGN),
+        "color": "dark_gray"
+    })));
     fns.push(("campaign_complete".to_string(), lines(&cc)));
     fns
 }

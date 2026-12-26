@@ -544,13 +544,10 @@ pub(super) fn limit_fns(
                 ),
                 // The machine marker, first, as a completion's is: the harness
                 // passes an `expire` step on it alone.
-                format!(
-                    "tellraw @a {}",
-                    json!({
-                        "text": plan::expired_marker_line(ns, oid),
-                        "color": "dark_gray"
-                    })
-                ),
+                plan::tell_harness(&json!({
+                    "text": plan::expired_marker_line(ns, oid),
+                    "color": "dark_gray"
+                })),
             ];
             if o.announced(&c.quests.content.guidance)
                 && let Some(title) = o.title()

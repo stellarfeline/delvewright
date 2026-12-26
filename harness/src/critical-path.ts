@@ -176,7 +176,11 @@ import { InputParseError, parseInput, type Input } from "./input.ts";
  * * `24` — a step may be `wipe` (spec-0153 §2): `{trigger, seat}` — the whole
  *   party falls and comes back. The harness kills every bot of the run, lets
  *   each respawn, holds each to `seat` and passes on the trigger's own marker.
- *   A format-23 bot would refuse the kind.
+ *   A `fired` oracle of a `when` step may carry `once`: the trigger fires once
+ *   in a world, so its marker, heard at any time in the run, passes the step.
+ *   And the path names its `harness_tag`: the delve speaks every line meant for
+ *   the harness to the players wearing it, and to nobody else. A format-23 bot
+ *   would refuse the kind and hear no marker.
  *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
@@ -830,6 +834,8 @@ export interface CriticalPath {
   /** Contract version; see {@link CRITICAL_PATH_FORMAT_VERSION}. */
   readonly formatVersion: number;
   readonly campaignId: string;
+  /** The player tag the delve speaks the harness's lines to: every bot of a run is enrolled under it (`enrolment.ts`). */
+  readonly harnessTag: string;
   /** Who the bot may never swing at. Required — see the format-4 note. */
   readonly nonCombatants: NonCombatants;
   /** Whose death the story reads. Required — see the format-14 note. */
@@ -1849,7 +1855,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   const root = requireObject(raw, "");
   rejectUnknownKeys(
     root,
-    ["version", "format_version", "campaign_id", "non_combatants", "story_bodies", "steps", "watchers"],
+    ["version", "format_version", "campaign_id", "harness_tag", "non_combatants", "story_bodies", "steps", "watchers"],
     "",
   );
 
@@ -1869,6 +1875,10 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   const version = requireString(root, "version", "");
 
   const campaignId = requireString(root, "campaign_id", "");
+  const harnessTag = requireString(root, "harness_tag", "");
+  if (!/^dw_[a-z0-9_]+$/.test(harnessTag)) {
+    fail("/harness_tag", `must be a player tag of the engine's own (\`dw_…\`), got ${JSON.stringify(harnessTag)}`);
+  }
 
   const stepsValue = root["steps"];
   if (!Array.isArray(stepsValue)) {
@@ -1887,6 +1897,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
     version,
     formatVersion: CRITICAL_PATH_FORMAT_VERSION,
     campaignId,
+    harnessTag,
     nonCombatants,
     storyBodies,
     steps,

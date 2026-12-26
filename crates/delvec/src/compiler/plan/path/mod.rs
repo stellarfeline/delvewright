@@ -908,7 +908,10 @@ fn choices_before(
 /// * `24` — a step may be `wipe` (spec-0153 §2): `{trigger, seat}` — a party
 ///   that falls and comes back. The harness kills every bot of the run, lets
 ///   each respawn, holds each to `seat` and passes on the trigger's own fired
-///   marker. A format-23 bot would refuse the kind.
+///   marker. A `fired` oracle of a `when` step may carry `once`
+///   ([`perform::fired_when`]), and the path names its `harness_tag`
+///   ([`HARNESS_TAG`]), the players the datapack speaks the harness's lines to.
+///   A format-23 bot would refuse the kind and hear no marker.
 ///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.

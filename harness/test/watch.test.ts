@@ -25,6 +25,7 @@ function pathWith(watchers: unknown): Record<string, unknown> {
   return {
     version: "fixture",
     format_version: CRITICAL_PATH_FORMAT_VERSION,
+    harness_tag: "dw_harness",
     campaign_id: "gallery",
     non_combatants: { kinds: ["villager"], ambiguous: [], examined: 1, unbound: false },
     story_bodies: { bodies: [], examined: 0 },

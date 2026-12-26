@@ -49,6 +49,7 @@ function validRaw(): Record<string, unknown> {
   return {
     version: "0.2.0",
     format_version: CRITICAL_PATH_FORMAT_VERSION,
+    harness_tag: "dw_harness",
     campaign_id: "hello-world",
     non_combatants: {
       kinds: ["mannequin", "villager"],
@@ -1289,6 +1290,32 @@ test("no second way: a format-22 path, a `play` step, a `grant` key and an unkno
   refuse("an input the bot does not know", blow, /^\/steps\/2\/steps\/3\/do$/);
   process.stdout.write(`refused: ${refusals.length} — ${refusals.join("; ")}\n`);
   assert.equal(refusals.length, 4);
+});
+
+test("the path names the harness's tag, and `once` is a `when` step's alone", () => {
+  const file = "critical-path-format-24-play.json";
+  assert.equal(parseStrict(fixture(file)).harnessTag, "dw_harness");
+  const refused = (raw: Record<string, unknown>, pointer: string) =>
+    assert.throws(
+      () => parseStrict(raw),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === pointer,
+      pointer,
+    );
+  const untagged = fixture(file);
+  delete untagged["harness_tag"];
+  refused(untagged, "/harness_tag");
+  refused({ ...fixture(file), harness_tag: "@a" }, "/harness_tag");
+
+  const waiting = (verb: string, once: unknown) => {
+    const raw = fixture(file);
+    const step = { action: "perform", of: { verb, id: "trigger/bell" }, given: [], steps: [], passes: [{ fired: "trigger/bell", once }], tries: 1 };
+    (raw["steps"] as unknown[])[2] = step;
+    return raw;
+  };
+  const step = parseCriticalPath(waiting("when", true)).steps[2]!;
+  assert.deepEqual(step.action === "perform" && step.passes, [{ fired: "trigger/bell", once: true }]);
+  refused(waiting("trigger", true), "/steps/2/passes/0/once");
+  refused(waiting("when", false), "/steps/2/passes/0/once");
 });
 
 test("a perform step's keys are refused by name: a verb's `given`, a `sets` row, an oracle the bot does not read, a missing input key", () => {

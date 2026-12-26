@@ -2138,6 +2138,39 @@ pub fn crouched(step: &serde_json::Value) -> bool {
         .is_some_and(|i| i.iter().any(|x| x["do"] == "sneak" && x["held"] == true))
 }
 
+/// **Every line a build speaks for the harness is told to the harness's tag
+/// alone**, and nothing the build emits puts that tag on a player: a play with
+/// no harness attached prints none. Asked of every build [`build_and_look`]
+/// proves; answers how many lines of each marker it read.
+#[allow(dead_code)]
+pub fn harness_lines(
+    out: &delvec::compiler::emit::BuildOutput,
+) -> std::collections::BTreeMap<String, usize> {
+    let mut read = std::collections::BTreeMap::new();
+    for (path, bytes) in out {
+        if !path.ends_with(".mcfunction") {
+            continue;
+        }
+        let body = std::str::from_utf8(bytes).expect("a function is text");
+        for line in body.lines().filter(|l| !l.starts_with('#')) {
+            assert!(
+                !line.contains("add dw_harness"),
+                "{path}: the build enrols a player: {line}"
+            );
+            let Some(at) = line.find("[dw:") else {
+                continue;
+            };
+            assert!(
+                line.contains("tellraw @a[tag=dw_harness] {"),
+                "{path}: a line of the harness's channel is told to a player: {line}"
+            );
+            let token = line[at + 4..].split(' ').next().unwrap_or_default();
+            *read.entry(token.to_string()).or_insert(0) += 1;
+        }
+    }
+    read
+}
+
 /// **A shortfall is refused where it was** (spec-0151 criterion 5): the
 /// proven build of the inputs, and — when it is refused — the look build of
 /// the same inputs, which no check refuses. A refusal of a code a derivation
@@ -2157,6 +2190,9 @@ pub fn build_and_look(
 ) -> Result<delvec::compiler::emit::BuildOutput, delvec::compiler::emit::BuildFailure> {
     use delvec::compiler::emit::{self, BuildFailure};
     let proven = emit::build(plan, inputs, structures, tree, prefabs, language, skins);
+    if let Ok(out) = &proven {
+        harness_lines(out);
+    }
     let Err(BuildFailure::Diagnostic { code, .. }) = &proven else {
         return proven;
     };

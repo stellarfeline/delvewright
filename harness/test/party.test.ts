@@ -386,6 +386,7 @@ function partyRun(path: readonly Step[], present: readonly string[], holds: (nam
   const run = new PartyRun({
     connection: { host: "localhost", port: 0, version: "1.21.11", auth: "offline" },
     campaignId: "gallery",
+    harnessTag: "dw_harness",
     schedule: { lateJoinAfter: 90, dropAfter: 90, rejoinAfter: 91, classCommand: undefined, boundaries: path.length },
     seats: [],
     steps: path,

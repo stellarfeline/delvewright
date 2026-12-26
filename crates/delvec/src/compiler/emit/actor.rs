@@ -624,14 +624,11 @@ pub(super) fn actor_census_fns(plan: &Plan) -> Vec<(String, String)> {
             let mut extra: Vec<Value> = vec![sys_score("#acen_seq")];
             extra.extend(fields);
             extra.push(json!({ "text": "]" }));
-            format!(
-                "tellraw @a {}",
-                json!({
-                    "text": format!("[dw:{} {ns} {id} ", plan::MARKER_TOKEN_ACTOR),
-                    "color": "dark_gray",
-                    "extra": extra
-                })
-            )
+            plan::tell_harness(&json!({
+                "text": format!("[dw:{} {ns} {id} ", plan::MARKER_TOKEN_ACTOR),
+                "color": "dark_gray",
+                "extra": extra
+            }))
         };
         out.push((
             format!("actor_census_one_{safe}"),

@@ -115,6 +115,7 @@ function path(steps: Step[]): CriticalPath {
     version: "0.2.0",
     formatVersion: 2,
     campaignId: "hello-world",
+    harnessTag: "dw_harness",
     // Step ORDER is what this file is about; the cast statement rides along
     // because a path carries one, and a campaign with no NPCs states exactly
     // this — an empty list with its binding count at zero and the reason said.
@@ -680,6 +681,7 @@ test("a pursued step is performed inside `pursue`; one against an executor witho
     version: "0.2.0",
     formatVersion: 6,
     campaignId: "hello-world",
+    harnessTag: "dw_harness",
     nonCombatants: { kinds: new Set(), ambiguous: [], examined: 0, unbound: false },
     steps,
     watchers: [],
@@ -719,6 +721,7 @@ function pursuedPath(): CriticalPath {
     version: "0.2.0",
     formatVersion: 6,
     campaignId: "hello-world",
+    harnessTag: "dw_harness",
     nonCombatants: { kinds: new Set(), ambiguous: [], examined: 0, unbound: false },
     steps: [selectClass, pursuedReach, assertComplete],
     watchers: [],

@@ -14,6 +14,7 @@ import type { BracketedReply } from "./command-reply.ts";
 import type { Seat } from "./death-loop.ts";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
+import { enrolMember } from "./enrolment.ts";
 import { DEATH_SCREEN_HOLD_MS } from "./executor/death.ts";
 import { RespawnLatch, pressRespawn, watchBody, type WatchedBot, type WipeBody } from "./wipe.ts";
 import {
@@ -54,6 +55,8 @@ const CLASS_SETTLE_MS = 3_000;
 /** How long a reading waits for a member to come back into play, or level its grants. */
 const SETTLE_POLL_MS = 15_000;
 const POLL_STEP_MS = 500;
+/** How long a joining member may take to hear the line spoken to the harness's tag. */
+const ENROL_TIMEOUT_MS = 15_000;
 
 export interface PartyConnection {
   readonly host: string;
@@ -65,6 +68,8 @@ export interface PartyConnection {
 export interface PartyRunOptions {
   readonly connection: PartyConnection;
   readonly campaignId: string;
+  /** The player tag the delve speaks the harness's lines to. */
+  readonly harnessTag: string;
   readonly schedule: PartySchedule;
   readonly seats: readonly Seat[];
   /** The critical path's steps: a play's step is read on every member present after it (spec-0150 §7). */
@@ -108,6 +113,7 @@ export class PartyRun {
   private readonly owed: OwedVerdict[] = [];
   private arrival: PartyResult["arrival"];
   private serial = 0;
+  private enrolments = 0;
   private stand: Vec3Tuple | undefined;
   private standDeaths = 0;
   private idlerReadings = 0;
@@ -167,6 +173,8 @@ export class PartyRun {
       bot.once("kicked", (r: unknown) => reject(new Error(`${name} was kicked: ${JSON.stringify(r)}`)));
     });
     m.bot = bot;
+    await this.enrol(name, bot);
+    // Owed every telling from here on: the server speaks them to the enrolled.
     m.presence.push({ from: Date.now() });
     bot.on("end", () => {
       const open = m.presence[m.presence.length - 1];
@@ -178,6 +186,22 @@ export class PartyRun {
       await sleep(CLASS_SETTLE_MS);
     }
     this.o.log(`[party] ${name} joined${this.o.schedule.classCommand ? " and took the class" : ""}`);
+  }
+
+  /**
+   * Put a member on the harness's channel, by the walking bot's opped hand, and
+   * hold it to hearing the channel on its own client. Every join, the late one
+   * and the return included.
+   */
+  private async enrol(name: string, bot: Bot): Promise<void> {
+    await enrolMember({
+      serial: ++this.enrolments,
+      name,
+      tag: this.o.harnessTag,
+      client: bot,
+      ask: this.o.ask,
+      timeoutMs: ENROL_TIMEOUT_MS,
+    });
   }
 
   private async leave(name: string): Promise<void> {

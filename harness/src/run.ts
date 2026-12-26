@@ -298,7 +298,7 @@ async function main(): Promise<number> {
   liveExecutor = executor;
   // Scope the completion oracle to this campaign: only markers naming it count
   // (AUDIT-P0). Comes from the contract, never inferred.
-  executor.useCampaign(criticalPath.campaignId);
+  executor.useCampaign(criticalPath.campaignId, criticalPath.harnessTag);
   // spec-0086 §6: the loops this path exercises, so a plain walk that meets one
   // still holding fails naming it.
   executor.useLoops(criticalPath.steps);
@@ -576,6 +576,7 @@ async function main(): Promise<number> {
             party = new PartyRun({
               connection: config,
               campaignId: criticalPath.campaignId,
+              harnessTag: criticalPath.harnessTag,
               schedule: partySchedule,
               seats: deathPlan?.seats ?? [],
               steps: criticalPath.steps,

@@ -138,6 +138,7 @@ const cast = { kinds: ["villager"], ambiguous: [], examined: 1, unbound: false }
 const raw = (steps: unknown[], version: number = CRITICAL_PATH_FORMAT_VERSION) => ({
   version: "0.0.0",
   format_version: version,
+  harness_tag: "dw_harness",
   campaign_id: "hello-world",
   non_combatants: cast,
   story_bodies: { bodies: [], examined: 0 },
