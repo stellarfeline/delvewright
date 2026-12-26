@@ -94,6 +94,19 @@ pub(super) fn path_triggers(
             continue;
         }
         let deed = deed_at.get(t.id.as_str()).copied();
+        // spec-0153 §2: a wipe is performed where its world's run performed it
+        // and nowhere else — never for the way its bundle opens — wherever the
+        // party stands. Its seat is the path's own to derive
+        // ([`super::wipe::wipe_seats`]).
+        if t.on == delvewright_dsl::TriggerOn::Wipe {
+            if let Some(si) = deed {
+                out.entry(si).or_default().push(Step::Wipe {
+                    trigger_id: t.id.as_str().to_string(),
+                    seat: [0; 3],
+                });
+            }
+            continue;
+        }
         let reader = debts
             .iter()
             .find(|d| d.act == t.id.as_str())
@@ -576,7 +589,8 @@ pub(super) fn count_needed(
 
 /// Whether a critical path could ever perform this trigger — its bundle opens a
 /// way or sets a flag, the only two things [`path_triggers`] performs a trigger
-/// for; it hosts a **link** (a repeatable trigger carrying a `teleport`,
+/// for; it is a `wipe`, which a story world performs whatever it does; it
+/// hosts a **link** (a repeatable trigger carrying a `teleport`,
 /// spec-0083 §3.1), which the route proof performs where a walk fails; or it is
 /// pressed by hand and writes a datum, which a numeric gate may owe
 /// (`super::drive`). The
@@ -594,6 +608,10 @@ pub(crate) fn trigger_may_be_performed(
         })
     }
     if !t.once && carries(&t.effects) {
+        return true;
+    }
+    // A wipe is a world whatever its bundle does (spec-0153 §2).
+    if t.on == delvewright_dsl::TriggerOn::Wipe {
         return true;
     }
     // A press that moves a datum: a numeric gate may owe it (`DW0985`).

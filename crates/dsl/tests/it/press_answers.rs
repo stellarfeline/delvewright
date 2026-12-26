@@ -283,6 +283,7 @@ fn dw0427_names_every_kind_but_the_approach() {
         r#"{ "on": "strike-npc", "npc": "npc/keeper" }"#,
         r#"{ "on": "strike-assembly", "assembly": "assembly/a" }"#,
         r#"{ "on": "when", "condition": "condition/a" }"#,
+        r#"{ "on": "wipe" }"#,
         r#"{ "on": "shot" }"#,
         r#"{ "on": "use-item", "item": "minecraft:spyglass", "range": 2 }"#,
         r#"{ "on": "strike-actor", "actor": "actor/a" }"#,
@@ -301,7 +302,8 @@ fn dw0427_names_every_kind_but_the_approach() {
             TriggerOn::Shot | TriggerOn::UseItem { .. } => true,
             // spec-0145 §5.3: a `when` names a member only by its
             // condition's subject, which the kind alone does not carry.
-            TriggerOn::Approach { .. } | TriggerOn::When { .. } => false,
+            // spec-0153 §2: a wipe is the whole party's.
+            TriggerOn::Approach { .. } | TriggerOn::When { .. } | TriggerOn::Wipe => false,
         };
         assert_eq!(k.attributes_its_actor(), expected, "{}", k.kind());
     }

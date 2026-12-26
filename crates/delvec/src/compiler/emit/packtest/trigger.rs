@@ -308,6 +308,197 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput, sk
     }
 }
 
+/// **One PackTest per `wipe` trigger** (spec-0153 §2), `wipe_<trigger>`: the
+/// party's fall driven through the shipped tick, on the death edge's own
+/// scores, as the checkpoint suite drives a death. In order: while the fallen
+/// dummy is not back, a tick fires nothing; on the tick after its return the
+/// trigger fires, its first observable effect holds and the latch is spent; a
+/// second tick fires nothing; and with the trigger's gate broken, a wipe fires
+/// nothing and leaves no latch. The same four with no bonfire, whose edge is
+/// the same edge. A trigger with no gate has no fourth to break.
+///
+/// A trigger whose gate requires a condition it does not lean on is skipped by
+/// name ([`Skip`]).
+pub(super) fn emit_wipe_trigger_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
+    let ns = &plan.namespace;
+    let title = artifact_title(plan.campaign);
+    for t in plan.emitted_triggers_unlocalized() {
+        if t.on != delvewright_dsl::TriggerOn::Wipe {
+            continue;
+        }
+        let id = plan::safe_local(t.id.as_str());
+        let open = match packtest_gate_drive(plan, t.gate(), true) {
+            Ok(d) => d,
+            Err(unleaned) => {
+                skip(skips, format!("wipe_{id}"), unleaned);
+                continue;
+            }
+        };
+        let (pin, sel) = pin_dummy(&format!("dw_t_wp_{id}"));
+        let fired = format!("#trig_{id} dw.sys");
+        // The party is down: this body counted in the wipe, its death edge not
+        // yet run. The dummy is alive all along — what holds the trigger back is
+        // the claim the edge has not spent.
+        let fall = |b: &mut Vec<String>| {
+            b.push(format!("scoreboard players set {fired} 0"));
+            b.push(format!("scoreboard players set {sel} dw.deaths 0"));
+            b.push(format!("scoreboard players set {sel} dw.death_ack 0"));
+            b.push(format!("scoreboard players set {WIPE_BACK} dw.sys 1"));
+            b.push(format!("tag {sel} add {WIPED}"));
+        };
+        let back = |b: &mut Vec<String>| {
+            b.push(format!("scoreboard players set {sel} dw.deaths 1"));
+            b.push(format!("function {ns}:tick"));
+            // A player alone may owe the respawn wait first (spec-0077): it is
+            // released here, and the next tick finds them back.
+            if respawn_wait(plan).is_some() {
+                b.push(format!(
+                    "execute as {sel} if score @s {RW_CLOCK} matches 1.. run function {ns}:rw_release"
+                ));
+                b.push(format!("function {ns}:tick"));
+            }
+        };
+        let mut b = packtest_header(&format!(
+            "{title}: `wipe` trigger `{}` fires once every fallen member is back, and not before",
+            t.id
+        ));
+        b.push(format!("function {ns}:setup"));
+        b.push(pin);
+        b.extend(open.iter().cloned());
+        b.extend(serves_drive(plan, &t, &sel));
+        let seen = wipe_observable(plan, &t, &open, &sel);
+        if let Some(o) = &seen {
+            b.extend(o.pre.iter().cloned());
+        }
+        b.push("# 1. down: nothing fires".to_string());
+        fall(&mut b);
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score {fired} matches 0"));
+        b.push("# 2. back: the trigger fires and the latch is spent".to_string());
+        back(&mut b);
+        b.push(format!("assert score {fired} matches 1"));
+        b.push(format!("assert score {WIPE_BACK} dw.sys matches 0"));
+        if let Some(o) = seen {
+            b.extend(o.asserts);
+            b.extend(o.cleanup);
+            if o.restore_time {
+                let world_time = plan.campaign.world.content.time;
+                b.push(format!(
+                    "time set {}",
+                    world_time.token(world_time.world_clock())
+                ));
+            }
+            if o.restore_weather {
+                b.push(format!(
+                    "weather {}",
+                    plan.campaign.world.content.weather.token()
+                ));
+            }
+        }
+        b.push("# 3. the next tick fires nothing".to_string());
+        b.push(format!("scoreboard players set {fired} 0"));
+        b.extend(open.iter().cloned());
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score {fired} matches 0"));
+        // The gate broken on whichever axis it has: a required term unmet, or
+        // else a forbidden flag held.
+        let terms = plan::ActTerms::of(plan.campaign, t.gate());
+        let mut broken = act_terms_drive(plan, &terms, false);
+        let mut mend = Vec::new();
+        let positive = !terms.requires_flags.is_empty() || !terms.requires_state.is_empty();
+        if let Some(f) = terms.forbids_flags.first().filter(|_| !positive) {
+            let score = format!("{} {}", plan::PARTY, plan::flag_score(f));
+            broken.push(format!("scoreboard players set {score} 1"));
+            mend.push(format!("scoreboard players set {score} 0"));
+        }
+        if !broken.is_empty() {
+            b.push("# 4. the gate broken: a wipe fires nothing and leaves no latch".to_string());
+            b.extend(broken);
+            fall(&mut b);
+            back(&mut b);
+            b.push(format!("assert score {fired} matches 0"));
+            b.push(format!("assert score {WIPE_BACK} dw.sys matches 0"));
+            b.extend(mend);
+        }
+        out.insert(
+            format!("packtest-datapack/data/{ns}/test/wipe_{id}.mcfunction"),
+            lines(&b).into_bytes(),
+        );
+    }
+}
+
+/// The first effect of a `wipe` trigger's own bundle whose observable a
+/// template can prove, with the lines that prove it, read as the endings'
+/// templates read one ([`super::ending::observe`]). `None` where the bundle has
+/// none. An effect behind its own `when`, and one in a nested
+/// list, is no candidate: it may not fire on that tick. `open` is the gate's
+/// own drive, whose terms hold when the bundle runs.
+fn wipe_observable(
+    plan: &Plan,
+    t: &delvewright_dsl::EnvTrigger,
+    open: &[String],
+    me: &str,
+) -> Option<super::ending::Observed> {
+    let id = plan::safe_local(t.id.as_str());
+    // What the gate's drive leaves on a score, by holder and objective.
+    let driven = |score: &str| -> Option<i64> {
+        open.iter().rev().find_map(|l| {
+            l.strip_prefix(&format!("scoreboard players set {score} "))?
+                .parse()
+                .ok()
+        })
+    };
+    // A score the bundle writes `after` on, made something else first where the
+    // gate's drive leaves it free; `None` where the drive holds it there.
+    let score = |score: String, after: i64| -> Option<super::ending::Observed> {
+        let mut o = super::ending::Observed::default();
+        match driven(&score) {
+            Some(v) if v == after => return None,
+            Some(_) => {}
+            None => o.pre.push(format!(
+                "scoreboard players set {score} {}",
+                i64::from(after == 0)
+            )),
+        }
+        o.asserts
+            .push(format!("assert score {score} matches {after}"));
+        Some(o)
+    };
+    t.effects.iter().find_map(|e| {
+        if !e.when.is_none() {
+            return None;
+        }
+        let obs = crate::compiler::emit::ending::observation(plan, e)?;
+        if let (Some(holder), Some(obj)) = (obs["holder"].as_str(), obs["objective"].as_str()) {
+            let holder = if holder == "@s" { me } else { holder };
+            let at = format!("{holder} {obj}");
+            return match (obs["value"].as_i64(), obs["added"].as_i64()) {
+                (Some(v), _) => score(at, v),
+                (None, Some(add)) => {
+                    let base = driven(&at);
+                    let mut o = super::ending::Observed::default();
+                    if base.is_none() {
+                        o.pre.push(format!("scoreboard players set {at} 0"));
+                    }
+                    o.asserts.push(format!(
+                        "assert score {at} matches {}",
+                        base.unwrap_or(0) + add
+                    ));
+                    Some(o)
+                }
+                _ => None,
+            };
+        }
+        super::ending::observe(
+            &obs,
+            &format!("#wpo_{id}"),
+            &format!("dw_wpbody_{id}"),
+            me,
+            &|_| None,
+        )
+    })
+}
+
 /// The environment-trigger claims (`DW0811`): `trig_` over **every** declared
 /// trigger, `press_` over the presser subset that owns one.
 ///

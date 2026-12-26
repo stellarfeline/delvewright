@@ -298,6 +298,15 @@ pub enum TriggerOn {
         /// The condition (stage-5 `conditions` ref).
         condition: crate::ConditionId,
     },
+    /// **The party has fallen and come back** (spec-0153 §2): fires once per
+    /// wipe — a tick on which no member present is alive — on the first tick
+    /// every member who was down has respawned or left the server, after the
+    /// bonfire's re-seat and each member's `on_rest`. Alone, every death is a
+    /// wipe. A gate shut on that tick spends the wipe. It is the party's act:
+    /// nobody is named (`audience: presser` is `DW0427`), it watches no place
+    /// (`at` is `DW0194`) and it is no press (`prop`, `highlight`, `release`
+    /// and `answers` are `DW1052`).
+    Wipe,
     /// **A target block is shot** (spec-0134 §2): a projectile the player
     /// launched lands on the `minecraft:target` the trigger's `prop` places at
     /// `at` (`DW1090` otherwise). The shooter is the presser.
@@ -338,6 +347,7 @@ impl TriggerOn {
             TriggerOn::StrikeNpc { .. } => "strike-npc",
             TriggerOn::StrikeAssembly { .. } => "strike-assembly",
             TriggerOn::When { .. } => "when",
+            TriggerOn::Wipe => "wipe",
             TriggerOn::Shot => "shot",
             TriggerOn::UseItem { .. } => "use-item",
             TriggerOn::StrikeActor { .. } => "strike-actor",
@@ -373,7 +383,8 @@ impl TriggerOn {
 
     /// Whether this event needs an `at` anchor — true for everything that
     /// watches a place, false for `strike-npc` and `strike-assembly`, which
-    /// watch an object that carries its own hitbox.
+    /// watch an object that carries its own hitbox, for a `when`, which watches
+    /// a condition, and for a `wipe`, which watches the party's fall.
     pub fn needs_anchor(&self) -> bool {
         !matches!(
             self,
@@ -382,16 +393,21 @@ impl TriggerOn {
                 | TriggerOn::StrikeActor { .. }
                 | TriggerOn::UseActor { .. }
                 | TriggerOn::When { .. }
+                | TriggerOn::Wipe
         )
     }
 
     /// Whether the event kind alone names the player whose act it is — every
-    /// event but an `approach`, which has no carrier entity, and a `when`,
-    /// which names a member only where its condition is a member's
-    /// ([`EnvTrigger::attributes_its_actor`] reads the condition). The one
+    /// event but an `approach`, which has no carrier entity, a `wipe`, which is
+    /// the whole party's, and a `when`, which names a member only where its
+    /// condition is a member's ([`EnvTrigger::attributes_its_actor`] reads the
+    /// condition). The one
     /// table the emitter's criterion table is held equal to.
     pub fn attributes_its_actor(&self) -> bool {
-        !matches!(self, TriggerOn::Approach { .. } | TriggerOn::When { .. })
+        !matches!(
+            self,
+            TriggerOn::Approach { .. } | TriggerOn::When { .. } | TriggerOn::Wipe
+        )
     }
 
     /// The condition a `when` trigger watches (spec-0145 §5.3).
@@ -660,6 +676,9 @@ pub(crate) fn press_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                  the whole party, tested with no member as its executor, so its turn to true is \
                  nobody's act"
             ),
+            TriggerOn::Wipe => "a `wipe` names nobody: it is the whole party's fall, fired once \
+                                every fallen member is back, and no member's own act"
+                .to_string(),
             _ => "an approach names nobody: it is a distance test on the tick, with no entity a \
                   criterion could report"
                 .to_string(),
@@ -669,9 +688,14 @@ pub(crate) fn press_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 "declare the condition `player`, tested as each member, so each member fires \
                  the trigger on their own turn to true and is its presser"
             }
+            TriggerOn::Wipe => {
+                "a beat for one member who fell is the campaign's `on_death` bundle or a \
+                 checkpoint's `on_respawn`"
+            }
             _ => "make it a `use`, `strike` or `step` on something the player presses or steps on",
         };
-        if t.answers.is_some() && !t.attributes_its_actor(c) {
+        // A wipe's `answers` is `DW1052`'s with its other press fields.
+        if t.answers.is_some() && !t.attributes_its_actor(c) && t.on != TriggerOn::Wipe {
             d.push(Diagnostic::new(
                 TRIGGER_AUDIENCE_UNATTRIBUTABLE,
                 "quests",
@@ -945,6 +969,9 @@ pub(crate) fn trigger_decl_checks(
                         (Some(n), _, _) => format!("NPC `{n}`'s body"),
                         (_, Some(m), _) => format!("assembly `{m}`'s hitbox"),
                         (_, _, Some(k)) => format!("condition `{k}` turning true"),
+                        _ if t.on == TriggerOn::Wipe => {
+                            "the whole party, fallen and come back".to_string()
+                        }
                         _ => "an object".to_string(),
                     },
                     if t.on.when_condition().is_some() {
@@ -1503,8 +1530,8 @@ pub fn answers_mut(
 }
 
 /// The kind of press a trigger of event `on` is, or `None` where no hand
-/// presses it: an approach, a condition turning true, a shot landing on a
-/// target, an item held in use.
+/// presses it: an approach, a condition turning true, the party's fall, a shot
+/// landing on a target, an item held in use.
 fn press_sites_kind(on: &TriggerOn) -> Option<PressKind> {
     match on {
         TriggerOn::Use | TriggerOn::UseActor { .. } => Some(PressKind::Use),
@@ -1515,6 +1542,7 @@ fn press_sites_kind(on: &TriggerOn) -> Option<PressKind> {
         TriggerOn::Step => Some(PressKind::Step),
         TriggerOn::Approach { .. }
         | TriggerOn::When { .. }
+        | TriggerOn::Wipe
         | TriggerOn::Shot
         | TriggerOn::UseItem { .. } => None,
     }
@@ -1826,8 +1854,8 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
     // DW1052 over a trigger that is no press at all (spec-0145 §5.3): no hand
     // presses an approach, a `when`, a shot or an item raised, so no block of
     // its is boxed and released, and none has a press for an answer to
-    // follow. Such a field binds to nothing. (`answers` on an event that names
-    // nobody is `DW0427`'s, which asks who would be told.)
+    // follow. Such a field binds to nothing. (`answers` on an approach or a
+    // party `when` is `DW0427`'s, which asks who would be told.)
     for (ti, t) in c.quests.content.triggers.iter().enumerate() {
         if press_sites_kind(&t.on).is_some() {
             continue;
@@ -1850,6 +1878,30 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                 "release",
                 "no hand presses this event, so no block of it is boxed to be released",
             );
+        }
+        // A wipe is the party's fall: no cell, no thing and no press, so every
+        // field about one is inert on it.
+        if t.on == TriggerOn::Wipe {
+            if t.prop.is_some() {
+                inert(
+                    "prop",
+                    "a wipe is the party falling and coming back, at no cell a block could \
+                     stand in",
+                );
+            }
+            if t.highlight.is_some() {
+                inert(
+                    "highlight",
+                    "a wipe is the party falling and coming back, with no thing to light",
+                );
+            }
+            if t.answers.is_some() {
+                inert(
+                    "answers",
+                    "a wipe is the party falling and coming back: nothing is pressed, so no \
+                     line could ever be said",
+                );
+            }
         }
         // `answers` on an event that names its actor and is no press: a
         // member's `when`, a shot, an item raised. (One that names nobody — an

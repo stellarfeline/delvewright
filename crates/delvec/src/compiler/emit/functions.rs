@@ -323,6 +323,18 @@ pub(super) fn emit_functions(
         // read. A campaign with a checkpoint already declared `dw.deaths` above.
         setup.push("scoreboard objectives add dw.deaths deathCount".to_string());
     }
+    // spec-0153 §2: a `wipe` trigger's returning latch, and the respawn edge and
+    // the wipe latch where no checkpoint declared them above.
+    if has_wipe_trigger(plan) {
+        if !plan.any_checkpoint() {
+            if plan.on_death().is_empty() {
+                setup.push("scoreboard objectives add dw.deaths deathCount".to_string());
+            }
+            setup.push("scoreboard objectives add dw.death_ack dummy".to_string());
+            setup.push(format!("scoreboard players set {WIPE} dw.sys 0"));
+        }
+        setup.push(format!("scoreboard players set {WIPE_BACK} dw.sys 0"));
+    }
     // The corpse-side acknowledgement (spec-0031). Separate from `dw.death_ack`
     // because that one is deliberately WITHHELD while the player is dead, which is
     // exactly the window `on_death` fires in. Absent — like this whole branch —
@@ -1349,11 +1361,14 @@ pub(super) fn emit_functions(
     // campaign with a death beat and no checkpoint arms the identical line. There
     // is no second detector, and this is the only place the whole delve asks
     // whether anyone has died.
-    if plan.any_checkpoint() || !plan.on_death().is_empty() {
+    if respawn_edge(plan) || !plan.on_death().is_empty() {
         tick.extend(party_wipe_tick(plan));
         tick.extend(respawn_wait_tick(plan));
         tick.push(format!("execute as @a run function {ns}:cp_respawn_check"));
     }
+    // spec-0153 §2: `wipe` triggers, after the respawn edge. Empty for a
+    // campaign that declares none → byte-identical.
+    tick.extend(wipe_trigger_tick(plan));
     // spec-0031: lethal volumes. One driver line per declared volume; empty for a
     // campaign that declares none → byte-identical.
     tick.extend(lethal_tick(plan));

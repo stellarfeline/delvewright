@@ -567,6 +567,12 @@ pub(in crate::compiler::nav) fn positions_of(
         if step.pos().is_some() {
             lapse_aboard = false;
         }
+        // A wipe leaves nobody aboard (spec-0153 §2): the party comes back on
+        // the step's landing.
+        if matches!(step, Step::Wipe { .. }) {
+            seated = false;
+            lapse_aboard = false;
+        }
         // An act done from the seat: the party is where the ride left it, and
         // the move into the act is the ride's — a carry like a landing.
         if seated && !matches!(step, Step::Ride { .. }) && step.pos().is_some() {

@@ -10,6 +10,7 @@ pub mod perform;
 mod pursuers;
 mod region;
 mod triggers;
+mod wipe;
 
 pub(in crate::compiler::plan) use ancestors::*;
 pub use establish::{
@@ -306,6 +307,15 @@ pub enum Step {
         /// is assembled owes no row.
         sets: Vec<EntrySet>,
     },
+    /// **The party falls and comes back** (spec-0153 §2): the `wipe` trigger a
+    /// story world performs. The harness kills every body of the run, lets each
+    /// respawn and passes on the trigger's marker.
+    Wipe {
+        /// The `trigger/<id>` it performs.
+        trigger_id: String,
+        /// The cell the party comes back on ([`wipe::wipe_seats`]).
+        seat: [i32; 3],
+    },
     /// Assert a scoreboard objective value.
     AssertComplete {
         /// The objective (`dw.campaign`).
@@ -391,6 +401,7 @@ impl Step {
             Step::SelectClass { .. }
             | Step::AssertComplete { .. }
             | Step::Trigger { .. }
+            | Step::Wipe { .. }
             | Step::Mock { .. }
             | Step::Ride { .. }
             | Step::Loop { .. } => None,
@@ -401,7 +412,8 @@ impl Step {
     ///
     /// `None` for the two path-frame steps, which stand nowhere: a class is
     /// chosen from wherever the party is, and the completion assertion is a
-    /// scoreboard read. Every other step is a place the party is required to be,
+    /// scoreboard read — nor for a `wipe`, which befalls the party wherever it
+    /// stands and leaves it on the step's transport. Every other step is a place the party is required to be,
     /// which is what makes this the cell a world proof can hold against the
     /// ground it put there.
     pub fn pos(&self) -> Option<[i32; 3]> {
@@ -416,16 +428,21 @@ impl Step {
             | Step::Ride { pos, .. }
             | Step::Loop { pos, .. } => Some(*pos),
             Step::When { pos, .. } => *pos,
-            Step::SelectClass { .. } | Step::AssertComplete { .. } | Step::Mock { .. } => None,
+            Step::SelectClass { .. }
+            | Step::AssertComplete { .. }
+            | Step::Wipe { .. }
+            | Step::Mock { .. } => None,
         }
     }
 
     /// The `trigger/<id>` this step performs, when it is a trigger step — a
-    /// press, a step, an approach, or a `when` step that performs a `when`
-    /// trigger (spec-0145 §5.3).
+    /// press, a step, an approach, a `wipe` — or a `when` step that performs a
+    /// `when` trigger (spec-0145 §5.3).
     pub fn trigger(&self) -> Option<&str> {
         match self {
-            Step::Trigger { trigger_id, .. } => Some(trigger_id.as_str()),
+            Step::Trigger { trigger_id, .. } | Step::Wipe { trigger_id, .. } => {
+                Some(trigger_id.as_str())
+            }
             Step::When {
                 of: WhenOf::Trigger(id),
                 ..
@@ -504,6 +521,7 @@ impl Step {
             // A lapse completes nothing, wherever the party stands.
             | Step::Expire { .. }
             | Step::SelectClass { .. }
+            | Step::Wipe { .. }
             | Step::Mock { .. }
             | Step::AssertComplete { .. } => false,
         }
@@ -887,9 +905,14 @@ fn choices_before(
 ///   body — is written as one at its own index, so no exported index moves.
 ///   A format-22 bot would refuse the kind.
 ///
+/// * `24` — a step may be `wipe` (spec-0153 §2): `{trigger, seat}` — a party
+///   that falls and comes back. The harness kills every bot of the run, lets
+///   each respawn, holds each to `seat` and passes on the trigger's own fired
+///   marker. A format-23 bot would refuse the kind.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 23;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 24;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -941,6 +964,7 @@ impl<'a> Plan<'a> {
             PathLinks {
                 links: &self.links,
                 takes,
+                wipes: Some(&|steps, fired| wipe::wipe_seats(self, flow, path, steps, fired)),
             },
             &mut short,
         );
@@ -1239,7 +1263,15 @@ impl ExportedLayout {
 pub(crate) struct PathLinks<'l> {
     pub(super) links: &'l [crate::compiler::link::LinkPlan],
     pub(super) takes: &'l LinkTakes,
+    /// Where each `wipe` step of the finished step list leaves the party
+    /// ([`wipe::wipe_seats`]), given the lines the path fires. `None` for the
+    /// exported path, which never performs a wipe.
+    pub(super) wipes: Option<WipeSeats<'l>>,
 }
+
+/// [`PathLinks::wipes`]' question: the finished steps and the lines the path
+/// fires, answered by step index and seat.
+pub(super) type WipeSeats<'l> = &'l dyn Fn(&[Step], &BTreeSet<String>) -> Vec<(usize, [i32; 3])>;
 
 /// The computed critical path and its per-step metadata.
 pub struct CriticalPath {
@@ -1561,7 +1593,11 @@ pub(super) fn build_critical_path(
     carry: PathLinks<'_>,
     short: &mut ShortSink,
 ) -> Result<CriticalPath, PlanError> {
-    let PathLinks { links, takes } = carry;
+    let PathLinks {
+        links,
+        takes,
+        wipes,
+    } = carry;
     let vehicles = crate::compiler::nav::vehicle::vehicle_plans(campaign, anchors);
     let mut steps = Vec::new();
     // `(path step index, first critical step it produced)`, in path order — how
@@ -2793,13 +2829,41 @@ pub(super) fn build_critical_path(
         unattended_by_step = new_unattended;
     }
 
+    // ---- where a party that fell comes back (spec-0153 §2) ----
+    //
+    // A wipe leaves the party on the seat of the checkpoint that reigns, or
+    // where its own bundle then carries it: the step's transport, so every
+    // reader of visited positions reads the leg after it as starting there. A
+    // lapse waited right after it is waited there too.
+    if let Some(seats) = wipes
+        && steps.iter().any(|s| matches!(s, Step::Wipe { .. }))
+    {
+        for (k, cell) in seats(&steps, &replay.fired) {
+            if let Some(Step::Wipe { seat, .. }) = steps.get_mut(k) {
+                *seat = cell;
+            }
+            let lands = *transport_by_step[k].get_or_insert(cell);
+            for s in steps[k + 1..].iter_mut() {
+                match s {
+                    Step::Expire {
+                        pos, aboard: None, ..
+                    } => *pos = lands,
+                    s if s.pos().is_some() || matches!(s, Step::Wipe { .. }) => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+
     // A trigger performed in front of an objective is walked as part of the
     // walk to it, so it is walked as that objective declares: it takes the
     // `sneak` of the first step after it that is not a trigger (links spliced,
     // so a taken link's press is one of them).
     let mut walked_as = false;
     for k in (0..steps.len()).rev() {
-        if steps[k].trigger().is_some() {
+        if matches!(steps[k], Step::Wipe { .. }) {
+            // Nobody walks to a fall.
+        } else if steps[k].trigger().is_some() {
             sneak_by_step[k] = walked_as;
         } else {
             walked_as = sneak_by_step[k];

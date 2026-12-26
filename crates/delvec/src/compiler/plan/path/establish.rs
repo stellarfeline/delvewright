@@ -167,7 +167,7 @@ pub fn drives_of_path(
                     WhenOf::Trigger(t) => Drive::Function(format!("when_{}", safe_local(t))),
                 });
             }
-            Step::Trigger { trigger_id, .. } => {
+            Step::Trigger { trigger_id, .. } | Step::Wipe { trigger_id, .. } => {
                 out.push(Drive::Function(format!("trig_{}", safe_local(trigger_id))));
             }
             Step::Mock { function, .. } => out.push(Drive::Function(function.clone())),

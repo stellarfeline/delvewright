@@ -3383,6 +3383,8 @@ pub fn plans_worlds(c: &Campaign) -> bool {
     !flow.story().relevant.is_empty()
         || flow.electives().iter().any(|e| e.kind == "expiry")
         || !flow.failing_acts().is_empty()
+        // spec-0153 §2: every `wipe` trigger is a world.
+        || !flow.wipe_acts().is_empty()
 }
 
 /// The spec-0025/spec-0108 validation artifacts: `validation/branch-plan.json`,
