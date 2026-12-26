@@ -3,7 +3,10 @@
     "scooped": {
       "conditions": {
         "item": {
-          "items": "minecraft:axolotl_bucket"
+          "items": [
+            "minecraft:axolotl_bucket",
+            "minecraft:tadpole_bucket"
+          ]
         }
       },
       "trigger": "minecraft:filled_bucket"

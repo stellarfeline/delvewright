@@ -122,6 +122,7 @@
         "base_entity": "minecraft:cat",
         "id": "npc/groom",
         "name": "The Groom",
+        "name_plate": "hidden",
         "persona": {
           "archetype": "the yard cat who keeps the stable behind the long hall",
           "motivation": "Keep the animals fed and the cart oiled.",

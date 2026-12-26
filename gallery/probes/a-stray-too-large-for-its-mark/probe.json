@@ -1,0 +1,13 @@
+{
+  "code": "DW0312",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/waves/0/mobs/1/attributes/scale",
+      "value": 8
+    }
+  ],
+  "units": [],
+  "why": "The Muster Stray made eight times its size, on the mark it stands on in the primary. The seat is judged at the size the body declares: at 8 a vindicator is more than fifteen blocks tall, and no cell about the muster's mark holds it. DW0312 refuses the wave's seating. It declares no unit: `scale` is bound by the primary, at 1.25, where the same mark holds the same body."
+}

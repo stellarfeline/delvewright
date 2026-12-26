@@ -320,6 +320,21 @@
           -1,
           5
         ]
+      },
+      {
+        "anchor": "anchor/east-bay",
+        "answers": {
+          "struck": "The tadpole wriggles out from under the blow.",
+          "touched": "The tadpole flicks its tail at you."
+        },
+        "entity": "minecraft:tadpole",
+        "facing": "west",
+        "id": "actor/bay-tadpole",
+        "offset": [
+          1,
+          0,
+          2
+        ]
       }
     ],
     "ambushes": [
@@ -1228,7 +1243,7 @@
       },
       {
         "id": "play/keep-the-count",
-        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks; let the count slip be handed over; scoop the axolotl, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
+        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks; let the count slip be handed over; scoop the tadpole, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
         "steps": [
           {
             "do": "go",
@@ -1258,13 +1273,13 @@
             }
           },
           {
-            "body": "actor/bay-axolotl",
+            "body": "actor/bay-tadpole",
             "do": "use-body",
-            "note": "The bucket of water over the bay's axolotl.",
+            "note": "The bucket of water over the bay's tadpole.",
             "with": "minecraft:water_bucket",
             "yields": {
               "count": 1,
-              "item": "minecraft:axolotl_bucket"
+              "item": "minecraft:tadpole_bucket"
             }
           },
           {
@@ -4922,9 +4937,18 @@
             },
             {
               "carrier": "one",
-              "count": 1,
+              "count": 2,
               "item": "minecraft:water_bucket",
               "type": "give-item"
+            },
+            {
+              "actor": "actor/bay-tadpole",
+              "happening": {
+                "subject": "actor/bay-tadpole",
+                "text": "A tadpole is set down beside it.",
+                "verb": "arrives"
+              },
+              "type": "spawn-actor"
             }
           ],
           "obj/look-in-the-west-bay": [
@@ -5492,6 +5516,13 @@
             {
               "race": "race/along-the-line",
               "type": "start-race"
+            },
+            {
+              "audience": {
+                "npc": "npc/groom"
+              },
+              "pose": "sitting",
+              "type": "pose"
             }
           ],
           "obj/catch-the-hen": [
@@ -7524,6 +7555,11 @@
             "state": "state/hearth-struck",
             "type": "set-state",
             "value": 0
+          },
+          {
+            "style": "chat",
+            "text": "The hearth has gone cold, as if nobody had ever struck it.",
+            "type": "narrate"
           }
         ],
         "id": "trigger/the-party-falls",
@@ -7762,6 +7798,10 @@
             }
           },
           {
+            "attributes": {
+              "knockback_resistance": 0.5,
+              "scale": 1.25
+            },
             "count": 1,
             "entity": "minecraft:vindicator",
             "name": "Muster Stray"
