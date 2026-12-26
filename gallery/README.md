@@ -1077,7 +1077,7 @@ gallery-hall: lane clearance bound — the patrol line passes `anchor/muster` at
 
 ## The party falls, and a body larger than its kind
 
-Once the muster is cleared, the whole party dead at the same time is an act of the story (`trigger/the-party-falls`, `on: {"type": "wipe"}`, spec-0153): when the last of them is back on the hearth's checkpoint the hearth goes out for good, every member reads that it has gone cold, and an ending reads that it did. A death with a companion still standing is an ordinary death. No critical path holds a wipe; the story worlds that need the fall perform it, and `world/6` is one.
+Once the muster is cleared, the whole party dead at the same time is an act of the story (`trigger/the-party-falls`, `"on": {"on": "wipe"}`, spec-0153): when the last of them is back on the hearth's checkpoint the hearth counts as never struck, every member reads that it has gone cold, and an ending reads that it did. A death with a companion still standing is an ordinary death. No critical path holds a wipe; the story worlds that need the fall perform it, and `world/6` is one.
 
 The first of the muster is a **stray a quarter larger than its kind** (`attributes: {"scale": 1.25, "knockback_resistance": 0.5}`): the build seats it on cells the whole of it stands in, before its smaller companions choose, and the bot reads both numbers off the living body as the muster forms up. Drop the scale from the spawn and the muster is refused.
 
