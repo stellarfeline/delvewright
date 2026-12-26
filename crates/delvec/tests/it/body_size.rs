@@ -381,6 +381,34 @@ fn a_scaled_body_is_judged_at_its_scale() {
     assert!(message.contains("`scale` 3"), "{message}");
 }
 
+/// The heights the pinned server holds a scaled rider at over a scaled
+/// carrier (`docs/reference/npc-moves.md` §5), the camel's own override among
+/// them.
+#[test]
+fn a_scaled_rider_sits_where_the_server_holds_it() {
+    for (carrier, rider, carried, feet) in [
+        ("minecraft:zombie_horse", 1.0, 1.0, 0.618_75),
+        ("minecraft:zombie_horse", 3.0, 1.0, -0.781_25),
+        ("minecraft:zombie_horse", 1.0, 2.0, 1.937_5),
+        ("minecraft:zombie_horse", 0.5, 3.0, 3.606_25),
+        ("minecraft:pig", 3.0, 1.0, -1.231_25),
+        ("minecraft:pig", 1.0, 2.0, 1.037_5),
+        ("minecraft:camel", 1.0, 2.0, 3.3),
+        ("minecraft:camel", 0.5, 3.0, 5.65),
+        ("minecraft:spider", 1.0, 2.0, 0.83),
+        ("minecraft:spider", 0.5, 3.0, 1.945),
+    ] {
+        let got = nav::rider_feet_over(
+            ("minecraft:zombie", Some(&scaled(rider))),
+            (carrier, Some(&scaled(carried))),
+        );
+        assert!(
+            (got - feet).abs() < 1e-4,
+            "a zombie of {rider} on a {carrier} of {carried}: {got}, measured {feet}"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // One function answers a body's size
 // ---------------------------------------------------------------------------
