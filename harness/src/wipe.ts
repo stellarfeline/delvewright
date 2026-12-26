@@ -45,6 +45,8 @@ export interface WipeBody {
   heard(): number;
   /** Where the server had last put it when it first heard the marker. */
   stoodAt(): Vec3Tuple | undefined;
+  /** Milliseconds from the respawn to the marker, as this client was told both. */
+  rose(): number | undefined;
   /** Drop every listener the watch installed. */
   done(): void;
 }
@@ -81,6 +83,8 @@ export function watchBody(
   let heard = 0;
   let forced: Vec3Tuple | undefined;
   let stood: Vec3Tuple | undefined;
+  let upAt: number | undefined;
+  let took: number | undefined;
   const onDeath = (): void => {
     fallen = true;
     forced = undefined;
@@ -88,6 +92,7 @@ export function watchBody(
   const onForced = (): void => {
     const p = bot.entity?.position;
     if (p) forced = [p.x, p.y, p.z];
+    if (fallen) upAt ??= Date.now();
   };
   // The marker and the seat reach the client on one ordered stream, so what the
   // server had last said of the body when the marker arrives is where the
@@ -96,7 +101,9 @@ export function watchBody(
     const m = parseCompletionMarker(line);
     if (!m || m.campaignId !== campaignId || m.token !== trigger) return;
     heard += 1;
-    if (heard === 1) stood = forced;
+    if (heard > 1) return;
+    stood = forced;
+    if (upAt !== undefined) took = Date.now() - upAt;
   };
   const listeners = [
     ["death", onDeath],
@@ -112,6 +119,7 @@ export function watchBody(
     back: () => fallen && (bot.health ?? 0) > 0 && bot.game?.gameMode !== "spectator",
     heard: () => heard,
     stoodAt: () => stood,
+    rose: () => took,
     done: () => {
       latch.release();
       for (const [e, f] of listeners) bot.removeListener(e, f as (...args: never[]) => void);
@@ -216,7 +224,8 @@ export async function performWipe(step: WipeStep, bodies: readonly WipeBody[], i
     if (failures.length > 0) throw new Error(`wipe ${step.trigger}: ${failures.join("; ")}`);
     io.log(
       `[wipe] ${step.trigger}: ${bodies.length} bot(s) fell together, came back on ` +
-        `[${step.seat.join(", ")}] and heard it fire once\n`,
+        `[${step.seat.join(", ")}] and heard it fire once; respawn to marker, ` +
+        `each on its own client: ${bodies.map((b) => `${b.name} ${b.rose() ?? "?"}ms`).join(", ")}\n`,
     );
   } finally {
     for (const b of bodies) b.done();
