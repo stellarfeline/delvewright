@@ -29,7 +29,7 @@ import {
 } from "./shot-subjects.ts";
 import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
-import { parseCriticalPathJson, stepObjective, stepToken } from "./critical-path.ts";
+import { parseCriticalPathJson, stepObjective, stepTrigger } from "./critical-path.ts";
 import { performanceSections } from "./performance.ts";
 import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
 import { MEMBERS, crossingLandings, partyFromEnv, scheduleParty } from "./party.ts";
@@ -229,16 +229,12 @@ async function main(): Promise<number> {
   const entryDeeds = driven
     ? assertEntryDeedsOnPath(
         driven,
-        // A trigger the path fires is a `perform` step of the `trigger` verb (spec-0150 §5).
         criticalPath.steps.map((s) => {
-          const token = stepToken(s);
-          const fires = s.action === "perform" && "verb" in s.of && s.of.verb === "trigger";
-          // So is the party's fall, which the path performs whole (spec-0153 §2).
-          if (s.action === "wipe") return { action: "trigger", trigger: s.trigger };
+          const trigger = stepTrigger(s);
+          if (trigger !== undefined) return { action: "trigger", trigger };
           return {
-            action: fires ? "trigger" : s.action,
-            ...(fires && token !== undefined ? { trigger: token } : {}),
-            ...(stepObjective(s) === undefined ? {} : { objective: stepObjective(s)! }),
+            action: s.action,
+            ...(stepObjective(s) !== undefined ? { objective: stepObjective(s)! } : {}),
             ...(s.action === "mock" ? { act: s.act } : {}),
           };
         }),

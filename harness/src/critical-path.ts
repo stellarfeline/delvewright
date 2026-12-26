@@ -728,6 +728,18 @@ export function stepToken(step: Step): string | undefined {
   return stepObjective(step);
 }
 
+/**
+ * The trigger a step makes fire, or `undefined`: a pressed or reached one is a
+ * `perform` of the `trigger` verb, one that watches a condition a `perform` of
+ * the `when` verb, and the party's fall a `wipe` step.
+ */
+export function stepTrigger(step: Step): string | undefined {
+  if (step.action === "wipe") return step.trigger;
+  if (step.action !== "perform" || !("verb" in step.of)) return undefined;
+  const fires = step.of.verb === "trigger" || step.of.verb === "when";
+  return fires && step.of.id.startsWith("trigger/") ? step.of.id : undefined;
+}
+
 /** A step as a run log names it: its action and what it is for. */
 export function stepLabelOf(step: Step): string {
   if (step.action === "perform") {

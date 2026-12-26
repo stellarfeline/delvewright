@@ -6,6 +6,7 @@ import {
   CRITICAL_PATH_FORMAT_VERSION,
   CriticalPathParseError,
   parseCriticalPath,
+  stepTrigger,
   type CriticalPath,
   type Vec3Tuple,
   type WipeStep,
@@ -185,4 +186,19 @@ test("a wipe step's deaths fail nothing, and a death outside one still fails the
 
 test("an executor that cannot take the party down fails the step, never skips it", async () => {
   await assert.rejects(sequence([select, wipe, end], {}), /cannot take the party down/);
+});
+
+test("the trigger a step makes fire is read off a wipe, a trigger's perform and a `when` trigger's", () => {
+  const perform = (verb: string, id: string) => ({
+    action: "perform",
+    of: { verb, id },
+    given: [],
+    steps: [{ do: "wait", granted: false, for: 5 }],
+    passes: [],
+    tries: 1,
+    pursuers: [],
+  });
+  const steps = [wipe, perform("trigger", "trigger/bell"), perform("when", "trigger/count"), perform("when", "obj/quiet"), perform("reach", "obj/exit")];
+  const path = parseCriticalPath(raw([select, ...steps, end]));
+  assert.deepEqual(path.steps.map(stepTrigger), [undefined, TRIGGER, "trigger/bell", "trigger/count", undefined, undefined, undefined]);
 });
