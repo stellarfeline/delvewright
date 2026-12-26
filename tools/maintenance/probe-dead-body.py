@@ -54,7 +54,7 @@ ACTS: dict[str, tuple[str, str, str]] = {
                  f"execute if entity @a[name={BOT},x={MARK[0]},y={Y},z={MARK[1]},dx=0,dy=1,dz=0]"),
     "effect": (f"effect give {BOT} minecraft:speed 600 1", "Applied effect ",
                f"execute if data entity {BOT} active_effects[{{id:\"minecraft:speed\"}}]"),
-    "attribute": (f"attribute {BOT} minecraft:scale base set 0.5", "Base value ",
+    "attribute": (f"attribute {BOT} minecraft:scale base set 0.5", "The base value ",
                   f"execute if data entity {BOT} attributes[{{id:\"minecraft:scale\",base:0.5d}}]"),
     "gamemode": (f"gamemode spectator {BOT}", "Set ",
                  f"execute if entity @a[name={BOT},gamemode=spectator]"),
