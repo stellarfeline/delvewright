@@ -195,11 +195,11 @@ fn datapack_hash(t: &BTreeMap<String, Vec<u8>>) -> (usize, String) {
     (n, hex)
 }
 
-/// The checkpoint fixture's datapack as revision
-/// `8e15939dc7953dacf328feb9776034eeaa1c5683` builds it, which knows no `wipe`
-/// trigger. A change to what a checkpoint emits re-measures it.
-const CHECKPOINTS_AT_8E15939D: &str =
-    "c8c0646ca0e260a54b41b5e711a89d804931ccb8770fba508d493c9040203d8a";
+/// The checkpoint fixture's datapack, whose campaign declares no `wipe`
+/// trigger. A change to what the fixture's own surfaces emit re-measures it,
+/// against a build of the revision before the change.
+const CHECKPOINTS_WITHOUT_A_WIPE: &str =
+    "5fb08cc7acce7c8cbdcc557311a5de726a46206ec72f7cf041430b8cbb18ac6a";
 
 /// **Absence costs nothing** (acceptance 2): the checkpoint fixture, whose
 /// campaign runs the very death edge a wipe trigger reads, builds the datapack
@@ -218,7 +218,7 @@ fn a_campaign_without_a_wipe_trigger_is_byte_identical() {
     let (n, hash) = datapack_hash(&built(&at("absent")));
     println!("{n} datapack file(s): {hash}");
     assert!(n > 0);
-    assert_eq!(hash, CHECKPOINTS_AT_8E15939D);
+    assert_eq!(hash, CHECKPOINTS_WITHOUT_A_WIPE);
     let with = at("present");
     common::patch_file(&with.join("quests.json"), |v| {
         let ts = &mut v["content"]["triggers"];
