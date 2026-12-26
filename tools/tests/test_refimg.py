@@ -28,6 +28,9 @@ here either stops at `--dry-run` or injects a canned response.
 import base64
 import importlib.util
 import json
+import os
+import shutil
+import subprocess
 import sys
 import urllib.error
 from pathlib import Path
@@ -86,6 +89,85 @@ def config(root: Path, body: str, **extra) -> Path:
 
 def run(argv):
     return t.main([str(a) for a in argv])
+
+
+# ---------------------------------------------------------------------------
+# --check
+# ---------------------------------------------------------------------------
+
+#: A name no document recommends: a probe of any fixed name cannot find it.
+OWN_NAME = "MY_OWN_IMAGE_KEY"
+NAMES = ("GEMINI_API_KEY", "DELVEWRIGHT_GEMINI_API_KEY", OWN_NAME)
+
+
+def engine_copy(root: Path) -> Path:
+    """A checkout holding just the tool and its library, so `--check` resolves
+    the config from `root` exactly as a run there would."""
+    for rel in ("tools/creator/refimg.py", "tools/lib/local_config.py"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(TOOL.parents[2] / rel, root / rel)
+    return root / "tools" / "creator" / "refimg.py"
+
+
+def run_check(tool: Path, **env: str):
+    return subprocess.run(
+        [sys.executable, str(tool), "--check"],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"], **env},
+    )
+
+
+@pytest.mark.parametrize("name", ["DELVEWRIGHT_GEMINI_API_KEY", OWN_NAME])
+@pytest.mark.parametrize("value", [None, "", "  ", "sk-secret-value"])
+def test_check_answers_from_the_variable_the_config_names(tmp_path, name, value):
+    tool = engine_copy(tmp_path)
+    config(tmp_path, GEMINI.replace("TEST_REFIMG_KEY", name))
+    # Every other plausible name is set, so only the named one can decide.
+    env = {n: "other" for n in NAMES if n != name}
+    if value is not None:
+        env[name] = value
+    proc = run_check(tool, **env)
+    said = proc.stdout + proc.stderr
+    if value and value.strip():
+        assert proc.returncode == 0, said
+        assert said == (
+            f"configured: gemini-native/gemini-3.1-flash-image, key variable {name} set\n"
+        )
+        assert value not in said
+    else:
+        assert proc.returncode == 1, said
+        assert said.startswith("not configured:") and name in said
+
+
+@pytest.mark.parametrize("body", [None, '[refscore]\nbackend = "stub"\n'])
+def test_check_names_a_missing_section(tmp_path, body):
+    tool = engine_copy(tmp_path)
+    if body:
+        (tmp_path / t.LOCAL_CONFIG_FILE).write_text(body)
+    proc = run_check(tool, DELVEWRIGHT_GEMINI_API_KEY="x")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert t.SECTION in proc.stdout
+
+
+@pytest.mark.parametrize("body", ['[refimg]\nprovider = "nobody"\n', "[refimg\n"])
+def test_check_reports_a_malformed_config_as_an_error(tmp_path, body):
+    tool = engine_copy(tmp_path)
+    (tmp_path / t.LOCAL_CONFIG_FILE).write_text(body)
+    proc = run_check(tool)
+    assert proc.returncode == 2 and "Traceback" not in proc.stderr, proc.stderr
+
+
+def test_check_reads_the_main_checkouts_config_from_a_worktree(tmp_path):
+    main, linked = tmp_path / "main", tmp_path / "linked"
+    main.mkdir()
+    git = ["git", "-C", str(main), "-c", "user.name=t", "-c", "user.email=t@t.test"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(linked)], check=True)
+    config(main, GEMINI)
+    proc = run_check(engine_copy(linked), TEST_REFIMG_KEY="x")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 # ---------------------------------------------------------------------------

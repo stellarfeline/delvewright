@@ -255,6 +255,9 @@ def test_check_reports_a_malformed_section_as_an_error(tmp_path):
     proc = run_check(tool)
     assert proc.returncode == 2
     assert "base_url" in proc.stderr
+    write_config(tmp_path / t.LOCAL_CONFIG_FILE, "[i18n\n")
+    proc = run_check(tool)
+    assert proc.returncode == 2 and "Traceback" not in proc.stderr, proc.stderr
 
 
 def test_check_reads_the_main_checkouts_config_from_a_worktree(tmp_path):

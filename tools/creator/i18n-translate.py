@@ -218,7 +218,7 @@ def check(explicit: Path | None = None) -> int:
     """
     try:
         cfg = load_config(explicit=explicit)
-    except ConfigError as exc:
+    except (ConfigError, ValueError) as exc:  # ValueError: not TOML, or a bad number
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if cfg is None:
