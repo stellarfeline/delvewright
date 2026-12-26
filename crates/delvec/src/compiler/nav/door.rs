@@ -244,15 +244,16 @@ pub fn lane_leg_across_a_leaf(
     label: String,
     from: [i32; 3],
     to: [i32; 3],
+    fp: &Footprint,
 ) -> Option<String> {
     if !world.has_leaves() {
         return None;
     }
-    let path = world.without_leaves().find_path(from, to)?;
+    let path = world.without_leaves().find_path_fp(from, to, fp)?;
     let leg = WalkedLeg {
         label,
         cells: &path,
-        fp: Footprint::player(),
+        fp: fp.clone(),
         may_use: false,
         body: "the squad opens no door or trapdoor".to_string(),
     };

@@ -1040,7 +1040,19 @@ impl World {
     /// Footprint-aware nearest-standable snap (spec-0014), used by `move-actor`
     /// endpoint resolution so a wide/tall puppet snaps to a cell IT can stand on.
     pub fn snap_standable_fp(&self, c: [i32; 3], radius: i32, fp: &Footprint) -> Option<[i32; 3]> {
-        if self.standable_fp(c, fp) {
+        self.snap_standable_every(c, radius, std::slice::from_ref(fp))
+    }
+
+    /// [`World::snap_standable_fp`] for a squad: the nearest cell each body of
+    /// `fps` can stand on.
+    pub(in crate::compiler::nav) fn snap_standable_every(
+        &self,
+        c: [i32; 3],
+        radius: i32,
+        fps: &[Footprint],
+    ) -> Option<[i32; 3]> {
+        let stands = |n: [i32; 3]| fps.iter().all(|fp| self.standable_fp(n, fp));
+        if stands(c) {
             return Some(c);
         }
         let mut best: Option<(i32, [i32; 3])> = None;
@@ -1048,7 +1060,7 @@ impl World {
             for dz in -radius..=radius {
                 for dx in -radius..=radius {
                     let n = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    if !self.standable_fp(n, fp) {
+                    if !stands(n) {
                         continue;
                     }
                     let d2 = dx * dx + dy * dy + dz * dz;

@@ -153,7 +153,10 @@ fn unreached(
 type AskedSeat = (Vec<[i32; 2]>, i32, [i32; 3]);
 
 /// A body as the refusal names it: its kind, and its size where it declares one.
-fn sized_words(entity: &str, attributes: Option<&delvewright_dsl::MobAttributes>) -> String {
+pub(in crate::compiler::nav) fn sized_words(
+    entity: &str,
+    attributes: Option<&delvewright_dsl::MobAttributes>,
+) -> String {
     match attributes.and_then(|a| a.scale) {
         Some(s) => format!("{entity} at `scale` {s}"),
         None => entity.to_string(),

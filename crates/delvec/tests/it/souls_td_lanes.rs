@@ -534,6 +534,37 @@ fn a_short_lane_leg_is_dw0386() {
     }
 }
 
+/// `DW0386`: a leg is walked at each marching body's own size. The keep's halls
+/// seat a ravager, and the doorways between them, a walker wide, stop it; the
+/// same beast at half its size, one column wide, marches.
+#[test]
+fn a_lane_leg_is_walked_at_the_bodys_own_size() {
+    let scaled = |scale: &str| {
+        build_patched(
+            &format!("size-{scale}"),
+            r#""entity": "minecraft:vindicator""#,
+            &format!(r#""entity": "minecraft:ravager", "attributes": {{ "scale": {scale} }}"#),
+        )
+    };
+    if let Err(e) = scaled("0.5") {
+        panic!("a ravager one column wide marches the same lane: {e:?}");
+    }
+    let Err(err) = scaled("1.0") else {
+        panic!("a ravager at its own size marched through a doorway one cell wide");
+    };
+    assert_eq!(code_of(&err), "DW0386", "{err:?}");
+    match &err {
+        BuildFailure::Diagnostic { message, .. } => {
+            println!("{message}");
+            assert!(
+                message.contains("not walkable by minecraft:ravager"),
+                "the message names the body the leg stops: {message}"
+            );
+        }
+        other => panic!("expected a diagnostic, got {other:?}"),
+    }
+}
+
 /// `DW0387`: an aggro-edge wave whose perception ring holds no valid cell. A ring
 /// far outside the arena is the ordinary way to get here — and it is an error, not
 /// a silent short spawn (a short wave makes a `kill` countdown that never reaches

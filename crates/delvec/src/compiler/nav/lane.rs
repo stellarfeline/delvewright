@@ -30,6 +30,9 @@ const LANE_MIN_LEG: f64 = 10.0;
 /// Routed over the **no-gate-use** view, exactly like wave seating: lane mobs
 /// cannot right-click a fence gate open, so a lane that "works" only by walking
 /// through one does not work.
+///
+/// **Every body of the squad at its own size** ([`lane_bodies`]): a waypoint is
+/// a cell each of them stands on, and a leg is one each of them walks.
 pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
     let entity_world_owned;
     let world: &World = if world.has_use_gates() {
@@ -53,11 +56,18 @@ pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
             code: DW_LANE_GEOMETRY,
             message,
         };
+        let bodies = lane_bodies(w);
+        let fps: Vec<Footprint> = bodies.iter().map(|(_, fp)| fp.clone()).collect();
+        let squad = bodies
+            .iter()
+            .map(|(who, _)| who.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
         let mut cells: Vec<[i32; 3]> = Vec::new();
-        let mut prev = world.snap_standable(anchor, SNAP_RADIUS).ok_or_else(|| {
+        let mut prev = world.snap_standable_every(anchor, SNAP_RADIUS, &fps).ok_or_else(|| {
             fail(format!(
                 "lane wave `{}`: its spawn anchor `{}` ({anchor:?}) has no standable footing \
-                 within {SNAP_RADIUS} blocks, so the squad has nowhere to form up before the \
+                 for its squad ({squad}) within {SNAP_RADIUS} blocks, so the squad has nowhere to form up before the \
                  march (spec-0016 §6)",
                 w.id,
                 w.anchor.as_str()
@@ -74,16 +84,19 @@ pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
                     wp.as_str()
                 )));
             };
-            let cell = world.snap_standable(pos, SNAP_RADIUS).ok_or_else(|| {
+            let cell = world.snap_standable_every(pos, SNAP_RADIUS, &fps).ok_or_else(|| {
                 fail(format!(
-                    "lane wave `{}`: waypoint `{}` ({pos:?}) has no standable footing within \
-                     {SNAP_RADIUS} blocks (spec-0016 §6) — a patrol target the squad cannot stand \
+                    "lane wave `{}`: waypoint `{}` ({pos:?}) has no standable footing for its \
+                     squad ({squad}) within {SNAP_RADIUS} blocks (spec-0016 §6) — a patrol target the squad cannot stand \
                      on is a target it never arrives at, so the lane stalls there forever",
                     w.id,
                     wp.as_str()
                 ))
             })?;
-            if world.find_path(prev, cell).is_none() {
+            if let Some((who, fp)) = bodies
+                .iter()
+                .find(|(_, fp)| world.find_path_fp(prev, cell, fp).is_none())
+            {
                 // DW1068: a leg the squad walks only across a leaf it cannot
                 // set — a door standing open with its leaf across the way.
                 if let Some(message) = lane_leg_across_a_leaf(
@@ -95,6 +108,7 @@ pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
                     ),
                     prev,
                     cell,
+                    fp,
                 ) {
                     return Err(Failure {
                         code: DW_WAY_ACROSS_A_LEAF,
@@ -103,7 +117,7 @@ pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
                 }
                 return Err(fail(format!(
                     "lane wave `{}`: the leg `{prev_name}` ({prev:?}) → `{}` ({cell:?}) is not \
-                     walkable (spec-0016 §6). The squad marches this polyline on foot with native \
+                     walkable by {who} at its own size (spec-0016 §6). The squad marches this polyline on foot with native \
                      pathfinding; a leg the compiler cannot walk is a leg the mobs cannot walk. \
                      Note lane mobs cannot open fence gates — the proof runs on the same \
                      no-gate-use view wave seating uses.",
@@ -135,6 +149,22 @@ pub fn plan_lanes(plan: &Plan, world: &World) -> Result<LaneRoutes, Failure> {
         out.insert(w.id.as_str().to_string(), cells);
     }
     Ok(out)
+}
+
+/// The bodies a lane wave marches, one row per size they fill, each named for a
+/// refusal by the first of its kind.
+pub(in crate::compiler::nav) fn lane_bodies(w: &delvewright_dsl::Wave) -> Vec<(String, Footprint)> {
+    let mut out: Vec<(String, Footprint)> = Vec::new();
+    for m in &w.mobs {
+        let fp = mob_footprint(m);
+        if !out.iter().any(|(_, seen)| seen.cells() == fp.cells()) {
+            out.push((
+                super::counted::sized_words(&m.entity, m.attributes.as_ref()),
+                fp,
+            ));
+        }
+    }
+    out
 }
 
 /// The measured off-lane drift of a marching TD squad, in blocks — the constraint
