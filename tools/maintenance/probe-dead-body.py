@@ -76,7 +76,15 @@ UNDO = {
 }
 # act -> (the corpse shows it, the respawned body keeps it). Written down after
 # it was measured; the tool exits 1 when the game disagrees.
-EXPECT: dict[str, tuple[bool, bool]] = {}
+EXPECT: dict[str, tuple[bool, bool]] = {
+    "teleport": (True, False),
+    "effect": (True, False),
+    "attribute": (True, True),
+    "gamemode": (True, True),
+    "give": (True, True),
+    "tag": (True, True),
+    "score": (True, True),
+}
 
 
 class Bot:
