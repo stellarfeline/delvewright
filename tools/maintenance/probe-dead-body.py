@@ -191,7 +191,7 @@ def main() -> int:
         cameras: set[str] = set()
         for _ in range(a.repeats):
             r.cmd(f"tp {BOT} {DEATH[0]}.5 {Y} {DEATH[1]}.5", "Teleported ")
-            time.sleep(0.5)
+            time.sleep(1.0)
             r.cmd(f"kill {BOT}", "Killed ")
             bot.want("died", 10)
             if not holds(r, f"execute if data entity {BOT} {{Health:0.0f}}"):

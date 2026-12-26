@@ -11,6 +11,9 @@ const [host, port, username] = process.argv.slice(2)
 const bot = mineflayer.createBot({ host, port: Number(port), username, auth: 'offline', respawn: false })
 let joined = false
 bot.on('spawn', () => {
+  // Until the client says it has loaded, the server refuses it every damage
+  // source, `/kill` included (harness/src/client-loaded.ts).
+  bot._client.write('player_loaded', {})
   console.log(joined ? 'respawned' : `joined ${username}`)
   joined = true
 })
