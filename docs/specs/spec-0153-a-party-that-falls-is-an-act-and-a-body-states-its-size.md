@@ -160,7 +160,7 @@ Pages: `compiler.md` (the trigger row, the stage-5 `waves[]` and `actors[]` rows
 ## 10. Acceptance criteria
 
 1. **Surfaces.** `delvec schema --stage all` exports `TriggerOn`'s `wipe` arm, `MobAttributes.scale` and `.knockback_resistance` with their bounds, `npcs[].name_plate` and `BodyPose`'s `sitting` at the stepped `dsl_version`; every document the repository holds parses.
-2. **The wipe fires on the return.** `wipe_trigger.rs::a_wipe_trigger_fires_once_every_fallen_member_is_back`: the detector is emitted with no bonfire; the returning latch is set on the line that latches `#wipe` and is not cleared by `cp_respawn_fire`; `tick` calls `trig_<id>` after the respawn edge, under the latch, `if entity @a` and `unless entity @a[tag=dw_wiped]`, and clears the latch on the next line. `a_campaign_without_a_wipe_trigger_is_byte_identical`: the fixture's datapack hash is unchanged.
+2. **The wipe fires on the return.** `wipe_trigger.rs::a_wipe_trigger_fires_once_every_fallen_member_is_back`: the detector is emitted with no bonfire; the returning latch is set on the line that latches `#wipe` and is not cleared by `cp_respawn_fire`; `tick` calls `trig_<id>` after the respawn edge, under the latch, `if entity @a` and `unless entity @a[tag=dw_wiped]`, and clears the latch on the next line. `a_campaign_without_a_wipe_trigger_is_byte_identical`: the fixture's datapack is the pinned one, which differs from the build before this spec in the address of the harness's lines (§12.1) and the muster's two new readings (§3), and in nothing a wipe emits.
 3. **The wipe is an act.** `a_wipe_is_a_world_and_never_the_critical_path`: the fixture's critical path holds no `wipe` step; `branch-plan.json` holds one witness per `wipe` trigger whose `entry_deeds` names it; an ending gated on a datum only the wipe's bundle writes is listed in `endings.json` with that world, and — the perturbation — with the trigger removed the same ending is `DW1030`.
 4. **The party comes back on the seat.** `a_performed_wipe_stands_the_party_on_the_active_checkpoint`: the witness's `wipe` step carries the seat of the last checkpoint its path performed, and the entry cell where it performed none; the next step's leg starts there; with that seat walled off from the next step the build is `DW0311`.
 5. **The bot.** The harness unit tests: a `wipe` step kills every bot, asserts each on `seat` and passes on the marker; a death outside a `wipe` step still fails the run; a bot at the previous format refuses the artifact. The gallery bot walks the wipe witness green, and reds when the build's `trig_<id>` call is removed from `tick`.
@@ -177,12 +177,13 @@ Pages: `compiler.md` (the trigger row, the stage-5 `waves[]` and `actors[]` rows
 16. **A `once` trigger's earlier marker passes its `when` step** (§12.2), and one that re-fires owes a fresh marker: `harness/test/performance.test.ts`, both; `critical-path.test.ts` refuses `once` on any other verb.
 17. **A talk beat is judged where its own gate is open** (§12.3): `dw0858_a_row_after_the_objectives_own_forbidden_flag_hides_nothing`, `dw0858_a_line_shown_only_after_the_forbidden_flag_is_refused`, `dw0858_a_row_before_the_objectives_own_required_flag_hides_nothing`.
 18. **A lane is walked at each body's size**: `a_lane_leg_is_walked_at_the_bodys_own_size`, a vindicator three cells tall stopped by a ceiling the same body at its kind's size marches under.
+19. **A withheld shriek is no surprise** (§12.4): `harness/test/sculk.test.ts`, a shriek at a cell a leg withholds passes and one at a cell no leg names fails.
 
 ## 11. Measurements this spec states
 
 Written into the commit bodies that land the implementation: each server run of §9's first row with its instrument and the pinned jar's hash; the gallery's coverage line before and after; the ticks between the last respawn and the trigger's marker, read on the server.
 
-## 12. Three faults the parts met, closed with them **[authored]**
+## 12. Four faults the parts met, closed with them **[authored]**
 
 A path that walks through a fall performs acts in an order no path performed them in before, and a story that turns on hidden deeds must not print them. Each fault below stood between the parts above and a walk of them.
 
@@ -199,3 +200,7 @@ A `when` trigger's condition may come true anywhere on a path. Where it fires on
 ### 12.3 An objective's own gate is part of its being pending
 
 `DW0858` judges a talk beat in every settled state in which it is pending, and read a `cast` row as hiding the body even where the objective's own `forbids_flags` had already closed it. The objective's gate is now read with its quest's: a flag it forbids is unset in every state judged, and a state that never sets a flag it requires is left out, counted.
+
+### 12.4 A shrieker the compiler withheld is not a surprise
+
+Where a loose body may click a sensor before the party does, the path names the shrieker beside it as withheld: it may answer the party or not. The harness read only the shriekers a leg owes, so a world in which every leg past a shrieker withholds it failed on any answer. The withheld cells are now read with the predicted ones when a shriek is judged unpredicted. **This asserts less**: a shriek at a withheld cell passes; one at any other cell still fails the run.
