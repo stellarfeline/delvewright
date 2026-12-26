@@ -213,6 +213,14 @@ HARMS: dict[str, tuple[str, str]] = {
         _NO_HARM.format("its goals and brain construct no projectile and call no explode"),
     ),
     **_each(
+        "tadpole",
+        "no",
+        _NO_HARM.format(
+            "its brain (TadpoleAi) panics, follows and swims, and no class it constructs calls"
+            " Mob.doHurtTarget, a projectile's constructor or explode"
+        ),
+    ),
+    **_each(
         _BOATS + " minecart",
         "no",
         "no method of its class chain below Entity calls hurtServer, hurtOrSimulate, addEffect or explode:"
@@ -235,7 +243,7 @@ for _i in (
     "area_effect_cloud armadillo camel camel_husk chest_minecart command_block_minecart copper_golem cow"
     " end_crystal evoker_fangs experience_orb eye_of_ender furnace_minecart glow_squid happy_ghast"
     " hopper_minecart leash_knot llama mooshroom mule ominous_item_spawner painting pufferfish"
-    " sheep skeleton_horse sniffer snow_golem spawner_minecart squid strider tadpole tnt tnt_minecart"
+    " sheep skeleton_horse sniffer snow_golem spawner_minecart squid strider tnt tnt_minecart"
     " trader_llama tropical_fish turtle wandering_trader"
 ).split():
     HARMS[f"minecraft:{_i}"] = (UNREAD, "not read at this pin")

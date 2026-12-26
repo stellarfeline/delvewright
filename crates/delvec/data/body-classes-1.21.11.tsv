@@ -19,10 +19,10 @@
 #   server mappings sha1 5621e9253f05fd57872bbe7f8ddf5f9a7d525955
 # Regenerate with tools/maintenance/dump-body-classes.py; --check diffs against this file.
 #
-# 157 entity types; 69 rows with an unread column.
+# 157 entity types; 68 rows with an unread column.
 # solid: measure flags 22, 22 read, 0 unread; values no 135, yes 22.
 # moves: measure flags 49, 34 read, 15 unread; values falls 4, self 145, still 8.
-# harms: measure flags 79, 42 read, 37 unread; values fights 59, no 40, strikes 58.
+# harms: measure flags 79, 43 read, 36 unread; values fights 59, no 41, strikes 57.
 # changes_blocks: measure flags 115, 75 read, 40 unread; values no 42, ruled 70, yes 45.
 # runs_commands: measure flags 2, 2 read, 0 unread; values no 155, yes 2.
 #
@@ -159,7 +159,7 @@ minecraft:spruce_chest_boat	yes	self	no	yes	no	changes_blocks
 minecraft:squid	no	self	strikes	ruled	no	harms
 minecraft:stray	no	self	fights	ruled	no	-
 minecraft:strider	no	self	strikes	ruled	no	harms
-minecraft:tadpole	no	self	strikes	ruled	no	harms
+minecraft:tadpole	no	self	no	ruled	no	-
 minecraft:text_display	no	still	no	no	no	-
 minecraft:tnt	no	self	strikes	yes	no	moves,harms,changes_blocks
 minecraft:tnt_minecart	no	self	strikes	yes	no	moves,harms,changes_blocks
