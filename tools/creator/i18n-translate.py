@@ -43,6 +43,9 @@ Idempotent: a re-run sends only the keys the sidecar is missing or holds stale
 (`--force` redoes everything). `--dry-run` prints the exact prompts and key lists
 and makes no network call.
 
+`--check` answers whether a provider is available: the `[i18n]` a run would
+load, and whether the variable it names is set.
+
 The API key is read from the environment variable *named* in the config
 (`api_key_env`) at call time, and is never stored, echoed, or logged.
 
@@ -203,6 +206,30 @@ def load_config(
         max_retries=int(merged.get("max_retries", DEFAULT_MAX_RETRIES)),
         reflect=bool(merged.get("reflect", DEFAULT_REFLECT)),
     )
+
+
+def check(explicit: Path | None = None) -> int:
+    """`--check`: is a translation provider available to a run from here?
+
+    The answer to that question, for a person and for the skill alike: the config
+    a run would load, and the variable that config names. Prints names, never the
+    key. Exit 0 configured, 1 not configured, 2 a section that is malformed (an
+    error to fix, never a reason to fall back).
+    """
+    try:
+        cfg = load_config(explicit=explicit)
+    except (ConfigError, ValueError) as exc:  # ValueError: not TOML, or a bad number
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if cfg is None:
+        print(f"not configured: no [i18n] section in {CONFIG_FILE}/{LOCAL_CONFIG_FILE}")
+        return 1
+    who = f"{cfg.provider}/{cfg.model}, key variable {cfg.api_key_env}"
+    if cfg.api_key() is None:
+        print(f"not configured: {who} is unset or empty")
+        return 1
+    print(f"configured: {who} set")
+    return 0
 
 
 # ------------------------------------------------------------------ inventory --
@@ -1364,8 +1391,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Transcreate a campaign's l10n sidecar with an external OpenAI-compatible LLM API "
         "(generation-time only; shipped delves never call an LLM).",
     )
-    p.add_argument("campaign_dir", type=Path, help="campaign directory (holds world.json)")
-    p.add_argument("--lang", required=True, help="target language code, e.g. zh-cn")
+    p.add_argument("campaign_dir", type=Path, nargs="?", help="campaign directory (holds world.json)")
+    p.add_argument("--lang", help="target language code, e.g. zh-cn")
+    p.add_argument("--check", action="store_true", help="say whether a provider is configured and its key variable set; exit 0 or 1 (2: malformed [i18n])")
     p.add_argument("--config", type=Path, default=None, help="config file (default: delvewright.toml + .local)")
     p.add_argument("--delvec", default=None, help="delvec invocation (default: $DELVEC, then the pinned-version delvec on PATH)")
     p.add_argument("--prefabs", type=Path, default=None, help="the prefab library the campaign builds from (default: $DELVEWRIGHT_PREFABS, which ~/.delvewright/env.sh exports)")
@@ -1382,6 +1410,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--force", action="store_true", help="redo keys that already have a current translation")
     p.add_argument("--no-validate", action="store_true", help="skip the closing `delvec validate`")
     args = p.parse_args(argv)
+
+    if args.check:
+        return check(args.config)
+    if args.campaign_dir is None or args.lang is None:
+        p.error("campaign_dir and --lang are required (or --check)")
 
     try:
         cfg = load_config(explicit=args.config)
