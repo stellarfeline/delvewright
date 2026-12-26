@@ -4,6 +4,7 @@
 //! router prices them at.
 
 use crate::compiler::nav::world::World;
+use delvewright_dsl::MobAttributes;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An entity's collision footprint over the voxel grid: the set of column offsets
@@ -55,6 +56,17 @@ impl Footprint {
         }
     }
 
+    /// Whether this body fills no cell the player's own footprint does not.
+    pub fn within_the_walker(&self) -> bool {
+        let walker = Footprint::player();
+        self.height <= walker.height && self.cols.iter().all(|c| walker.cols.contains(c))
+    }
+
+    /// The cells the body fills, `(columns, height)`.
+    pub fn cells(&self) -> (usize, i32) {
+        (self.cols.len(), self.height)
+    }
+
     /// The un-quantized hitbox this footprint routes.
     pub fn body(&self) -> delvewright_dsl::metrics::Body {
         self.body
@@ -77,13 +89,31 @@ impl Footprint {
 /// name is missing a row. Only an id the registry does not hold (which the
 /// game cannot summon) takes the humanoid default (0.6 x 1.95).
 ///
+/// **The one reader of a body's declared `scale`** (spec-0153 §3.3): the kind's
+/// size is multiplied by it here, as `LivingEntity.getDimensions` multiplies
+/// the pose's own by `getScale()`, and by no caller. A caller that holds a wave
+/// mob, an actor or a mount passes that body's `attributes`; one that holds
+/// only a kind passes `None`.
+///
 /// Two consumers, deliberately sharing one source of truth: [`entity_footprint`]
 /// quantizes it to walkable cells for actor routing, and [`crate::compiler::eclipse`] uses
 /// the raw floats for the sub-block body-vs-affordance overlap test (`DW0359`) —
 /// a rule the cell-quantized view could not state honestly (a 1.4-wide iron
 /// golem occupies three columns of *clearance* but its body is only 1.4 blocks
 /// of *hitbox*).
-pub fn entity_dims(entity: &str) -> (f64, f64) {
+pub fn entity_dims(entity: &str, attributes: Option<&MobAttributes>) -> (f64, f64) {
+    let (w, h) = kind_dims(entity);
+    let s = body_scale(attributes);
+    (w * s, h * s)
+}
+
+/// The declared `scale` of a body, 1 where none is declared.
+fn body_scale(attributes: Option<&MobAttributes>) -> f64 {
+    attributes.and_then(|a| a.scale).unwrap_or(1.0)
+}
+
+/// The kind's own standing hitbox, at scale 1.
+fn kind_dims(entity: &str) -> (f64, f64) {
     match entity.strip_prefix("minecraft:").unwrap_or(entity) {
         // The player's own row reads the metrics table, so the body every proof
         // in this engine routes is the body `delvec metrics` publishes.
@@ -119,27 +149,59 @@ pub fn actor_body_entity(a: &delvewright_dsl::Actor) -> String {
 /// **Where a carrier seats its first rider**, over the carrier's feet, at
 /// rest: `Entity.getPassengerAttachmentPoint` on the pinned jar
 /// (`docs/reference/vehicles-animals-and-targets.md` §17). A type whose
-/// builder states `passengerAttachments` seats there; a class that overrides
+/// builder states `passengerAttachments` seats there (every such row of
+/// `EntityType`'s static initialiser is below, by the height it states); a class that overrides
 /// the method seats where its rest value says (a boat at its height over 3, a
 /// raft at its height × 0.8888889, a camel standing at its height less
 /// 0.375); every other type, the strider among them, takes the attachment's
 /// fallback, `AT_HEIGHT` — the top of its box.
-fn passenger_point(carrier: &str) -> f64 {
-    let (_, h) = entity_dims(carrier);
+///
+/// Times the carrier's `scale`: the attachments are part of the dimensions
+/// `getDimensions` scales, and the camel's override multiplies its 0.375 by it.
+fn passenger_point((carrier, attributes): SizedBody<'_>) -> f64 {
+    let (_, h) = kind_dims(carrier);
     let id = carrier.strip_prefix("minecraft:").unwrap_or(carrier);
-    match id {
-        "pig" => 0.868_75,
+    let own = match id {
+        "cat" => 0.5125,
+        "chicken" => 0.7,
+        "cow" | "mooshroom" => 1.368_75,
+        "donkey" | "goat" => 1.1125,
+        "elder_guardian" => 2.350_625,
+        "ender_dragon" => 3.0,
+        "enderman" => 2.806_25,
+        "endermite" | "silverfish" => 0.2375,
+        "fox" | "ocelot" => 0.6375,
+        "frog" => 0.375,
+        "ghast" => 4.0625,
+        "guardian" => 0.975,
+        "hoglin" | "zoglin" => 1.493_75,
         "horse" => 1.443_75,
-        "donkey" => 1.1125,
+        "husk" => 2.075,
+        "llama" | "trader_llama" => 1.37,
         "mule" => 1.2125,
-        "skeleton_horse" | "zombie_horse" => 1.318_75,
-        "camel" | "camel_husk" => h - 0.375,
-        "minecart" => 0.1875,
         "nautilus" | "zombie_nautilus" => 1.1375,
+        "parrot" => 0.4625,
+        "phantom" => 0.3375,
+        "pig" => 0.868_75,
+        "evoker" | "illusioner" | "pillager" | "vindicator" | "zombified_piglin" => 2.0,
+        "zombie" | "drowned" | "piglin" | "piglin_brute" => 2.0125,
+        "ravager" | "witch" => 2.2625,
+        "sheep" => 1.2375,
+        "skeleton_horse" | "zombie_horse" => 1.318_75,
+        "sniffer" => 2.093_75,
+        "spider" => 0.765,
+        "turtle" => 0.556_25,
+        "vex" => 0.7375,
+        "warden" => 3.15,
+        "wolf" => 0.818_75,
+        "zombie_villager" => 2.125,
+        "camel" | "camel_husk" => h - 0.375,
+        _ if id.ends_with("minecart") => 0.1875,
         _ if id.ends_with("_raft") => h * 0.888_888_9,
         _ if id.ends_with("_boat") => h / 3.0,
         _ => h,
-    }
+    };
+    own * body_scale(attributes)
 }
 
 /// **How far over its own feet a rider is held at its carrier's passenger
@@ -147,11 +209,12 @@ fn passenger_point(carrier: &str) -> f64 {
 /// §17) — the player and the mannequin `Avatar.DEFAULT_VEHICLE_ATTACHMENT`
 /// (0.6); a type whose builder states `ridingOffset(f)` the attachment `-f`;
 /// a spider or cave spider on a carrier no wider than itself its override
-/// (0.3125, 0.21875); every other type the fallback, `AT_FEET` (zero).
-fn vehicle_attachment(rider: &str, carrier: &str) -> f64 {
-    let id = rider.strip_prefix("minecraft:").unwrap_or(rider);
-    let narrower = || entity_dims(carrier).0 <= entity_dims(rider).0;
-    match id {
+/// (0.3125, 0.21875); every other type the fallback, `AT_FEET` (zero). Times
+/// the rider's `scale`, as [`passenger_point`]'s is by the carrier's.
+fn vehicle_attachment(rider: SizedBody<'_>, carrier: SizedBody<'_>) -> f64 {
+    let id = rider.0.strip_prefix("minecraft:").unwrap_or(rider.0);
+    let narrower = || entity_dims(carrier.0, carrier.1).0 <= entity_dims(rider.0, rider.1).0;
+    let own = match id {
         "player" | "mannequin" => 0.6,
         "zombie" | "husk" | "drowned" | "zombie_villager" | "zombified_piglin" | "piglin"
         | "piglin_brute" | "skeleton" | "stray" | "bogged" | "parched" => 0.7,
@@ -164,8 +227,13 @@ fn vehicle_attachment(rider: &str, carrier: &str) -> f64 {
         "spider" if narrower() => 0.3125,
         "cave_spider" if narrower() => 0.218_75,
         _ => 0.0,
-    }
+    };
+    own * body_scale(rider.1)
 }
+
+/// A body as its size is asked: the kind it ships as, and the `attributes` it
+/// declares (`None` where only the kind is known).
+pub type SizedBody<'a> = (&'a str, Option<&'a MobAttributes>);
 
 /// **Where a rider's feet stand over its carrier's feet** (spec-0135 §13):
 /// the carrier's passenger point less the rider's vehicle attachment —
@@ -173,7 +241,7 @@ fn vehicle_attachment(rider: &str, carrier: &str) -> f64 {
 /// answer every stacked body reads: the box an actor rider routes at
 /// ([`ridden_dims`]) and the eye of a player riding a vehicle
 /// ([`player_eye_over`]).
-pub fn rider_feet_over(rider: &str, carrier: &str) -> f64 {
+pub fn rider_feet_over(rider: SizedBody<'_>, carrier: SizedBody<'_>) -> f64 {
     passenger_point(carrier) - vehicle_attachment(rider, carrier)
 }
 
@@ -182,21 +250,22 @@ pub fn rider_feet_over(rider: &str, carrier: &str) -> f64 {
 /// standing pose (the record §15). The server judges a rider's use and
 /// interaction from this eye, and hurts the rider while it is in a block
 /// (`Entity.isInWall` asks the eye alone, the record §17).
-pub fn player_eye_over(carrier: &str) -> f64 {
-    rider_feet_over("minecraft:player", carrier) + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT
+pub fn player_eye_over(carrier: SizedBody<'_>) -> f64 {
+    rider_feet_over(("minecraft:player", None), carrier)
+        + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT
 }
 
 /// **The box a body occupies with the body it rides** (spec-0135 §13): the
 /// wider of the two widths, and from the carrier's feet to the higher of the
 /// carrier's top and the rider's, the rider's feet at [`rider_feet_over`].
 /// A body that rides nothing (`carrier` `None`) is its own [`entity_dims`].
-pub fn ridden_dims(entity: &str, carrier: Option<&str>) -> (f64, f64) {
-    let (w, h) = entity_dims(entity);
+pub fn ridden_dims(body: SizedBody<'_>, carrier: Option<SizedBody<'_>>) -> (f64, f64) {
+    let (w, h) = entity_dims(body.0, body.1);
     match carrier {
         None => (w, h),
         Some(m) => {
-            let (mw, mh) = entity_dims(m);
-            (w.max(mw), mh.max(rider_feet_over(entity, m) + h))
+            let (mw, mh) = entity_dims(m.0, m.1);
+            (w.max(mw), mh.max(rider_feet_over(body, m) + h))
         }
     }
 }
@@ -206,17 +275,41 @@ pub fn ridden_dims(entity: &str, carrier: Option<&str>) -> (f64, f64) {
 /// geometric proof of an actor reads.
 pub fn actor_body_dims(c: &delvewright_dsl::Campaign, a: &delvewright_dsl::Actor) -> (f64, f64) {
     ridden_dims(
-        &actor_body_entity(a),
-        delvewright_dsl::vehicle_of_rider(c, a.id.as_str()).map(|v| v.entity.as_str()),
+        (&actor_body_entity(a), a.attributes.as_ref()),
+        delvewright_dsl::vehicle_of_rider(c, a.id.as_str())
+            .map(|v| (v.entity.as_str(), v.body_attributes())),
     )
 }
 
-/// The hitbox footprint for a vanilla entity id (spec-0014 per-entity dims table).
-/// Standing hitboxes for the 1.21.11 mobs an actor is likely to puppet; anything
-/// unlisted falls back to the humanoid default (0.6 × 1.95). Width only matters
-/// past 1.0 (sub-block mobs are single-column); height gates vertical clearance.
-pub fn entity_footprint(entity: &str) -> Footprint {
-    let (w, h) = entity_dims(entity);
+/// The footprint of [`actor_body_dims`]: what an actor's routes, its census
+/// seat and its doors are asked at.
+pub fn actor_footprint(c: &delvewright_dsl::Campaign, a: &delvewright_dsl::Actor) -> Footprint {
+    let (w, h) = actor_body_dims(c, a);
+    Footprint::for_dims(w, h)
+}
+
+/// [`ridden_dims`] of one body of a wave stack, on the mount it is summoned
+/// on: the box every geometric proof of a wave's body reads.
+pub fn mob_body_dims(m: &delvewright_dsl::WaveMob) -> (f64, f64) {
+    ridden_dims(
+        (&m.entity, m.attributes.as_ref()),
+        m.mount
+            .as_ref()
+            .map(|t| (t.entity.as_str(), t.attributes.as_ref())),
+    )
+}
+
+/// The footprint of [`mob_body_dims`].
+pub fn mob_footprint(m: &delvewright_dsl::WaveMob) -> Footprint {
+    let (w, h) = mob_body_dims(m);
+    Footprint::for_dims(w, h)
+}
+
+/// The footprint of [`entity_dims`]: the columns and cells a body of this kind,
+/// at the `scale` it declares, fills. Width only matters past 1.0 (sub-block
+/// bodies are single-column); height gates vertical clearance.
+pub fn entity_footprint(entity: &str, attributes: Option<&MobAttributes>) -> Footprint {
+    let (w, h) = entity_dims(entity, attributes);
     Footprint::for_dims(w, h)
 }
 
@@ -462,6 +555,22 @@ impl World {
         let mut cells: Vec<[i32; 3]> = dist.keys().copied().collect();
         cells.sort_by_key(|c| (dist[c], c[1], c[2], c[0]));
         cells
+    }
+
+    /// **The seats of `cells` a body of footprint `fp` fits**, in their order —
+    /// `cells` being footing this model gave the player's own walk
+    /// ([`World::confined_standable_cells`], [`World::annulus_standable_cells`]).
+    /// A body no larger than that walker fits every one; a larger one — a kind
+    /// wider than a column or taller than two cells, or any body its declared
+    /// `scale` makes so — fits where the whole of it stands
+    /// ([`World::walk_stands_fp`]).
+    pub fn seats_of(&self, cells: &[[i32; 3]], fp: &Footprint) -> Vec<[i32; 3]> {
+        let all = fp.within_the_walker();
+        cells
+            .iter()
+            .copied()
+            .filter(|c| all || self.walk_stands_fp(*c, fp))
+            .collect()
     }
 
     /// The **aggro ring**: standable cells inside `bounds`, walk-reachable from

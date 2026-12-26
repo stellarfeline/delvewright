@@ -360,7 +360,7 @@ fn with_the_roads_broken_the_keeper_still_walks() {
 #[test]
 fn a_wide_registered_body_keeps_its_whole_width_off_the_green() {
     let body = "minecraft:camel";
-    let (w, _) = delvec::compiler::nav::entity_dims(body);
+    let (w, _) = delvec::compiler::nav::entity_dims(body, None);
     assert!(
         (w - 1.7).abs() < 1e-9,
         "the camel wears its registry body, not the fallback: {w}"

@@ -81,6 +81,8 @@ export interface MusterType {
   readonly droppedFacts: readonly string[];
   readonly readsAttackDamage: boolean;
   readonly readsFollowRange: boolean;
+  readonly readsScale: boolean;
+  readonly readsKnockbackResistance: boolean;
 }
 
 /** One declared stack, as the multiset comparison expects to find it. */
@@ -99,6 +101,8 @@ export interface MusterProfile {
   readonly attackDamage?: number;
   readonly movementSpeed?: number;
   readonly followRange?: number;
+  readonly scale?: number;
+  readonly knockbackResistance?: number;
   readonly armorAtLeast: number;
   readonly armorToughnessAtLeast: number;
 }
@@ -183,6 +187,8 @@ function parseMusterPlan(v: unknown, pointer: string): MusterPlan {
       droppedFacts: dropped as string[],
       readsAttackDamage: t["reads_attack_damage"] === true,
       readsFollowRange: t["reads_follow_range"] === true,
+      readsScale: t["reads_scale"] === true,
+      readsKnockbackResistance: t["reads_knockback_resistance"] === true,
     };
   });
   const rawProfiles = v["profiles"];
@@ -230,6 +236,8 @@ function parseMusterPlan(v: unknown, pointer: string): MusterPlan {
       attackDamage: num(pr, "attack_damage", pp),
       movementSpeed: num(pr, "movement_speed", pp),
       followRange: num(pr, "follow_range", pp),
+      scale: num(pr, "scale", pp),
+      knockbackResistance: num(pr, "knockback_resistance", pp),
       armorAtLeast: num(pr, "armor_at_least", pp) ?? 0,
       armorToughnessAtLeast: num(pr, "armor_toughness_at_least", pp) ?? 0,
     };

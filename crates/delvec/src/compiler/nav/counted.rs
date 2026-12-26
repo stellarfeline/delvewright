@@ -115,8 +115,8 @@ pub fn seat_cells(
         .collect()
 }
 
-/// `DW1089` for one body `who` of kind `entity` seated at `seat`, or `None`
-/// when it walks into `region`.
+/// `DW1089` for one body `who` of kind `entity` and footprint `fp` seated at
+/// `seat`, or `None` when it walks into `region`.
 pub fn seat_unreached(
     world: &World,
     datum: &str,
@@ -124,9 +124,9 @@ pub fn seat_unreached(
     seat: [i32; 3],
     region: ([i32; 3], [i32; 3]),
     entity: &str,
+    fp: &Footprint,
 ) -> Option<Failure> {
-    let fp = entity_footprint(entity);
-    (!seat_reaches(world, seat, region, &fp)).then(|| unreached(datum, who, seat, region, entity))
+    (!seat_reaches(world, seat, region, fp)).then(|| unreached(datum, who, seat, region, entity))
 }
 
 /// The `DW1089` refusal itself.
@@ -146,6 +146,17 @@ fn unreached(
              passes, a gap its body fits), or move the box or the seat",
             region.0, region.1
         ),
+    }
+}
+
+/// A walk already asked: the footprint's columns and height, and its seat.
+type AskedSeat = (Vec<[i32; 2]>, i32, [i32; 3]);
+
+/// A body as the refusal names it: its kind, and its size where it declares one.
+fn sized_words(entity: &str, attributes: Option<&delvewright_dsl::MobAttributes>) -> String {
+    match attributes.and_then(|a| a.scale) {
+        Some(s) => format!("{entity} at `scale` {s}"),
+        None => entity.to_string(),
     }
 }
 
@@ -189,7 +200,7 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
         let Some(region) = plan.zone_box(&k.region) else {
             continue;
         };
-        let seats: Vec<(String, [i32; 3], String)> = match &k.of {
+        let seats: Vec<(String, [i32; 3], String, Footprint)> = match &k.of {
             CensusOf::Wave(w) => {
                 let Some(wave) = c.quests.content.waves.iter().find(|x| x.id == *w) else {
                     continue;
@@ -206,7 +217,8 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
                         (
                             format!("a `{}` of `{}`", m.entity, w.as_str()),
                             seat,
-                            m.entity.clone(),
+                            sized_words(&m.entity, m.attributes.as_ref()),
+                            super::mob_footprint(m),
                         )
                     })
                     .collect()
@@ -221,7 +233,8 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
                 vec![(
                     format!("`{}`", a.as_str()),
                     seat,
-                    super::actor_body_entity(actor),
+                    sized_words(&super::actor_body_entity(actor), actor.attributes.as_ref()),
+                    super::actor_footprint(c, actor),
                 )]
             }
             CensusOf::Npc(n) => {
@@ -233,7 +246,7 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
                     .iter()
                     .find(|x| x.id == *n)
                     .map(|x| delvewright_dsl::BodyRef::Npc(x).worn_entity().to_string());
-                let fps: Vec<Footprint> = worn.iter().map(|e| entity_footprint(e)).collect();
+                let fps: Vec<Footprint> = worn.iter().map(|e| entity_footprint(e, None)).collect();
                 proof
                     .cells
                     .insert(s.id.as_str().to_string(), box_stands(world, region, &fps));
@@ -243,7 +256,7 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
                 b.unproven += 1;
                 proof.cells.insert(
                     s.id.as_str().to_string(),
-                    box_stands(world, region, &[entity_footprint(kind)]),
+                    box_stands(world, region, &[entity_footprint(kind, None)]),
                 );
                 continue;
             }
@@ -255,12 +268,12 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
         // Every body of the set walks to the cells it is put on: the box's
         // cells each seat-and-kind's walk reaches, kept where all agree.
         let mut cells: Option<Vec<[i32; 3]>> = None;
-        let mut asked: std::collections::BTreeMap<(String, [i32; 3]), Vec<[i32; 3]>> =
+        let mut asked: std::collections::BTreeMap<AskedSeat, Vec<[i32; 3]>> =
             std::collections::BTreeMap::new();
-        for (who, seat, entity) in seats {
+        for (who, seat, entity, fp) in seats {
             let reached = asked
-                .entry((entity.clone(), seat))
-                .or_insert_with(|| seat_cells(world, seat, region, &entity_footprint(&entity)))
+                .entry((fp.cols.clone(), fp.height, seat))
+                .or_insert_with(|| seat_cells(world, seat, region, &fp))
                 .clone();
             if reached.is_empty() {
                 return Err(unreached(s.id.as_str(), &who, seat, region, &entity));
@@ -320,7 +333,7 @@ mod tests {
 
     #[test]
     fn a_goat_across_a_fence_from_its_pen_does_not_reach_it_and_a_gate_lets_it() {
-        let goat = entity_footprint("minecraft:goat");
+        let goat = entity_footprint("minecraft:goat", None);
         let pen_box = ([7, 65, 1], [9, 65, 3]);
         assert!(!seat_reaches(&pen(false), [1, 65, 2], pen_box, &goat));
         assert!(seat_reaches(&pen(true), [1, 65, 2], pen_box, &goat));
@@ -331,6 +344,7 @@ mod tests {
             [1, 65, 2],
             pen_box,
             "minecraft:goat",
+            &goat,
         )
         .expect("the fenced goat is refused");
         assert_eq!(f.code, "DW1089");
@@ -341,7 +355,8 @@ mod tests {
                 "a goat",
                 [1, 65, 2],
                 pen_box,
-                "minecraft:goat"
+                "minecraft:goat",
+                &goat,
             )
             .is_none()
         );
@@ -354,7 +369,7 @@ mod tests {
     #[test]
     fn a_census_places_on_standable_cells_only_and_never_in_the_floor() {
         let world = pen(false);
-        let goat = entity_footprint("minecraft:goat");
+        let goat = entity_footprint("minecraft:goat", None);
         let cells = box_stands(
             &world,
             ([3, 64, 1], [6, 65, 3]),
@@ -393,7 +408,7 @@ mod tests {
     #[test]
     fn a_census_places_on_no_cell_its_walk_never_meets() {
         let world = sealed_centre();
-        let goat = entity_footprint("minecraft:goat");
+        let goat = entity_footprint("minecraft:goat", None);
         let pen_box = ([4, 65, 1], [8, 65, 5]);
         let stands = box_stands(&world, pen_box, std::slice::from_ref(&goat));
         assert_eq!(

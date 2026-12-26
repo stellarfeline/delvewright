@@ -1058,7 +1058,9 @@ pub enum Verb {
         height: Option<f64>,
     },
     /// **A staged body takes a pose** (spec-0136 §3.2) and keeps it until the
-    /// next `pose`. Only a skinned body — a mannequin — has poses (`DW1101`).
+    /// next `pose`. A skinned body — a mannequin — takes every pose but
+    /// `sitting`; a cat, a wolf, a parrot or a fox takes `sitting`, and
+    /// `standing` to rise. A body takes no other (`DW1101`).
     Pose {
         /// The pose.
         pose: BodyPose,

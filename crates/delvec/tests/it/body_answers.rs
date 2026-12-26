@@ -390,7 +390,7 @@ fn the_body_reach_is_the_holder_stance_call_over_generated_worlds() {
             .filter(|c| !solid.contains(c))
             .collect();
         let cell = [next().rem_euclid(9), 1, next().rem_euclid(9)];
-        let bx = delvec::compiler::bodies::body_box("minecraft:zombie", cell);
+        let bx = delvec::compiler::bodies::body_box("minecraft:zombie", None, cell);
         let holder_call = delvec::compiler::nav::interaction_stances(&world, &bx, &reachable);
         let body_call = delvec::compiler::bodies::reach_cells(&world, &bx, &reachable);
         let expected: Vec<[i32; 3]> = holder_call.iter().copied().filter(|c| *c != cell).collect();
@@ -434,7 +434,7 @@ fn an_answering_actor_wears_a_box_that_encloses_it_and_loses_it_on_unleash_and_d
         assert!(line.contains(tag), "the box wears {tag}: {line}");
     }
     let (w, h) = dims(line);
-    let (zw, zh) = delvec::compiler::nav::entity_dims("minecraft:zombie");
+    let (zw, zh) = delvec::compiler::nav::entity_dims("minecraft:zombie", None);
     let m = delvec::compiler::clickbox::CLICK_MARGIN;
     assert!(
         w >= zw + m && h >= zh + m,
@@ -514,7 +514,7 @@ fn an_npc_larger_than_its_box_wears_one_that_encloses_it_and_a_villager_keeps_it
         .expect("the keeper's hitbox")
         .to_string();
     let (w, h) = dims(&line);
-    let (ww, wh) = delvec::compiler::nav::entity_dims("minecraft:warden");
+    let (ww, wh) = delvec::compiler::nav::entity_dims("minecraft:warden", None);
     let m = delvec::compiler::clickbox::CLICK_MARGIN;
     assert!(
         w >= ww + 2.0 * m - 1e-9 && h >= wh + m - 1e-9,
@@ -571,7 +571,7 @@ fn every_registered_entity_has_the_registry_body_and_none_falls_back_to_the_huma
             row["width"].as_f64().unwrap(),
             row["height"].as_f64().unwrap(),
         );
-        assert_eq!(delvec::compiler::nav::entity_dims(id), want, "{id}");
+        assert_eq!(delvec::compiler::nav::entity_dims(id, None), want, "{id}");
     }
 }
 

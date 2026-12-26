@@ -838,7 +838,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
         let entity = crate::compiler::nav::npc_body_entity(n);
         out.push(Target {
             thing: Thing::Body(n.id.as_str().to_string()),
-            bx: standing_box(cell, crate::compiler::nav::entity_dims(&entity)),
+            bx: standing_box(cell, crate::compiler::nav::entity_dims(&entity, None)),
             pressed: None,
         });
         out.push(Target {
@@ -872,6 +872,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
                     cell,
                     crate::compiler::bodies::answer_box_dims(
                         &crate::compiler::nav::actor_body_entity(a),
+                        a.attributes.as_ref(),
                     ),
                 ),
                 pressed: None,

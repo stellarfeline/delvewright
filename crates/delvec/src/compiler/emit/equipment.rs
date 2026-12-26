@@ -299,6 +299,8 @@ pub(super) fn attribute_entries(attrs: Option<&delvewright_dsl::MobAttributes>) 
     add("attack_damage", a.attack_damage);
     add("movement_speed", a.movement_speed);
     add("follow_range", a.follow_range);
+    add("scale", a.scale);
+    add("knockback_resistance", a.knockback_resistance);
     entries
 }
 

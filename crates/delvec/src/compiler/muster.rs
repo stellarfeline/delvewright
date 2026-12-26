@@ -128,6 +128,11 @@ pub struct MusterType {
     pub reads_attack_damage: bool,
     /// The same question for `follow_range`.
     pub reads_follow_range: bool,
+    /// Does ANY stack of this kind declare `scale`? Every living body carries
+    /// the attribute, so one declaration is enough to read it off all of them.
+    pub reads_scale: bool,
+    /// The same question for `knockback_resistance`.
+    pub reads_knockback_resistance: bool,
 }
 
 /// One declared stack, as the multiset comparison expects to find it.
@@ -154,6 +159,10 @@ pub struct MusterProfile {
     pub movement_speed: Option<f64>,
     /// Declared `follow_range`.
     pub follow_range: Option<f64>,
+    /// Declared `scale`.
+    pub scale: Option<f64>,
+    /// Declared `knockback_resistance`.
+    pub knockback_resistance: Option<f64>,
     /// Armour points the declared equipment contributes, from the vendored
     /// 1.21.11 item table. The body's own `armor` attribute must be at least
     /// this: a mob's BASE armour is not in any published data, so the sum is a
@@ -203,6 +212,12 @@ impl Muster {
             if p.follow_range.is_some() && t.reads_follow_range {
                 n += 1;
             }
+            if p.scale.is_some() && t.reads_scale {
+                n += 1;
+            }
+            if p.knockback_resistance.is_some() && t.reads_knockback_resistance {
+                n += 1;
+            }
             if p.armor_at_least > 0.0 {
                 n += 1;
             }
@@ -248,6 +263,12 @@ pub fn muster(
                 reads_follow_range: stacks
                     .iter()
                     .all(|m| m.attributes.and_then(|a| a.follow_range).is_some()),
+                reads_scale: stacks
+                    .iter()
+                    .any(|m| m.attributes.and_then(|a| a.scale).is_some()),
+                reads_knockback_resistance: stacks
+                    .iter()
+                    .any(|m| m.attributes.and_then(|a| a.knockback_resistance).is_some()),
             }
         })
         .collect();
@@ -342,6 +363,8 @@ pub fn muster(
             attack_damage: attrs.and_then(|a| a.attack_damage),
             movement_speed: attrs.and_then(|a| a.movement_speed),
             follow_range: attrs.and_then(|a| a.follow_range),
+            scale: attrs.and_then(|a| a.scale),
+            knockback_resistance: attrs.and_then(|a| a.knockback_resistance),
             armor_at_least: armor,
             armor_toughness_at_least: toughness,
         });
@@ -404,13 +427,15 @@ const H_TOUGHNESS: &str = "#wmus_at";
 const H_SPEED: &str = "#wmus_ms";
 const H_ATTACK: &str = "#wmus_ad";
 const H_FOLLOW: &str = "#wmus_fr";
+const H_SCALE: &str = "#wmus_sc";
+const H_KNOCKBACK: &str = "#wmus_kr";
 const H_ATTACK_EFFECTIVE: &str = "#wmus_ade";
 
 /// The holders the summary line carries, in wire order.
 pub const MUSTER_SUMMARY_HOLDERS: [&str; 3] = [H_SEQ, H_COUNTED, H_ALL];
 
 /// The holders one body's line carries, in wire order.
-pub const MUSTER_BODY_HOLDERS: [&str; 10] = [
+pub const MUSTER_BODY_HOLDERS: [&str; 12] = [
     H_SEQ,
     H_TYPE,
     H_MASK,
@@ -420,6 +445,8 @@ pub const MUSTER_BODY_HOLDERS: [&str; 10] = [
     H_SPEED,
     H_ATTACK,
     H_FOLLOW,
+    H_SCALE,
+    H_KNOCKBACK,
     H_ATTACK_EFFECTIVE,
 ];
 
@@ -507,6 +534,12 @@ pub fn functions(ns: &str, m: &Muster) -> Vec<(String, Vec<String>)> {
         for (holder, attr, read) in [
             (H_ATTACK, "attack_damage", t.reads_attack_damage),
             (H_FOLLOW, "follow_range", t.reads_follow_range),
+            (H_SCALE, "scale", t.reads_scale),
+            (
+                H_KNOCKBACK,
+                "knockback_resistance",
+                t.reads_knockback_resistance,
+            ),
         ] {
             body.push(format!(
                 "scoreboard players set {holder} dw.sys {MUSTER_UNREAD}"
@@ -632,6 +665,8 @@ pub fn to_json(ns: &str, m: &Muster) -> Value {
                 "dropped_facts": t.dropped_facts,
                 "reads_attack_damage": t.reads_attack_damage,
                 "reads_follow_range": t.reads_follow_range,
+                "reads_scale": t.reads_scale,
+                "reads_knockback_resistance": t.reads_knockback_resistance,
             }))
             .collect::<Vec<_>>(),
         "profiles": m
@@ -647,6 +682,8 @@ pub fn to_json(ns: &str, m: &Muster) -> Value {
                 "attack_damage": p.attack_damage,
                 "movement_speed": p.movement_speed,
                 "follow_range": p.follow_range,
+                "scale": p.scale,
+                "knockback_resistance": p.knockback_resistance,
                 "armor_at_least": p.armor_at_least,
                 "armor_toughness_at_least": p.armor_toughness_at_least,
             }))

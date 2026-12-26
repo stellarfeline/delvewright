@@ -263,7 +263,7 @@ fn a_held_keeper_facing_the_wall_is_told_the_facing_that_faces_the_room() {
 fn a_cell_is_in_interaction_reach_by_the_eye_to_the_hitbox() {
     use delvec::compiler::approach::within_interaction_reach;
     let feet = [0.5, 64.0, 0.5];
-    let villager_box = delvec::compiler::bodies::answer_box_dims("minecraft:villager");
+    let villager_box = delvec::compiler::bodies::answer_box_dims("minecraft:villager", None);
     assert_eq!(villager_box, (1.0, 2.0));
     // Level, three blocks out: the eye is 2.5 from the hitbox's near face.
     assert!(within_interaction_reach(villager_box, feet, [3, 64, 0]));

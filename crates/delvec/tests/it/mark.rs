@@ -276,7 +276,7 @@ fn a_destination_mark_inside_a_wall_snaps_as_a_destination_does() {
     let exit = plan.point_any("anchor/exit").unwrap();
     let wall = [exit[0], exit[1], exit[2] + 2];
     let world = nav::World::from_plan(&plan, &structures(&plan));
-    let fp = nav::entity_footprint("minecraft:villager");
+    let fp = nav::entity_footprint("minecraft:villager", None);
     let expected = world
         .snap_standable_fp(wall, nav::SNAP_RADIUS, &fp)
         .expect("a standable cell lies within the snap radius of the wall cell");

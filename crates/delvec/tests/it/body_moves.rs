@@ -5,8 +5,8 @@
 //! (`DW0942`), an NPC in the audience of an effect that harms (`DW0942`), an
 //! undeclared body (`DW0112`), a number outside its bound (`DW0100`), an item
 //! the game does not hold (`DW0143`) or draw there (`DW0898`), a mark nobody
-//! placed (`DW0360`, at build), a pose on a
-//! body that is not a mannequin and a watch handed back to a body with none
+//! placed (`DW0360`, at build), a pose its
+//! body does not take and a watch handed back to a body with none
 //! (`DW1101`), and a cadence the effect cannot keep (`DW1102`).
 
 use crate::common;
@@ -597,6 +597,98 @@ fn dw1101_a_move_its_body_cannot_make() {
     let hit = with(&d, "DW1101");
     assert_eq!(hit.len(), 1, "{d:#?}");
     assert!(hit[0].message.contains("watches nobody"));
+}
+
+/// The fixture with a cat actor and the keeper unskinned as `keeper`.
+fn with_animals(keeper: &str, effects: Vec<Value>) -> (Campaign, BTreeMap<String, Vec<u8>>) {
+    let (mut c, inputs) = campaign(effects);
+    let anchor = c.quests.content.waves[0].anchor.as_str().to_string();
+    c.quests.content.actors.push(
+        serde_json::from_value(json!({"id": "actor/cat", "entity": "minecraft:cat",
+            "anchor": anchor, "offset": [0, 0, 1]}))
+        .unwrap(),
+    );
+    let n = &mut c.npcs.content.npcs[0];
+    assert_eq!(n.id.as_str(), "npc/keeper");
+    n.skin = None;
+    n.base_entity = keeper.to_string();
+    (c, inputs)
+}
+
+/// spec-0153 §5: `sitting` writes the seat a kind keeps in its own save data,
+/// and `standing` takes it back.
+#[test]
+fn a_body_that_can_sit_takes_the_pose() {
+    let both = json!({"bodies": [npc("npc/keeper"), {"actor": "actor/cat"}]});
+    let (c, inputs) = with_animals(
+        "minecraft:wolf",
+        vec![
+            json!({"type": "pose", "pose": "sitting", "audience": both}),
+            json!({"type": "pose", "pose": "standing", "audience": both}),
+        ],
+    );
+    assert!(with(&diags(&c), "DW1101").is_empty(), "{:#?}", diags(&c));
+    let lines = all_lines(&build(&c, &inputs));
+    for body in [KEEPER, "@e[tag=dw_pup_cat,limit=1]"] {
+        let merges: Vec<&String> = lines
+            .iter()
+            .filter(|l| l.contains(&format!("data merge entity {body} ")))
+            .collect();
+        assert_eq!(
+            merges,
+            [
+                &format!("data merge entity {body} {{Sitting:1b}}"),
+                &format!("data merge entity {body} {{Sitting:0b}}"),
+            ]
+        );
+    }
+}
+
+#[test]
+fn dw1101_a_body_that_cannot_sit() {
+    // A villager keeps no seat.
+    let (c, _) = with_animals(
+        "minecraft:villager",
+        vec![json!({"type": "pose", "pose": "sitting", "audience": npc("npc/keeper")})],
+    );
+    let d = diags(&c);
+    let hit = with(&d, "DW1101");
+    assert_eq!(hit.len(), 1, "{d:#?}");
+    assert!(hit[0].message.contains("minecraft:villager"), "{hit:#?}");
+    assert!(hit[0].message.contains("`minecraft:cat`"), "{hit:#?}");
+    // A mannequin has five poses and no seat; the game would stand it.
+    let (c, _) = campaign(vec![
+        json!({"type": "pose", "pose": "sitting", "audience": npc("npc/keeper")}),
+    ]);
+    let d = diags(&c);
+    let hit = with(&d, "DW1101");
+    assert_eq!(hit.len(), 1, "{d:#?}");
+    assert!(hit[0].message.contains("minecraft:mannequin"), "{hit:#?}");
+    // Perturbation: the same pose on a body whose kind keeps one.
+    let (c, _) = with_animals(
+        "minecraft:fox",
+        vec![json!({"type": "pose", "pose": "sitting", "audience": npc("npc/keeper")})],
+    );
+    assert!(with(&diags(&c), "DW1101").is_empty());
+}
+
+#[test]
+fn dw1101_a_mannequin_pose_on_an_animal() {
+    for (pose, refused) in [
+        ("crouching", 1),
+        ("swimming", 1),
+        ("fall-flying", 1),
+        ("sleeping", 1),
+        ("standing", 0),
+        ("sitting", 0),
+    ] {
+        let (c, _) = with_animals(
+            "minecraft:cat",
+            vec![json!({"type": "pose", "pose": pose, "audience": {"actor": "actor/cat"}})],
+        );
+        let d = diags(&c);
+        assert_eq!(with(&d, "DW1101").len(), refused, "{pose}: {d:#?}");
+    }
 }
 
 /// A body the story walks goes at most twice a player's sprint

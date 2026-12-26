@@ -272,7 +272,7 @@ fn scene<'a>(plan: &Plan<'a>, quest: &'a delvewright_dsl::Quest) -> Vec<Target<'
                 continue;
             };
             let entity = npc_body_entity(npc);
-            let (width, height) = entity_dims(&entity);
+            let (width, height) = entity_dims(&entity, None);
             out.push(Target {
                 id: npc_id.as_str(),
                 entity,
