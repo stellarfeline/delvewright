@@ -381,6 +381,7 @@ mod tests {
             "lane wave `wave/x`".to_string(),
             [0, 1, 2],
             [6, 1, 2],
+            &Footprint::player(),
         )
         .expect("the leaf is the only thing in the way");
         assert!(r.contains("the squad opens no door or trapdoor"), "{r}");
