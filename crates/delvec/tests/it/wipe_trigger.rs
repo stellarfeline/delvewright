@@ -379,7 +379,15 @@ fn a_performed_wipe_stands_the_party_on_the_active_checkpoint() {
         assert!(step.get("transport").is_none(), "{tag}: {step}");
         assert_eq!(id_of(&steps[at - 1]), Some("obj/exit"), "{steps:#?}");
         assert_eq!(id_of(&steps[at + 1]), Some("obj/beyond"), "{steps:#?}");
-        assert_eq!(leg_after_wipe(&t, act), want, "{tag}: the next leg");
+        // The next leg starts on the seat. The exit's seat stands inside
+        // `obj/beyond` already: the return completes it, and nobody walks.
+        let walk = steps[at + 1]["steps"].as_array().unwrap();
+        if seat == "anchor/exit" {
+            assert!(walk.is_empty(), "{tag}: {}", steps[at + 1]);
+        } else {
+            assert_eq!(walk[0]["do"], "go", "{tag}: {}", steps[at + 1]);
+            assert_eq!(leg_after_wipe(&t, act), want, "{tag}: the next leg");
+        }
     }
     // Ungated, the fall comes in front of the very first act.
     let t = built(&forked("seat-first", |_| {}, beyond(two())));
