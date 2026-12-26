@@ -323,10 +323,6 @@
       },
       {
         "anchor": "anchor/east-bay",
-        "answers": {
-          "struck": "The tadpole wriggles out from under the blow.",
-          "touched": "The tadpole flicks its tail at you."
-        },
         "entity": "minecraft:tadpole",
         "facing": "west",
         "id": "actor/bay-tadpole",
