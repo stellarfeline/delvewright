@@ -270,7 +270,7 @@ fn a_play_is_proven_where_it_is_performed() {
     // a site every bump edits by hand (`tools/lib/version_sites.py`), so the
     // fixture holds the echo's name in its place and the echo is asserted here.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../harness/test/fixtures/critical-path-format-23-play.json");
+        .join("../../harness/test/fixtures/critical-path-format-24-play.json");
     let mut path = b.path.clone();
     assert_eq!(
         path["version"],
@@ -285,7 +285,7 @@ fn a_play_is_proven_where_it_is_performed() {
     let have = std::fs::read_to_string(&fixture).unwrap_or_default();
     assert!(
         have == want,
-        "harness/test/fixtures/critical-path-format-23-play.json is not this build's path; \
+        "harness/test/fixtures/critical-path-format-24-play.json is not this build's path; \
          rebuild it with DELVEC_BLESS=1"
     );
 }

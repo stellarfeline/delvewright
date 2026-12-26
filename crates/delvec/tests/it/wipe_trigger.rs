@@ -198,7 +198,8 @@ fn datapack_hash(t: &BTreeMap<String, Vec<u8>>) -> (usize, String) {
 /// The checkpoint fixture's datapack as revision
 /// `8e15939dc7953dacf328feb9776034eeaa1c5683` builds it, which knows no `wipe`
 /// trigger. A change to what a checkpoint emits re-measures it.
-const CHECKPOINTS_AT_8E15939D: &str = "c8c0646ca0e260a54b41b5e711a89d804931ccb8770fba508d493c9040203d8a";
+const CHECKPOINTS_AT_8E15939D: &str =
+    "c8c0646ca0e260a54b41b5e711a89d804931ccb8770fba508d493c9040203d8a";
 
 /// **Absence costs nothing** (acceptance 2): the checkpoint fixture, whose
 /// campaign runs the very death edge a wipe trigger reads, builds the datapack
@@ -386,17 +387,25 @@ fn a_performed_wipe_stands_the_party_on_the_active_checkpoint() {
     let w = wipes(&steps);
     assert_eq!(id_of(&steps[w[0].0 + 1]), Some("obj/talk"), "{steps:#?}");
 
-    // The door shut behind the party: the last checkpoint is on its far side.
-    let mut sealed = two();
-    sealed.push(json!({"type": "close-gate", "anchor": "anchor/door",
-        "happening": {"text": "the door shuts", "verb": "seals"}}));
-    let dir = forked("seat-walled", once_out, beyond(sealed));
+    // The door shut behind the party: the one checkpoint, set before it, is on
+    // its far side. The step after that checkpoint is still reached from it, so
+    // nothing but the leg out of the fall is unwalkable.
+    let shut = json!({"type": "close-gate", "anchor": "anchor/door",
+        "happening": {"text": "the door shuts", "verb": "seals"}});
+    let dir = forked("seat-walled", once_out, |v| {
+        beyond(vec![shut])(v);
+        v["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(checkpoint("anchor/latch"));
+    });
     let out = dir.join("out");
     let r = build(&dir, &out);
     assert!(!r.status.success(), "built: {:?}", tree(&out).keys());
     let got = diags(&r);
     println!("{got:#?}");
     assert!(got.iter().any(|(c, _, _)| c == "DW0311"), "{got:#?}");
+    assert!(!got.iter().any(|(c, _, _)| c == "DW0315"), "{got:#?}");
 }
 
 /// **Every wipe trigger has its witness** (acceptance 6): one `wipe_<trigger>`
