@@ -7524,11 +7524,6 @@
             "state": "state/hearth-struck",
             "type": "set-state",
             "value": 0
-          },
-          {
-            "style": "chat",
-            "text": "The whole party went down, and the hearth it struck went cold with it.",
-            "type": "narrate"
           }
         ],
         "id": "trigger/the-party-falls",

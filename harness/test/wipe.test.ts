@@ -140,7 +140,6 @@ const raw = (steps: unknown[], version: number = CRITICAL_PATH_FORMAT_VERSION) =
   campaign_id: "hello-world",
   non_combatants: cast,
   story_bodies: { bodies: [], examined: 0 },
-  watchers: [],
   steps,
 });
 const select = { action: "select-class", class: "class/a", command: "/trigger dw.class set 1", pursuers: [] };

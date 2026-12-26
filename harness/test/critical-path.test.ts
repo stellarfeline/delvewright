@@ -219,7 +219,7 @@ test("rejects an unknown action with the closed enum in the message", () => {
     (err: unknown) =>
       err instanceof CriticalPathParseError &&
       err.pointer === "/steps/1/action" &&
-      /select-class, talk-to, choose, kill, collect, rest, witness-strike, loop, mock, perform, assert-complete/.test(err.message),
+      /select-class, talk-to, choose, kill, collect, rest, witness-strike, loop, mock, wipe, perform, assert-complete/.test(err.message),
   );
 });
 
