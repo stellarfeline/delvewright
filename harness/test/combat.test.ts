@@ -68,6 +68,8 @@ function encounter(over: Partial<Encounter> = {}): Encounter {
           droppedFacts: [],
           readsAttackDamage: false,
           readsFollowRange: false,
+          readsScale: false,
+          readsKnockbackResistance: false,
         },
       ],
       profiles: [
