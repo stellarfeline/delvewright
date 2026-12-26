@@ -149,7 +149,8 @@ pub fn actor_body_entity(a: &delvewright_dsl::Actor) -> String {
 /// **Where a carrier seats its first rider**, over the carrier's feet, at
 /// rest: `Entity.getPassengerAttachmentPoint` on the pinned jar
 /// (`docs/reference/vehicles-animals-and-targets.md` §17). A type whose
-/// builder states `passengerAttachments` seats there; a class that overrides
+/// builder states `passengerAttachments` seats there (every such row of
+/// `EntityType`'s static initialiser is below, by the height it states); a class that overrides
 /// the method seats where its rest value says (a boat at its height over 3, a
 /// raft at its height × 0.8888889, a camel standing at its height less
 /// 0.375); every other type, the strider among them, takes the attachment's
@@ -161,14 +162,41 @@ fn passenger_point((carrier, attributes): SizedBody<'_>) -> f64 {
     let (_, h) = kind_dims(carrier);
     let id = carrier.strip_prefix("minecraft:").unwrap_or(carrier);
     let own = match id {
-        "pig" => 0.868_75,
+        "cat" => 0.5125,
+        "chicken" => 0.7,
+        "cow" | "mooshroom" => 1.368_75,
+        "donkey" | "goat" => 1.1125,
+        "elder_guardian" => 2.350_625,
+        "ender_dragon" => 3.0,
+        "enderman" => 2.806_25,
+        "endermite" | "silverfish" => 0.2375,
+        "fox" | "ocelot" => 0.6375,
+        "frog" => 0.375,
+        "ghast" => 4.0625,
+        "guardian" => 0.975,
+        "hoglin" | "zoglin" => 1.493_75,
         "horse" => 1.443_75,
-        "donkey" => 1.1125,
+        "husk" => 2.075,
+        "llama" | "trader_llama" => 1.37,
         "mule" => 1.2125,
-        "skeleton_horse" | "zombie_horse" => 1.318_75,
-        "camel" | "camel_husk" => h - 0.375,
-        "minecart" => 0.1875,
         "nautilus" | "zombie_nautilus" => 1.1375,
+        "parrot" => 0.4625,
+        "phantom" => 0.3375,
+        "pig" => 0.868_75,
+        "evoker" | "illusioner" | "pillager" | "vindicator" | "zombified_piglin" => 2.0,
+        "zombie" | "drowned" | "piglin" | "piglin_brute" => 2.0125,
+        "ravager" | "witch" => 2.2625,
+        "sheep" => 1.2375,
+        "skeleton_horse" | "zombie_horse" => 1.318_75,
+        "sniffer" => 2.093_75,
+        "spider" => 0.765,
+        "turtle" => 0.556_25,
+        "vex" => 0.7375,
+        "warden" => 3.15,
+        "wolf" => 0.818_75,
+        "zombie_villager" => 2.125,
+        "camel" | "camel_husk" => h - 0.375,
+        _ if id.ends_with("minecart") => 0.1875,
         _ if id.ends_with("_raft") => h * 0.888_888_9,
         _ if id.ends_with("_boat") => h / 3.0,
         _ => h,
