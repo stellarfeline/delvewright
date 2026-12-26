@@ -34,9 +34,10 @@ use crate::{
 };
 
 crate::dw_code! {
-    /// (spec-0136 §5) **A move its body cannot make.** A `pose` addressed to a
-    /// body that does not ship as a `minecraft:mannequin` (only a skinned body
-    /// has the five poses), or a `face` `to: "watch"` addressed to a body that
+    /// (spec-0136 §5) **A move its body cannot make.** A `pose` its body does
+    /// not take ([`BodyPose::taken_by`]): `sitting` on a body whose kind keeps
+    /// no seat, a mannequin among them; any pose but `sitting` and `standing`
+    /// on a body that is no mannequin. Or a `face` `to: "watch"` addressed to a body that
     /// has no watch to return to.
     ///
     /// Error tier, validation (exit 1).
@@ -140,10 +141,12 @@ impl BodyKey {
     }
 }
 
-/// A pose a mannequin holds (spec-0136 §3.2) — the five the pinned game's
-/// `Mannequin.VALID_POSES` admits. Any other name is accepted by the game's
-/// command and silently becomes `standing`, which is why the set is closed
-/// here.
+/// A pose a body holds. The first five are a mannequin's (spec-0136 §3.2), the
+/// ones the pinned game's `Mannequin.VALID_POSES` admits: any other name is
+/// accepted by the game's command and silently becomes `standing`, which is
+/// why the set is closed here. `sitting` (spec-0153 §5) is an animal's: a kind
+/// that keeps a seat in its save data ([`crate::seat_key`]) sits, and
+/// `standing` raises it. Which body takes which is [`BodyPose::taken_by`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum BodyPose {
@@ -157,26 +160,51 @@ pub enum BodyPose {
     FallFlying,
     /// Lying down.
     Sleeping,
+    /// Sat on its haunches (a cat, a wolf, a parrot, a fox).
+    Sitting,
 }
 
 impl BodyPose {
     /// Every pose, in declaration order.
-    pub const ALL: [BodyPose; 5] = [
+    pub const ALL: [BodyPose; 6] = [
         BodyPose::Standing,
         BodyPose::Crouching,
         BodyPose::Swimming,
         BodyPose::FallFlying,
         BodyPose::Sleeping,
+        BodyPose::Sitting,
     ];
 
-    /// The name the game's `pose` field takes.
-    pub fn nbt(self) -> &'static str {
+    /// **The fields that put `body` in this pose**, the one rule the refusal
+    /// (`DW1101`) and the emission both read: a mannequin's `pose` name, or
+    /// the seat of a kind that keeps one, up or down. `None` = the body does
+    /// not take the pose.
+    pub fn taken_by(self, body: BodyRef<'_>) -> Option<String> {
+        if body.skin().is_some() {
+            return (self != BodyPose::Sitting).then(|| format!("{{pose:\"{}\"}}", self.name()));
+        }
+        let seat = crate::seat_key(body.worn_entity())?;
+        match self {
+            BodyPose::Sitting => Some(format!("{{{seat}:1b}}")),
+            BodyPose::Standing => Some(format!("{{{seat}:0b}}")),
+            _ => None,
+        }
+    }
+
+    /// The word the document spells.
+    pub fn token(self) -> String {
+        self.name().replace('_', "-")
+    }
+
+    /// The pose by the game's own name.
+    fn name(self) -> &'static str {
         match self {
             BodyPose::Standing => "standing",
             BodyPose::Crouching => "crouching",
             BodyPose::Swimming => "swimming",
             BodyPose::FallFlying => "fall_flying",
             BodyPose::Sleeping => "sleeping",
+            BodyPose::Sitting => "sitting",
         }
     }
 }
@@ -626,22 +654,12 @@ fn moves_one(
         }
         Verb::Pose { pose } => {
             for b in &bodies {
-                if b.skin().is_none() {
+                if pose.taken_by(*b).is_none() {
                     d.push(Diagnostic::new(
                         MOVE_BODY_CANNOT,
                         stage,
                         format!("{path}/pose"),
-                        format!(
-                            "`pose` `{}` is addressed to {} `{}`, which ships as `{}`. Only a \
-                             skinned body — a `minecraft:mannequin` — has the five poses \
-                             (standing, crouching, swimming, fall-flying, sleeping); on any \
-                             other body the game has no `pose` field to write. Give the body a \
-                             `skin`, or leave it out of this `pose`",
-                            pose.nbt().replace('_', "-"),
-                            b.class().to_lowercase(),
-                            b.id(),
-                            b.worn_entity()
-                        ),
+                        pose_refusal(*pose, *b),
                     ));
                 }
             }
@@ -677,6 +695,46 @@ fn moves_one(
     }
 
     cadence_one(stage, path, eff, keys.len(), d);
+}
+
+/// What `DW1101` says of a pose its body does not take: what the body is, what
+/// it does take, and what to write instead.
+fn pose_refusal(pose: BodyPose, b: BodyRef<'_>) -> String {
+    let takes: Vec<String> = BodyPose::ALL
+        .into_iter()
+        .filter(|p| p.taken_by(b).is_some())
+        .map(BodyPose::token)
+        .collect();
+    let (why, remedy) = if b.skin().is_some() {
+        (
+            format!("A skinned body has {}, and no seat", takes.join(", ")),
+            "Write one of those, or put a body that sits in its place",
+        )
+    } else if takes.is_empty() {
+        (
+            "It has no pose: a skinned body — a `minecraft:mannequin` — has standing, crouching, \
+             swimming, fall-flying and sleeping"
+                .to_string(),
+            "Give the body a `skin`, or leave it out of this `pose`",
+        )
+    } else {
+        (
+            format!("Its kind takes {} and no other", takes.join(" and ")),
+            "Write one of those, or give the body a `skin`",
+        )
+    };
+    format!(
+        "`pose` `{}` is addressed to {} `{}`, which ships as `{}`. {why}; `sitting` is taken by \
+         {}, unskinned. {remedy}",
+        pose.token(),
+        b.class().to_lowercase(),
+        b.id(),
+        b.worn_entity(),
+        crate::seated_kinds()
+            .map(|k| format!("`{k}`"))
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
 }
 
 /// Whether the document wrote a list of bodies on this effect at all.

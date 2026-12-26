@@ -748,6 +748,8 @@ not third-party reconstructions.
   `JAVA_HOME=<a JDK 21> python3 tools/maintenance/extract-peaceful-despawn.py`
   (`--check` to compare without writing).
 
+- **`entity-seats-1.21.11.json`** (in `crates/dsl/data/`) — the entity types whose body **sits when its save data says so**, each with the key that says it (`Sitting`). 4 of the 157 types: `cat`, `fox`, `parrot`, `wolf`. Read out of the pinned jars: the server jar (`versions.toml` `[minecraft]` `server_jar_sha256` `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`) with the official server mappings, and the 1.21.11 client jar (sha1 `ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd`, from piston-meta) with the client mappings. A type is a row when both readings hold: (1) a class on its body's chain names the key in `addAdditionalSaveData` and in `readAdditionalSaveData`, which must name the same classes (`TamableAnimal`, `Fox`); (2) a renderer or model class of the client asks that class's seat getter (`isInSittingPose`, `isSitting`) of a receiver on the type's chain. Two types save the key and are never drawn seated, `nautilus` and `zombie_nautilus`, and are no rows. Lives in the DSL crate because the refusal (`DW1101`) is a validation rule. Measured on the pinned server in `docs/reference/npc-moves.md` §2. **Reproduce it**: `JAVA_HOME=<a JDK 21> python3 tools/maintenance/extract-entity-seats.py` (`--check` to compare without writing).
+
 - **`entity-steering-1.21.11.json`** (in `crates/dsl/data/`) — the entity types
   that **carry a player rider**, each with its vehicle kind (`boat`, `minecart`,
   `mount`), the medium it moves in, the riders it seats, whether it is summoned
