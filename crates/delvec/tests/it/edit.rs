@@ -1873,11 +1873,17 @@ fn a_breach_a_later_batch_at_build_mends_builds() {
     );
 }
 
-/// The one error line of a refused build under `code`.
-fn refusal_line<'s>(said: &'s str, code: &str) -> &'s str {
-    said.lines()
-        .find(|l| l.contains(code) && l.contains("orld-edits batch"))
-        .unwrap_or_else(|| panic!("no {code} line speaks of a batch:\n{said}"))
+/// The refusal a refused build prints under `code`, whole: from the line its
+/// code opens to the one its class closes (a boundary refusal lists its cells
+/// over several lines).
+fn refusal<'s>(said: &'s str, code: &str) -> &'s str {
+    let from = said
+        .find(&format!("{code} [error]"))
+        .unwrap_or_else(|| panic!("no {code} refusal was printed:\n{said}"));
+    let len = said[from..]
+        .find("[refuses: ")
+        .unwrap_or_else(|| panic!("the {code} refusal has no end:\n{said}"));
+    &said[from..from + len]
 }
 
 /// **A second batch applied at build that opens the floor to the void is
@@ -1907,7 +1913,7 @@ fn a_second_batch_that_opens_a_void_is_named_beside_the_finished_worlds_refusal(
     set_batches(&dir, serde_json::json!([dress, void]));
     let (code, said) = built(&dir);
     assert_eq!(code, Some(3), "build-tier refusal:\n{said}");
-    let line = refusal_line(&said, "DW0322");
+    let line = refusal(&said, "DW0322");
     assert!(
         line.contains("World-edits batch `batch/open-void` made this"),
         "{line}"
@@ -1938,7 +1944,7 @@ fn a_dark_half_laid_world_never_speaks_for_a_breached_finished_one() {
     let (code, said) = built(&dir);
     assert_ne!(code, Some(0), "{said}");
     assert!(
-        refusal_line(&said, "DW0210").contains("World-edits batch `batch/lights-out` made this"),
+        refusal(&said, "DW0210").contains("World-edits batch `batch/lights-out` made this"),
         "{said}"
     );
 
@@ -1962,8 +1968,7 @@ fn a_dark_half_laid_world_never_speaks_for_a_breached_finished_one() {
     let (code, said) = built(&dir);
     assert_eq!(code, Some(3), "{said}");
     assert!(
-        refusal_line(&said, "DW0322")
-            .contains("World-edits batch `batch/lit-and-breached` made this"),
+        refusal(&said, "DW0322").contains("World-edits batch `batch/lit-and-breached` made this"),
         "{said}"
     );
     assert!(!said.contains("DW0210"), "{said}");
