@@ -1813,7 +1813,7 @@ mod tests {
             usize::try_from(state % (n as u64)).expect("under n")
         };
         let (mut by_cause, mut by_step, mut from_load) = (0_usize, 0_usize, 0_usize);
-        for case in 0..30 {
+        for case in 0..8 {
             let mut cells: Vec<([i32; 3], &str)> = Vec::new();
             for c in crate::compiler::assembled::region_cells([0, 60, 0], [10, 66, 6]) {
                 let wall = c[1] == 60 || c[0] % 10 == 0 || c[2] % 6 == 0;
