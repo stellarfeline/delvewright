@@ -83,7 +83,9 @@
 //!
 //! Anything no rule here names is read from the pinned jar's own collision
 //! boxes ([`measured_collision`], `crates/dsl/data/collision-tops-1.21.11.tsv`):
-//! a box that rests on the cell floor and tops out at 8..15 sixteenths is a
+//! a block with an empty box is passed (a coral fan, hanging moss), save the
+//! few a walk is never routed through ([`is_empty_and_shut`]); a box that tops
+//! out at 8..15 sixteenths is a
 //! [`Collision::PartialFloor`] at that height — an upward dripstone tip at 11, a
 //! chest at 14 — and so is one that tops out under 8 ([`measured_thin_floor_16`]),
 //! its top rounded up to a whole sixteenth (a lily pad's 1.5 is 2): still a

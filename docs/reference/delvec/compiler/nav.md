@@ -130,12 +130,10 @@ not sent to hunt a wedged doorway. A fluid fill laid *across* a path rather than
 under it is an ordinary `DW0311`, because it would block the leg whatever block it
 held; that message names the fluid fill in its hint rather than blaming the prefab.
 
-**What is not modelled**: the fluid's spread beyond the written box. Vanilla flows
-a source outward at world-tick; this marks the written cells and no more, so the
-wet set can be under-marked. It is the same missing input as the limitation
-`World::with_cleared` carries — a runtime block map to re-derive the flood from —
-and a runtime fluid fill is a second way to reach it: a later `clear-region`
-next to a filled box is credited as dry, and the server may flood it.
+The fluid's spread beyond the written box is a frame (`docs/reference/compiler.md`,
+*What a block does by itself*), and what a later clear leaves of it, of a pool a
+piece was built holding or of the sea is the flow model's answer
+(`nav::world::water`; `docs/reference/compiler.md`, *Water a write takes away*).
 
 | Code | Meaning |
 |------|---------|

@@ -921,7 +921,7 @@ both call sites and reads the sum against `target_minutes`.
 | Trigger `audience: party\|presser` | Who a trigger's bundle addresses. `party` (default) is polled on the tick with no executor and addresses `@a`. `presser` is dispatched by an advancement that runs **as the player who pressed** — `minecraft:player_interacted_with_entity` for a right-click (`use`), `minecraft:player_hurt_entity` for a left-click on an interaction entity (`strike` / `strike-npc` / `strike-assembly`, measured: [`click-attribution.md`](click-attribution.md)) — so `@s` is the presser — which also makes a `player`-scoped `requires_state` legal there (`DW0503` asks the site, not the root class). A `presser` **`step`** is polled `as` each player in the plate's cell, so `@s` is the player who stepped on (see *A step names its actor*). An `approach` has no carrier entity, so `presser` on one is `DW0427`; a `when` names the member whose `player` condition turned true and nobody for a `party` one, where `presser` is `DW0427` (spec-0145 §5.3). | 0.11 / strike 0.60 |
 | Effect `set-block{anchor,block}` | `setblock` at anchor; base block id validated (`DW0193`). `block` accepts a verbatim blockstate suffix `id[key=value,…]`. A runtime write in the one region model (`plan::effect_writes`): the one-cell box at the anchor's cell (a gate's `from` corner when the anchor is a gate), concluded from its block exactly as a `fill-region` is — a block a body collides with walls the cell and floors the one above from the DAG point the effect fires at (a critical path that must cross it afterwards fails `DW0311`), a block with no collision box is a pass, air a clear, a fluid a flood — and dated, forced or unforced, by the same `plan::firing_of`. | 0.4 / state 0.6 |
 | Effect `fill-region{region,block}` | **Fill a declared region with a block at runtime** (spec-0031). `region` is the existing anchor-centred box (`anchor ± extent`, the same `StealthZone` a `begin-stealth` zone, a `damage` `in` filter, a `collapse` ceiling and a `lethal_volumes[]` region use, resolved through the one `Plan::zone_box`); `block` is registry-checked with the same `DW0193` `set-block` gets. Emission is one unfiltered `fill <lo> <hi> <block>`. This is the **general spelling** of the capability `open-gate`/`close-gate` carried privately: those two are this operation with the box and the block read off a prefab gate anchor instead of authored, `set-block` is the one-cell case at a point anchor, and `open-way` is the same operation with all three read off a placed piece's contract. All of them lower through `emit::fill_region_command` and are modelled by one completability rule (`plan::RegionEvent`), so a fourth consumer inherits the proof instead of re-deriving it. Completability: from the DAG point the effect fires at, the cells become what the **block** makes them — **solid** for a block that is a full cube, exactly as a `close-gate` seal is (a critical path that must cross afterwards fails `DW0311`), and **flooded** for `minecraft:water` / `minecraft:lava` (`assembled::is_fluid`): impassable, and never floor, because nothing stands on a fluid. A fill carries no `replace` filter, so a fluid fill over floor takes the floor away; a forced leg that needed that footing is `DW0544`. **Whose firing it is also counts**: a fill fired from a root the party can skip — a trap payload, a shop offer, a death bundle, a shortcut's far side — still SEALS the region (the proof must survive it) but does not lay footing the forced path may stand on, because the same block that walls a doorway floors the cell above it and only the first reading is conservative. A forced leg whose only footing comes from such a fill is `DW0546`. | 0.10 |
-| Effect `clear-region{region}` | **Clear a declared region to air at runtime** (spec-0031) — the physical dual of `fill-region`, and the general spelling of what `open-gate` does to a gate anchor's box. Emission is the same `fill` with `minecraft:air` and, unlike `open-gate`, **no `replace` filter**: an author's clear empties the box rather than scrubbing one block id out of it. Completability: the cells are **passable** from the DAG point the effect fires at — the half no gate could ever exercise, because the assembled model already holds every gate cell open unconditionally. Two limits are stated rather than discovered. (1) A cleared cell the model already floods stays impassable: clearing a block does not remove water, it lets the water in. A clear that *opens* a dry box into adjacent water, and a runtime `fill-region` of a fluid, flood what the flow reaches as frames ([What a block does by itself](#what-a-block-does-by-itself)). (2) A clear never removes cells another proof has forced solid (`nav::World::pinned`): a `collapse`'s debris, an ambush's occupied cells, a timed gate's shut span. Clearing a region says the blocks the campaign put there are gone, not that another proof's hazard never happened. | 0.10 |
+| Effect `clear-region{region}` | **Clear a declared region to air at runtime** (spec-0031) — the physical dual of `fill-region`, and the general spelling of what `open-gate` does to a gate anchor's box. Emission is the same `fill` with `minecraft:air` and, unlike `open-gate`, **no `replace` filter**: an author's clear empties the box rather than scrubbing one block id out of it. Completability: the cells are **passable** from the DAG point the effect fires at — the half no gate could ever exercise, because the assembled model already holds every gate cell open unconditionally. Two limits are stated rather than discovered. (1) A cleared cell holds what the pinned game lets back into it, water included ([Water a write takes away](#water-a-write-takes-away)): a pool cleared whole is dry, one cleared with a source left at its mouth is flowed into again and stays impassable. A clear that *opens* a dry box into adjacent water, and a runtime `fill-region` of a fluid, flood what the flow reaches as frames ([What a block does by itself](#what-a-block-does-by-itself)). (2) A clear never removes cells another proof has forced solid (`nav::World::pinned`): a `collapse`'s debris, an ambush's occupied cells, a timed gate's shut span. Clearing a region says the blocks the campaign put there are gone, not that another proof's hazard never happened. | 0.10 |
 | Effect `open-way{piece,way}` | **Open a placed piece's contingent way at runtime** (spec-0042). A piece's spatial contract may declare a traversal edge whose crossability depends on a named region — `laid` (empty as built, opening fills it with the way's block) or `cleared` (built in that block, opening voids it). The prefab checker proves, on the bytes as shipped, that the edge is severed and that applying the delta joins it; this verb is what applies it. **It carries no region, no block and no direction**: all three are read from the carrying piece's exported `spatial_contract.edges[].way`, so the effect and the building cannot disagree about what a way is — two authorities plus an equality check is the defect the shape avoids, not a variant of the fix. `piece` is a prefab id and must name exactly one PLACED way: a piece placed twice puts two breaks in the world at different coordinates, and a reference matching none or several is `DW0547`. Emission is one unfiltered `fill <lo> <hi> <block>` per box of the way (air for a `cleared` one), through the same `emit::fill_region_command` `fill-region` / `close-gate` / `set-block` lower through. Completability: the way is **shut until this fires**, and from that DAG point the cells are what the block makes them — the same one `plan::RegionEvent` rule, fed from prefab metadata instead of an authored box, so the forced-footing rule (`DW0546`) applies unchanged rather than being restated. Required content standing beyond a way no forced opening precedes is `DW0548`; every staged way's disposition is enumerated in `validation/ways.json` and a way the placed world declares but cannot stage is `DW0549`. | 0.12 |
 | Effect `when.requires_flags[]` / `when.forbids_flags[]` (any effect) | Per-effect gates, declared under the effect's `when` (above): `requires_flags` wraps the effect's command(s) in `execute if score #party dw.f_<flag> matches 1 … run …`; `forbids_flags` adds `unless score #party dw.f_<flag> matches 1` clauses to the same guard (suppressed once any listed flag is set). Valid on every verb, `campaign-complete` included; refs resolve like objective flags (`DW0172`). | 0.6 |
 | Effect `despawn-npc{npc}` | Removes NPC + hitbox, unseen: a call to `despawn_npc_<id>`, one function per NPC a `despawn-npc` names (§4 "A body the story removes is never seen to die"). | 0.4 |
@@ -5707,6 +5707,30 @@ a flood source *and* its host block's normal collision class: nothing walks or f
 *into* it, and `flooded` stays disjoint from every block class (it means "a walker
 would be in open water here").
 
+**Water a write takes away.** <a id="water-a-write-takes-away"></a> A clear takes
+the water a cell held with everything else in it, whoever cleared it — a
+`clear-region`, an opened gate, a batch applied by an effect, a line of the
+campaign's own content — and what the cell holds afterwards is asked of the same
+flow model (`nav::world::water`, `World::settled_water`): the sources still
+standing beside or over the cleared cells (a source no write cleared, a
+waterlogged block, water another write laid, the ambient sea) flow into them,
+seven cells along a level floor and down without limit, and a supported cell
+between two of them is a source again. A cell nothing flows into is dry: a body
+walks its floor, and the flow frame over it, if one was derived, lifts there. A
+flowing cell whose only source was cleared is dry too. A later fill of water
+makes the cell water again; where a flood and a clear meet in one cell the later
+of the two decides, whichever boxes they name. The question is asked twice, and
+only the answer both readings give is relied on: at its wettest (every frame
+that may lay a fluid read as laid, every wall a frame or an unforced write may
+take away read as gone) a cell must be dry to be floor, and as the forced writes
+leave it a cell must be wet to be swum; a cell between the two is neither floor
+nor water to swim. A clear written `strict` updates no neighbour, so the source
+beside it does not flow in and a flow it took the source of does not drain until
+something else updates the cell: round such a clear only the cells it cleared
+and nothing can reach are dry, and the rest are neither. Measured on the pinned
+server: [`authored-content.md`](authored-content.md), *What a cell holds after
+its water is cleared*.
+
 Trap triggers (spec-0011): `*_pressure_plate`, `tripwire`, and `tripwire_hook`
 (`crate::assembled::is_passable_trap_trigger`) are non-collidable in game, so
 `collision_top_16` answers 0 for them and the occupancy model treats their cells
@@ -7105,15 +7129,25 @@ world. Invariants:
   (`emit::checks::judges_world`), and the table is held to both checks'
   `codes` lists by `the_edit_batch_table_is_held_to_both_codes_lists`. **The
   refusal names the batch**: when a check of the final world refuses under a
-  code of that table and the script has a batch applied at build, the build
-  walks the replay with each such batch's world judged whole
-  (`edit::first_refused_batch`) and prints the first batch's refusal in those
-  words; where no batch's world is refused, the final check's refusal stands.
-  The walk runs only for a build that is refused. This is a declared
+  code of that table, its own code, words and cells are printed first and
+  unchanged. Where the script has a batch applied at build, the build then
+  walks the replay (`edit::batch_that_made`), judging its worlds for that one
+  code from the last back to the first that does not hold the finished world's
+  own fault — for `DW0210` a cell dark in both, for every other code the same
+  words about the same objects — and names the batch after it beside the
+  refusal: ``World-edits batch `<id>` made this``. Where the world under every
+  batch holds the fault too, or no replayed world shows it, the message says
+  that no single batch was found. What a half-laid world would be refused for
+  and a later batch repairs is said by nothing. The walk runs only for a build
+  that is refused. This is a declared
   loosening for one shape: a script whose batch applied at build breaks a
   world invariant that a later batch applied at build restores builds. The
   `proofs:` line states the batches laid and the worlds judged. Reused codes
-  keep their tiers; failures are prefixed `after world-edits batch `<id>``,
+  keep their tiers; failures of a batch applied by an effect are prefixed
+  `after world-edits batch `<id>``. The proofs of a world are judged one after
+  another whatever an earlier one only reports (`edit::Judging`): a finding
+  under an intent the campaign does not declare, `DW0210` among them, is an
+  advisory and the route, the seats and the boundary behind it are still judged,
   and every violation of a run is aggregated into one report (bounded listing
   + total), never just the first.
 - **Trap-hardware integrity (`DW0352`).** No batch write may land on a trap's

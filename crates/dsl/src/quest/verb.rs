@@ -293,9 +293,9 @@ pub enum Verb {
     /// what `open-gate` does to a gate anchor's region.
     ///
     /// The completability model treats the cleared cells as **passable** from the
-    /// DAG point at which this fires, with one exception it states out loud: a
-    /// cleared cell the model already floods stays impassable, because clearing a
-    /// block does not remove water (`nav::World::with_cleared`).
+    /// DAG point at which this fires, water among what is cleared: a cell is dry
+    /// unless a source or a flow the clear leaves beside or over it lets the
+    /// water back in, as the pinned game does (`nav::world::water`).
     ClearRegion {
         /// The volume to clear, as an anchor-centred box (`anchor ± extent`) —
         /// the same object class [`Verb::FillRegion`] fills.

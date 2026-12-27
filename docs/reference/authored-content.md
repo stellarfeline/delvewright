@@ -866,6 +866,23 @@ What the closure of what a cell may hold (`compiler::mayhold::close`, `docs/refe
 - **A supported block goes on the loss of its supports.** The support table is the game's own `canSurvive` per state (`support-1.21.11.tsv`); a block whose rule fails is replaced at its next shape update. The other way a block of this class goes is the flow above, which the closure lays as the fluid.
 - **The cells a `PlaceOnWaterBlockItem` places into.** `PlaceOnWaterBlockItem.useOn` returns `InteractionResult.PASS`: a use on a block places nothing. `use` clips the player's look with `ClipContext.Fluid.SOURCE_ONLY`, takes the hit with its position moved to `BlockPos.above()`, and hands it to `BlockItem.useOn`: the block goes in the cell above the fluid source looked at. `WaterlilyBlock.mayPlaceOn` keeps a lily pad where the cell below holds `Fluids.WATER` (a water source, a waterlogged block included) or an `IceBlock`, and the cell above that holds no fluid; `FrogspawnBlock`'s own test asks the same water source below and no fluid above. A lava source is clipped and refused by both. The closure lays the block over every cell that may hold water, flowing water included, which says more than the game does.
 
+## Record: what a cell holds after its water is cleared
+
+What `nav::world::water` rests on: the flow model asked of the cells a clear reaches.
+
+**Measured** on the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`) by `tools/maintenance/probe-drained-water.py`: each case is a trench one cell wide between stone sides, left to settle, cleared, and read cell by cell 15 seconds later. 10 cases, every one as the model answers it.
+
+| Cleared | What stands after |
+|---|---|
+| a pool of nine sources, whole, by one `fill … air`, by one `setblock … air` a cell, or by `fill … air replace water` | every cell is air |
+| the same with the source at its mouth left | the source, then flowing water at levels 1 to 7, then air |
+| one cell between two sources | a source again |
+| the cells beside a `waterlogged=true` slab | flowing water at levels 1 to 7, then air |
+| the cells beside the same slab with `waterlogged=false` | every cell is air |
+| the one source of a flow | every cell is air: the flow drains |
+| `fill … air strict`, the source at the mouth left | every cleared cell is air and stays so: no neighbour was updated |
+| `fill … air strict` on the one source of a flow | the source's cell is air and the flow stands on |
+
 ## Record: when an authored line runs, and as whom (spec-0148 U5, U6)
 
 `compiler::authored::certainty` reads a line as certain when its parse is the write alone or the write after `execute positioned {{pos:…}}`, no earlier line of its function is a `return` in any form, and it is no macro line; and a function's executor as the join over the ways it is entered. Each statement it rests on, as the pinned game holds it.
