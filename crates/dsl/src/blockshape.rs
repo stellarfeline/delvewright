@@ -2428,6 +2428,37 @@ pub fn block_sets(name: &str, input: PlayerInput) -> InputSets {
         .map_or(InputSets::Unread, |r| r.sets[input as usize].clone())
 }
 
+/// **What still holds of a block once a player's `inputs` were made on it**:
+/// its state without every property one of them sets ([`block_sets`]). Its id
+/// alone where one of them is unread, which may set anything. An input that
+/// sets nothing leaves the state whole.
+pub fn state_kept_under(name: &str, inputs: impl IntoIterator<Item = PlayerInput>) -> String {
+    let mut set: std::collections::BTreeSet<&'static str> = std::collections::BTreeSet::new();
+    for i in inputs {
+        match block_sets(name, i) {
+            InputSets::Unread => return base_id(name).to_string(),
+            InputSets::Nothing => {}
+            InputSets::Sets(s) => set.extend(s.iter().map(|s| s.property)),
+        }
+    }
+    let Some((id, props)) = name.split_once('[') else {
+        return name.to_string();
+    };
+    let kept: Vec<&str> = props
+        .trim_end_matches(']')
+        .split(',')
+        .filter(|kv| {
+            kv.split_once('=')
+                .is_none_or(|(k, _)| !set.contains(k.trim()))
+        })
+        .collect();
+    if kept.is_empty() {
+        id.to_string()
+    } else {
+        format!("{id}[{}]", kept.join(","))
+    }
+}
+
 /// **What does this block do by itself?** (spec-0148 §6.1) — the `self`
 /// column, read by id. For a block the table does not hold, every class at
 /// once: it flows in every state, falls, breaks and is unread.
@@ -3909,6 +3940,43 @@ mod tests {
             assert!(redstone_reader(id), "wiki mechanism: {id}");
         }
         assert!(!redstone_reader("creaking_heart"));
+    }
+
+    /// What a use leaves alone, per reading of the `sets` column: the
+    /// properties it sets go, an unread use keeps the id, one that sets
+    /// nothing keeps the state.
+    #[test]
+    fn a_used_block_keeps_what_the_use_does_not_set() {
+        let under = |b: &str| state_kept_under(b, [PlayerInput::Use]);
+        for (block, kept) in [
+            (
+                "minecraft:oak_trapdoor[facing=east,half=top,open=true,powered=false,waterlogged=false]",
+                "minecraft:oak_trapdoor[facing=east,half=top,powered=false,waterlogged=false]",
+            ),
+            (
+                "minecraft:oak_fence_gate[facing=south,in_wall=false,open=false,powered=false]",
+                "minecraft:oak_fence_gate[in_wall=false,powered=false]",
+            ),
+            (
+                "minecraft:lever[face=wall,facing=west,powered=false]",
+                "minecraft:lever[face=wall,facing=west]",
+            ),
+            (
+                "minecraft:oak_trapdoor[open=true]",
+                "minecraft:oak_trapdoor",
+            ),
+            ("minecraft:cake[bites=0]", "minecraft:cake"),
+            (
+                "minecraft:iron_door[half=lower,open=false]",
+                "minecraft:iron_door[half=lower,open=false]",
+            ),
+            ("minecraft:stone", "minecraft:stone"),
+        ] {
+            assert_eq!(under(block), kept, "{block}");
+        }
+        let lever = "minecraft:lever[face=wall,facing=west,powered=false]";
+        assert_eq!(state_kept_under(lever, []), lever);
+        assert_eq!(state_kept_under(lever, [PlayerInput::Touch]), lever);
     }
 
     /// **The sculk blocks are half floors** (spec-0100 §2.1): the three 8/16
