@@ -585,6 +585,9 @@ pub struct ReachJudgement {
     pub arriving: BTreeSet<[i32; 3]>,
 }
 
+/// The world an objective is due in, and the cells a body stands in there.
+type DueWorld = (World, BTreeSet<[i32; 3]>);
+
 impl ReachJudgement {
     /// Take the judgement for a `reach` at `pos` with completion radius `radius`,
     /// over `world`, against the walked population `standing`.
@@ -641,7 +644,7 @@ impl ReachJudgement {
         standing: &BTreeSet<[i32; 3]>,
         roots: &[[i32; 3]],
         site: &ReachSite,
-    ) -> (ReachJudgement, Option<(World, BTreeSet<[i32; 3]>)>) {
+    ) -> (ReachJudgement, Option<DueWorld>) {
         let built = Self::take(world, standing, site.pos, site.radius);
         if !built.standable.is_empty() {
             return (built, None);

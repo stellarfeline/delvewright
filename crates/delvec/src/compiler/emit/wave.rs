@@ -79,6 +79,9 @@ pub(super) fn plan_wave_spawns(
     crate::compiler::check::Derived::with_short((out, rings), short)
 }
 
+/// The seats of one wave, and the centre of its ring where it has one.
+type WaveSeats = (Vec<[i32; 3]>, Option<[i32; 3]>);
+
 /// One wave's seats, and the centre of its perception ring where it is
 /// summoned on one.
 fn seat_wave(
@@ -87,7 +90,7 @@ fn seat_wave(
     w: &delvewright_dsl::Wave,
     area: &str,
     anchor: [i32; 3],
-) -> Result<(Vec<[i32; 3]>, Option<[i32; 3]>), BuildFailure> {
+) -> Result<WaveSeats, BuildFailure> {
     // spec-0016 §6: an aggro-edge wave is spirit-summoned at the edge of
     // perception instead of seated around its anchor, so its cells come from
     // per-mob rings across the whole ARENA rather than the anchor's room.

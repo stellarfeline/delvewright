@@ -1363,7 +1363,7 @@ fn may_break(may: &MayHold<'_>, c: [i32; 3], b: &str) -> bool {
             let n = [c[0] + o[0], c[1] + o[1], c[2] + o[2]];
             may.names(n).iter().any(|m| !r.holds(m))
         }),
-        Some(Needs::Unjudged(_)) | None => faces(c).iter().any(|n| may.over(*n).len() > 0),
+        Some(Needs::Unjudged(_)) | None => faces(c).iter().any(|n| !may.over(*n).is_empty()),
     }
 }
 
