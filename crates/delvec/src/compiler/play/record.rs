@@ -376,7 +376,7 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
         .iter()
         .zip(&p.steps)
         .map(|(s, r)| {
-            let mut i = Input::of(s.kind.tag());
+            let mut i = Input::of(r.made_as(s.kind).tag());
             i.granted = s.granted;
             i.stand = r.stand;
             i.target = r.target.as_ref().map(|t| match (t, &r.body) {

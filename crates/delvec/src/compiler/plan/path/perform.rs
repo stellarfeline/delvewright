@@ -1169,6 +1169,14 @@ pub fn met(
     }
 }
 
+/// The entity every click box the engine stands is.
+pub const ENGINE_BOX: &str = "minecraft:interaction";
+
+/// The selector of the engine's click box that wears `tag`.
+pub fn engine_box_selector(tag: &str) -> String {
+    format!("@e[type={ENGINE_BOX},tag={tag}]")
+}
+
 /// **The body an entity press acts on** (spec-0150 §3): a box the engine
 /// stands is an `interaction` entity by its tag; an area's tile, the one the
 /// click lands in; an actor's or an NPC's body, by the selector the engine
@@ -1181,11 +1189,10 @@ fn body_of(
 ) -> Result<BodyAt, Failure> {
     use crate::compiler::click::Thing;
     use crate::compiler::nav::BodyBox;
-    const INTERACTION: &str = "minecraft:interaction";
     Ok(match thing {
         Thing::Box { tag, .. } => BodyAt {
-            selector: format!("@e[type={INTERACTION},tag={tag}]"),
-            kind: INTERACTION.to_string(),
+            selector: engine_box_selector(tag),
+            kind: ENGINE_BOX.to_string(),
             bx: target.bx,
         },
         Thing::Area(lo, hi) => {
@@ -1221,11 +1228,8 @@ fn body_of(
                 .copied()
                 .unwrap_or(target.bx);
             BodyAt {
-                selector: format!(
-                    "@e[type={INTERACTION},tag={}]",
-                    p.map_or("dw_area", |p| p.tag.as_str())
-                ),
-                kind: INTERACTION.to_string(),
+                selector: engine_box_selector(p.map_or("dw_area", |p| p.tag.as_str())),
+                kind: ENGINE_BOX.to_string(),
                 bx: tile,
             }
         }

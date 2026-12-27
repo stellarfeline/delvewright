@@ -19,6 +19,9 @@
 //!   everything the engine stands ([`click::standing`]). An answer box steps
 //!   aside only for a `use-body` whose `with` is the tool a gathered
 //!   `collect` open at the performance is owed ([`bodies::windows_for`]).
+//!   A `use-block` on the block a press boxes in every state is a click on
+//!   that press's own box ([`click::own_box`]); any other box in front of it
+//!   is in the way.
 //!   Otherwise `DW1162`, naming the play, the step, the stance tried and what
 //!   the click meets.
 //!
@@ -39,6 +42,7 @@ use crate::compiler::nav::route::leg::{judge_leg, route_walked_legs};
 use crate::compiler::nav::route::start::{LegStart, stands_since};
 use crate::compiler::nav::vehicle::VehiclePlan;
 use crate::compiler::nav::{BodyBox, DW_CRITICAL_UNROUTABLE, World};
+use crate::compiler::plan::perform::{ENGINE_BOX, engine_box_selector};
 use crate::compiler::plan::{Plan, RegionEvents, Step};
 use crate::compiler::play::{Aimed, DW_PLAY_CLICK, Performance, Resolved};
 
@@ -605,12 +609,13 @@ impl Prover<'_> {
                             .map(|b| (thousandths(b.lo), thousandths(b.hi)))
                             .collect();
                     }
-                    if let Thing::Body(id) = &target.thing {
-                        r.body = Some((
-                            self.body_kind(id),
-                            thousandths(target.bx.lo),
-                            thousandths(target.bx.hi),
-                        ));
+                    let kind = match &target.thing {
+                        Thing::Body(id) => Some(self.body_kind(id)),
+                        Thing::Box { .. } => Some(ENGINE_BOX.to_string()),
+                        Thing::Block(_) | Thing::Area(..) => None,
+                    };
+                    if let Some(kind) = kind {
+                        r.body = Some((kind, thousandths(target.bx.lo), thousandths(target.bx.hi)));
                     }
                 }
                 _ => {}
@@ -824,6 +829,18 @@ impl Prover<'_> {
                 Target::block(c)
             }
         };
+        // A press that boxes its block is what a hand put to that block meets.
+        let boxed = |c: [i32; 3]| -> Option<(Target, Aimed)> {
+            if s.kind != StepKind::UseBlock {
+                return None;
+            }
+            let t = click::own_box(self.plan, self.standing, c)?;
+            let Thing::Box { tag, .. } = &t.thing else {
+                return None;
+            };
+            let sel = engine_box_selector(tag);
+            Some((t, Aimed::Body(sel)))
+        };
         let (_, id) = s.aim().unwrap_or(("", ""));
         if let Some(delvewright_dsl::Aim::Body(b)) = delvewright_dsl::Aim::of(id) {
             let bx = self.body_box(b).ok_or_else(|| Failure {
@@ -851,7 +868,7 @@ impl Prover<'_> {
             ));
         }
         if let Some(p) = self.point(id) {
-            return Ok((block(p), Aimed::Cell(p)));
+            return Ok(boxed(p).unwrap_or_else(|| (block(p), Aimed::Cell(p))));
         }
         let (lo, hi) = self.place(id, words)?;
         if s.kind == StepKind::Look {
@@ -866,7 +883,9 @@ impl Prover<'_> {
             (lo[2] + hi[2]).div_euclid(2),
         ];
         match solid.into_iter().min_by_key(|c| (dist2(*c, centre), *c)) {
-            Some(tile) => Ok((block(tile), Aimed::Area { lo, hi, tile })),
+            Some(tile) => {
+                Ok(boxed(tile).unwrap_or_else(|| (block(tile), Aimed::Area { lo, hi, tile })))
+            }
             None => Err(Failure {
                 code: DW_PLAY_CLICK,
                 message: format!(

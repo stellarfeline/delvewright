@@ -474,6 +474,114 @@ fn a_wall_across_a_leg_is_refused() {
     green("wall-green", the_play(), CLAUSE, shut);
 }
 
+/// The function a bench press runs: the score the play's condition reads.
+const BENCH: &str = "content/function/bench.mcfunction";
+
+/// A bench by the latch, a `use` press whose block the game reports no press
+/// of, so its box stands always; `lever` puts a press there whose block takes
+/// the use itself once a flag has opened it, its box standing before that.
+/// The play is one bare-handed use of it.
+pub(crate) fn bench(name: &str, lever: bool) -> PathBuf {
+    let mut p = the_play();
+    p["steps"] = json!([
+        {"do": "use-block", "at": "anchor/latch"},
+        {"do": "wait", "ticks": 5},
+    ]);
+    let dir = campaign(name, p, CLAUSE, |q| {
+        let mut t = json!({
+            "id": "trigger/the-bench", "at": "anchor/latch", "on": {"on": "use"},
+            "once": false, "audience": "presser",
+            "prop": {"block": "minecraft:spruce_slab[type=bottom,waterlogged=false]"},
+            "effects": [{"type": "run", "function": "bench"}],
+        });
+        if lever {
+            t["prop"]["block"] = json!("minecraft:lever[face=floor,facing=north,powered=false]");
+            t["requires_flags"] = json!(["flag/talked"]);
+            t["answers"] = json!({"not_yet": "It is stiff."});
+        }
+        q["content"]["triggers"] = json!([t]);
+    });
+    std::fs::write(
+        dir.join(BENCH),
+        b"scoreboard objectives add own.race dummy\nscoreboard players set #laps own.race 3\n",
+    )
+    .unwrap();
+    dir
+}
+
+/// **A use of the block a press boxes is a click on that press's own box**:
+/// the export names the box and makes the use on it, and the trial does too.
+/// A press whose box comes and goes with its state is refused, naming the box.
+#[test]
+fn a_use_of_a_boxed_press_lands_on_its_own_box() {
+    let dir = bench("bench", false);
+    let b = built(&dir);
+    assert!(b.ok, "the build refused: {:#?}\n{}", b.diags, b.text);
+    let step = b.path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["of"]["play"].is_string())
+        .unwrap_or_else(|| panic!("no play step: {}", b.path));
+    let act = &step["steps"][0];
+    println!("exported: {act}");
+    assert_eq!(act["do"], "use-body");
+    assert_eq!(
+        act["target"]["body"],
+        "@e[type=minecraft:interaction,tag=dw_trig_the_bench]"
+    );
+    assert_eq!(act["target"]["kind"], "minecraft:interaction");
+    assert!(act.get("face").is_none(), "{act}");
+    let row = &b.plays["plays"][0];
+    assert_eq!(row["steps"][0]["do"], "use-block", "the step as written");
+    let test = std::fs::read_to_string(
+        dir.with_extension("out")
+            .join("trials/run-the-laps/data/dw_trial/test/run-the-laps.mcfunction"),
+    )
+    .unwrap();
+    assert!(
+        test.contains("dummy @s use entity @e[type=minecraft:interaction,tag=dw_trig_the_bench,"),
+        "{test}"
+    );
+    assert!(!test.contains("use block"), "{test}");
+
+    let red = built(&bench("bench-lever", true));
+    let (_, _, m) = the(&red, "DW1162");
+    assert!(
+        m.contains("the press's click box `dw_trig_the_bench`"),
+        "{m}"
+    );
+}
+
+/// **Somebody else's box in front of a block refuses**: a slab laid where the
+/// keeper stands, the keeper two blocks wide, is inside the keeper's dialogue
+/// box on every side, and that box is no press of it.
+#[test]
+fn a_use_of_a_block_in_somebody_elses_box_is_refused() {
+    let mut p = the_play();
+    p["steps"] = json!([{"do": "use-block", "at": "anchor/keeper-stand"}]);
+    let dir = campaign("other-box", p, CLAUSE, |q| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "type": "fill-region",
+                "region": {"anchor": "anchor/keeper-stand", "extent": [0, 0, 0]},
+                "block": "minecraft:spruce_slab[type=bottom,waterlogged=false]",
+                "happening": {"text": "a board is laid", "verb": "arrives"},
+            }));
+    });
+    let path = dir.join("npcs.json");
+    let mut n: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    n["content"]["npcs"][0]["base_entity"] = json!("minecraft:ravager");
+    std::fs::write(&path, serde_json::to_vec_pretty(&n).unwrap()).unwrap();
+    let red = built(&dir);
+    let (_, _, m) = the(&red, "DW1162");
+    println!("red: {m}");
+    assert!(m.contains("acts on the block at"), "{m}");
+    assert!(m.contains("`dw_npc_keeper` first"), "{m}");
+}
+
 /// **A box in front of the target is `DW1162`** naming the box: a blow on
 /// the keeper's body meets the dialogue box that encloses it, from every
 /// stance; the blow on the floor builds.

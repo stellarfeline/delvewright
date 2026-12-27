@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     DW_TRIAL_ALREADY, DW_TRIAL_OUTCOME, DW_TRIAL_UNESTABLISHED, DW_TRIAL_UNRUN, DW_TRIAL_WATCH,
-    Form, INSTRUMENT, Instrument, form_of, mounted_steps,
+    Form, INSTRUMENT, Instrument, form, mounted_steps,
 };
 use crate::compiler::commands::CommandTree;
 use crate::compiler::flow::{ItemSupply, Owed, PlaySupply};
@@ -997,7 +997,11 @@ fn pack(
         .steps
         .iter()
         .zip(&mounted)
-        .map(|(s, m)| form_of(s, *m).map_err(|u| u.arm().to_string()))
+        .zip(&perf.steps)
+        .map(|((s, m), r)| {
+            form(r.made_as(s.kind), *m, s.hold_for.is_some(), s.granted)
+                .map_err(|u| u.arm().to_string())
+        })
         .collect::<Result<_, _>>()
         .map_err(|why| {
             format!(

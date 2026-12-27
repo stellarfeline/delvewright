@@ -501,6 +501,20 @@ pub struct Resolved {
     pub medium: Vec<[i32; 3]>,
 }
 
+impl Resolved {
+    /// **The input a step written as `kind` is made as.** A `use-block` on
+    /// the block a press boxes lands on the press's click box, which is a body
+    /// ([`crate::compiler::click::own_box`]), so the export and the trial both
+    /// make it as a use on that body. Every other step is made as written.
+    pub fn made_as(&self, kind: delvewright_dsl::StepKind) -> delvewright_dsl::StepKind {
+        use delvewright_dsl::StepKind;
+        match (kind, &self.target) {
+            (StepKind::UseBlock, Some(Aimed::Body(_))) => StepKind::UseBody,
+            _ => kind,
+        }
+    }
+}
+
 /// **One performance of a play, proven** (spec-0147 §5): on which path, in
 /// front of which step, each of its steps resolved, where the party goes on
 /// from, and what the proofs counted.
