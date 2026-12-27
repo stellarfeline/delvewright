@@ -75,6 +75,9 @@ pub struct Relight {
     pub diagnostics: Vec<Failure>,
     /// What the `DW0210` gate judged and what it left to a stand-in.
     pub binding: DarkBinding,
+    /// Every cell the `DW0210` gate found dark: the objects its refusal is
+    /// about, of which its words name a few.
+    pub dark: BTreeSet<[i32; 3]>,
 }
 
 /// **What the `DW0210` gate examined**, stated on every build (spec-0122 §7.4):
@@ -1687,7 +1690,9 @@ pub fn judge_final_darkness(
     assembled: &crate::compiler::assembled::Assembled,
     lit: &Lit,
 ) -> (DarkBinding, Vec<Failure>) {
-    judge_darkness(plan, assembled, &geometry_world(assembled), None, lit)
+    let (binding, diagnostics, _) =
+        judge_darkness(plan, assembled, &geometry_world(assembled), None, lit);
+    (binding, diagnostics)
 }
 
 /// **The cells the `DW0210` survey judges in one area**: every standing state
@@ -1813,8 +1818,9 @@ pub fn relight_with(
     since: Option<&World>,
 ) -> Relight {
     let lit = place_fixtures(plan, assembled, nav, since);
-    let (binding, diagnostics) = judge_darkness(plan, assembled, nav, since, &lit);
+    let (binding, diagnostics, dark) = judge_darkness(plan, assembled, nav, since, &lit);
     Relight {
+        dark,
         placements: lit.placements,
         diagnostics,
         binding,
@@ -2083,7 +2089,7 @@ pub fn judge_darkness(
     nav: &World,
     since: Option<&World>,
     lit_pass: &Lit,
-) -> (DarkBinding, Vec<Failure>) {
+) -> (DarkBinding, Vec<Failure>, BTreeSet<[i32; 3]>) {
     let c = plan.campaign;
     let sky = darkest_effective_sky(c);
     // Which surfaces this campaign HAS to declare lighting on, asked once. A
@@ -2210,7 +2216,8 @@ pub fn judge_darkness(
     }
 
     diagnostics.sort_by(|a, b| (a.code, &a.message).cmp(&(b.code, &b.message)));
-    (binding, diagnostics)
+    let cells = dark.values().flat_map(|s| s.dark.keys().copied()).collect();
+    (binding, diagnostics, cells)
 }
 
 /// Greedy relight of one declared area (spec-0010 §pass step 4). Repeatedly pick

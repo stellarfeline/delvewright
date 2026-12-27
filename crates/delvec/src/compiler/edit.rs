@@ -401,9 +401,8 @@ pub fn has_built_batch(campaign: &delvewright_dsl::Campaign) -> bool {
 /// §6): what each batch wrote ([`judge_written`]), and the world a batch
 /// applied by an effect leaves ([`judge_batch`]). The built world, which the
 /// build's checks of the final world judge, is judged here in the world the
-/// last batch applied at build leaves, and a refusal of it names the first
-/// batch whose world the ground's judgement refuses
-/// ([`first_refused_batch`]). Returns `None` when the campaign has no
+/// last batch applied at build leaves, and a refusal of it is its own, with
+/// the batch that made it named beside it ([`name_the_maker`]). Returns `None` when the campaign has no
 /// (non-empty) edit script — callers then take the unmodified legacy path.
 /// The derivation and the check composed, for a caller with no bench
 /// (`delvec edit --check`, tests); `delvec build` drives the [`Replay`]
@@ -426,13 +425,12 @@ pub fn replay(
         if crate::compiler::emit::judges_world(r.laid()) {
             judge_batch(plan, r.world(), r.laid(), &mut warnings)?;
         } else if last_built {
-            judge_batch(plan, r.world(), r.laid(), &mut warnings).map_err(|f| {
-                if crate::compiler::emit::names_a_batch(f.code) {
-                    first_refused_batch(plan, plan, prefabs, structures, None).unwrap_or(f)
-                } else {
-                    f
-                }
-            })?;
+            judge_written(plan, r.world(), r.laid(), &mut warnings)?;
+            // The world this batch leaves is the finished one: its own
+            // refusal is what is said, with the batch that made it beside it.
+            let mut judging = Judging::every(plan, &mut warnings);
+            check_world_invariants(plan, r.world(), Some(&r.laid().before), "", &mut judging)
+                .map_err(|f| name_the_maker(f, plan, plan, prefabs, structures, None))?;
         } else {
             judge_written(plan, r.world(), r.laid(), &mut warnings)?;
         }
@@ -842,8 +840,9 @@ impl<'p, 'c> Replay<'p, 'c> {
 /// ([`judge_written`]) and the world it leaves — relight re-entry,
 /// walkability, boundary safety, each failure naming the batch — in the
 /// order the ground judged them. `build/edit-batch` judges a batch applied by
-/// an effect by it; [`first_refused_batch`] walks the batches applied at
-/// build with it (spec-0152 §6). Advisories go to `warnings`.
+/// an effect by it. Advisories go to `warnings`: a finding the campaign's
+/// declared intents only report is one of them, and the proofs after it are
+/// judged all the same ([`Judging`]).
 ///
 /// # Errors
 /// The first refusal, naming the batch.
@@ -885,8 +884,10 @@ fn judge_laid(
     whole: bool,
 ) -> Result<(), Failure> {
     let bid = laid.id.as_str();
+    let mut judging = Judging::every(plan, warnings);
     for (ei, verb, d) in &laid.deliveries {
-        warnings.extend(placement_finding(bid, *ei, verb, *d)?);
+        let found = placement_finding(bid, *ei, verb, *d).map(|w| judging.warnings.extend(w));
+        judging.take(found)?;
     }
     if let Some((block, from)) = &laid.lost {
         return Err(Failure {
@@ -903,63 +904,180 @@ fn judge_laid(
     // Trap-hardware integrity first: it is a *structural* clash the geometry
     // proofs below can never see (they model walkability and light, not
     // whether a dispenser is still a dispenser).
-    check_trap_hardware(plan, bid, &laid.writes)?;
+    judging.take(check_trap_hardware(plan, bid, &laid.writes))?;
     if whole {
-        check_batch_invariants(plan, world, Some(&laid.before), bid)?;
+        let said = format!("after world-edits batch `{bid}`: ");
+        check_world_invariants(plan, world, Some(&laid.before), &said, &mut judging)?;
     }
-    check_support(
+    let supported = check_support(
         world,
         bid,
         &laid.support_watch,
         &laid.fixture_cells,
-        warnings,
-    )?;
+        judging.warnings,
+    );
+    judging.take(supported)?;
     warnings.extend(gate_region_warnings(plan, bid, &laid.writes));
     Ok(())
 }
 
-/// **The first batch applied at build whose world the ground's judgement
-/// refuses** (spec-0152 §6): the replay laid again over `pristine` (or a
-/// fresh assembly), each batch applied at build judged whole
-/// ([`judge_batch`]) in the world it leaves, and the first refusal, in the
-/// words the ground printed it in. The batches applied at build are judged
-/// by a build in the world the last of them leaves; this walk is what names
-/// the batch when that world is refused, and runs only then. `lay` is the
-/// plan the replay was laid by and `judged` the one its batches were judged
-/// by. `None` when no such batch's world is refused.
-pub fn first_refused_batch(
+/// **How the proofs of one world are judged in a row**: what each of them
+/// refuses, taken by the kind of its code under the campaign's declared
+/// intents (spec-0151 §7, the bench's own rule). A finding those intents only
+/// report is an advisory, and the proofs after it are judged all the same; one
+/// that refuses ends the judgement. Asked for one code (`only`), every other
+/// refusal is passed over, so a fault is found behind any other.
+struct Judging<'w> {
+    intents: delvewright_dsl::Intents,
+    only: Option<DwCode>,
+    warnings: &'w mut Vec<Diagnostic>,
+    /// Every cell the darkness check found dark in the world judged.
+    dark: BTreeSet<[i32; 3]>,
+}
+
+impl<'w> Judging<'w> {
+    fn every(plan: &Plan, warnings: &'w mut Vec<Diagnostic>) -> Self {
+        Judging {
+            intents: plan.campaign.world.content.declared_intents(),
+            only: None,
+            warnings,
+            dark: BTreeSet::new(),
+        }
+    }
+
+    fn only(plan: &Plan, code: DwCode, warnings: &'w mut Vec<Diagnostic>) -> Self {
+        Judging {
+            only: Some(code),
+            ..Judging::every(plan, warnings)
+        }
+    }
+
+    /// Take one proof's verdict: `Err` when it ends the judgement.
+    fn take(&mut self, verdict: Result<(), Failure>) -> Result<(), Failure> {
+        let Err(f) = verdict else { return Ok(()) };
+        if self.only.is_some_and(|c| c != f.code) {
+            return Ok(());
+        }
+        if self.intents.severity(f.code.kind()) == delvewright_dsl::Severity::Warning {
+            self.warnings.push(Diagnostic::new(
+                f.code,
+                "build",
+                "build/edit-batch",
+                f.message,
+            ));
+            return Ok(());
+        }
+        Err(f)
+    }
+}
+
+/// One world of the replay refused under one code, as [`batch_that_made`]
+/// compares it with another's.
+struct Fault {
+    message: String,
+    /// Every dark cell of the world, for the darkness check's refusal: its
+    /// words name a few of them and count the rest.
+    dark: BTreeSet<[i32; 3]>,
+}
+
+impl Fault {
+    /// Whether `self` is `finished`'s own fault: some cell dark in both, or
+    /// the same words about the same objects.
+    fn is(&self, code: DwCode, finished: &Fault) -> bool {
+        if code == crate::compiler::light::DW_DARK_UNMITIGATED {
+            !self.dark.is_disjoint(&finished.dark)
+        } else {
+            self.message == finished.message
+        }
+    }
+}
+
+/// **The batch applied at build that made what the finished world is refused
+/// for under `code`** (spec-0152 §6): the replay laid again over `pristine`
+/// (or a fresh assembly), and its worlds judged for that code alone, the
+/// finished one first and each earlier one after it, until one does not hold
+/// the finished world's own fault. The batch after that one made it. A fault
+/// of a half-laid world that a later batch repairs is no batch's here. `lay`
+/// is the plan the replay is laid by and `judged` the one its worlds are
+/// judged by. `None` when the world under every batch holds the fault too, or
+/// the replayed worlds do not show it.
+pub fn batch_that_made(
+    code: DwCode,
     lay: &Plan,
     judged: &Plan,
     prefabs: &crate::compiler::registry::PrefabRegistry,
     structures: &BTreeMap<String, Vec<u8>>,
     pristine: Option<Assembled>,
-) -> Option<Failure> {
+) -> Option<String> {
     let mut pristine = pristine;
     let mut r = Replay::start(lay, prefabs, structures, &mut pristine)?;
-    loop {
-        match r.lay_next() {
-            Ok(true) => {}
-            Ok(false) => return None,
-            Err(f) => return Some(f),
-        }
-        if r.laid().applied == delvewright_dsl::EditApplied::AtBuild
-            && let Err(f) = judge_batch(judged, r.world(), r.laid(), &mut Vec::new())
-        {
-            return Some(f);
-        }
+    let mut worlds: Vec<Assembled> = vec![r.world().clone()];
+    let mut made_by: Vec<String> = Vec::new();
+    while r.lay_next().ok()? {
+        let built = r.laid().applied == delvewright_dsl::EditApplied::AtBuild;
+        let id = r.laid().id.clone();
         r.close_batch();
+        if built {
+            worlds.push(r.world().clone());
+            made_by.push(id);
+        }
+    }
+    let fault_of = |i: usize| -> Option<Fault> {
+        let mut unread = Vec::new();
+        let mut judging = Judging::only(judged, code, &mut unread);
+        let before = i.checked_sub(1).map(|b| &worlds[b]);
+        let refused = check_world_invariants(judged, &worlds[i], before, "", &mut judging).err()?;
+        Some(Fault {
+            message: refused.message,
+            dark: std::mem::take(&mut judging.dark),
+        })
+    };
+    let finished = fault_of(made_by.len())?;
+    (0..made_by.len())
+        .rev()
+        .find(|&i| !fault_of(i).is_some_and(|f| f.is(code, &finished)))
+        .map(|i| made_by[i].clone())
+}
+
+/// **`refused`, the finished world's own refusal, with the batch that made it
+/// named beside it** ([`batch_that_made`]): its code and its words first and
+/// unchanged, then the batch, or that no single batch was found. A refusal
+/// under a code no batch is named for is returned as it is.
+pub(crate) fn name_the_maker(
+    refused: Failure,
+    lay: &Plan,
+    judged: &Plan,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    structures: &BTreeMap<String, Vec<u8>>,
+    pristine: Option<Assembled>,
+) -> Failure {
+    if !crate::compiler::emit::names_a_batch(refused.code) {
+        return refused;
+    }
+    let beside = match batch_that_made(refused.code, lay, judged, prefabs, structures, pristine) {
+        Some(b) => format!(
+            "World-edits batch `{b}` made this: the world it leaves is refused for it, and the \
+             world before it is not"
+        ),
+        None => "No single world-edits batch was found to have made this".to_string(),
+    };
+    Failure {
+        code: refused.code,
+        message: format!("{}. {beside}", refused.message.trim_end_matches('.')),
     }
 }
 
-/// Re-prove the post-edit invariants over the current assembled world, naming
-/// `bid` in any failure. Mirrors the final build's pass order: relight first
+/// Re-prove the post-edit invariants over the assembled world, `said` before
+/// the words of any failure. Every proof is judged, whatever one before it
+/// only reports ([`Judging`]). Mirrors the final build's pass order: relight first
 /// (its fixtures join the nav world, classified by the collision table), then
 /// the walkability proofs, then boundary safety.
-fn check_batch_invariants(
+fn check_world_invariants(
     plan: &Plan,
     assembled: &Assembled,
     before: Option<&Assembled>,
-    bid: &str,
+    said: &str,
+    judging: &mut Judging<'_>,
 ) -> Result<(), Failure> {
     // The world the final build's proofs judge (`Assembled::judged_within`,
     // the boundary's playable region grown by its margin), here as there:
@@ -976,14 +1094,16 @@ fn check_batch_invariants(
     let since = before.map(crate::compiler::light::geometry_world);
     let relight = crate::compiler::light::relight_with(plan, assembled, &geometry, since.as_ref());
     crate::note!(
-        "after world-edits batch `{bid}`: {}",
+        "{said}{}",
         relight.binding.cost.line()
     );
-    if let Some(diag) = relight.diagnostics.first() {
-        return Err(Failure {
-            code: diag.code,
-            message: format!("after world-edits batch `{bid}`: {}", diag.message),
-        });
+    let ctx = |e: Failure| Failure {
+        code: e.code,
+        message: format!("{said}{}", e.message),
+    };
+    judging.dark.clone_from(&relight.dark);
+    for d in &relight.diagnostics {
+        judging.take(Err(ctx(d.clone())))?;
     }
     // Every premise the campaign states about this world (`nav::Premises`), not
     // the subset this call site happened to think of. The batch checks below are
@@ -1008,32 +1128,28 @@ fn check_batch_invariants(
         plan.clone().with_stances(stances, clicks)
     });
     let plan = stanced.as_ref().unwrap_or(plan);
-    let ctx = |e: Failure| Failure {
-        code: e.code,
-        message: format!("after world-edits batch `{bid}`: {}", e.message),
-    };
     if crate::compiler::nav::needs_world(plan) {
         // `DW0891` before `DW0510`, here as in `emit::build` — spec-0062 §4's
         // order, and this is the OTHER entry point it has to hold at. A batch
         // replay that asked the route proof first would report a closed route
         // over a hazard nobody could see, which is the symptom rather than the
         // cause; and a rule bound at one of two doors is bound at neither.
-        crate::compiler::lethal::check_danger_is_visible(
+        let danger = crate::compiler::lethal::check_danger_is_visible(
             plan,
             &with_fixtures,
             &assembled.blocks,
             plan.campaign_start().map(|(_, pos)| pos),
         )
-        .1
-        .map_err(ctx)?;
+        .1;
+        judging.take(danger.map(|_| ()).map_err(ctx))?;
         // `DW0943` after `DW0891`, at this door as at `emit::build`'s.
-        crate::compiler::blind::check(
+        let blind = crate::compiler::blind::check(
             plan,
             &with_fixtures,
             plan.campaign_start().map(|(_, pos)| pos),
         )
-        .1
-        .map_err(ctx)?;
+        .1;
+        judging.take(blind.map(|_| ()).map_err(ctx))?;
         // spec-0086 §4 before the route proofs, here as in `emit::build`: a
         // loop that cannot be polled, seen through or tiled is the cause, and a
         // route its slab closes is the consequence. The seating pass has not
@@ -1059,7 +1175,7 @@ fn check_batch_invariants(
                 });
             if let Some(f) = refusal {
                 crate::compiler::notes::err(binding.line().to_string());
-                return Err(ctx(f));
+                judging.take(Err(ctx(f)))?;
             }
         }
         // `DW1041` before the route proof, here as in `emit::build`: a declared
@@ -1071,7 +1187,7 @@ fn check_batch_invariants(
                 crate::compiler::nav::check_declared_jumps(plan, &with_fixtures);
             if let Err(f) = verdict {
                 crate::compiler::notes::err(binding.line().to_string());
-                return Err(ctx(f));
+                judging.take(Err(ctx(f)))?;
             }
         }
         // `DW0311`, with the proofs over the vehicle class judged before the
@@ -1089,9 +1205,10 @@ fn check_batch_invariants(
         if vehicle_verdict.is_err() {
             crate::compiler::notes::err(vb.line().to_string());
         }
-        vehicle_verdict.map_err(ctx)?;
-        route_verdict.map_err(ctx)?;
-        crate::compiler::nav::check_checkpoints(plan, &with_fixtures).map_err(ctx)?;
+        judging.take(vehicle_verdict.map(|_| ()).map_err(ctx))?;
+        judging.take(route_verdict.map(|_| ()).map_err(ctx))?;
+        let seats = crate::compiler::nav::check_checkpoints(plan, &with_fixtures);
+        judging.take(seats.map(|_| ()).map_err(ctx))?;
     }
     // `DW0318` BEFORE the boundary proof, and the order is load-bearing rather
     // than tidy: `nav::boundary_void` counts a flooded cell as fall-arrest, so a
@@ -1113,11 +1230,11 @@ fn check_batch_invariants(
     // stage-7 edit needs and the stage-10 floor cannot know. The sequence
     // itself is no longer this call site's to get right.
     if let Some(e) = crate::compiler::nav::measure_fluid_escape(&with_fixtures).finding() {
-        return Err(ctx(e));
+        judging.take(Err(ctx(e)))?;
     }
     let starts = body_starts(plan, &with_fixtures).roots;
-    crate::compiler::nav::verify_boundary_safety_of(plan, &with_fixtures, &starts).map_err(ctx)?;
-    Ok(())
+    let bounds = crate::compiler::nav::verify_boundary_safety_of(plan, &with_fixtures, &starts);
+    judging.take(bounds.map(|_| ()).map_err(ctx))
 }
 
 /// Every cell whose **block** a trap's hardware depends on (its trigger or
