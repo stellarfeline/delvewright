@@ -137,12 +137,53 @@ pub(in crate::compiler::nav) struct RegionState {
     #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) fill_footprints:
         BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
+    /// For each cell in `solid` whose fill block is no full cube to a body
+    /// standing on it, what it is ([`FillShape`]): the block of the last fill
+    /// laid there. Absent = a full cube.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
+    pub(in crate::compiler::nav) fill_shapes: BTreeMap<[i32; 3], FillShape>,
     /// The cells in `solid` whose fill block **hides** what stands behind it
     /// from the eye ([`delvewright_dsl::blockshape::hides`]): the block the
     /// command lays, or — for a world-load seal — the bytes' own
     /// ([`crate::compiler::assembled::GateSeal::hiding`]). A fill of iron bars
     /// is solid to a body and looked through by an eye.
     pub(in crate::compiler::nav) fill_hides: BTreeSet<[i32; 3]>,
+}
+
+/// What a block a write lays is to a body that would stand on it, where it is
+/// no full cube — the classes a placed block has in a [`World`].
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub(in crate::compiler::nav) enum FillShape {
+    /// A floor at this many sixteenths: a slab, a snow drift ([`World`]'s
+    /// `partial`).
+    Top(u8),
+    /// A fence, a wall or a shut fence gate: 1.5 blocks tall, never a floor.
+    Barrier,
+    /// A leaf that tips off what stands on it.
+    Tips,
+}
+
+impl FillShape {
+    /// The shape of `block`, or `None` for a full cube.
+    fn of(block: &str) -> Option<FillShape> {
+        use delvewright_dsl::blockshape::{Collision, collision_class};
+        match collision_class(block) {
+            Collision::PartialFloor(top) => Some(FillShape::Top(top)),
+            Collision::TallBarrier => Some(FillShape::Barrier),
+            Collision::OpensByHand
+                if block
+                    .split('[')
+                    .next()
+                    .is_some_and(|id| id.ends_with("_fence_gate")) =>
+            {
+                Some(FillShape::Barrier)
+            }
+            Collision::Tips => Some(FillShape::Tips),
+            _ => None,
+        }
+    }
 }
 
 /// The step each laid write fires at, beside [`RegionState::laid`]. Provenance,
@@ -202,6 +243,7 @@ impl RegionState {
         st.solid.retain(|c| !cells.contains(c));
         st.unforced.retain(|c| !cells.contains(c));
         st.fill_footprints.retain(|c, _| !cells.contains(c));
+        st.fill_shapes.retain(|c, _| !cells.contains(c));
         st.fill_hides.retain(|c| !cells.contains(c));
         st.cleared.extend(cells.iter().copied());
         st
@@ -615,6 +657,8 @@ impl World {
         // the last step a waterlogged one is laid at.
         let mut covered: Vec<(Bbox, usize)> = Vec::new();
         let mut logged_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+        // The step of the last forced fill of each cell, whose block it holds.
+        let mut filled_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
         for (region, (step, write, forced, blame, block, pressed, quiet)) in latest {
             if quiet && matches!(write, RegionWrite::Clear | RegionWrite::Pass) {
                 st.quiet
@@ -668,6 +712,13 @@ impl World {
                             }
                             if delvewright_dsl::blockshape::hides(&s) {
                                 st.fill_hides.insert(c);
+                            }
+                            if forced && filled_at.get(&c).is_none_or(|at| *at <= step) {
+                                filled_at.insert(c, step);
+                                match FillShape::of(&s) {
+                                    Some(shape) => st.fill_shapes.insert(c, shape),
+                                    None => st.fill_shapes.remove(&c),
+                                };
                             }
                             if crate::compiler::assembled::is_waterlogged(&s) {
                                 dry = false;

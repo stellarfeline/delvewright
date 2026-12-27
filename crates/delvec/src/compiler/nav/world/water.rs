@@ -616,6 +616,68 @@ mod tests {
         );
     }
 
+    /// **A block a write lays is the block a piece holds.** Over one room, every
+    /// cell stands a body and leads to the same cells whether the block came with
+    /// the piece or by a forced fill, and whichever fill was last is the one read.
+    #[test]
+    fn a_filled_block_is_walked_as_the_placed_one() {
+        const LAID: [&str; 9] = [
+            "minecraft:stone",
+            "minecraft:oak_slab[type=bottom]",
+            "minecraft:oak_slab[type=top]",
+            "minecraft:snow[layers=5]",
+            "minecraft:dirt_path",
+            "minecraft:oak_fence",
+            "minecraft:cobblestone_wall",
+            "minecraft:iron_bars",
+            "minecraft:big_dripleaf[tilt=none]",
+        ];
+        let room = |extra: &[(Cell, &'static str)]| {
+            let mut b: Vec<(Cell, &str)> = extra.to_vec();
+            for c in crate::compiler::assembled::region_cells([-1, 63, -1], [5, 63, 5]) {
+                b.push((c, "minecraft:stone"));
+            }
+            // A ledge a body steps to off a full block and not off a slab.
+            for z in 0..5 {
+                b.extend([
+                    ([4, 64, z], "minecraft:stone"),
+                    ([4, 65, z], "minecraft:stone"),
+                ]);
+            }
+            blocks_world(&b)
+        };
+        let row = |z| [3, 64, z];
+        let fill = |b: &str, step| {
+            RegionEvent::forced((row(0), row(4)), RegionWrite::Fill, step).laying(b)
+        };
+        let mut moved = 0;
+        for block in LAID {
+            let placed = room(&(0..5).map(|z| (row(z), block)).collect::<Vec<_>>());
+            for writes in [
+                vec![fill(block, 1)],
+                vec![
+                    fill(block, 2),
+                    RegionEvent::forced((row(1), row(3)), RegionWrite::Fill, 1)
+                        .laying("minecraft:oak_fence"),
+                ],
+            ] {
+                let bare = room(&[]);
+                let events = RegionEvents::from(writes);
+                let filled = bare.with_region_state(&bare.region_state_at(&events, 9, &linear));
+                for c in crate::compiler::assembled::region_cells([0, 64, 0], [4, 67, 4]) {
+                    assert_eq!(filled.rest_kind(c), placed.rest_kind(c), "{block} at {c:?}");
+                    assert_eq!(
+                        filled.body_edge_cells(c),
+                        placed.body_edge_cells(c),
+                        "{block} from {c:?}"
+                    );
+                    moved += usize::from(bare.body_edge_cells(c) != placed.body_edge_cells(c));
+                }
+            }
+        }
+        assert!(moved > 100, "{moved} cell(s) the blocks moved");
+    }
+
     /// The sea outside every placed piece is water like any other: a clear
     /// that takes it too leaves no source behind, one that stops short of it
     /// is flowed into, and a wall laid over it holds none.

@@ -5859,8 +5859,11 @@ for a runtime fill, its block's) and derives from them, on every view, the
 **sieve** (`World::resieve`): a sieve cell stops a body walking into it, is never
 a floor, and a falling body passes it. The direction: a block read at its least
 can only report a gap the server closes (a 2×1 row of bars the server joins with
-arms is read as a gap), never close one it leaves open. A seal or fill whose
-footprint covers the cell is a full cube.
+arms is read as a gap), never close one it leaves open. A seal whose
+footprint covers the cell is a full cube. **A fill holds its block's own shape**
+(`RegionState::fill_shapes`): a slab or a snow drift is a floor at its height, a
+fence, a wall and a shut fence gate are 1.5 blocks tall and no floor, and a leaf
+that tips is no footing — what the same block placed by a piece is.
 
 *Cited* (the pinned jar, `versions.toml` `server_jar_sha256` `f83b8e09…1726`,
 read once while this was built): `iron_bars` with no connection is a post of

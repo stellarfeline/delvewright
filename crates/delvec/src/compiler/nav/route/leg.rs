@@ -568,6 +568,7 @@ pub(in crate::compiler::nav) fn to_standable(
             st.flooded.remove(&c);
             st.unforced.remove(&c);
             st.fill_footprints.remove(&c);
+            st.fill_shapes.remove(&c);
             st.fill_hides.remove(&c);
             match wr.write {
                 crate::compiler::plan::RegionWrite::Flood => {

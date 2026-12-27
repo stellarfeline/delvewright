@@ -1887,6 +1887,7 @@ impl World {
         let w = self
             .with_cleared(&st.cleared)
             .with_sealed_by(&st.solid, &st.fill_footprints, &st.fill_hides)
+            .with_fill_shapes(&st.fill_shapes)
             .with_unforced(&walled)
             .with_no_water_under(&walled, &st.flow_framed)
             .with_flooded(
@@ -1920,6 +1921,37 @@ impl World {
         }
         self.fingerprint = std::sync::OnceLock::new();
         self
+    }
+
+    /// This world with each cell a write filled holding its block's own shape to
+    /// a body standing on it: a slab its height, a fence or a wall its half block
+    /// more and no floor, as the same block placed by a piece holds
+    /// ([`crate::compiler::nav::route::region::FillShape`]). A world with none
+    /// is returned unchanged.
+    fn with_fill_shapes(
+        mut self,
+        shapes: &BTreeMap<[i32; 3], crate::compiler::nav::route::region::FillShape>,
+    ) -> World {
+        use crate::compiler::nav::route::region::FillShape;
+        if shapes.is_empty() {
+            return self;
+        }
+        for (c, shape) in shapes {
+            match shape {
+                FillShape::Top(top) => {
+                    self.partial.insert(*c, *top);
+                }
+                FillShape::Barrier => {
+                    self.solid.remove(c);
+                    self.floors.footprints.remove(c);
+                    self.tall.insert(*c);
+                }
+                FillShape::Tips => {
+                    self.floors.tipping.insert(*c);
+                }
+            }
+        }
+        self.resieve()
     }
 
     /// This world with a thin floor laid in each cell of `floors`, at its top
