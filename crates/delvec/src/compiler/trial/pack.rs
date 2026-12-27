@@ -2102,11 +2102,6 @@ mod tests {
         assert_ne!(k, key("a", "b", &moved));
         assert_eq!(k, key("a", "b", &INSTRUMENT));
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{PlayerInput, found_after};
 
     /// A use on one half of a door moves both, so the other half is found by
     /// what a use leaves alone too; a block one over is another block's own.
