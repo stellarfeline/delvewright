@@ -241,9 +241,9 @@ pub(super) fn emit_move(plan: &Plan, eff: &QuestEffect, body: &mut Vec<String>) 
     let ns = &plan.namespace;
     let c = plan.campaign;
     for key in eff.bodies() {
-        if key.resolve(c).is_none() {
+        let Some(who) = key.resolve(c) else {
             continue;
-        }
+        };
         let staged = body_sel(&key, true);
         let any = body_sel(&key, false);
         let watches = crate::compiler::watching::body_watches(plan, key.id());
@@ -266,10 +266,10 @@ pub(super) fn emit_move(plan: &Plan, eff: &QuestEffect, body: &mut Vec<String>) 
                 ));
             }
             Verb::Pose { pose } => {
-                body.push(format!(
-                    "data merge entity {staged} {{pose:\"{}\"}}",
-                    pose.nbt()
-                ));
+                // A pose the body does not take is `DW1101`.
+                if let Some(fields) = pose.taken_by(who) {
+                    body.push(format!("data merge entity {staged} {fields}"));
+                }
             }
             Verb::Turn { by } => {
                 if watches {

@@ -32,7 +32,7 @@ finale, so rooting there would say the branch plays nothing).
 **A world is a participation as well as a selection** (spec-0108 §4). Because
 the story worlds include each selection's *none* world beside its *all* world, a
 flag only elective acts write — an optional quest, a trigger the mainline does
-not press, a trap, a disarm, a purchase, a credited kill — is set in one and not
+not press, the party's fall (a `wipe` trigger), a trap, a disarm, a purchase, a credited kill — is set in one and not
 the other, so `DW0480` reaches a **deed-made fork** (it can only turn a proof
 red; a branch whose `flags` is empty is the *did not* side), and an ambient
 producer a branch pins unset is realized by the world that does not perform it,

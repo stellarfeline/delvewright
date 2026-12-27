@@ -236,6 +236,28 @@ struct ChoiceGroup {
 /// ([`Flow::settled_while_pending`]).
 pub type PendingState = (BTreeSet<String>, BTreeSet<String>);
 
+/// What a fixpoint holds back ([`Flow::settled_while_pending`]).
+#[derive(Clone, Debug, Default)]
+struct Held {
+    /// The objective that never completes.
+    objective: Option<String>,
+    /// Flags that are never set: every bundle that would set one does not
+    /// fire, so nothing it opens or completes happens either.
+    flags: BTreeSet<String>,
+    /// The flags the same world sets with nothing held back: what decides
+    /// whether a gated row of a bundle can set a flag of [`Self::flags`].
+    settable: BTreeSet<String>,
+}
+
+impl Held {
+    /// Whether a bundle's rows can set a held flag in this world.
+    fn stops(&self, rows: Option<&Vec<GatedFlag>>) -> bool {
+        rows.into_iter().flatten().any(|g| {
+            self.flags.contains(&g.flag) && g.requires.iter().all(|f| self.settable.contains(f))
+        })
+    }
+}
+
 /// A branch world: per choice group, the selected alternative, or `None` for an
 /// unconstrained group (every alternative selectable — see [`MAX_WORLDS`]).
 type World = Vec<Option<usize>>;
@@ -3529,7 +3551,7 @@ impl<'a> Flow<'a> {
             &BTreeSet::new(),
             &default_lapsed(self.c),
             &BTreeSet::new(),
-            &BTreeSet::new(),
+            &Held::default(),
         )
     }
 
@@ -3542,6 +3564,13 @@ impl<'a> Flow<'a> {
     /// objective completes and every pending state of its world can still
     /// reach — what `DW0858` judges the objective's NPC at.
     ///
+    /// **The objective's own flag gate bounds the states** (`requires`,
+    /// `forbids`, its conditions' flags included). No effect clears a flag, so
+    /// one it forbids closes it for good: the state is the one the party
+    /// settles in with no such flag set, and a bundle that would set one —
+    /// with whatever it completes and opens — has not fired. A state that
+    /// lacks a flag it requires never asks it, and is left out and counted.
+    ///
     /// Where some world's own fixpoint completes the objective, a world that
     /// begins the quest and never completes it — no entry point of the NPC
     /// reaches a completing option there, as on a branch that never sets the
@@ -3552,12 +3581,17 @@ impl<'a> Flow<'a> {
     pub fn settled_while_pending(
         &self,
         quest: &str,
-        objective: &str,
+        objective: &Objective,
     ) -> (Vec<PendingState>, usize) {
-        let held: BTreeSet<String> = [objective.to_string()].into();
+        let gate = objective
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(self.c));
+        let id = objective.id().as_str();
         let (mut asked, mut unasked): (Vec<PendingState>, Vec<PendingState>) =
             (Vec::new(), Vec::new());
+        let mut closed: Vec<PendingState> = Vec::new();
         for w in &self.worlds {
+            let whole = self.solve(w);
             let s = self.solve_with(
                 w,
                 &default_credit,
@@ -3565,12 +3599,26 @@ impl<'a> Flow<'a> {
                 &BTreeSet::new(),
                 &default_lapsed(self.c),
                 &BTreeSet::new(),
-                &held,
+                &Held {
+                    objective: Some(id.to_string()),
+                    flags: gate
+                        .forbids_flags()
+                        .iter()
+                        .map(|f| f.as_str().to_string())
+                        .collect(),
+                    settable: whole.flags,
+                },
             );
             if !s.active.contains(quest) {
                 continue;
             }
-            let into = if self.solve(w).completable.contains(objective) {
+            let into = if !gate
+                .requires_flags()
+                .iter()
+                .all(|f| s.flags.contains(f.as_str()))
+            {
+                &mut closed
+            } else if whole.completable.contains(id) {
                 &mut asked
             } else {
                 &mut unasked
@@ -3580,18 +3628,19 @@ impl<'a> Flow<'a> {
                 into.push(state);
             }
         }
+        let closed = closed.len();
         if asked.is_empty() {
-            (unasked, 0)
+            (unasked, closed)
         } else {
             let left_out = unasked.iter().filter(|s| !asked.contains(s)).count();
-            (asked, left_out)
+            (asked, left_out + closed)
         }
     }
 
     /// [`Self::solve`] crediting only the ambient producers `credit` admits and
     /// never activating a quest in `barred` — a story world's fixpoint
-    /// (spec-0108 §4.1): an elective act not performed produces nothing. An
-    /// objective in `held` never completes.
+    /// (spec-0108 §4.1): an elective act not performed produces nothing. What
+    /// `held` names never completes and is never set ([`Held`]).
     #[allow(clippy::too_many_arguments)]
     fn solve_with(
         &self,
@@ -3601,7 +3650,7 @@ impl<'a> Flow<'a> {
         expired: &BTreeSet<String>,
         lapsed: &BTreeSet<String>,
         failed: &BTreeSet<String>,
-        held: &BTreeSet<String>,
+        held: &Held,
     ) -> Solution {
         let mut s = Solution {
             lapsed: lapsed.clone(),
@@ -3609,7 +3658,9 @@ impl<'a> Flow<'a> {
         };
         loop {
             let mut changed = false;
-            self.saturate_ambient_tracked(&mut s.flags, &mut changed, credit);
+            self.saturate_ambient_tracked(&mut s.flags, &mut changed, &|g| {
+                !held.flags.contains(&g.flag) && credit(g)
+            });
 
             // Dialogue: options reachable from any root this world can put a body
             // in front of — the tree's own and every live `cast` ledger scene —
@@ -3621,6 +3672,7 @@ impl<'a> Flow<'a> {
             for t in &self.trees {
                 let takeable = |o: &OptModel| {
                     o.requires.iter().all(|f| snapshot.contains(f))
+                        && !o.sets.iter().any(|f| held.flags.contains(f))
                         && self.selectable(&t.npc, o.n, world)
                 };
                 let reach = self.reachable_entered(t, &active, &snapshot, &takeable);
@@ -3660,7 +3712,7 @@ impl<'a> Flow<'a> {
                 }
                 for obj in &q.objectives {
                     let oid = obj.id().as_str();
-                    if s.completable.contains(oid) || held.contains(oid) {
+                    if s.completable.contains(oid) || held.objective.as_deref() == Some(oid) {
                         continue;
                     }
                     let by_act = |a: &str| {
@@ -3711,12 +3763,15 @@ impl<'a> Flow<'a> {
                         };
                         s.talk_option.insert(oid.to_string(), n);
                     }
-                    s.completable.insert(oid.to_string());
                     let producers = if expires {
                         self.expire_flags.get(oid)
                     } else {
                         self.obj_flags.get(oid)
                     };
+                    if held.stops(producers) {
+                        continue;
+                    }
+                    s.completable.insert(oid.to_string());
                     produce(producers, &mut s.flags, &mut changed);
                     changed = true;
                 }
@@ -3732,6 +3787,9 @@ impl<'a> Flow<'a> {
                     .iter()
                     .all(|o| s.completable.contains(o.id().as_str()))
                 {
+                    continue;
+                }
+                if held.stops(self.quest_flags.get(qid)) {
                     continue;
                 }
                 s.completed.insert(qid.to_string());

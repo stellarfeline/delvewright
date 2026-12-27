@@ -46,6 +46,8 @@ const ENC: Encounter = {
         droppedFacts: [],
         readsAttackDamage: false,
         readsFollowRange: false,
+        readsScale: false,
+        readsKnockbackResistance: false,
       },
     ],
     profiles: [

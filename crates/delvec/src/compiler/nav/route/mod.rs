@@ -90,7 +90,12 @@ impl World {
         let st = crate::compiler::nav::shot::fix_stances(plan, self);
         route_walked_legs(
             self,
-            &critical_positions_with(plan, Some(&st)),
+            &exported_positions_of(
+                plan.campaign_start().map(|(_, pos)| pos),
+                &plan.critical_path,
+                &plan.critical_path_transport,
+                Some(&st),
+            ),
             &plan.region_events,
             &|g, s| plan.gate_fired_before(g, s),
         )
@@ -506,6 +511,26 @@ pub(in crate::compiler::nav) fn walked_positions_of(
     positions_of(start, steps, transports, shots, true)
 }
 
+/// [`walked_positions_of`] **as the bot walks it**: a `reach` the landing before
+/// it completes ([`crate::compiler::plan::completed_on_landing`]) is walked by
+/// nobody, so the move into it is the carry's and no leg of it is exported. The
+/// bot consumes a path's legs in order, and a leg of nothing would be the one it
+/// matches the next walk against.
+fn exported_positions_of(
+    start: Option<[i32; 3]>,
+    steps: &[Step],
+    transports: &[Option<[i32; 3]>],
+    shots: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
+    let mut out = walked_positions_of(start, steps, transports, shots);
+    for p in &mut out {
+        if crate::compiler::plan::completed_on_landing(steps, transports, p.src_step) {
+            p.transport_before = true;
+        }
+    }
+    out
+}
+
 /// [`critical_positions`] over an arbitrary exported step list — the shared core,
 /// split out so a spec-0025 **branch path** (a different sequence of
 /// the same step shapes, with its own transport markers) yields its own visited
@@ -566,6 +591,23 @@ pub(in crate::compiler::nav) fn positions_of(
         }
         if step.pos().is_some() {
             lapse_aboard = false;
+        }
+        // A wipe leaves nobody aboard (spec-0153 §2). The party comes back on
+        // the step's landing, a carry like a ride's, and walks on from there
+        // whether or not the caller reads other landings.
+        if let Step::Wipe { seat, .. } = step {
+            seated = false;
+            lapse_aboard = false;
+            transport_pending = false;
+            out.push(VisitedPos {
+                pos: transports.get(i).copied().flatten().unwrap_or(*seat),
+                transport_before: true,
+                talk_to: false,
+                src_step: i,
+                by_link: false,
+                by_loop: true,
+            });
+            continue;
         }
         // An act done from the seat: the party is where the ride left it, and
         // the move into the act is the ride's — a carry like a landing.
@@ -1299,7 +1341,7 @@ pub fn branch_path_routes(
 ) -> Vec<LegRoute> {
     route_walked_legs(
         world,
-        &positions_of(start, steps, transports, shots, false),
+        &exported_positions_of(start, steps, transports, shots),
         region_events,
         ancestor,
     )

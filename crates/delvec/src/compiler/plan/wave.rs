@@ -43,13 +43,13 @@ pub fn wave_base_total(wave: &delvewright_dsl::Wave) -> i32 {
 pub fn wave_seats<'a>(
     wave: &'a delvewright_dsl::Wave,
     cells: &[[i32; 3]],
-) -> Vec<(&'a str, [i32; 3])> {
+) -> Vec<(&'a delvewright_dsl::WaveMob, [i32; 3])> {
     let mut out = Vec::new();
     let mut seat = 0usize;
     for mob in &wave.mobs {
         for _ in 0..mob.count.max() {
             if let Some(cell) = cells.get(seat) {
-                out.push((mob.entity.as_str(), *cell));
+                out.push((mob, *cell));
             }
             seat += 1;
         }

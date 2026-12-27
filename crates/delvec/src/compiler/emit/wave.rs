@@ -32,8 +32,11 @@ pub(super) struct WaveGeometry<'a> {
 /// `+x` off its anchor across the nearest seam toward void, some bodies
 /// ending inside blocks or outside the room. Cells are chosen by ascending BFS
 /// distance from the anchor with a fixed `(y, z, x)` tie-break — deterministic
-/// (ADR-0006). A wave that needs more standable footing than its room offers fails
-/// the build with [`DW_WAVE_NO_ROOM`] (`DW0312`). A wave whose spawn anchor resolves
+/// (ADR-0006). Each body is seated where the whole of it stands
+/// ([`crate::compiler::nav::mob_footprint`]: its kind, at the `scale` it declares,
+/// on the mount it is summoned on), the stacks larger than a walker choosing
+/// first ([`seat_stacks`]). A wave that needs more standable footing than its room
+/// offers fails the build with [`DW_WAVE_NO_ROOM`] (`DW0312`). A wave whose spawn anchor resolves
 /// in no assembled area is skipped (DW0310 handles the dangling reference).
 pub(super) fn plan_wave_spawns(
     plan: &Plan,
@@ -92,12 +95,86 @@ pub(super) fn plan_wave_spawns(
                 ),
             });
         }
-        out.insert(
-            w.id.as_str().to_string(),
-            cells.into_iter().take(need).collect(),
-        );
+        let seated = seat_stacks(world, w, &cells).map_err(|(mob, found)| {
+            let need = mob.count.max();
+            BuildFailure::Diagnostic {
+                code: DW_WAVE_NO_ROOM,
+                message: format!(
+                    "`spawn-wave` `{wave}` needs {need} spawn cell(s) near anchor \
+                     `{anchor_name}` in area `{area}` that hold {body}, and its room provides \
+                     {found}: every column under the body must be level floor with the body's \
+                     whole height clear over it, inside the anchor's own piece (bounds \
+                     {bounds:?}). A body seated in a smaller place stands inside the blocks \
+                     around it. Fix the content: spawn it in a room that holds it, lower its \
+                     `attributes.scale`, or shrink the stack",
+                    wave = w.id.as_str(),
+                    anchor_name = w.anchor.as_str(),
+                    body = body_words(mob),
+                ),
+            }
+        })?;
+        out.insert(w.id.as_str().to_string(), seated);
     }
     Ok((out, rings))
+}
+
+/// One cell of `cells` per body of the wave, in summon order: each stack takes
+/// the first cells left that hold its body
+/// ([`crate::compiler::nav::World::seats_of`]). The stacks larger than a walker
+/// choose first, or a small body would stand on the only footing a large one
+/// has; a wave with none seats in `cells`' own order. `Err` names the stack that
+/// is short and how many cells it found.
+fn seat_stacks<'w>(
+    world: &crate::compiler::nav::World,
+    w: &'w delvewright_dsl::Wave,
+    cells: &[[i32; 3]],
+) -> Result<Vec<[i32; 3]>, (&'w delvewright_dsl::WaveMob, usize)> {
+    let fps: Vec<crate::compiler::nav::Footprint> = w
+        .mobs
+        .iter()
+        .map(crate::compiler::nav::mob_footprint)
+        .collect();
+    let mut order: Vec<usize> = (0..w.mobs.len()).collect();
+    order.sort_by_key(|&k| {
+        let (cols, height) = fps[k].cells();
+        std::cmp::Reverse(if fps[k].within_the_walker() {
+            0
+        } else {
+            cols as i64 * i64::from(height)
+        })
+    });
+    let mut used: BTreeSet<[i32; 3]> = BTreeSet::new();
+    let mut seats: Vec<Vec<[i32; 3]>> = vec![Vec::new(); w.mobs.len()];
+    for k in order {
+        let need = w.mobs[k].count.max() as usize;
+        let mut fits = world.seats_of(cells, &fps[k]);
+        fits.retain(|c| !used.contains(c));
+        if fits.len() < need {
+            return Err((&w.mobs[k], fits.len()));
+        }
+        fits.truncate(need);
+        used.extend(fits.iter().copied());
+        seats[k] = fits;
+    }
+    Ok(seats.concat())
+}
+
+/// A stack's body as a refusal names it: its kind, its declared size and what
+/// it fills.
+fn body_words(mob: &delvewright_dsl::WaveMob) -> String {
+    let (cols, height) = crate::compiler::nav::mob_footprint(mob).cells();
+    let scale = mob
+        .attributes
+        .and_then(|a| a.scale)
+        .map_or(String::new(), |s| format!(" at `scale` {s}"));
+    let mount = mob
+        .mount
+        .as_ref()
+        .map_or(String::new(), |m| format!(" on its `{}`", m.entity));
+    format!(
+        "a `{}`{scale}{mount} — {cols} column(s) by {height} cell(s) high",
+        mob.entity
+    )
 }
 
 /// How far inside `follow_range` the aggro ring may reach, in blocks. A discrete
@@ -150,7 +227,10 @@ pub(super) fn plan_aggro_edge_spawns(
         // "materializes at the edge of what it can sense" from fiction into
         // guaranteed engagement.
         let band_outer = (radius - 1.0).max(2.0);
-        let ring = world.annulus_standable_cells(anchor, bounds, band_outer, AGGRO_RING_TOLERANCE);
+        let ring = world.seats_of(
+            &world.annulus_standable_cells(anchor, bounds, band_outer, AGGRO_RING_TOLERANCE),
+            &crate::compiler::nav::mob_footprint(mob),
+        );
         let picked: Vec<[i32; 3]> = ring
             .iter()
             .copied()
@@ -161,11 +241,12 @@ pub(super) fn plan_aggro_edge_spawns(
             return Err(BuildFailure::Diagnostic {
                 code: DW_AGGRO_EDGE_NO_RING,
                 message: format!(
-                    "`summon: aggro-edge` wave `{wave}` cannot seat {need} × `{entity}` on its \
+                    "`summon: aggro-edge` wave `{wave}` cannot seat {need} × {body} on its \
                      perception ring: at `follow_range` {radius} (the band \
                      [{band_outer}-{AGGRO_RING_TOLERANCE}, {band_outer}], one block inside perception) around defended anchor \
                      `{anchor_name}` ({anchor:?}) in area `{area}`, only {found} \
-                     cell(s) are standable, walk-reachable AND in line of sight of the anchor. \
+                     cell(s) hold that body, are walk-reachable AND in line of sight of the \
+                     anchor. \
                      The mobs must materialize at the EDGE of perception (spec-0016 §6) — the \
                      compiler will not quietly drop them on the party instead, nor spawn fewer \
                      than authored (a short wave makes a `kill` countdown that never reaches \
@@ -173,7 +254,7 @@ pub(super) fn plan_aggro_edge_spawns(
                      stack's `follow_range` to a ring the arena actually has, or move the \
                      defended anchor off the wall.",
                     wave = w.id.as_str(),
-                    entity = mob.entity,
+                    body = body_words(mob),
                     anchor_name = w.anchor.as_str(),
                     found = ring.iter().filter(|c| !used.contains(*c)).count(),
                 ),
@@ -704,7 +785,7 @@ pub(super) fn wave_fns(
                         .to_string(),
                     "execute store result score #wcen_z dw.sys run data get entity @s Pos[2] 100"
                         .to_string(),
-                    format!("tellraw @a {}", census_mob_component(ns, wid)),
+                    plan::tell_harness(&census_mob_component(ns, wid)),
                 ]),
             ));
             // The census itself: zero the accumulators, walk the tag, then state
@@ -719,7 +800,7 @@ pub(super) fn wave_fns(
                     "scoreboard players set #wcen_b dw.sys 0".to_string(),
                     "scoreboard players set #wcen_d dw.sys 0".to_string(),
                     format!("execute as @e[tag={tag}] run function {ns}:wave_census_one_{safe}"),
-                    format!("tellraw @a {}", census_summary_component(ns, wid)),
+                    plan::tell_harness(&census_summary_component(ns, wid)),
                 ]),
             ));
         }

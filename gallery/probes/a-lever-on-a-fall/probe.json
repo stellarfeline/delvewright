@@ -1,0 +1,15 @@
+{
+  "code": "DW1052",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/triggers/31/prop",
+      "value": {
+        "block": "minecraft:lever[face=floor,facing=north]"
+      }
+    }
+  ],
+  "units": [],
+  "why": "A lever put on the trigger the party's fall fires. Nobody presses a wipe: it watches no cell, so there is nowhere for a prop to stand and nothing for it to answer. DW1052 refuses it naming the field. It declares no unit: `prop` is bound on the gallery's levers."
+}

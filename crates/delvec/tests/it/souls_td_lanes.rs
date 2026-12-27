@@ -67,6 +67,16 @@ fn build_fixture() -> BuildOutput {
 
 /// The fixture with `quests.json` textually patched, built in a scratch dir.
 fn build_patched(tag: &str, from: &str, to: &str) -> Result<BuildOutput, BuildFailure> {
+    build_patched_with(tag, from, to, None)
+}
+
+/// [`build_patched`], over a world edited by `edits`.
+fn build_patched_with(
+    tag: &str,
+    from: &str,
+    to: &str,
+    edits: Option<serde_json::Value>,
+) -> Result<BuildOutput, BuildFailure> {
     let dst = std::env::temp_dir().join(format!("dw-td-lanes-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dst);
     std::fs::create_dir_all(&dst).unwrap();
@@ -80,6 +90,13 @@ fn build_patched(tag: &str, from: &str, to: &str) -> Result<BuildOutput, BuildFa
         "patch anchor `{from}` present in quests.json"
     );
     std::fs::write(&qp, q.replace(from, to)).unwrap();
+    if let Some(edits) = edits {
+        std::fs::write(
+            dst.join("world-edits.json"),
+            serde_json::to_vec_pretty(&edits).unwrap(),
+        )
+        .unwrap();
+    }
     let out = build_dir(&dst);
     let _ = std::fs::remove_dir_all(&dst);
     out
@@ -530,6 +547,65 @@ fn a_short_lane_leg_is_dw0386() {
             message.contains("4.0 blocks") && message.contains("not more than 10"),
             "the message names the measured leg: {message}"
         ),
+        other => panic!("expected a diagnostic, got {other:?}"),
+    }
+}
+
+/// `DW0386`: a leg is walked at each marching body's own size. A ceiling two
+/// cells over the floor is laid round the first waypoint, whose own ground
+/// keeps the height it had: a vindicator at its kind's size marches under it,
+/// and the same body half as large again, three cells tall, stands at every
+/// waypoint and cannot walk between them.
+#[test]
+fn a_lane_leg_is_walked_at_the_bodys_own_size() {
+    let box_at = |name: &str, r: i32| {
+        serde_json::json!({
+            "verb": "select", "name": name,
+            "shape": {
+                "kind": "box", "min": [-r, 2, -r], "max": [r, 2, r],
+                "frame": {"kind": "anchor-relative", "anchor": "anchor/keeper-stand"}
+            }
+        })
+    };
+    let edits = serde_json::json!({
+        "dsl_version": delvewright_dsl::DSL_VERSION,
+        "campaign_id": NS,
+        "stage": "world-edits",
+        "content": {"batches": [{
+            "id": "batch/lower-the-ceiling",
+            "area": "area/keep",
+            "edits": [
+                box_at("region/low", 6),
+                {"verb": "fill", "region": "region/low",
+                 "recipe": {"blocks": [{"block": "minecraft:stone_bricks", "weight": 1.0}]}},
+                box_at("region/stand", 3),
+                {"verb": "carve", "region": "region/stand"}
+            ]
+        }]}
+    });
+    let scaled = |scale: &str| {
+        build_patched_with(
+            &format!("size-{scale}"),
+            r#""entity": "minecraft:vindicator""#,
+            &format!(r#""entity": "minecraft:vindicator", "attributes": {{ "scale": {scale} }}"#),
+            Some(edits.clone()),
+        )
+    };
+    if let Err(e) = scaled("1.0") {
+        panic!("a vindicator at its kind's size marches under the ceiling: {e:?}");
+    }
+    let Err(err) = scaled("1.5") else {
+        panic!("a vindicator three cells tall marched under a ceiling of two");
+    };
+    assert_eq!(code_of(&err), "DW0386", "{err:?}");
+    match &err {
+        BuildFailure::Diagnostic { message, .. } => {
+            println!("{message}");
+            assert!(
+                message.contains("not walkable by minecraft:vindicator at `scale` 1.5"),
+                "the message names the body the leg stops: {message}"
+            );
+        }
         other => panic!("expected a diagnostic, got {other:?}"),
     }
 }

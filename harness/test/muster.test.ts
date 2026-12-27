@@ -24,7 +24,7 @@ const GUARD: MusterPlan = {
   scale: 1000,
   unread: -1,
   bodies: 5,
-  checked: 9,
+  checked: 11,
   types: [
     {
       entity: "minecraft:zombie",
@@ -37,6 +37,8 @@ const GUARD: MusterPlan = {
       droppedFacts: [],
       readsAttackDamage: true,
       readsFollowRange: true,
+      readsScale: true,
+      readsKnockbackResistance: true,
     },
   ],
   profiles: [
@@ -48,6 +50,8 @@ const GUARD: MusterPlan = {
       maxHealth: 34,
       attackDamage: 6,
       followRange: 24,
+      scale: 3,
+      knockbackResistance: 0.75,
       armorAtLeast: 8,
       armorToughnessAtLeast: 0,
     },
@@ -68,6 +72,8 @@ function guardBody(over: Partial<MusterBody> = {}): MusterBody {
     movementSpeed: 230,
     attackDamage: 6_000,
     followRange: 24_000,
+    scale: 3_000,
+    knockbackResistance: 750,
     attackDamageEffective: 11_000,
     ...over,
   };
@@ -87,12 +93,14 @@ function summary(over: Partial<MusterSummary> = {}): MusterSummary {
 // --- the wire ---------------------------------------------------------------
 
 test("a muster line parses whole, or not at all", () => {
-  const line = "[dw:musterbody vesperhold wave/unremembered-guard 3 0 15 34000 10000 0 230 6000 24000 11000]";
+  const line = "[dw:musterbody vesperhold wave/unremembered-guard 3 0 15 34000 10000 0 230 6000 24000 3000 750 11000]";
   const body = parseMusterBody(line);
   assert.ok(body);
   assert.equal(body.seq, 3);
   assert.equal(body.mask, 15);
   assert.equal(body.maxHealth, 34_000);
+  assert.equal(body.scale, 3_000);
+  assert.equal(body.knockbackResistance, 750);
   assert.equal(body.attackDamageEffective, 11_000);
   // Prefixed, suffixed or short lines are not the channel.
   assert.equal(parseMusterBody(`<player> ${line}`), undefined);
@@ -113,7 +121,7 @@ test("a wave that arrived as declared produces no finding", () => {
   assert.deepEqual(v.failures, []);
   assert.deepEqual(v.findings, []);
   assert.equal(v.matched, 5);
-  assert.equal(v.checked, 9);
+  assert.equal(v.checked, 11);
 });
 
 test("a declared health that never reached the body is named with both numbers", () => {
@@ -130,6 +138,22 @@ test("a declared attack_damage that never reached the body is named", () => {
   const bodies = [guardBody({ attackDamage: 3_000 }), ...Array.from({ length: 4 }, () => guardBody())];
   const v = verifyMuster(GUARD, summary(), bodies);
   assert.match(v.failures[0]!, /attack_damage` is declared 6 and the body's own attribute reads 3/);
+});
+
+test("a declared size or footing that never reached the body is named", () => {
+  const rest = Array.from({ length: 4 }, () => guardBody());
+  const small = verifyMuster(GUARD, summary(), [guardBody({ scale: 1_000 }), ...rest]);
+  assert.match(small.failures[0]!, /`scale` is declared 3 and the body's own attribute reads 1/);
+  const light = verifyMuster(GUARD, summary(), [guardBody({ knockbackResistance: 0 }), ...rest]);
+  assert.match(light.failures[0]!, /`knockback_resistance` is declared 0.75 and the body's own attribute reads 0/);
+});
+
+test("a declared value past three decimals is compared as the server states it", () => {
+  // `attribute @s minecraft:scale base get 1000` on a body summoned at 0.0625
+  // answers 62: the product, truncated.
+  const plan: MusterPlan = { ...GUARD, profiles: [{ ...GUARD.profiles[0]!, scale: 0.0625 }] };
+  const ok = verifyMuster(plan, summary(), Array.from({ length: 5 }, () => guardBody({ scale: 62 })));
+  assert.deepEqual(ok.failures, []);
 });
 
 test("a missing piece of declared gear is named by slot and item", () => {
@@ -166,7 +190,7 @@ test("an empty anchor is one zero-binding red, not five missing stacks", () => {
   assert.deepEqual(v.findings, []);
   assert.equal(v.failures.length, 1);
   assert.match(v.failures[0]!, /nothing of this wave was standing/);
-  assert.match(v.failures[0]!, /9 declared fact\(s\) could be checked/);
+  assert.match(v.failures[0]!, /11 declared fact\(s\) could be checked/);
   assert.match(v.failures[0]!, /a zero binding is not a pass/);
 });
 
@@ -197,6 +221,8 @@ test("two stacks of one kind are matched as a multiset, not by position", () => 
         droppedFacts: [],
         readsAttackDamage: false,
         readsFollowRange: false,
+        readsScale: false,
+        readsKnockbackResistance: false,
       },
     ],
     profiles: [
@@ -282,8 +308,8 @@ const PARTY_WAVE: MusterPlan = {
   partySize: "#pn_muster",
   checked: 2,
   types: [
-    { entity: "minecraft:zombie", facts: [], droppedFacts: [], readsAttackDamage: false, readsFollowRange: false },
-    { entity: "minecraft:vindicator", facts: [], droppedFacts: [], readsAttackDamage: false, readsFollowRange: false },
+    { entity: "minecraft:zombie", facts: [], droppedFacts: [], readsAttackDamage: false, readsFollowRange: false, readsScale: false, readsKnockbackResistance: false },
+    { entity: "minecraft:vindicator", facts: [], droppedFacts: [], readsAttackDamage: false, readsFollowRange: false, readsScale: false, readsKnockbackResistance: false },
   ],
   profiles: [
     { typeIndex: 0, count: 2, perPlayer: 1, mask: 0, label: "2 (+1 per further player) × minecraft:zombie (stack 0)", armorAtLeast: 0, armorToughnessAtLeast: 0 },

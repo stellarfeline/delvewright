@@ -211,6 +211,8 @@ export const methods = {
       bot.once("kicked", onKicked);
     });
     const spawnedAt = Date.now();
+    // Before anything else: the delve speaks its markers to the enrolled alone.
+    await this.enrol(spawnedAt);
     // The world is built AFTER the server reports ready, over as many ticks as
     // the map needs; the login does not wait for it. Nothing reads the world, or
     // walks it, before the server says it is placed — see placement.ts.
@@ -567,12 +569,14 @@ export const methods = {
   },
 
   /**
-   * Adopt the critical path's campaign id and step count. Markers are scoped to this
-   * campaign, so a marker from other content can never satisfy a step. Called by the
-   * entrypoint before the run starts.
+   * Adopt the critical path's campaign id, and the player tag its lines for the
+   * harness are spoken to. Markers are scoped to this campaign, so a marker from
+   * other content can never satisfy a step. Called by the entrypoint before the
+   * connect, which refuses a bot with no tag to enrol under.
    */
-  useCampaign(this: MineflayerExecutor, campaignId: string): void {
+  useCampaign(this: MineflayerExecutor, campaignId: string, harnessTag?: string): void {
     this.campaignId = campaignId;
+    this.harnessTag = harnessTag;
   },
 
   /** Sequencer hook: the run has moved on to step `index`. Attribution only. */

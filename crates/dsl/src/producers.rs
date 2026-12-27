@@ -92,8 +92,8 @@ pub struct FlagProducer<'a> {
     /// shop offer, an `on_kill`. `None` for a quest bundle's row.
     pub act: Option<String>,
     /// Credited only by a story world that performs its act (spec-0108 §4.1):
-    /// an `on_kill` row. No kill is forced, so a reader that is not a story
-    /// world's skips it.
+    /// an `on_kill` row, or a `wipe` trigger's. No kill and no fall is forced,
+    /// so a reader that is not a story world's skips it.
     pub story_only: bool,
 }
 
@@ -172,6 +172,18 @@ pub fn flag_producers(c: &Campaign) -> Vec<FlagProducer<'_>> {
                     objective,
                 },
             ),
+            // The party's fall is never forced (spec-0153 §2): a story world that
+            // performs the wipe credits it.
+            EffectRootOwner::Trigger(t) if t.on == crate::TriggerOn::Wipe => {
+                story_only = true;
+                (
+                    gate_of(t.gate().to_act(conds).requires_flags()),
+                    ProducerSite::Ambient {
+                        at: None,
+                        trigger: Some(t.id.as_str()),
+                    },
+                )
+            }
             EffectRootOwner::Trigger(t) => (
                 gate_of(t.gate().to_act(conds).requires_flags()),
                 ProducerSite::Ambient {

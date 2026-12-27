@@ -1400,7 +1400,7 @@ fn a_census_deed_is_performed_by_putting_one_body_in_the_box() {
         assert_eq!(d["action"], "perform", "{d}");
         assert_eq!(
             d["passes"],
-            serde_json::json!([{"fired": "trigger/bell"}]),
+            serde_json::json!([{"fired": "trigger/bell", "once": true}]),
             "{d}"
         );
         assert!(d.get("objective").is_none(), "{d}");

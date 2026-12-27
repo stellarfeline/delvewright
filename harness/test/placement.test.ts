@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import type { Bot } from "mineflayer";
 import { within } from "./bounded.ts";
 import { MineflayerExecutor, type BotConfig } from "../src/executor.ts";
+import { EnrolmentError } from "../src/enrolment.ts";
 import type { HarnessBot } from "../src/client-loaded.ts";
 import type { ClientLoadedState } from "../src/client-loaded.ts";
 import type { ResourcePackState } from "../src/resource-pack.ts";
@@ -63,6 +64,9 @@ class LateWorldServer extends EventEmitter {
   readonly log: { command: string; tick: number; placed: boolean; joined: boolean }[] = [];
   tick = 0;
   stored: number | undefined;
+  /** The tags worn, `<name> <tag>`; none is ever put on a `deaf` server. */
+  readonly tags = new Set<string>();
+  deaf = false;
   readonly placedAt: number;
   readonly firstJoin: boolean;
   readonly ticksPerCommand: number;
@@ -109,6 +113,14 @@ class LateWorldServer extends EventEmitter {
       );
     };
     let m: RegExpExecArray | null;
+    if ((m = /^\/execute unless entity @a\[name=(\S+),tag=(\S+)\] run tag @a\[name=\1\] add \2$/.exec(command))) {
+      if (!this.deaf) this.tags.add(`${m[1]} ${m[2]}`);
+      return;
+    }
+    if ((m = /^\/tellraw @a\[name=(\S+),tag=(\S+)\] (.*)$/.exec(command))) {
+      if (this.tags.has(`${m[1]} ${m[2]}`)) tellraw(m[3]!);
+      return;
+    }
     if ((m = /^\/tellraw @s (.*)$/.exec(command))) {
       tellraw(m[1]!);
     } else if (/^\/execute store result storage \S+ t int 1 run time query gametime$/.test(command)) {
@@ -138,6 +150,12 @@ function make(server: LateWorldServer): () => HarnessBot {
   };
 }
 
+/** The executor with the tag a critical path names. */
+function enrollable(executor: MineflayerExecutor): MineflayerExecutor {
+  executor.useCampaign("hello-world", "dw_harness");
+  return executor;
+}
+
 const ENV = { DELVEWRIGHT_ENTITY_SETTLE_TIMEOUT_MS: "0" };
 
 test("a world placed after the login: no step's command reaches the server before placement and the first join", async () => {
@@ -145,7 +163,7 @@ test("a world placed after the login: no step's command reaches the server befor
   // placed 60 game ticks later. Before the wait, the first step's `/trigger`
   // went out at the spawn, into a world still at `#placed 0`.
   const server = new LateWorldServer(60, true);
-  const executor = new MineflayerExecutor(CONFIG, ENV);
+  const executor = enrollable(new MineflayerExecutor(CONFIG, ENV));
   await within("executor.connect()", executor.connect(make(server)));
   executor.bot!.chat("/trigger dw.class set 1"); // the first step's command
   const first = server.log.find((l) => !l.command.startsWith("/tellraw") && !l.command.startsWith("/execute"));
@@ -160,7 +178,7 @@ test("a world placed after the login: no step's command reaches the server befor
 
 test("a build with no first-join placement is ready at the first reading past the placement tick", async () => {
   const server = new LateWorldServer(30, false);
-  const executor = new MineflayerExecutor(CONFIG, ENV);
+  const executor = enrollable(new MineflayerExecutor(CONFIG, ENV));
   await within("executor.connect()", executor.connect(make(server)));
   const record = executor.placement!;
   assert.equal(record.firstJoin.kind, "none");
@@ -170,7 +188,7 @@ test("a build with no first-join placement is ready at the first reading past th
 
 test("a world never placed inside the budget fails connect by name, and nothing else is sent", async () => {
   const server = new LateWorldServer(Number.MAX_SAFE_INTEGER, true);
-  const executor = new MineflayerExecutor(CONFIG, { ...ENV, DELVEWRIGHT_PLACEMENT_TIMEOUT_MS: "1200" });
+  const executor = enrollable(new MineflayerExecutor(CONFIG, { ...ENV, DELVEWRIGHT_PLACEMENT_TIMEOUT_MS: "1200" }));
   await assert.rejects(
     within("executor.connect()", executor.connect(make(server))),
     (err: unknown) =>
@@ -187,7 +205,7 @@ test("a world never placed inside the budget fails connect by name, and nothing 
 
 test("a refused placement reading fails connect at once, by the shared rejection rule", async () => {
   const server = new LateWorldServer(0, true, 5, "Unknown scoreboard objective 'dw.sys'");
-  const executor = new MineflayerExecutor(CONFIG, ENV);
+  const executor = enrollable(new MineflayerExecutor(CONFIG, ENV));
   await assert.rejects(
     within("executor.connect()", executor.connect(make(server))),
     (err: unknown) => err instanceof PlacementRefusedError && /Unknown scoreboard objective/.test(err.message),
@@ -234,4 +252,39 @@ test("the placement budget comes from the environment, and a malformed one is re
   for (const bad of ["0", "-5", "12s", "1.5"]) {
     assert.throws(() => placementTimeoutFromEnv({ DELVEWRIGHT_PLACEMENT_TIMEOUT_MS: bad }));
   }
+});
+
+test("the walking bot is enrolled before anything else, and a bot that does not hear the channel fails by name", async () => {
+  const server = new LateWorldServer(60, true);
+  const executor = enrollable(new MineflayerExecutor(CONFIG, ENV));
+  await within("executor.connect()", executor.connect(make(server)));
+  assert.ok(server.tags.has("delve-bot dw_harness"));
+  const enrolled = server.log.findIndex((l) => l.command.includes("[dw:enrolled 1 delve-bot]"));
+  const placement = server.log.findIndex((l) => l.command.includes("#placed"));
+  assert.ok(enrolled >= 0 && enrolled < placement, "the story does not run before the bot can hear it");
+
+  const deaf = new LateWorldServer(0, true);
+  deaf.deaf = true;
+  await assert.rejects(
+    within("connect, deaf", enrollable(new MineflayerExecutor(CONFIG, ENV)).connect(make(deaf))),
+    (e: unknown) => e instanceof EnrolmentError && e.bot === "delve-bot" && /delve-bot is not on the harness's channel/.test(e.message),
+  );
+  assert.ok(!deaf.log.some((l) => l.command.includes("#placed")), "nothing was asked after the refusal");
+});
+
+test("a bot that is not opped, and one no path named a tag for, fail as not enrolled", async () => {
+  class Unopped extends LateWorldServer {
+    override chat(): void {
+      setImmediate(() => this.emit("messagestr", "Unknown or incomplete command, see below for error"));
+    }
+  }
+  const env = { ...ENV, DELVEWRIGHT_PLACEMENT_TIMEOUT_MS: "1" };
+  await assert.rejects(
+    within("connect, unopped", enrollable(new MineflayerExecutor(CONFIG, env)).connect(make(new Unopped(0, true))), 20_000),
+    (e: unknown) => e instanceof EnrolmentError && /is the walking bot opped/.test(e.message),
+  );
+  await assert.rejects(
+    within("connect, untagged", new MineflayerExecutor(CONFIG, ENV).connect(make(new LateWorldServer(0, true)))),
+    (e: unknown) => e instanceof EnrolmentError && /no critical path named the tag/.test(e.message),
+  );
 });

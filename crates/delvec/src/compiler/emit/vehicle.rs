@@ -108,7 +108,7 @@ pub(super) fn vehicle_summon(plan: &Plan, v: &VehiclePlan) -> String {
             items.join(","),
             chances.join(",")
         ));
-        let attrs = wrap_attribute_entries(attribute_entries(decl.attributes.as_ref()));
+        let attrs = wrap_attribute_entries(attribute_entries(decl.body_attributes()));
         if let Some(a) = attrs.strip_prefix(',') {
             nbt.push(a.to_string());
         } else if !attrs.is_empty() {

@@ -1673,18 +1673,38 @@
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "",
       "id": "pov/leg48/wp0",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg48/wp1",
+      "id": "pov/leg49/wp0",
       "kind": "pov"
     },
     {
-      "area": "",
-      "id": "pov/leg49/wp0",
+      "area": "area/hall",
+      "id": "pov/leg49/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg49/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg49/wp4",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg49/wp5",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg49/wp6",
       "kind": "pov"
     },
     {
@@ -1693,68 +1713,38 @@
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "",
       "id": "pov/leg50/wp0",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg50/wp1",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg50/wp2",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg50/wp4",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg50/wp5",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg50/wp6",
-      "kind": "pov"
-    },
-    {
-      "area": "",
       "id": "pov/leg51/wp0",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg52/wp0",
+      "id": "pov/leg51/wp2",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg52/wp2",
+      "id": "pov/leg51/wp3",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg52/wp3",
+      "id": "pov/leg51/wp4",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg52/wp4",
+      "id": "pov/leg51/wp5",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg52/wp5",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg52/wp6",
+      "id": "pov/leg51/wp6",
       "kind": "pov"
     },
     {

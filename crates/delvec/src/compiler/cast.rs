@@ -577,7 +577,12 @@ fn quest_blocks(cast: &NpcCast) -> Vec<&[CastClause]> {
 /// begins, and every flag it sets, with this objective held never completed
 /// ([`crate::compiler::flow::Flow::settled_while_pending`]), so a quest whose
 /// opening waits on this quest's completion, or on a flag only that completion
-/// sets, is not in it. No pending state strands the party exactly when every
+/// sets, is not in it. **The objective's own `requires_flags` and
+/// `forbids_flags` bound the states**: a flag it forbids closes it for good, so
+/// the settled state is the one reached with no such flag set, and a state
+/// lacking a flag it requires never asks it and is left out — a row that shows
+/// another line only where the objective is closed hides nothing, and a row
+/// that shows the completing line only there answers nothing. No pending state strands the party exactly when every
 /// settled state answers: if one does, every pending state of its world can
 /// still reach an answer; if one does not, a party that does what it can
 /// before this beat stands in a state it never leaves. At a settled state the
@@ -632,11 +637,11 @@ fn check_talk_answerable(c: &Campaign) -> (Vec<Diagnostic>, String) {
             // before it completes begun (`dw.qa_*` is never cleared). A world
             // whose own fixpoint never completes the objective does not ask it.
             let flow = flow.get_or_insert_with(|| crate::compiler::flow::Flow::new(c));
-            let (settled, out) = flow.settled_while_pending(qid, id.as_str());
+            let (settled, out) = flow.settled_while_pending(qid, obj);
             left_out += out;
             if settled.is_empty() {
                 never += 1;
-                continue; // DW0202: the quest never begins
+                continue; // DW0202: the quest never begins; DW0203: its gate never opens
             }
 
             let roots_of = |scenes: &BTreeSet<u32>| -> Vec<&str> {
@@ -784,9 +789,9 @@ fn check_talk_answerable(c: &Campaign) -> (Vec<Diagnostic>, String) {
          {states_judged} settled state(s) they cannot leave while pending (the distinct ones over the \
          branch worlds that begin the quest), of {min}–{max} begun quest(s); {refused} refused; \
          {left_out} settled state(s) left out, of branch worlds that never complete the objective \
-         while another world does; not judged: {no_ledger} whose npc has no `cast` ledger, \
+         while another world does, or whose flags leave the objective's own gate shut; not judged: {no_ledger} whose npc has no `cast` ledger, \
          {undeclared} whose own quest does not declare its npc, {no_tree} whose npc has no \
-         dialogue tree, {never} whose quest never begins.",
+         dialogue tree, {never} whose quest never begins with its own gate open.",
         min = sizes.iter().min().copied().unwrap_or(0),
         max = sizes.iter().max().copied().unwrap_or(0),
     );

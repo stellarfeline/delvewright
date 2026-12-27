@@ -534,6 +534,9 @@ fn pursuers_are_the_outrun_bodies_loose_while_a_step_is_walked() {
             "entrance_ticks": 133
         })
     );
+    // Told to the harness's enrolled clients alone.
+    let spoken = common::harness_lines(&out);
+    assert!(spoken.contains_key("actor"), "{spoken:?}");
     let census = func(&out, &format!("actor_census_{SLEEPER_SAFE}"));
     assert!(census.contains(&format!(
         "@e[type=minecraft:warden,tag=dw_actor_{SLEEPER_SAFE},tag=!dw_pup_{SLEEPER_SAFE},limit=1]"

@@ -587,9 +587,9 @@ fn completion_marker_channel_is_anchored_and_per_objective() {
         );
         assert!(
             body.contains(&format!(
-                r#"tellraw @a {{"color":"dark_gray","text":"[dw:complete hello-world {obj}]"}}"#
+                r#"tellraw @a[tag=dw_harness] {{"color":"dark_gray","text":"[dw:complete hello-world {obj}]"}}"#
             )),
-            "{func} must broadcast the anchored marker for {obj}: {body}"
+            "{func} must tell the harness the anchored marker for {obj}: {body}"
         );
         // The marker fires as the score flips, before any effect that could
         // teleport the player or complete the campaign.

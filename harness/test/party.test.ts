@@ -142,6 +142,10 @@ test("the idler holds where it stood, and is red when moved, stranded or seated 
   // A death puts it on the seat in force, which is where the table says it stands.
   assert.equal(judgeIdler(stand, 0, reading({ deaths: 1, pos: [40.5, 70, 8.5] }), seats, "x"), undefined);
   assert.match(judgeIdler(stand, 0, reading({ deaths: 1, pos: [0.5, 64, 0.5] }), seats, "x")!, /where the party is \(the bell fire\)/);
+  // It came back on the entry, and the bell fire was armed before the reading.
+  const back = reading({ deaths: 1, pos: [0.5, 64, 0.5] });
+  assert.equal(judgeIdler(stand, 0, back, seats, "x", undefined, false, -1), undefined);
+  assert.match(judgeIdler(stand, 0, reading({ deaths: 1, pos: [20.5, 64, 0.5] }), seats, "x", undefined, false, -1)!, /died and stands/);
 });
 
 test("a member's grants are level with the party's, and a build with none is unbound", () => {
@@ -386,6 +390,7 @@ function partyRun(path: readonly Step[], present: readonly string[], holds: (nam
   const run = new PartyRun({
     connection: { host: "localhost", port: 0, version: "1.21.11", auth: "offline" },
     campaignId: "gallery",
+    harnessTag: "dw_harness",
     schedule: { lateJoinAfter: 90, dropAfter: 90, rejoinAfter: 91, classCommand: undefined, boundaries: path.length },
     seats: [],
     steps: path,
@@ -427,6 +432,22 @@ test("the party run reads a play on every member present after it, and no readin
   );
   assert.deepEqual(sections.plays.rows[0]!["members"], rows);
   assert.equal(performanceSections(twoSteps, [{ index: 1, of: playStep.of, steps: [], verdict: "performed", outcome: { held: true, yields: [] }, makings: 1 }]).plays.rows[0]!["members"], undefined, "a run walked alone carries no members");
+});
+
+test("an idler that died stands where it came back to, whatever checkpoint is armed later", async () => {
+  const path = twoSteps.map((st) => ({ ...st, of: { verb: "reach", id: "obj/a" } })) as unknown as Step[];
+  const { run } = partyRun(path, [], () => true);
+  (run as unknown as { o: { seats: Seat[] } }).o.seats = seats;
+  // Stands on the entry; is killed and comes back on the entry; the bell fire,
+  // forty blocks off, is armed after that.
+  const said = [
+    reading({ cp: -1, deaths: 0, pos: [3.5, 64, 0.5] }),
+    reading({ cp: -1, deaths: 1, pos: [0.5, 64, 0.5] }),
+    reading({ cp: 0, deaths: 1, pos: [0.5, 64, 0.5] }),
+  ];
+  (run as unknown as { readUntil: () => Promise<MemberReading> }).readUntil = async () => said.shift()!;
+  for (let i = 0; i < path.length; i++) await run.boundary(i);
+  assert.deepEqual((run as unknown as { failures: string[] }).failures, []);
 });
 
 test("a play read on no member present is the party's reading binding nothing", async () => {

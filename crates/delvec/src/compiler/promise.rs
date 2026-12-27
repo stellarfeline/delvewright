@@ -230,7 +230,9 @@ fn check_trigger_props(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let Some(prop) = &t.prop else {
             continue;
         };
-        if t.on.places_prop() {
+        // A wipe is no press and no place: its `prop` is `DW1052`'s, with its
+        // other press fields.
+        if t.on.places_prop() || t.on == delvewright_dsl::TriggerOn::Wipe {
             continue;
         }
         d.push(Diagnostic::new(
@@ -1081,6 +1083,9 @@ fn act_places(
                         })
                 })
                 .map(|p| vec![p]),
+            // A wipe leaves the party on the checkpoint that reigns, which no
+            // declaration names.
+            TriggerOn::Wipe => None,
         },
         EffectRootOwner::TrapPayload(t) => plan
             .traps
@@ -1534,7 +1539,9 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
     }
     for (ti, t) in c.quests.content.triggers.iter().enumerate() {
         b.acts += 1;
-        if t.highlight.is_none() {
+        // A wipe is no press: its `highlight` is `DW1052`'s, with its other
+        // press fields.
+        if t.highlight.is_none() || t.on == TriggerOn::Wipe {
             continue;
         }
         b.highlights += 1;
@@ -1551,6 +1558,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
             }
             TriggerOn::UseItem { .. } => "a `use-item` watches a place a body stands in",
             TriggerOn::When { .. } => "a `when` watches a condition turn true",
+            TriggerOn::Wipe => continue,
             TriggerOn::Approach { .. } => "an `approach` watches a place a body stands in",
             TriggerOn::Step => "a `step` watches the cell a body steps into",
             TriggerOn::StrikeAssembly { .. } => {

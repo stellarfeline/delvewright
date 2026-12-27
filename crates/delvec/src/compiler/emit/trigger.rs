@@ -70,7 +70,9 @@ pub fn press_criterion(on: &delvewright_dsl::TriggerOn) -> Option<&'static str> 
         // criteria (`shot_criterion`, `use_item_criterion`), not an interaction.
         TriggerOn::Shot => Some("minecraft:target_hit"),
         TriggerOn::UseItem { .. } => Some("minecraft:using_item"),
-        TriggerOn::Step | TriggerOn::Approach { .. } | TriggerOn::When { .. } => None,
+        TriggerOn::Step | TriggerOn::Approach { .. } | TriggerOn::When { .. } | TriggerOn::Wipe => {
+            None
+        }
     }
 }
 
@@ -477,6 +479,8 @@ pub(super) fn env_trigger_tick(plan: &Plan, chrome: &delvewright_dsl::Chrome) ->
             TriggerOn::Step => {}
             // Polled above.
             TriggerOn::When { .. } => {}
+            // Dispatched after the respawn edge ([`wipe_trigger_tick`]).
+            TriggerOn::Wipe => {}
             // spec-0134 §2/§3: dispatched by their own advancements, which
             // name the shooter and the holder; nothing is polled.
             TriggerOn::Shot | TriggerOn::UseItem { .. } => {}
@@ -717,13 +721,10 @@ pub(super) fn env_trigger_fns(
         // delve. Only a trigger a path could perform carries one
         // (`plan::trigger_may_be_performed`), so no other bundle moves a byte.
         if plan::trigger_may_be_performed(plan.campaign, t) {
-            body.push(format!(
-                "tellraw @a {}",
-                json!({
-                    "text": plan::marker_line(&plan.namespace, t.id.as_str()),
-                    "color": "dark_gray"
-                })
-            ));
+            body.push(plan::tell_harness(&json!({
+                "text": plan::marker_line(&plan.namespace, t.id.as_str()),
+                "color": "dark_gray"
+            })));
         }
         // Striker capture. The click record is still on
         // the hitbox here — `env_trigger_tick` clears every record only after every
@@ -938,6 +939,7 @@ mod press_criterion_agreement {
             TriggerOn::When {
                 condition: delvewright_dsl::ConditionId("condition/x".to_string()),
             },
+            TriggerOn::Wipe,
             TriggerOn::Shot,
             TriggerOn::UseItem {
                 item: "minecraft:spyglass".to_string(),
@@ -961,6 +963,7 @@ mod press_criterion_agreement {
                 | TriggerOn::StrikeNpc { .. }
                 | TriggerOn::StrikeAssembly { .. }
                 | TriggerOn::When { .. }
+                | TriggerOn::Wipe
                 | TriggerOn::Shot
                 | TriggerOn::UseItem { .. }
                 | TriggerOn::StrikeActor { .. }
@@ -974,7 +977,7 @@ mod press_criterion_agreement {
             );
             compared += 1;
         }
-        assert_eq!(compared, 11);
+        assert_eq!(compared, 12);
         assert_eq!(
             press_criterion(&TriggerOn::Strike),
             Some("minecraft:player_hurt_entity")

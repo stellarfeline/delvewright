@@ -145,6 +145,32 @@ pub fn peaceful_despawn() -> &'static BTreeSet<String> {
     &SET
 }
 
+/// **The entity types whose body sits when its save data says so**, each with
+/// the key that says it (`crates/dsl/data/entity-seats-1.21.11.json`,
+/// regenerated per MC pin by `tools/maintenance/extract-entity-seats.py`;
+/// `crates/delvec/data/PROVENANCE.md`): saved and read back by the server, and
+/// drawn seated by the client.
+fn entity_seats() -> &'static BTreeMap<String, String> {
+    static MAP: std::sync::LazyLock<BTreeMap<String, String>> = std::sync::LazyLock::new(|| {
+        let raw = include_str!("../data/entity-seats-1.21.11.json");
+        serde_json::from_str(raw).expect("vendored entity-seats table is valid JSON")
+    });
+    &MAP
+}
+
+/// The save-data boolean that seats a body of type `entity`, or `None` where
+/// its kind keeps no seat. Accepts a bare or namespaced id.
+pub fn seat_key(entity: &str) -> Option<&'static str> {
+    entity_seats()
+        .get(&namespaced_entity(entity))
+        .map(String::as_str)
+}
+
+/// Every kind that keeps a seat, namespaced, in order.
+pub fn seated_kinds() -> impl Iterator<Item = &'static str> {
+    entity_seats().keys().map(String::as_str)
+}
+
 /// Whether the pinned game discards a body of type `entity` while the world is
 /// peaceful — membership of [`peaceful_despawn`]. Accepts a bare or namespaced id.
 pub fn removed_on_peaceful(entity: &str) -> bool {

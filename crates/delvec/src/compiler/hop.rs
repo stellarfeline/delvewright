@@ -206,7 +206,8 @@ pub fn check(
                     None => continue,
                 },
             };
-            let (width, tall) = crate::compiler::nav::entity_dims(body.worn_entity());
+            let (width, tall) =
+                crate::compiler::nav::entity_dims(body.worn_entity(), body.attributes());
             hops.push(Hop {
                 path: path.clone(),
                 body: format!("{} `{}`", key.class(), key.id()),

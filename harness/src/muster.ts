@@ -33,7 +33,7 @@ const CAMPAIGN = "([a-z0-9]+(?:-[a-z0-9]+)*)";
 
 const SUMMARY_RE = new RegExp(`^\\[dw:muster ${CAMPAIGN} ${WAVE} ${INT} ${INT} ${INT}\\]$`);
 const BODY_RE = new RegExp(
-  `^\\[dw:musterbody ${CAMPAIGN} ${WAVE} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT}\\]$`,
+  `^\\[dw:musterbody ${CAMPAIGN} ${WAVE} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT} ${INT}\\]$`,
 );
 
 /** The line that closes one muster of one wave. */
@@ -65,6 +65,8 @@ export interface MusterBody {
   /** The plan's `unread` sentinel where the probe did not ask. */
   readonly attackDamage: number;
   readonly followRange: number;
+  readonly scale: number;
+  readonly knockbackResistance: number;
   /**
    * What the body actually swings with, weapon modifiers included — telemetry,
    * compared against nothing. A Guard declared `attack_damage: 6.0` hits for 11.0
@@ -102,7 +104,9 @@ export function parseMusterBody(line: string): MusterBody | undefined {
     movementSpeed: Number(m[9]),
     attackDamage: Number(m[10]),
     followRange: Number(m[11]),
-    attackDamageEffective: Number(m[12]),
+    scale: Number(m[12]),
+    knockbackResistance: Number(m[13]),
+    attackDamageEffective: Number(m[14]),
   };
 }
 
@@ -361,7 +365,9 @@ function satisfies(plan: MusterPlan, slot: Slot, body: MusterBody): string[] {
       gaps.push(`\`${name}\` is declared ${declared} but the probe did not read it`);
       return;
     }
-    const want = Math.round(declared * plan.scale);
+    // `attribute … base get <scale>` answers `(int) (value * scale)`: the same
+    // two doubles multiplied and truncated, never rounded.
+    const want = Math.trunc(declared * plan.scale);
     if (read !== want) {
       gaps.push(
         `\`${name}\` is declared ${declared} and the body's own attribute reads ` +
@@ -373,6 +379,8 @@ function satisfies(plan: MusterPlan, slot: Slot, body: MusterBody): string[] {
   at(slot.profile.attackDamage, body.attackDamage, "attack_damage");
   at(slot.profile.movementSpeed, body.movementSpeed, "movement_speed");
   at(slot.profile.followRange, body.followRange, "follow_range");
+  at(slot.profile.scale, body.scale, "scale");
+  at(slot.profile.knockbackResistance, body.knockbackResistance, "knockback_resistance");
   const floor = (least: number, read: number, name: string, what: string): void => {
     if (least <= 0) return;
     if (read < Math.round(least * plan.scale)) {

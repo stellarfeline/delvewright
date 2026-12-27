@@ -303,6 +303,8 @@ pub(super) fn emit_packtest(
     // spec-0145 §5.3: each `when` trigger the engine derives fires on its
     // condition turning true, and not before.
     trigger::emit_when_trigger_packtests(plan, out, &mut skips);
+    // spec-0153 §2: each `wipe` trigger fires once every fallen member is back.
+    trigger::emit_wipe_trigger_packtests(plan, out, &mut skips);
     objective::emit_condition_packtests(plan, out);
     trigger::emit_answer_heard_packtests(plan, out);
     // A left-click and a right-click on one block, one box: each reaches its

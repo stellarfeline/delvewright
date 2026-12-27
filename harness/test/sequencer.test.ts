@@ -115,6 +115,7 @@ function path(steps: Step[]): CriticalPath {
     version: "0.2.0",
     formatVersion: 2,
     campaignId: "hello-world",
+    harnessTag: "dw_harness",
     // Step ORDER is what this file is about; the cast statement rides along
     // because a path carries one, and a campaign with no NPCs states exactly
     // this — an empty list with its binding count at zero and the reason said.
@@ -680,6 +681,7 @@ test("a pursued step is performed inside `pursue`; one against an executor witho
     version: "0.2.0",
     formatVersion: 6,
     campaignId: "hello-world",
+    harnessTag: "dw_harness",
     nonCombatants: { kinds: new Set(), ambiguous: [], examined: 0, unbound: false },
     steps,
     watchers: [],
@@ -719,6 +721,7 @@ function pursuedPath(): CriticalPath {
     version: "0.2.0",
     formatVersion: 6,
     campaignId: "hello-world",
+    harnessTag: "dw_harness",
     nonCombatants: { kinds: new Set(), ambiguous: [], examined: 0, unbound: false },
     steps: [selectClass, pursuedReach, assertComplete],
     watchers: [],
@@ -771,13 +774,13 @@ test("a death loop on a pursued step fails the step by name", async () => {
 });
 
 // spec-0150 §5: the dispatch holds eleven kinds; a verb that collapsed has no arm of its own.
-test("the sequencer's dispatch holds eleven step kinds, and `perform` is one", async () => {
+test("the sequencer's dispatch holds twelve step kinds, and `perform` is one", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/sequencer.ts", import.meta.url), "utf8");
   const body = src.slice(src.indexOf("async function dispatch("), src.indexOf("export function completionDue"));
   const arms = [...body.matchAll(/^    case "([a-z-]+)":/gm)].map((m) => m[1]);
   process.stdout.write(`dispatch arms: ${arms.length} — ${arms.join(", ")}\n`);
-  assert.equal(arms.length, 11);
+  assert.equal(arms.length, 12);
   for (const gone of ["reach", "interact", "trigger", "expire", "when", "ride", "play"]) {
     assert.ok(!arms.includes(gone), `no arm for ${gone}`);
   }

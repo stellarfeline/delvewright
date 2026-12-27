@@ -593,7 +593,10 @@ fn a_when_trigger_over_entry_atoms_is_performed_and_refused_as_an_objective_is()
     assert_eq!(sets[0]["input"], "use");
     assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
     assert!(sets[0]["stand"].is_array(), "a use names its stand");
-    assert_eq!(w["passes"], serde_json::json!([{"fired": "trigger/w"}]));
+    assert_eq!(
+        w["passes"],
+        serde_json::json!([{"fired": "trigger/w", "once": true}])
+    );
     let red = library("trigger-lever-walled", |s| {
         lever(s);
         for x in 1..=3 {
@@ -834,7 +837,10 @@ fn the_entry_bot_fixture_builds_with_one_row_per_act_owed() {
         "{levers}"
     );
     assert!(levers["steps"][1]["face"].is_string(), "{levers}");
-    assert_eq!(levers["passes"], json!([{"fired": "trigger/levers"}]));
+    assert_eq!(
+        levers["passes"],
+        json!([{"fired": "trigger/levers", "once": true}])
+    );
     let at = |f: &dyn Fn(&serde_json::Value) -> bool| steps.iter().position(f).unwrap();
     assert!(
         at(&|s| s["of"]["id"] == "trigger/levers") < at(&|s| s["of"]["id"] == "obj/exit"),

@@ -42,6 +42,11 @@ pub struct Npc {
     pub base_entity: String,
     /// The structured persona (character contract for stage 6).
     pub persona: Persona,
+    /// Whether the name floats over the body (spec-0153 §4, [`NamePlate`]).
+    /// Absent = `"shown"`. `"hidden"` draws nothing over the body, aimed at or
+    /// not; the name still titles its dialog and still translates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_plate: Option<NamePlate>,
     /// Optional player-model skin (DSL v0.4, spec-0008 §6 / spec-0009). When set,
     /// the compiler emits a `minecraft:mannequin` body carrying this skin profile
     /// instead of re-dressing `base_entity`; the interaction hitbox is unchanged.
@@ -88,6 +93,26 @@ pub struct Npc {
     /// byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<crate::BodyAnswers>,
+}
+
+impl Npc {
+    /// Whether nothing is drawn over the body.
+    pub fn hides_its_name(&self) -> bool {
+        self.name_plate == Some(NamePlate::Hidden)
+    }
+}
+
+/// An NPC's name plate: the name the game draws over the body. An NPC's `name`
+/// is owed for its dialog and its translation, so what is drawn is said apart
+/// from it; an actor, a wave mob or a vehicle that wants no plate declares no
+/// `name`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum NamePlate {
+    /// The name floats over the body at every distance.
+    Shown,
+    /// Nothing is drawn over the body.
+    Hidden,
 }
 
 /// A mannequin NPC's player-model skin (DSL v0.4). The skin PNG is sourced from

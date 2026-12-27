@@ -8,6 +8,7 @@ import {
   SculkEar,
   undeclaredWardenCommands,
 } from "../src/sculk.ts";
+import { parseWaypoints } from "../src/waypoints.ts";
 
 test("a game-time reading stores the time, then speaks it under its serial", () => {
   const cmds = gameTimeCommands(7);
@@ -142,4 +143,32 @@ test("a predicted shriek still un-excuses the darkness that arrives with it", ()
   quiet.onWardenReading("actor/the-sleeper", 10, 8_500);
   quiet.onSelfEffect("darkness", true, 9_000);
   assert.equal(quiet.runFailure(0), undefined);
+});
+
+test("a shriek at a cell the compiler withheld is neither owed nor unpredicted; one elsewhere still fails", () => {
+  const { legs } = parseWaypoints({
+    version: "1",
+    campaign_id: "t",
+    legs: [
+      {
+        from: [5, 67, 22],
+        to: [11, 67, 22],
+        waypoints: [
+          [5, 67, 22],
+          [11, 67, 22],
+        ],
+        vibrations: [
+          { sensor: [8, 66, 23], shriekers: [], withheld: { by: ["wave/edge"], shriekers: [[8, 67, 27]] } },
+        ],
+      },
+    ],
+  });
+  const v = legs[0]!.vibrations[0]!;
+  assert.deepEqual([v.shriekers, v.withheld], [[], [[8, 67, 27]]]);
+  const ear = new SculkEar();
+  ear.predictShriekers([...v.shriekers, ...(v.withheld ?? [])]);
+  ear.onWorldEvent(3007, [8, 67, 27], 1_000);
+  assert.equal(ear.runFailure(0), undefined);
+  ear.onWorldEvent(3007, [30, 64, 30], 2_000);
+  assert.match(ear.runFailure(0) ?? "", /unpredicted shrieks 1 \(at \[30, 64, 30\]\)/);
 });

@@ -77,6 +77,19 @@ pub fn expired_marker_line(campaign_id: &str, objective: &str) -> String {
     format!("[dw:expired {campaign_id} {objective}]")
 }
 
+/// The player tag that puts a client on the harness's channel. The harness sets
+/// it on each bot of a run as the bot joins; nothing the datapack emits sets it,
+/// so a play with no harness attached has nobody on the channel.
+pub const HARNESS_TAG: &str = "dw_harness";
+
+/// **The one command that speaks a line of the harness's channel**: `component`
+/// told to the enrolled clients alone. Every line the harness reads from chat —
+/// completion and expiry markers, the censuses, the muster — is written with it,
+/// so no player is told one. A line written for players is a plain `tellraw`.
+pub fn tell_harness(component: &serde_json::Value) -> String {
+    format!("tellraw @a[tag={HARNESS_TAG}] {component}")
+}
+
 /// Scoreboard objective for a DSL objective id.
 pub fn obj_score(objective_id: &str) -> String {
     format!("dw.o_{}", safe_local(objective_id))

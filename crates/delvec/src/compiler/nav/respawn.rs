@@ -579,8 +579,8 @@ fn actor_fights(c: &delvewright_dsl::Campaign, a: &delvewright_dsl::Actor) -> bo
     unleashed
 }
 
-/// Every cell a lane squad provably walks: the A*-proven legs from the wave's
-/// form-up footing through each waypoint, over the same **no-gate-use** view
+/// Every cell a lane squad provably walks: each of its bodies' A*-proven legs
+/// from the wave's form-up footing through each waypoint, over the same **no-gate-use** view
 /// [`plan_lanes`] proved them on. An unroutable leg is `DW0386`'s business and is
 /// simply skipped here.
 fn lane_march_cells(
@@ -602,13 +602,17 @@ fn lane_march_cells(
     let Some(anchor) = plan.point(area, w.anchor.as_str()) else {
         return Vec::new();
     };
-    let Some(mut prev) = world.snap_standable(anchor, SNAP_RADIUS) else {
+    let bodies = super::lane::lane_bodies(w);
+    let fps: Vec<Footprint> = bodies.into_iter().map(|(_, fp)| fp).collect();
+    let Some(mut prev) = world.snap_standable_every(anchor, SNAP_RADIUS, &fps) else {
         return Vec::new();
     };
     let mut out = vec![prev];
     for wp in wps {
-        if let Some(path) = world.find_path(prev, *wp) {
-            out.extend(path);
+        for fp in &fps {
+            if let Some(path) = world.find_path_fp(prev, *wp, fp) {
+                out.extend(path);
+            }
         }
         prev = *wp;
     }

@@ -5,6 +5,11 @@ use super::*;
 /// The `dw.sys` latch a party wipe sets and the first respawn after it spends.
 pub(super) const WIPE: &str = "#wipe";
 
+/// The `dw.sys` latch a party wipe sets beside [`WIPE`] and no respawn spends:
+/// it holds until every fallen member is back, and [`wipe_trigger_tick`] spends
+/// it. Present only for a campaign that declares a `wipe` trigger.
+pub(super) const WIPE_BACK: &str = "#wipe_back";
+
 /// The `dw.sys` scratch counting the players alive this tick.
 pub(super) const ALIVE: &str = "#alive";
 
@@ -37,9 +42,58 @@ pub(super) fn respawn_wait(plan: &Plan) -> Option<delvewright_dsl::RespawnWait> 
 }
 
 /// Does this campaign latch party wipes? A bonfire re-seats on one (spec-0016
-/// §1) and a respawn wait ends on one (spec-0077 §4).
+/// §1), a respawn wait ends on one (spec-0077 §4) and a `wipe` trigger fires on
+/// one (spec-0153 §2).
 pub(super) fn wipes(plan: &Plan) -> bool {
-    plan.bonfires().next().is_some() || respawn_wait(plan).is_some()
+    plan.bonfires().next().is_some() || respawn_wait(plan).is_some() || has_wipe_trigger(plan)
+}
+
+/// Does this campaign declare a `wipe` trigger (spec-0153 §2)?
+pub(super) fn has_wipe_trigger(plan: &Plan) -> bool {
+    plan.campaign
+        .quests
+        .content
+        .triggers
+        .iter()
+        .any(|t| t.on == delvewright_dsl::TriggerOn::Wipe)
+}
+
+/// **The `wipe` triggers' tick** (spec-0153 §2): run after the respawn edge, so
+/// the bonfire's re-seat and every returning member's `on_rest` have run before
+/// a bundle reads the scene. While [`WIPE_BACK`] is latched, a player is present
+/// and no player present still carries [`WIPED`], every armed trigger is
+/// dispatched on its own guards; the latch is then spent on the same terms, so
+/// a gate shut on this tick spends the wipe. Empty without a `wipe` trigger.
+pub(super) fn wipe_trigger_tick(plan: &Plan) -> Vec<String> {
+    if !has_wipe_trigger(plan) {
+        return Vec::new();
+    }
+    let ns = &plan.namespace;
+    let back = format!(
+        "execute if score {WIPE_BACK} dw.sys matches 1 if entity @a unless entity @a[tag={WIPED}] "
+    );
+    let mut out = Vec::new();
+    for t in &plan.campaign.quests.content.triggers {
+        if t.on != delvewright_dsl::TriggerOn::Wipe {
+            continue;
+        }
+        let id = plan::safe_local(t.id.as_str());
+        let (once_guard, forbid_guard, flag_guard) = trigger_poll_guards(plan, t);
+        out.push(format!(
+            "{back}{once_guard}{forbid_guard}{flag_guard}run function {ns}:trig_{id}"
+        ));
+    }
+    out.push(format!(
+        "{back}run scoreboard players set {WIPE_BACK} dw.sys 0"
+    ));
+    out
+}
+
+/// Does this campaign read the respawn side of the death edge
+/// (`cp_respawn_fire`): a checkpoint seats the player who comes back, and a
+/// `wipe` trigger counts them back?
+pub(super) fn respawn_edge(plan: &Plan) -> bool {
+    plan.any_checkpoint() || has_wipe_trigger(plan)
 }
 
 /// The selector argument that keeps a player who is only watching out of a

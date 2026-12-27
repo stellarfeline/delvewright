@@ -250,6 +250,14 @@ impl Vehicle {
     pub fn kind(&self) -> Option<VehicleKind> {
         self.steering().map(|s| s.kind)
     }
+
+    /// The attribute overrides the vehicle's body wears: a mount's. A boat and
+    /// a minecart are no living bodies and hold no attribute.
+    pub fn body_attributes(&self) -> Option<&MobAttributes> {
+        self.attributes
+            .as_ref()
+            .filter(|_| self.kind() == Some(VehicleKind::Mount))
+    }
 }
 
 // ---------------------------------------------------------------------------

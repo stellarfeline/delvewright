@@ -1,0 +1,15 @@
+{
+  "code": "DW1101",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/quests/3/on_objective_complete/obj~1ask-the-groom/1/audience",
+      "value": {
+        "npc": "npc/factor"
+      }
+    }
+  ],
+  "units": [],
+  "why": "The seat the Groom takes, asked of the Factor. The Groom is a cat, and a cat's save data keeps the seat it was given; the Factor is a plain villager, which has no seat to keep, so the command would change nothing. DW1101 names the body and what it ships as. It declares no unit: `sitting` is bound by the primary, on the cat."
+}

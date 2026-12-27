@@ -75,6 +75,7 @@
         "deferred": true,
         "id": "npc/marshal",
         "name": "The Marshal",
+        "name_plate": "shown",
         "offset": [
           1,
           0,
@@ -122,6 +123,7 @@
         "base_entity": "minecraft:cat",
         "id": "npc/groom",
         "name": "The Groom",
+        "name_plate": "hidden",
         "persona": {
           "archetype": "the yard cat who keeps the stable behind the long hall",
           "motivation": "Keep the animals fed and the cart oiled.",
@@ -135,6 +137,6 @@
       }
     ]
   },
-  "dsl_version": "0.94.0",
+  "dsl_version": "0.95.0",
   "stage": "npcs"
 }

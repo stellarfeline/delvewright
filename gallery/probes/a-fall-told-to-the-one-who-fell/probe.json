@@ -1,0 +1,13 @@
+{
+  "code": "DW0427",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/triggers/31/audience",
+      "value": "presser"
+    }
+  ],
+  "units": [],
+  "why": "`audience: presser` added to the trigger the party's fall fires. A wipe is the party's and names nobody: every member was down, and it answers when the last of them is back, so there is no presser to address. DW0427 refuses the audience, as it does on every trigger no hand presses. It declares no unit: `audience` is bound on the gallery's presses."
+}

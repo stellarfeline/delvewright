@@ -149,7 +149,7 @@ fn the_published_jump_ceiling_is_where_the_model_stops() {
 /// The body the table describes is the body the model routes.
 #[test]
 fn the_published_body_is_the_body_the_model_routes() {
-    let (w, h) = delvec::compiler::nav::entity_dims("minecraft:player");
+    let (w, h) = delvec::compiler::nav::entity_dims("minecraft:player", None);
     assert_eq!(w, metrics::PLAYER_WIDTH);
     assert_eq!(h, metrics::PLAYER_HEIGHT);
     // And the eye every player-POV camera in this engine stands at.

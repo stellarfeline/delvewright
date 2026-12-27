@@ -114,6 +114,7 @@
     "fx.trig.the-hall-stands-open.0.narrate": "展柜那头，一道门闩缩了回去：大厅敞开了。",
     "fx.trig.the-hall-stands-open.1.narrate": "馆长的计数早已记满三笔。",
     "fx.trig.the-muster-forms.0.narrate": "石地上靴声响起：守军列好了阵。",
+    "fx.trig.the-party-falls.1.narrate": "炉火冷了，像是从来没有人点过。",
     "fx.trig.valve-second.0.narrate": "拧错了阀门。管道咚地一响，又归于沉寂。",
     "fx.trig.valve-third.0.narrate": "拧错了阀门。管道咚地一响，又归于沉寂。",
     "fx.trig.warm-at-the-hearth.0.narrate": "炉石在掌心下是温的：敲它，它会说话；摸它，它只是微微发亮。",
@@ -313,7 +314,7 @@
     "world.outro": "厅中每一只展柜都已读过。",
     "world.title": "陈列厅"
   },
-  "dsl_version": "0.94.0",
+  "dsl_version": "0.95.0",
   "kind": "l10n",
   "lang": "zh-cn",
   "source": {
@@ -414,6 +415,7 @@
     "fx.trig.the-count-reaches-three.0.narrate": "The Curator's Count reaches its third mark.",
     "fx.trig.the-hall-stands-open.0.narrate": "Somewhere past the case a bolt draws back: the hall stands open.",
     "fx.trig.the-hall-stands-open.1.narrate": "The Curator's Count is already three marks deep.",
+    "fx.trig.the-party-falls.1.narrate": "The hearth has gone cold, as if nobody had ever struck it.",
     "fx.trig.warm-at-the-hearth.0.narrate": "The hearth stone is warm under the hand: struck, it speaks; touched, it only glows.",
     "fx.trig.west-bay.0.narrate": "Something shifts up in the rafters.",
     "guidance.manual.pages.0": "Things in this hall answer to a hand: stand close and [[key|use]] on a case, a lever, a valve.",

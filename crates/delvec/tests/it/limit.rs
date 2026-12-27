@@ -130,6 +130,11 @@ fn line_of(text: &str, needle: &str) -> usize {
 fn a_limited_objective_settles_done_or_expired() {
     let dir = fixture("two", minute(), |_| {});
     let out = build(&dir);
+    // Told to the harness's enrolled clients alone.
+    let spoken = common::harness_lines(&out);
+    for token in ["complete", "expired"] {
+        assert!(spoken.contains_key(token), "{token}: {spoken:?}");
+    }
     // The clock starts at the objective's own activation, at the declared tick,
     // in replace mode.
     let act = func(&out, "activate_o_exit");

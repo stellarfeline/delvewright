@@ -647,6 +647,11 @@ fn every_wave_carries_a_tag_census_probe() {
         .unwrap()
     };
 
+    // Told to the harness's enrolled clients alone.
+    let spoken = common::harness_lines(&out);
+    for token in ["complete", "census", "censusmob", "muster", "musterbody"] {
+        assert!(spoken.contains_key(token), "{token}: {spoken:?}");
+    }
     // Brand / unbrand ride the wave's own tag, so a stamp can only ever land on
     // this wave. The unbrand selects the BRAND, so a mob that somehow outlived
     // its wave tag is still cleaned up.

@@ -93,8 +93,10 @@ pub(super) fn actor_answer_box_summon(
     }
     let safe = plan::safe_local(a.id.as_str());
     let tag = crate::compiler::bodies::answer_box_tag(a.id.as_str());
-    let (w, h) =
-        crate::compiler::bodies::answer_box_dims(&crate::compiler::nav::actor_body_entity(a));
+    let (w, h) = crate::compiler::bodies::answer_box_dims(
+        &crate::compiler::nav::actor_body_entity(a),
+        a.attributes.as_ref(),
+    );
     let tags = std::iter::once(format!("dw_actor_{safe}"))
         .chain(std::iter::once(tag.clone()))
         .chain(riders)
@@ -217,11 +219,17 @@ pub(super) fn actor_puppet_summon(
     // damageable creep, never a shovable one), then whatever the author
     // declared — so a puppet with no `attributes` renders exactly the
     // pre-`attributes` string and every earlier campaign stays byte-identical.
+    // One entry per attribute: a declared `knockback_resistance` is then the
+    // twin's alone (spec-0153 §3.2).
     let mut entries: Vec<String> = Vec::new();
+    let mut declared = a.attributes;
     if a.vulnerable {
         entries.push("{id:\"minecraft:knockback_resistance\",base:1.0}".to_string());
+        if let Some(d) = &mut declared {
+            d.knockback_resistance = None;
+        }
     }
-    entries.extend(attribute_entries(a.attributes.as_ref()));
+    entries.extend(attribute_entries(declared.as_ref()));
     let attrs = wrap_attribute_entries(entries);
     // spec-0021: actor gear rides on BOTH the puppet and the twin, so the
     // dormant elite the party circles is visibly the thing that stands up.
@@ -616,14 +624,11 @@ pub(super) fn actor_census_fns(plan: &Plan) -> Vec<(String, String)> {
             let mut extra: Vec<Value> = vec![sys_score("#acen_seq")];
             extra.extend(fields);
             extra.push(json!({ "text": "]" }));
-            format!(
-                "tellraw @a {}",
-                json!({
-                    "text": format!("[dw:{} {ns} {id} ", plan::MARKER_TOKEN_ACTOR),
-                    "color": "dark_gray",
-                    "extra": extra
-                })
-            )
+            plan::tell_harness(&json!({
+                "text": format!("[dw:{} {ns} {id} ", plan::MARKER_TOKEN_ACTOR),
+                "color": "dark_gray",
+                "extra": extra
+            }))
         };
         out.push((
             format!("actor_census_one_{safe}"),

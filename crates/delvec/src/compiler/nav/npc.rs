@@ -76,7 +76,7 @@ fn npc_render_width(plan: &Plan, npc_id: &str) -> f64 {
         .npcs
         .iter()
         .find(|n| n.id.as_str() == npc_id)
-        .map_or(PLAYER_WIDTH, |n| entity_dims(&npc_body_entity(n)).0)
+        .map_or(PLAYER_WIDTH, |n| entity_dims(&npc_body_entity(n), None).0)
 }
 
 /// The absolute world position of an NPC's home anchor (its spawn cell), which is

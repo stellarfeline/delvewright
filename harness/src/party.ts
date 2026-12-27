@@ -346,8 +346,10 @@ const fmt = (p: Vec3Tuple | undefined) => (p ? p.map((v) => v.toFixed(2)).join("
 
 /**
  * The idler at one boundary: in play, and where it stood — or, after a death,
- * on the seat in force. `undefined` when the reading holds; the failure
- * otherwise, naming the step.
+ * on the seat in force when it came back: the checkpoint in force now, or at
+ * the boundary before (`cpBefore`), since one may be armed between the death and
+ * the reading. `undefined` when the reading holds; the failure otherwise,
+ * naming the step.
  */
 export function judgeIdler(
   stand: Vec3Tuple,
@@ -357,6 +359,7 @@ export function judgeIdler(
   at: string,
   crossing?: Crossing,
   waitingIsStranded = false,
+  cpBefore: number | undefined = reading.cp,
 ): string | undefined {
   if (!reading.online) return `${at}: the idler is not on the server`;
   // A death puts the body in the observation state for a declared respawn
@@ -374,7 +377,8 @@ export function judgeIdler(
     const place = owedPlace(seats, reading.cp, crossing);
     if (place === undefined) return undefined;
     const d = distance(reading.pos!, place.point);
-    return d <= STAND_TOLERANCE
+    const before = owedPlace(seats, cpBefore, crossing);
+    return d <= STAND_TOLERANCE || (before !== undefined && distance(reading.pos!, before.point) <= STAND_TOLERANCE)
       ? undefined
       : `${at}: the idler died and stands at ${fmt(reading.pos)}, ${d.toFixed(2)} from where the party is (${place.label})`;
   }

@@ -226,8 +226,7 @@ fn a_skinned_puppet_keeps_everything_declared_about_its_body() {
     a.attributes = Some(delvewright_dsl::MobAttributes {
         max_health: Some(40.0),
         attack_damage: Some(9.0),
-        movement_speed: None,
-        follow_range: None,
+        ..Default::default()
     });
     let s = actor_puppet_summon("dw", &a, [1, 2, 3], 180);
 

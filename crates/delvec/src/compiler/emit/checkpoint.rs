@@ -89,7 +89,9 @@ pub(super) fn cp_seat_dispatch(plan: &Plan) -> Vec<String> {
 /// can no longer recover by itself. A wipe stays latched until the first respawn
 /// spends it (`cp_respawn_fire`), and `dw_wiped` stays on each body until that
 /// body respawns, so a player who dies after a teammate has already come back
-/// is not part of the wipe. Empty for a campaign with no bonfire.
+/// is not part of the wipe. A `wipe` trigger waits for the whole return, so it
+/// has a latch of its own ([`WIPE_BACK`]) the first respawn does not spend.
+/// Empty for a campaign that latches no wipe ([`wipes`]).
 ///
 /// With a declared respawn wait (spec-0077 §4) "alive" is "in play": a player
 /// who is waiting ([`RW_CLOCK`] holds a score) counts as down, so a party of
@@ -118,13 +120,17 @@ pub(super) fn party_wipe_tick(plan: &Plan) -> Vec<String> {
             "execute store result score {RW_PRESENT} dw.sys if entity @a"
         ));
     }
-    out.extend([
+    // spec-0153 §2: the returning latch, set beside `#wipe` on its terms.
+    let back = has_wipe_trigger(plan).then_some(WIPE_BACK);
+    out.extend(std::iter::once(WIPE).chain(back).map(|latch| {
         format!(
             "execute if score {ALIVE} dw.sys matches 0 if entity @a run scoreboard players set \
-             {WIPE} dw.sys 1"
-        ),
-        format!("execute if score {ALIVE} dw.sys matches 0 run tag @a add {WIPED}"),
-    ]);
+             {latch} dw.sys 1"
+        )
+    }));
+    out.push(format!(
+        "execute if score {ALIVE} dw.sys matches 0 run tag @a add {WIPED}"
+    ));
     out
 }
 
@@ -157,7 +163,7 @@ pub(super) fn emit_checkpoint_functions(plan: &Plan) -> Vec<(String, String)> {
     let ns = &plan.namespace;
     let mut fns: Vec<(String, String)> = Vec::new();
     let on_death = plan.on_death();
-    if !plan.any_checkpoint() && on_death.is_empty() {
+    if !respawn_edge(plan) && on_death.is_empty() {
         return fns;
     }
     // cp_respawn_check (as @s): fire on the death-count edge, then acknowledge.
@@ -194,12 +200,12 @@ pub(super) fn emit_checkpoint_functions(plan: &Plan) -> Vec<(String, String)> {
     // (and, on `deathCount`, does not disturb the criterion — measured: 0 before
     // the first death, 1 after), so running it every tick is a no-op after the
     // first. Emitted only for the edge the campaign declares, so a campaign with
-    // neither `on_death` nor a checkpoint moves no byte.
+    // no `on_death`, checkpoint or `wipe` trigger moves no byte.
     check.push("scoreboard players add @s dw.deaths 0".to_string());
     if !on_death.is_empty() {
         check.push("scoreboard players add @s dw.death_seen 0".to_string());
     }
-    if plan.any_checkpoint() {
+    if respawn_edge(plan) {
         check.push("scoreboard players add @s dw.death_ack 0".to_string());
     }
     // The corpse side FIRST: `on_death` is the earlier moment, and a reader of the
@@ -216,7 +222,7 @@ pub(super) fn emit_checkpoint_functions(plan: &Plan) -> Vec<(String, String)> {
             "execute {dead} run scoreboard players operation @s dw.death_seen = @s dw.deaths"
         ));
     }
-    if plan.any_checkpoint() {
+    if respawn_edge(plan) {
         // spec-0077: with a declared wait the edge asks `rw_begin` whether this
         // player waits; it fires `cp_respawn_fire` itself when they do not.
         let on_edge = if respawn_wait(plan).is_some() {
@@ -248,7 +254,7 @@ pub(super) fn emit_checkpoint_functions(plan: &Plan) -> Vec<(String, String)> {
             )),
         ));
     }
-    if !plan.any_checkpoint() {
+    if !respawn_edge(plan) {
         return fns;
     }
     // cp_seat_<i> (as @s): put the respawned player ON the checkpoint's seat

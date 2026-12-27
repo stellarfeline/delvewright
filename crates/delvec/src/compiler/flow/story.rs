@@ -96,6 +96,9 @@ pub(super) struct Acts<'a> {
     /// Per elective ambient act, the objectives a `fail-objective` in its
     /// bundle names — the tasks performing it loses.
     fails: BTreeMap<String, BTreeSet<String>>,
+    /// The `wipe` triggers (spec-0153 §2), by id: each the party's own fall,
+    /// elective always, performed by no world but one that names it.
+    wipes: BTreeSet<String>,
 }
 
 /// Where a story world came from.
@@ -117,6 +120,9 @@ pub enum WorldOrigin {
     /// (`fail-objective`) — enumerated for every such act, whether or not an
     /// ending reads it.
     Failure,
+    /// The all world with one `wipe` trigger performed (spec-0153 §2) —
+    /// enumerated for every such trigger, whether or not an ending reads it.
+    Wipe,
     /// The first participation the branch search found that realizes a
     /// declared branch no other world realizes (spec-0025).
     Branch,
@@ -132,6 +138,7 @@ impl WorldOrigin {
             WorldOrigin::Expiry => "expiry",
             WorldOrigin::Quorum => "quorum",
             WorldOrigin::Failure => "failure",
+            WorldOrigin::Wipe => "wipe",
             WorldOrigin::Branch => "branch",
         }
     }
@@ -753,6 +760,11 @@ impl<'a> Flow<'a> {
         self.acts().fails.keys().cloned().collect()
     }
 
+    /// The `wipe` triggers, by id (spec-0153 §2).
+    pub(crate) fn wipe_acts(&self) -> &BTreeSet<String> {
+        &self.acts().wipes
+    }
+
     /// The optional quests a participation does not perform.
     fn barred(&self, performs: &BTreeSet<String>) -> BTreeSet<String> {
         self.c
@@ -1117,7 +1129,7 @@ impl<'a> Flow<'a> {
             &expired,
             &lapsed,
             &failed,
-            &BTreeSet::new(),
+            &super::Held::default(),
         );
         let flags = sol.flags.clone();
         let completed = sol.completed.clone();
@@ -1129,9 +1141,13 @@ impl<'a> Flow<'a> {
         // An act that fails an objective is a deed wherever it is performed:
         // what it loses is the story's, whether or not an ending reads it.
         let fails = &self.acts().fails;
+        // So is a wipe: the party falls there, whether or not an ending reads
+        // what its bundle writes.
+        let wipes = &self.acts().wipes;
         let pending: Vec<String> = relevant
             .iter()
             .chain(fails.keys())
+            .chain(wipes)
             .collect::<BTreeSet<&String>>()
             .into_iter()
             .filter(|a| performs.contains(*a) && self.acts().bundles.contains_key(*a))
@@ -1140,8 +1156,10 @@ impl<'a> Flow<'a> {
         // Where each deed is performed: in front of the LAST step, before the
         // first final scene fires, at which the act's own gate holds — as late as
         // the reading allows, so a deed beyond a door the mainline opens is
-        // performed after the door is open. Found by a dry pass over the same
-        // path with no deed performed.
+        // performed after the door is open. A wipe needs no way to it: it is
+        // performed in front of the FIRST step at which its gate holds
+        // (spec-0153 §2). Found by a dry pass over the same path with no deed
+        // performed.
         let mut at: BTreeMap<String, usize> = BTreeMap::new();
         {
             // An act to be placed writes nothing before it is performed: its
@@ -1155,7 +1173,11 @@ impl<'a> Flow<'a> {
             for (i, step) in pt.steps.iter().enumerate() {
                 for act in &pending {
                     if self.deed_performable(act, &dry, false) {
-                        at.insert(act.clone(), i);
+                        if wipes.contains(act) {
+                            at.entry(act.clone()).or_insert(i);
+                        } else {
+                            at.insert(act.clone(), i);
+                        }
                     }
                 }
                 self.saturate_ambient_with(&mut dry.flags, &dry_credit);
@@ -1169,7 +1191,7 @@ impl<'a> Flow<'a> {
         // step of an objective it fails — the last moment the task is still
         // open, so the loss takes it from the party rather than finding it
         // already done.
-        for act in &pending {
+        for act in pending.iter().filter(|a| !wipes.contains(*a)) {
             let Some(objs) = fails.get(act) else { continue };
             if let Some(i) = pt.steps.iter().position(|s| objs.contains(&s.objective)) {
                 at.insert(act.clone(), i);
@@ -1537,8 +1559,11 @@ impl<'a> Flow<'a> {
                                 e.visit_deep(&mut |x| any |= x.teleport().is_some());
                                 any
                             });
+                        // The party's fall is never the mainline's to
+                        // perform, whatever its bundle writes.
+                        let wipe = t.on == delvewright_dsl::TriggerOn::Wipe;
                         (
-                            "trigger",
+                            if wipe { "wipe" } else { "trigger" },
                             None,
                             names(
                                 t.gate()
@@ -1556,11 +1581,12 @@ impl<'a> Flow<'a> {
                                 .to_vec(),
                             // spec-0145 §5.3: a consequence fires by itself
                             // in every world.
-                            debts.contains(t.id.as_str())
-                                || opens
-                                || presses
-                                || link
-                                || self.is_consequence(t.id.as_str()),
+                            !wipe
+                                && (debts.contains(t.id.as_str())
+                                    || opens
+                                    || presses
+                                    || link
+                                    || self.is_consequence(t.id.as_str())),
                         )
                     }
                     delvewright_dsl::EffectRootOwner::TrapPayload(t) => (
@@ -1735,6 +1761,12 @@ impl<'a> Flow<'a> {
                 });
             }
         }
+        let wipes: BTreeSet<String> = content
+            .triggers
+            .iter()
+            .filter(|t| t.on == delvewright_dsl::TriggerOn::Wipe)
+            .map(|t| t.id.as_str().to_string())
+            .collect();
         Acts {
             electives,
             elective_ids,
@@ -1742,6 +1774,7 @@ impl<'a> Flow<'a> {
             bundles,
             story_undatable,
             fails,
+            wipes,
         }
     }
 
@@ -1801,13 +1834,14 @@ impl<'a> Flow<'a> {
         // The all world completes every objective: it performs every elective
         // but an expiry (spec-0133 §5).
         // Nor an act that fails an objective: the all world completes
-        // everything.
+        // everything. Nor a wipe: its party never falls.
         let all: BTreeSet<String> = acts
             .elective_ids
             .iter()
             .filter(|a| {
                 delvewright_dsl::producers::expiry_objective(a).is_none()
                     && !acts.fails.contains_key(*a)
+                    && !acts.wipes.contains(*a)
             })
             .cloned()
             .collect();
@@ -1927,10 +1961,20 @@ impl<'a> Flow<'a> {
             }
             // One failure witness per act that fails an objective, by act id:
             // the all world with that act performed.
-            for x in acts.fails.keys() {
+            for x in acts.fails.keys().filter(|x| !acts.wipes.contains(*x)) {
                 let mut p = all.clone();
                 p.insert(x.clone());
                 let i = run_of(p, WorldOrigin::Failure, &mut local);
+                if !expiry_runs.contains(&i) {
+                    expiry_runs.push(i);
+                }
+            }
+            // spec-0153 §2: one witness per `wipe` trigger, by id: the all
+            // world with that fall performed.
+            for x in &acts.wipes {
+                let mut p = all.clone();
+                p.insert(x.clone());
+                let i = run_of(p, WorldOrigin::Wipe, &mut local);
                 if !expiry_runs.contains(&i) {
                     expiry_runs.push(i);
                 }

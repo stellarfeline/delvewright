@@ -1070,6 +1070,132 @@ fn dw0858_a_fallback_whose_gate_holds_while_pending_is_refused() {
     );
 }
 
+/// `obj/ask` with `gate` on it, and `quest/three` setting `flag/left` when it
+/// completes — while `obj/ask` may still be pending.
+fn ask_gated(gate: &str) -> impl Fn(String) -> String {
+    let gate = gate.to_string();
+    move |q| {
+        let ask = r#""id": "obj/ask", "npc": "npc/scout" }"#;
+        assert_eq!(q.matches(ask).count(), 1, "the fixture patch must apply");
+        let q = q.replacen(
+            ask,
+            &format!(r#""id": "obj/ask", "npc": "npc/scout"{gate} }}"#),
+            1,
+        );
+        let done = r#""on_complete": [ { "type": "campaign-complete" } ]"#;
+        assert_eq!(q.matches(done).count(), 1, "the fixture patch must apply");
+        q.replacen(
+            done,
+            r#""on_complete": [ { "type": "set-flag", "flag": "flag/left" }, { "type": "campaign-complete" } ]"#,
+            1,
+        )
+    }
+}
+
+fn unanswerable(c: &Campaign) -> bool {
+    cast::check_cast(c).iter().any(|d| d.code == "DW0858")
+}
+
+/// **A row that hides the line only where the objective is closed hides
+/// nothing.** `quest/three` silences the scout from `flag/left` on. Where
+/// `obj/ask` forbids that flag, no state in which it can be asked is silenced;
+/// without the gate the same row strands it. So for a quest that only the act
+/// setting the flag opens.
+#[test]
+fn dw0858_a_row_after_the_objectives_own_forbidden_flag_hides_nothing() {
+    let three = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "gone quiet", "dialogue": { "barks": ["Too late."] },
+                      "requires_flags": ["flag/left"] }
+    }"#;
+    let forbids = r#", "forbids_flags": ["flag/left"]"#;
+    let c = siblings_patched(TWO_ASKS, three, None, ask_gated(forbids));
+    assert!(!unanswerable(&c), "{:#?}", cast::check_cast(&c));
+    let binding = cast::talk_answerable_binding(&c);
+    assert!(
+        binding.contains("2 of 2 `talk-to` objective(s) judged"),
+        "it is judged, at the state it can be asked in: {binding}"
+    );
+    assert!(
+        unanswerable(&siblings_patched(TWO_ASKS, three, None, ask_gated(""))),
+        "an objective that stays open past the flag is stranded by the row"
+    );
+
+    let four = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "busy at the gate", "dialogue": { "barks": ["Busy."] } }
+    }"#;
+    let opened = |gate: &str| {
+        siblings_patched(
+            TWO_ASKS,
+            THREE_UNCHANGED,
+            Some(("quest/three", four)),
+            ask_gated(gate),
+        )
+    };
+    assert!(
+        !unanswerable(&opened(forbids)),
+        "quest/four opens on the act that closes obj/ask"
+    );
+    assert!(unanswerable(&opened("")));
+}
+
+/// **A line shown only where the objective is closed answers nothing.** The
+/// scout's completing root governs from `flag/left` on, which `obj/ask`
+/// forbids: refused. Without the gate the party sets the flag and asks.
+#[test]
+fn dw0858_a_line_shown_only_after_the_forbidden_flag_is_refused() {
+    let two = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "dlg/after" },
+      "npc/scout":  [
+        { "at": "anchor/exit", "doing": "waiting", "dialogue": { "barks": ["Not yet."] } },
+        { "at": "anchor/exit", "doing": "waiting to be asked", "dialogue": "dlg/scout-ask",
+          "requires_flags": ["flag/left"] }
+      ]
+    }"#;
+    let gated = |gate: &str| siblings_patched(two, THREE_UNCHANGED, None, ask_gated(gate));
+    let c = gated(r#", "forbids_flags": ["flag/left"]"#);
+    let d = cast::check_cast(&c)
+        .into_iter()
+        .find(|d| d.code == "DW0858")
+        .expect("the line is shown only once the objective is closed");
+    assert!(d.message.contains("obj/ask"), "{}", d.message);
+    assert!(
+        !unanswerable(&gated("")),
+        "open past the flag, it is answered"
+    );
+}
+
+/// **A state lacking a flag the objective requires never asks it.** The scout
+/// is silent until `flag/left`, which `obj/ask` requires: nothing is hidden.
+/// Requiring a flag nothing sets, the objective is asked in no state, and the
+/// flag gate is another proof's to refuse.
+#[test]
+fn dw0858_a_row_before_the_objectives_own_required_flag_hides_nothing() {
+    let three = r#"{
+      "npc/keeper": { "at": "anchor/keeper-stand", "doing": "watching you go", "dialogue": "unchanged" },
+      "npc/scout":  { "at": "anchor/exit", "doing": "not to be drawn", "dialogue": { "barks": ["Wait."] },
+                      "forbids_flags": ["flag/left"] }
+    }"#;
+    let gated = |three: &str, flag: &str| {
+        let gate = format!(r#", "requires_flags": ["{flag}"]"#);
+        siblings_patched(TWO_ASKS, three, None, ask_gated(&gate))
+    };
+    assert!(!unanswerable(&gated(three, "flag/left")));
+    assert!(
+        unanswerable(&gated(THREE_BARKS, "flag/left")),
+        "a row that silences the scout where the gate is open still strands it"
+    );
+    let never = gated(THREE_BARKS, "flag/never");
+    assert!(!unanswerable(&never), "{:#?}", cast::check_cast(&never));
+    let binding = cast::talk_answerable_binding(&never);
+    assert!(
+        binding.contains("1 of 2 `talk-to` objective(s) judged")
+            && binding.contains("1 whose quest never begins with its own gate open"),
+        "{binding}"
+    );
+}
+
 /// The two-ending fixture, read from disk with its quests document passed
 /// through `patch`.
 fn two_endings(patch: impl Fn(String) -> String) -> Campaign {

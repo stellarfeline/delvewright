@@ -27,11 +27,14 @@
 
 import type { Vec3Tuple } from "./critical-path.ts";
 
-/** One vibration the compiler predicts a leg makes: the sensor, and the
- * shriekers that answer it. */
+/** One vibration the compiler predicts a leg makes: the sensor, the shriekers
+ * that answer it, and the shriekers it withheld: each answers unless a free body
+ * loose then clicks the sensor first, so a shriek there is owed by nobody and
+ * a surprise to nobody. */
 export interface Vibration {
   readonly sensor: Vec3Tuple;
   readonly shriekers: readonly Vec3Tuple[];
+  readonly withheld?: readonly Vec3Tuple[];
 }
 
 /** The `world_event` id the server sends when a shrieker shrieks
@@ -219,21 +222,22 @@ export class SculkEar {
    * which actor, and its distance to the bot (`undefined` when it was read
    * absent). The one source the warden-in-reach excuse is judged on. */
   private readonly wardenReadings: { readonly actor: string; readonly at: number; readonly distance: number | undefined }[] = [];
-  /** Every shrieker cell some leg of the run's proven route predicts. */
+  /** Every shrieker cell some leg of the run's proven route predicts or withholds. */
   private readonly predictedShriekers = new Set<string>();
   /** Wardens that spawned. */
   wardens = 0;
 
   /**
    * Record the shrieker cells the compiler predicts the run's walks set off
-   * (every leg's `vibrations`, spec-0100 §4.6). A shriek heard anywhere else
+   * (every leg's `vibrations`, spec-0100 §4.6), the withheld ones with them: a
+   * shriek there is neither owed nor unpredicted. A shriek heard anywhere else
    * is unpredicted, and fails the run whatever else stands near it.
    */
   predictShriekers(cells: readonly Vec3Tuple[]): void {
     for (const c of cells) this.predictedShriekers.add(cellKey(c));
   }
 
-  /** The shrieks heard at a cell no leg predicts. */
+  /** The shrieks heard at a cell no leg predicts or withholds. */
   unpredictedShrieks(): Vec3Tuple[] {
     return this.shrieks.filter((h) => !this.predictedShriekers.has(cellKey(h.pos))).map((h) => h.pos);
   }

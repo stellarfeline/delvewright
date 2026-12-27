@@ -39,12 +39,7 @@ pub(super) fn lane_attributes(
     base: Option<delvewright_dsl::MobAttributes>,
     aggro_radius: u32,
 ) -> delvewright_dsl::MobAttributes {
-    let mut a = base.unwrap_or(delvewright_dsl::MobAttributes {
-        max_health: None,
-        attack_damage: None,
-        movement_speed: None,
-        follow_range: None,
-    });
+    let mut a = base.unwrap_or_default();
     a.follow_range = Some(f64::from(aggro_radius));
     a
 }

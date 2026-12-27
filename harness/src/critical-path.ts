@@ -173,9 +173,18 @@ import { InputParseError, parseInput, type Input } from "./input.ts";
  *   oracles. The `play` step, its `grant` and `transport`, and the `when`
  *   step's `sets` are gone. A format-22 bot would refuse the kind.
  *
+ * * `24` — a step may be `wipe` (spec-0153 §2): `{trigger, seat}` — the whole
+ *   party falls and comes back. The harness kills every bot of the run, lets
+ *   each respawn, holds each to `seat` and passes on the trigger's own marker.
+ *   A `fired` oracle of a `when` step may carry `once`: the trigger fires once
+ *   in a world, so its marker, heard at any time in the run, passes the step.
+ *   And the path names its `harness_tag`: the delve speaks every line meant for
+ *   the harness to the players wearing it, and to nobody else. A format-23 bot
+ *   would refuse the kind and hear no marker.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 23;
+export const CRITICAL_PATH_FORMAT_VERSION = 24;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -253,6 +262,7 @@ export const STEP_ACTIONS = [
   "witness-strike",
   "loop",
   "mock",
+  "wipe",
   "perform",
   "assert-complete",
 ] as const;
@@ -622,6 +632,21 @@ export interface MockStep extends Pursued {
   readonly after: readonly GateTerm[];
 }
 
+/**
+ * spec-0153 §2: the party falls and comes back. Every bot of the run is killed
+ * together and respawned; the `wipe` trigger fires once the last of them is
+ * back. Proves no objective; the party walks on from `transport` where the
+ * trigger's bundle carries it, else from `seat`.
+ */
+export interface WipeStep extends PresentationMarkers, Pursued {
+  readonly action: "wipe";
+  /** The `trigger/<id>` performed. */
+  readonly trigger: string;
+  /** The cell the party comes back on: the seat of the checkpoint in force. */
+  readonly seat: Vec3Tuple;
+  readonly transport?: Vec3Tuple;
+}
+
 /** The kinds of vehicle a ride step names (spec-0135 §1). */
 export const VEHICLE_KINDS = ["boat", "minecart", "mount"] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
@@ -649,7 +674,8 @@ export type PerformOf =
 export type Oracle =
   | { readonly complete: string }
   | { readonly expired: string; readonly within: number }
-  | { readonly fired: string }
+  /** `once` (a `when` step alone): the trigger fires once in a world, so a marker this run has already heard passes. */
+  | { readonly fired: string; readonly once?: true }
   | { readonly holds: readonly GateTerm[]; readonly within: number };
 
 /**
@@ -680,6 +706,7 @@ export type Step =
   | WitnessStrikeStep
   | LoopStep
   | MockStep
+  | WipeStep
   | PerformStep
   | AssertCompleteStep;
 
@@ -704,6 +731,18 @@ export function stepObjective(step: Step): string | undefined {
 export function stepToken(step: Step): string | undefined {
   if (step.action === "perform" && "verb" in step.of && step.of.verb === "trigger") return step.of.id;
   return stepObjective(step);
+}
+
+/**
+ * The trigger a step makes fire, or `undefined`: a pressed or reached one is a
+ * `perform` of the `trigger` verb, one that watches a condition a `perform` of
+ * the `when` verb, and the party's fall a `wipe` step.
+ */
+export function stepTrigger(step: Step): string | undefined {
+  if (step.action === "wipe") return step.trigger;
+  if (step.action !== "perform" || !("verb" in step.of)) return undefined;
+  const fires = step.of.verb === "trigger" || step.of.verb === "when";
+  return fires && step.of.id.startsWith("trigger/") ? step.of.id : undefined;
 }
 
 /** A step as a run log names it: its action and what it is for. */
@@ -795,6 +834,8 @@ export interface CriticalPath {
   /** Contract version; see {@link CRITICAL_PATH_FORMAT_VERSION}. */
   readonly formatVersion: number;
   readonly campaignId: string;
+  /** The player tag the delve speaks the harness's lines to: every bot of a run is enrolled under it (`enrolment.ts`). */
+  readonly harnessTag: string;
   /** Who the bot may never swing at. Required — see the format-4 note. */
   readonly nonCombatants: NonCombatants;
   /** Whose death the story reads. Required — see the format-14 note. */
@@ -1563,6 +1604,24 @@ function parseStepBody(value: unknown, pointer: string): Step {
         after,
       };
     }
+    case "wipe": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "trigger", "seat", "transport", "cutscene_seconds", "keep_out"],
+        pointer,
+      );
+      const trigger = requireString(obj, "trigger", pointer);
+      if (!/^trigger\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trigger)) {
+        fail(`${pointer}/trigger`, `must be a \`trigger/<kebab>\` id, got ${JSON.stringify(trigger)}`);
+      }
+      return {
+        action: "wipe",
+        trigger,
+        seat: requireVec3(obj, "seat", pointer),
+        ...transportFields(obj, pointer),
+        ...presentationFields(obj, pointer),
+      };
+    }
     case "perform": {
       return parsePerformStep(obj, pointer);
     }
@@ -1669,7 +1728,8 @@ function parsePerformOf(v: unknown, pointer: string): PerformOf {
   return { verb: verb as PerformVerb, id: requireString(o, "id", pointer) };
 }
 
-function parseOracle(v: unknown, pointer: string): Oracle {
+/** `waits`: whether the step waits on a condition (the `when` verb). */
+function parseOracle(v: unknown, pointer: string, waits: boolean): Oracle {
   const o = requireObject(v, pointer);
   if ("complete" in o) {
     rejectUnknownKeys(o, ["complete"], pointer);
@@ -1680,8 +1740,14 @@ function parseOracle(v: unknown, pointer: string): Oracle {
     return { expired: requireId(o["expired"], "obj", `${pointer}/expired`), within: requireWithin(o, pointer) };
   }
   if ("fired" in o) {
-    rejectUnknownKeys(o, ["fired"], pointer);
-    return { fired: requireId(o["fired"], "trigger", `${pointer}/fired`) };
+    rejectUnknownKeys(o, ["fired", "once"], pointer);
+    const fired = requireId(o["fired"], "trigger", `${pointer}/fired`);
+    if (o["once"] === undefined) return { fired };
+    if (o["once"] !== true) fail(`${pointer}/once`, `must be true when present, got ${describe(o["once"])}`);
+    if (!waits) {
+      fail(`${pointer}/once`, "is a `when` step's alone — a step that makes a trigger fire passes on a fresh marker");
+    }
+    return { fired, once: true };
   }
   if ("holds" in o) {
     rejectUnknownKeys(o, ["holds", "within"], pointer);
@@ -1717,7 +1783,8 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
   });
   const rawPasses = obj["passes"];
   if (!Array.isArray(rawPasses)) fail(`${pointer}/passes`, `must be an array, got ${describe(rawPasses)}`);
-  const passes = rawPasses.map((o, k) => parseOracle(o, `${pointer}/passes/${k}`));
+  const waits = "verb" in of && of.verb === "when";
+  const passes = rawPasses.map((o, k) => parseOracle(o, `${pointer}/passes/${k}`, waits));
   const tries = obj["tries"];
   if (typeof tries !== "number" || !Number.isInteger(tries) || tries < 1) {
     fail(`${pointer}/tries`, `must be a positive integer, got ${describe(tries)}`);
@@ -1777,6 +1844,8 @@ export function landingCarrier(steps: readonly Step[], index: number): number | 
   for (let j = index - 1; j >= 0; j--) {
     const s = steps[j]!;
     if (s.action === "rest") continue;
+    // A fallen party is put down on the seat, whether or not it is then carried.
+    if (s.action === "wipe") return j;
     return "transport" in s && s.transport !== undefined ? j : undefined;
   }
   return undefined;
@@ -1786,7 +1855,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   const root = requireObject(raw, "");
   rejectUnknownKeys(
     root,
-    ["version", "format_version", "campaign_id", "non_combatants", "story_bodies", "steps", "watchers"],
+    ["version", "format_version", "campaign_id", "harness_tag", "non_combatants", "story_bodies", "steps", "watchers"],
     "",
   );
 
@@ -1806,6 +1875,10 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   const version = requireString(root, "version", "");
 
   const campaignId = requireString(root, "campaign_id", "");
+  const harnessTag = requireString(root, "harness_tag", "");
+  if (!/^dw_[a-z0-9_]+$/.test(harnessTag)) {
+    fail("/harness_tag", `must be a player tag of the engine's own (\`dw_…\`), got ${JSON.stringify(harnessTag)}`);
+  }
 
   const stepsValue = root["steps"];
   if (!Array.isArray(stepsValue)) {
@@ -1824,6 +1897,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
     version,
     formatVersion: CRITICAL_PATH_FORMAT_VERSION,
     campaignId,
+    harnessTag,
     nonCombatants,
     storyBodies,
     steps,

@@ -29,7 +29,7 @@ import {
 } from "./shot-subjects.ts";
 import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
-import { parseCriticalPathJson, stepObjective, stepToken } from "./critical-path.ts";
+import { parseCriticalPathJson, stepObjective, stepTrigger } from "./critical-path.ts";
 import { performanceSections } from "./performance.ts";
 import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
 import { MEMBERS, crossingLandings, partyFromEnv, scheduleParty } from "./party.ts";
@@ -229,14 +229,12 @@ async function main(): Promise<number> {
   const entryDeeds = driven
     ? assertEntryDeedsOnPath(
         driven,
-        // A trigger the path fires is a `perform` step of the `trigger` verb (spec-0150 §5).
         criticalPath.steps.map((s) => {
-          const token = stepToken(s);
-          const fires = s.action === "perform" && "verb" in s.of && s.of.verb === "trigger";
+          const trigger = stepTrigger(s);
+          if (trigger !== undefined) return { action: "trigger", trigger };
           return {
-            action: fires ? "trigger" : s.action,
-            ...(fires && token !== undefined ? { trigger: token } : {}),
-            ...(stepObjective(s) === undefined ? {} : { objective: stepObjective(s)! }),
+            action: s.action,
+            ...(stepObjective(s) !== undefined ? { objective: stepObjective(s)! } : {}),
             ...(s.action === "mock" ? { act: s.act } : {}),
           };
         }),
@@ -300,7 +298,7 @@ async function main(): Promise<number> {
   liveExecutor = executor;
   // Scope the completion oracle to this campaign: only markers naming it count
   // (AUDIT-P0). Comes from the contract, never inferred.
-  executor.useCampaign(criticalPath.campaignId);
+  executor.useCampaign(criticalPath.campaignId, criticalPath.harnessTag);
   // spec-0086 §6: the loops this path exercises, so a plain walk that meets one
   // still holding fails naming it.
   executor.useLoops(criticalPath.steps);
@@ -578,6 +576,7 @@ async function main(): Promise<number> {
             party = new PartyRun({
               connection: config,
               campaignId: criticalPath.campaignId,
+              harnessTag: criticalPath.harnessTag,
               schedule: partySchedule,
               seats: deathPlan?.seats ?? [],
               steps: criticalPath.steps,
@@ -590,6 +589,7 @@ async function main(): Promise<number> {
             executor.partyCap = 1 + MEMBERS.length;
             const run = party;
             executor.boundaryHook = (index) => run.boundary(index);
+            executor.partyBodies = (trigger) => run.bodies(trigger);
           }
           // From here the executor is the authority on which stage a crash is in.
           crashStage = "critical-path";

@@ -138,6 +138,216 @@ fn scene_list<'a>(c: &'a delvewright_dsl::Campaign, scene: &str) -> Option<&'a [
     found
 }
 
+/// How a template proves one effect left its observable behind ([`observe`]).
+#[derive(Default)]
+pub(super) struct Observed {
+    /// Run before the effect: its observable made false.
+    pub(super) pre: Vec<String>,
+    /// Run after it.
+    pub(super) asserts: Vec<String>,
+    /// Run last: the template's own residue removed.
+    pub(super) cleanup: Vec<String>,
+    /// The effect changed the clock, which siblings read.
+    pub(super) restore_time: bool,
+    /// The effect changed the weather, which siblings read.
+    pub(super) restore_weather: bool,
+}
+
+/// The lines that prove the effect behind observation `obs`
+/// ([`crate::compiler::emit::ending::observation`]) happened, `h` the scratch
+/// holder's stem, `bodies` the tag of a body it may summon, `me` the pinned
+/// dummy, and `before` the value a score objective holds before the effect.
+/// `None` for an observation no line can falsify.
+pub(super) fn observe(
+    obs: &Value,
+    h: &str,
+    bodies: &str,
+    me: &str,
+    before: &dyn Fn(&str) -> Option<i64>,
+) -> Option<Observed> {
+    let mut pre: Vec<String> = Vec::new();
+    let mut asserts: Vec<String> = Vec::new();
+    let mut cleanup: Vec<String> = Vec::new();
+    let mut restore_time = false;
+    let mut restore_weather = false;
+    match obs["kind"].as_str() {
+        Some("block") => {
+            let block = obs["block"].as_str().unwrap_or(AIR).to_string();
+            let sentinel = if block == "minecraft:bedrock" {
+                "minecraft:obsidian"
+            } else {
+                "minecraft:bedrock"
+            };
+            // The region the observation spans, so each corner is
+            // asserted at the block the write leaves there
+            // (`region_fill`): a door's upper half over its lower.
+            let corner = |at: &str| -> Option<[i32; 3]> {
+                let a = obs[at].as_array()?;
+                let v: Vec<i32> = a
+                    .iter()
+                    .filter_map(Value::as_i64)
+                    .filter_map(|n| i32::try_from(n).ok())
+                    .collect();
+                <[i32; 3]>::try_from(v).ok()
+            };
+            let span = corner("first").zip(corner("last"));
+            let mut cells: Vec<Vec<i64>> = Vec::new();
+            for at in ["first", "last"] {
+                let p: Vec<i64> = obs[at]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                    .unwrap_or_default();
+                if p.len() != 3 || cells.contains(&p) {
+                    continue;
+                }
+                cells.push(p.clone());
+                pre.push(format!("setblock {} {} {} {sentinel}", p[0], p[1], p[2]));
+                let here = match span {
+                    Some(region) => crate::compiler::region_fill::state_at(
+                        region,
+                        &block,
+                        [p[0] as i32, p[1] as i32, p[2] as i32],
+                    )
+                    .into_owned(),
+                    None => block.clone(),
+                };
+                asserts.push(format!("assert block {} {} {} {here}", p[0], p[1], p[2]));
+            }
+        }
+        Some("position") => {
+            let lo: Vec<i64> = obs["from"]["min"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default();
+            let hi: Vec<i64> = obs["from"]["max"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default();
+            let to: Vec<i64> = obs["to"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default();
+            if lo.len() != 3 || hi.len() != 3 || to.len() != 3 {
+                return None;
+            }
+            let (lo, hi) = (
+                [lo[0] as i32, lo[1] as i32, lo[2] as i32],
+                [hi[0] as i32, hi[1] as i32, hi[2] as i32],
+            );
+            let bx = box_selector_args(lo, hi);
+            let body = bodies.to_string();
+            let mid = [
+                (lo[0] + hi[0]) / 2,
+                (lo[1] + hi[1]) / 2,
+                (lo[2] + hi[2]) / 2,
+            ];
+            pre.push(format!("kill @e[tag={body}]"));
+            pre.push(format!(
+                "summon minecraft:zombie {} {} {} {{Tags:[\"{body}\"],NoAI:1b,Silent:1b,\
+                 PersistenceRequired:1b,Invulnerable:1b}}",
+                f64::from(mid[0]) + 0.5,
+                mid[1],
+                f64::from(mid[2]) + 0.5
+            ));
+            pre.push(format!(
+                "execute store result score {h}_in dw.sys if entity @e[tag={body},{bx}]"
+            ));
+            pre.push(format!("assert score {h}_in dw.sys matches 1"));
+            asserts.push(format!(
+                "execute store result score {h}_left dw.sys if entity @e[tag={body},{bx}]"
+            ));
+            asserts.push(format!("assert score {h}_left dw.sys matches 0"));
+            asserts.push(format!(
+                "execute store result score {h}_at dw.sys if entity @e[tag={body},x={},y={},z={},distance=..1.5]",
+                f64::from(to[0] as i32) + 0.5,
+                to[1],
+                f64::from(to[2] as i32) + 0.5
+            ));
+            asserts.push(format!("assert score {h}_at dw.sys matches 1"));
+            cleanup.push(format!("kill @e[tag={body}]"));
+        }
+        Some("present") => {
+            let sel = match (obs["tag"].as_str(), obs["type"].as_str()) {
+                (Some(tag), _) => format!("@e[tag={tag}]"),
+                (None, Some(ty)) => format!("@e[type={ty}]"),
+                _ => return None,
+            };
+            if obs["tag"].is_string() {
+                pre.push(format!("kill {sel}"));
+                cleanup.push(format!("kill {sel}"));
+            }
+            asserts.push(format!(
+                "execute store result score {h} dw.sys if entity {sel}"
+            ));
+            asserts.push(format!("assert score {h} dw.sys matches 1.."));
+        }
+        Some("absent") => {
+            let tag = obs["tag"].as_str()?;
+            asserts.push(format!(
+                "execute store result score {h} dw.sys if entity @e[tag={tag}]"
+            ));
+            asserts.push(format!("assert score {h} dw.sys matches 0"));
+        }
+        Some("time") => {
+            let daytime = obs["daytime"].as_i64()?;
+            asserts.push(format!(
+                "execute store result score {h} dw.sys run time query daytime"
+            ));
+            asserts.push(format!("assert score {h} dw.sys matches {daytime}"));
+            restore_time = true;
+        }
+        Some("weather") => {
+            let pred = match obs["weather"].as_str() {
+                Some("clear") => "{condition:\"minecraft:weather_check\",raining:false}",
+                Some("rain") => {
+                    "{condition:\"minecraft:weather_check\",raining:true,thundering:false}"
+                }
+                Some("thunder") => "{condition:\"minecraft:weather_check\",thundering:true}",
+                _ => return None,
+            };
+            asserts.push(format!(
+                "execute store success score {h} dw.sys if predicate {pred}"
+            ));
+            asserts.push(format!("assert score {h} dw.sys matches 1"));
+            restore_weather = true;
+        }
+        Some("score") => {
+            if let Some(p) = obs["checkpoint"].as_array() {
+                let p: Vec<i64> = p.iter().filter_map(Value::as_i64).collect();
+                if p.len() != 3 {
+                    return None;
+                }
+                asserts.push(format!(
+                    "execute store success score {h} dw.sys if data storage dw:cp {{pos:[{},{},{}]}}",
+                    p[0], p[1], p[2]
+                ));
+                asserts.push(format!("assert score {h} dw.sys matches 1"));
+            } else if let (Some(holder), Some(obj)) =
+                (obs["holder"].as_str(), obs["objective"].as_str())
+            {
+                let holder = if holder == "@s" { me } else { holder };
+                let value = match (obs["value"].as_i64(), obs["added"].as_i64()) {
+                    (Some(v), _) => Some(v),
+                    (None, Some(add)) => before(obj).map(|base| base + add),
+                    _ => None,
+                };
+                let value = value?;
+                asserts.push(format!("assert score {holder} {obj} matches {value}"));
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    Some(Observed {
+        pre,
+        asserts,
+        cleanup,
+        restore_time,
+        restore_weather,
+    })
+}
+
 /// Every ending template the build owes, in ending then world order.
 pub(crate) fn ending_templates(plan: &Plan) -> Vec<EndingTemplate> {
     templates_and_unproven(plan).0
@@ -246,201 +456,23 @@ fn templates_and_unproven(plan: &Plan) -> (Vec<EndingTemplate>, Vec<String>) {
                     continue;
                 };
                 let h = format!("#end_{sc}_{n}");
-                match obs["kind"].as_str() {
-                    Some("block") => {
-                        let block = obs["block"].as_str().unwrap_or(AIR).to_string();
-                        let sentinel = if block == "minecraft:bedrock" {
-                            "minecraft:obsidian"
-                        } else {
-                            "minecraft:bedrock"
-                        };
-                        // The region the observation spans, so each corner is
-                        // asserted at the block the write leaves there
-                        // (`region_fill`): a door's upper half over its lower.
-                        let corner = |at: &str| -> Option<[i32; 3]> {
-                            let a = obs[at].as_array()?;
-                            let v: Vec<i32> = a
-                                .iter()
-                                .filter_map(Value::as_i64)
-                                .filter_map(|n| i32::try_from(n).ok())
-                                .collect();
-                            <[i32; 3]>::try_from(v).ok()
-                        };
-                        let span = corner("first").zip(corner("last"));
-                        let mut cells: Vec<Vec<i64>> = Vec::new();
-                        for at in ["first", "last"] {
-                            let p: Vec<i64> = obs[at]
-                                .as_array()
-                                .map(|a| a.iter().filter_map(Value::as_i64).collect())
-                                .unwrap_or_default();
-                            if p.len() != 3 || cells.contains(&p) {
-                                continue;
-                            }
-                            cells.push(p.clone());
-                            t.push(format!("setblock {} {} {} {sentinel}", p[0], p[1], p[2]));
-                            let here = match span {
-                                Some(region) => crate::compiler::region_fill::state_at(
-                                    region,
-                                    &block,
-                                    [p[0] as i32, p[1] as i32, p[2] as i32],
-                                )
-                                .into_owned(),
-                                None => block.clone(),
-                            };
-                            asserts.push(format!("assert block {} {} {} {here}", p[0], p[1], p[2]));
+                let before = |obj: &str| {
+                    scene.inputs.iter().find_map(|k| match k {
+                        InputKey::Datum(id) if plan::state_score(id) == obj => {
+                            snap.data.get(id).copied().flatten()
                         }
-                    }
-                    Some("position") => {
-                        let lo: Vec<i64> = obs["from"]["min"]
-                            .as_array()
-                            .map(|a| a.iter().filter_map(Value::as_i64).collect())
-                            .unwrap_or_default();
-                        let hi: Vec<i64> = obs["from"]["max"]
-                            .as_array()
-                            .map(|a| a.iter().filter_map(Value::as_i64).collect())
-                            .unwrap_or_default();
-                        let to: Vec<i64> = obs["to"]
-                            .as_array()
-                            .map(|a| a.iter().filter_map(Value::as_i64).collect())
-                            .unwrap_or_default();
-                        if lo.len() != 3 || hi.len() != 3 || to.len() != 3 {
-                            continue;
-                        }
-                        let (lo, hi) = (
-                            [lo[0] as i32, lo[1] as i32, lo[2] as i32],
-                            [hi[0] as i32, hi[1] as i32, hi[2] as i32],
-                        );
-                        let bx = box_selector_args(lo, hi);
-                        let body = format!("dw_endbody_{sc}_{n}");
-                        let mid = [
-                            (lo[0] + hi[0]) / 2,
-                            (lo[1] + hi[1]) / 2,
-                            (lo[2] + hi[2]) / 2,
-                        ];
-                        t.push(format!("kill @e[tag={body}]"));
-                        t.push(format!(
-                            "summon minecraft:zombie {} {} {} {{Tags:[\"{body}\"],NoAI:1b,Silent:1b,\
-                             PersistenceRequired:1b,Invulnerable:1b}}",
-                            f64::from(mid[0]) + 0.5,
-                            mid[1],
-                            f64::from(mid[2]) + 0.5
-                        ));
-                        t.push(format!(
-                            "execute store result score {h}_in dw.sys if entity @e[tag={body},{bx}]"
-                        ));
-                        t.push(format!("assert score {h}_in dw.sys matches 1"));
-                        asserts.push(format!(
-                            "execute store result score {h}_left dw.sys if entity @e[tag={body},{bx}]"
-                        ));
-                        asserts.push(format!("assert score {h}_left dw.sys matches 0"));
-                        asserts.push(format!(
-                            "execute store result score {h}_at dw.sys if entity @e[tag={body},x={},y={},z={},distance=..1.5]",
-                            f64::from(to[0] as i32) + 0.5,
-                            to[1],
-                            f64::from(to[2] as i32) + 0.5
-                        ));
-                        asserts.push(format!("assert score {h}_at dw.sys matches 1"));
-                        cleanup.push(format!("kill @e[tag={body}]"));
-                    }
-                    Some("present") => {
-                        let sel = match (obs["tag"].as_str(), obs["type"].as_str()) {
-                            (Some(tag), _) => format!("@e[tag={tag}]"),
-                            (None, Some(ty)) => format!("@e[type={ty}]"),
-                            _ => continue,
-                        };
-                        if obs["tag"].is_string() {
-                            t.push(format!("kill {sel}"));
-                            cleanup.push(format!("kill {sel}"));
-                        }
-                        asserts.push(format!(
-                            "execute store result score {h} dw.sys if entity {sel}"
-                        ));
-                        asserts.push(format!("assert score {h} dw.sys matches 1.."));
-                    }
-                    Some("absent") => {
-                        let Some(tag) = obs["tag"].as_str() else {
-                            continue;
-                        };
-                        asserts.push(format!(
-                            "execute store result score {h} dw.sys if entity @e[tag={tag}]"
-                        ));
-                        asserts.push(format!("assert score {h} dw.sys matches 0"));
-                    }
-                    Some("time") => {
-                        let Some(daytime) = obs["daytime"].as_i64() else {
-                            continue;
-                        };
-                        asserts.push(format!(
-                            "execute store result score {h} dw.sys run time query daytime"
-                        ));
-                        asserts.push(format!("assert score {h} dw.sys matches {daytime}"));
-                        restore_time = true;
-                    }
-                    Some("weather") => {
-                        let pred = match obs["weather"].as_str() {
-                            Some("clear") => {
-                                "{condition:\"minecraft:weather_check\",raining:false}"
-                            }
-                            Some("rain") => {
-                                "{condition:\"minecraft:weather_check\",raining:true,thundering:false}"
-                            }
-                            Some("thunder") => {
-                                "{condition:\"minecraft:weather_check\",thundering:true}"
-                            }
-                            _ => continue,
-                        };
-                        asserts.push(format!(
-                            "execute store success score {h} dw.sys if predicate {pred}"
-                        ));
-                        asserts.push(format!("assert score {h} dw.sys matches 1"));
-                        restore_weather = true;
-                    }
-                    Some("score") => {
-                        if let Some(p) = obs["checkpoint"].as_array() {
-                            let p: Vec<i64> = p.iter().filter_map(Value::as_i64).collect();
-                            if p.len() != 3 {
-                                continue;
-                            }
-                            asserts.push(format!(
-                                "execute store success score {h} dw.sys if data storage dw:cp {{pos:[{},{},{}]}}",
-                                p[0], p[1], p[2]
-                            ));
-                            asserts.push(format!("assert score {h} dw.sys matches 1"));
-                        } else if let (Some(holder), Some(obj)) =
-                            (obs["holder"].as_str(), obs["objective"].as_str())
-                        {
-                            let holder = if holder == "@s" { me.as_str() } else { holder };
-                            let value = match (obs["value"].as_i64(), obs["added"].as_i64()) {
-                                (Some(v), _) => Some(v),
-                                (None, Some(add)) => {
-                                    let d = obj.trim_start_matches("dw.s_");
-                                    scene
-                                        .inputs
-                                        .iter()
-                                        .find_map(|k| match k {
-                                            InputKey::Datum(id) if plan::state_score(id) == obj => {
-                                                snap.data.get(id).copied().flatten()
-                                            }
-                                            _ => None,
-                                        })
-                                        .or_else(|| {
-                                            let _ = d;
-                                            None
-                                        })
-                                        .map(|base| base + add)
-                                }
-                                _ => None,
-                            };
-                            let Some(value) = value else {
-                                continue;
-                            };
-                            asserts.push(format!("assert score {holder} {obj} matches {value}"));
-                        } else {
-                            continue;
-                        }
-                    }
-                    _ => continue,
-                }
+                        _ => None,
+                    })
+                };
+                let Some(o) = observe(&obs, &h, &format!("dw_endbody_{sc}_{n}"), &me, &before)
+                else {
+                    continue;
+                };
+                t.extend(o.pre);
+                asserts.extend(o.asserts);
+                cleanup.extend(o.cleanup);
+                restore_time |= o.restore_time;
+                restore_weather |= o.restore_weather;
                 n += 1;
             }
             if n == 0 {

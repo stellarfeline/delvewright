@@ -2526,7 +2526,7 @@ class CombatFakeBot extends InteractFakeBot {
           this.emit(
             "messagestr",
             `[dw:musterbody the-drowned-bell wave/gate-assault ${this.musterSeq} ` +
-              `0 1 ${FULL_HEALTH * 1000} 0 0 250 -1 -1 -1]`,
+              `0 1 ${FULL_HEALTH * 1000} 0 0 250 -1 -1 -1 -1 -1]`,
           );
         }
         this.emit(
@@ -2871,6 +2871,8 @@ function combatPlan(
               droppedFacts: [],
               readsAttackDamage: false,
               readsFollowRange: false,
+              readsScale: false,
+              readsKnockbackResistance: false,
             },
           ],
           profiles: [

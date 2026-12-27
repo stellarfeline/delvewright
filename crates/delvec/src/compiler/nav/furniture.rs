@@ -71,7 +71,7 @@ pub fn furniture_binding(
     }
     for m in actor_moves {
         let fp = actor_of(plan, &m.actor)
-            .map(|a| entity_footprint(&a.entity))
+            .map(|a| actor_footprint(plan.campaign, a))
             .unwrap_or_else(Footprint::player);
         on_furniture += world.cells_on_furniture(&m.cells, &fp);
     }

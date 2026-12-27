@@ -7,6 +7,7 @@ import { BotDeathError, likelyDeathCause } from "../death.ts";
 import type { NamedEntityDeath } from "../teardown.ts";
 import { type RespawnReading } from "../combat.ts";
 import { isRejection } from "../rejection.ts";
+import { pressRespawn } from "../wipe.ts";
 import { SERVER_LOAD_TIMEOUT_TICKS, type LoadWindow } from "../client-loaded.ts";
 import { delay } from "./connection.ts";
 import { SCORE_POLL_MS, LEDGER_POLL_MS, SCORE_TRACK_TIMEOUT_MS } from "./score.ts";
@@ -83,7 +84,7 @@ export const SPAWN_POLL_MS = 50;
  * Kept small enough that the 15 s respawn budget is untouched. The body is dead
  * for the whole hold, so nothing here forces a second death.
  */
-const DEATH_SCREEN_HOLD_MS = 1_000;
+export const DEATH_SCREEN_HOLD_MS = 1_000;
 
 /** The executor's methods this file holds; `executor.ts` installs them on its prototype. */
 export const methods = {
@@ -132,15 +133,14 @@ export const methods = {
         if (this.clientLoaded === undefined) {
           bot?.respawn();
         } else if (this.respawnPackets === this.respawnPacketsAtDeath && bot) {
-          const payload = bot.supportFeature("respawnIsPayload") ? { payload: 0 } : { actionId: 0 };
-          bot._client.write("client_command", payload);
+          pressRespawn(bot);
         }
       } catch {
         // A failed respawn is not lost: `recoverFromDeath` bounds its own wait and
         // reports a missing respawn loudly.
       }
     };
-    setTimeout(takeRespawn, DEATH_SCREEN_HOLD_MS).unref?.();
+    setTimeout(() => this.respawnLatch.when(takeRespawn), DEATH_SCREEN_HOLD_MS).unref?.();
   },
 
   /**

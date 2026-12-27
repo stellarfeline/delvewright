@@ -14,6 +14,9 @@ import type { BracketedReply } from "./command-reply.ts";
 import type { Seat } from "./death-loop.ts";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
+import { enrolMember } from "./enrolment.ts";
+import { DEATH_SCREEN_HOLD_MS } from "./executor/death.ts";
+import { RespawnLatch, pressRespawn, watchBody, type WatchedBot, type WipeBody } from "./wipe.ts";
 import {
   AWAY,
   IDLER,
@@ -52,6 +55,8 @@ const CLASS_SETTLE_MS = 3_000;
 /** How long a reading waits for a member to come back into play, or level its grants. */
 const SETTLE_POLL_MS = 15_000;
 const POLL_STEP_MS = 500;
+/** How long a joining member may take to hear the line spoken to the harness's tag. */
+const ENROL_TIMEOUT_MS = 15_000;
 
 export interface PartyConnection {
   readonly host: string;
@@ -63,6 +68,8 @@ export interface PartyConnection {
 export interface PartyRunOptions {
   readonly connection: PartyConnection;
   readonly campaignId: string;
+  /** The player tag the delve speaks the harness's lines to. */
+  readonly harnessTag: string;
   readonly schedule: PartySchedule;
   readonly seats: readonly Seat[];
   /** The critical path's steps: a play's step is read on every member present after it (spec-0150 §7). */
@@ -94,6 +101,8 @@ interface Member {
   bot: Bot | undefined;
   readonly heard: Heard[];
   readonly presence: { from: number; to?: number }[];
+  /** Holds its respawn while a `wipe` step has the party down. */
+  readonly latch: RespawnLatch;
 }
 
 export class PartyRun {
@@ -104,8 +113,11 @@ export class PartyRun {
   private readonly owed: OwedVerdict[] = [];
   private arrival: PartyResult["arrival"];
   private serial = 0;
+  private enrolments = 0;
   private stand: Vec3Tuple | undefined;
   private standDeaths = 0;
+  /** The checkpoint in force at the last boundary the idler was read at. */
+  private standCp: number | undefined;
   private idlerReadings = 0;
   private awayLeftAt: Vec3Tuple | undefined;
   /** The party's crossing count when the away member left. */
@@ -121,7 +133,7 @@ export class PartyRun {
 
   constructor(options: PartyRunOptions) {
     this.o = options;
-    for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [] });
+    for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [], latch: new RespawnLatch() });
     options.walker.on("messagestr", (line: string) => this.hear(this.walkerHeard, line));
   }
 
@@ -145,8 +157,12 @@ export class PartyRun {
       username: name,
       version: this.o.connection.version,
       auth: this.o.connection.auth,
-      // A member's death is the server's to seat; a friend clicks Respawn.
-      respawn: true,
+      // A member's death is the server's to seat; a friend clicks Respawn, one
+      // beat after the screen shows it, as the walker does.
+      respawn: false,
+    });
+    bot.on("death", () => {
+      setTimeout(() => m.latch.when(() => pressRespawn(bot as never)), DEATH_SCREEN_HOLD_MS).unref();
     });
     bot.on("messagestr", (line: string) => this.hear(m.heard, line));
     // A member's socket error after its join is logged, never left to an
@@ -159,6 +175,8 @@ export class PartyRun {
       bot.once("kicked", (r: unknown) => reject(new Error(`${name} was kicked: ${JSON.stringify(r)}`)));
     });
     m.bot = bot;
+    await this.enrol(name, bot);
+    // Owed every telling from here on: the server speaks them to the enrolled.
     m.presence.push({ from: Date.now() });
     bot.on("end", () => {
       const open = m.presence[m.presence.length - 1];
@@ -172,6 +190,22 @@ export class PartyRun {
     this.o.log(`[party] ${name} joined${this.o.schedule.classCommand ? " and took the class" : ""}`);
   }
 
+  /**
+   * Put a member on the harness's channel, by the walking bot's opped hand, and
+   * hold it to hearing the channel on its own client. Every join, the late one
+   * and the return included.
+   */
+  private async enrol(name: string, bot: Bot): Promise<void> {
+    await enrolMember({
+      serial: ++this.enrolments,
+      name,
+      tag: this.o.harnessTag,
+      client: bot,
+      ask: this.o.ask,
+      timeoutMs: ENROL_TIMEOUT_MS,
+    });
+  }
+
   private async leave(name: string): Promise<void> {
     const m = this.member(name);
     const bot = m.bot;
@@ -183,6 +217,15 @@ export class PartyRun {
     if (open && open.to === undefined) open.to = Date.now();
     m.bot = undefined;
     this.o.log(`[party] ${name} left`);
+  }
+
+  /** Every member present, for a `wipe` step to take down beside the walker. */
+  bodies(trigger: string): readonly WipeBody[] {
+    return [...this.members.values()].flatMap((m) =>
+      m.bot === undefined
+        ? []
+        : [watchBody(m.name, m.bot as unknown as WatchedBot, this.o.campaignId, trigger, m.latch)],
+    );
   }
 
   /** Ask the server about every member. */
@@ -288,14 +331,26 @@ export class PartyRun {
       }
       this.stand = idler.pos;
       this.standDeaths = idler.deaths ?? 0;
+    } else if (this.o.steps[index]?.action === "wipe") {
+      // The idler fell with the party, and the step held it to the seat: from
+      // here on it stands where the fall left it.
+      this.stand = idler.pos;
+      this.standDeaths = idler.deaths ?? 0;
+      this.o.log(`[party] ${IDLER} fell with the party and stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ") ?? "nowhere"}`);
     } else {
       this.idlerReadings += 1;
-      const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, at, this.crossing);
+      const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, at, this.crossing, false, this.standCp);
       if (f !== undefined) {
         this.failures.push(f);
         this.o.log(`[party] FAIL ${f}`);
+      } else if (inPlay(idler) && (idler.deaths ?? 0) > this.standDeaths) {
+        // It died and came back where it should: that is where it stands now,
+        // whatever checkpoint the party arms later.
+        this.stand = idler.pos;
+        this.standDeaths = idler.deaths ?? 0;
       }
     }
+    this.standCp = idler.cp;
     const s = this.o.schedule;
     if (index === s.dropAfter) {
       const leaving = (await this.read()).get(AWAY);
@@ -362,7 +417,7 @@ export class PartyRun {
       if (this.stand !== undefined) {
         const idler = await this.readUntil(IDLER, inPlay);
         this.idlerReadings += 1;
-        const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, "after the path", this.crossing, true);
+        const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, "after the path", this.crossing, true, this.standCp);
         if (f !== undefined) this.fail(f);
       }
       // Settled before the final grant reading: the last beat's grant reaches a

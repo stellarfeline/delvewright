@@ -527,7 +527,7 @@ fn tall_footprint_cannot_walk_a_two_high_gap_a_player_fits() {
     let a = [0, 65, 1];
     let b = [5, 65, 1];
     let player = Footprint::player();
-    let warden = entity_footprint("minecraft:warden");
+    let warden = entity_footprint("minecraft:warden", None);
     assert_eq!(warden.height, 3, "warden is 2.9 tall → 3 cells");
     assert!(
         world.find_path_fp(a, b, &player).is_some(),
@@ -549,10 +549,10 @@ fn tall_footprint_cannot_walk_a_two_high_gap_a_player_fits() {
 #[test]
 fn dims_table_and_default_fallback() {
     // Sub-block-wide mobs are single-column; the default fallback is humanoid.
-    assert_eq!(entity_footprint("minecraft:sheep").cols, vec![[0, 0]]);
-    assert_eq!(entity_footprint("minecraft:sheep").height, 2); // 1.3 → 2
-    assert_eq!(entity_footprint("minecraft:iron_golem").height, 3); // 2.7 → 3
-    let unknown = entity_footprint("minecraft:some_new_mob");
+    assert_eq!(entity_footprint("minecraft:sheep", None).cols, vec![[0, 0]]);
+    assert_eq!(entity_footprint("minecraft:sheep", None).height, 2); // 1.3 → 2
+    assert_eq!(entity_footprint("minecraft:iron_golem", None).height, 3); // 2.7 → 3
+    let unknown = entity_footprint("minecraft:some_new_mob", None);
     assert_eq!(unknown.cols, vec![[0, 0]]);
     assert_eq!(unknown.height, 2);
 }

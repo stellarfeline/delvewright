@@ -281,6 +281,8 @@ pub fn validate_campaign_with_enchantments(
     // a prefab provides.
     crate::vehicle::vehicle_checks(c, anchors, entities, &mut d);
     crate::mount::mount_checks(c, entities, &mut d);
+    // spec-0153 §3.2: a declared size or footing is one the game keeps.
+    crate::wave::attribute_checks(c, &mut d);
     crate::board::board_checks(c, &mut d);
     // spec-0139: a race is a course a racer can run.
     crate::race::race_checks(c, anchors, &mut d);

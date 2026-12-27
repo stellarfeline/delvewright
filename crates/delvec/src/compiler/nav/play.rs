@@ -876,9 +876,7 @@ impl Prover<'_> {
         let (wd, h) = w
             .mobs
             .first()
-            .map(|m| {
-                crate::compiler::nav::entity_dims(&delvewright_dsl::namespaced_entity(&m.entity))
-            })
+            .map(crate::compiler::nav::mob_body_dims)
             .unwrap_or((0.6, 1.8));
         let [x, y, z] = cell.map(f64::from);
         Some(BodyBox {
