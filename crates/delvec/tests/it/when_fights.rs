@@ -242,6 +242,34 @@ fn a_step_waiting_never_meets_is_named_and_one_it_meets_is_not() {
         "{step:#}"
     );
     assert!(line.contains("1 waited on; 0 of 1 give"), "{line}");
+    // A flag an option of the keeper's dialogue raises, and one on the step's
+    // own gate.
+    let dir = waiting(
+        "chosen",
+        json!([{"id": "condition/c", "subject": "party",
+                "test": ["if score {{score:flag/asked}} matches 1"]}]),
+        json!([]),
+        |q| {
+            q["content"]["quests"][0]["objectives"][1]["requires_flags"] = json!(["flag/talked"]);
+        },
+    );
+    let d = dir.join("dialogue.json");
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&d).unwrap()).unwrap();
+    let nodes = doc["content"]["dialogues"][0]["nodes"]
+        .as_array_mut()
+        .unwrap();
+    for o in nodes
+        .iter_mut()
+        .filter_map(|n| n.get_mut("options")?.as_array_mut())
+        .flatten()
+    {
+        if let Some(e) = o.get_mut("effects").and_then(Value::as_array_mut) {
+            e.push(json!({"type": "set-flag", "flag": "flag/asked"}));
+        }
+    }
+    std::fs::write(&d, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+    let (step, _) = exported(&dir);
+    assert!(step.get("unmet").is_none(), "{step:#}");
     // A datum only a blow on the keeper writes, which no step of the path makes.
     let dir = waiting(
         "unmet",

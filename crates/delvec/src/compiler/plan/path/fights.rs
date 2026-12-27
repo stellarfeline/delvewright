@@ -218,6 +218,46 @@ impl<'a> Reader<'a> {
             };
             walk(campaign, list, &mut above, &fires, &mut producers);
         });
+        // The producers that are no effect list: an option of a dialogue the
+        // party may choose, what a disarm raises, and the moves a loop counts.
+        let mut raised: Vec<&str> = Vec::new();
+        for d in &campaign.dialogue.content.dialogues {
+            for o in d.nodes.iter().flat_map(|n| &n.options) {
+                for e in &o.effects {
+                    if let delvewright_dsl::DialogueEffect::SetFlag { flag } = e {
+                        raised.push(flag.as_str());
+                    }
+                }
+            }
+        }
+        let q = &campaign.quests.content;
+        raised.extend(
+            q.traps
+                .iter()
+                .filter_map(|t| t.disarm.as_ref())
+                .map(|d| d.sets_flag.as_str()),
+        );
+        raised.extend(
+            q.timed_gates
+                .iter()
+                .filter_map(|g| g.disarm.as_ref())
+                .map(|d| d.sets_flag.as_str()),
+        );
+        producers.extend(raised.into_iter().map(|f| Producer {
+            write: Write::Flag(f.to_string()),
+            terms: Vec::new(),
+            fires: Fires::Other,
+        }));
+        producers.extend(
+            q.loops
+                .iter()
+                .filter_map(|l| l.counts.as_ref())
+                .map(|s| Producer {
+                    write: Write::State(s.as_str().to_string(), StateWrite::Add(1)),
+                    terms: Vec::new(),
+                    fires: Fires::Other,
+                }),
+        );
         Reader {
             campaign,
             producers,
@@ -416,9 +456,9 @@ impl<'a> Reader<'a> {
         out
     }
 
-    /// The condition a `when` step waits on, and every term beside it on the
-    /// step's gate.
-    fn own_terms(&self, of: &WhenOf) -> (Vec<Term>, bool) {
+    /// The condition a `when` step waits on and, `gated`, every term beside it
+    /// on the step's gate.
+    fn own_terms(&self, of: &WhenOf, gated: bool) -> (Vec<Term>, bool) {
         let q = &self.campaign.quests.content;
         let (id, gate) = match of {
             WhenOf::Objective(o) => {
@@ -447,7 +487,7 @@ impl<'a> Reader<'a> {
         };
         let (mut terms, unread) = condition_terms(self.campaign, id);
         for t in gate_terms(self.campaign, gate) {
-            if !terms.contains(&t) {
+            if gated && !terms.contains(&t) {
                 terms.push(t);
             }
         }
@@ -456,19 +496,20 @@ impl<'a> Reader<'a> {
 
     /// The waves the step `of` asks to fall.
     pub fn of_step(&self, of: &WhenOf) -> Vec<StepFight> {
-        self.fights(&self.own_terms(of).0)
+        self.fights(&self.own_terms(of, true).0)
     }
 
     /// **Why waiting never meets the step's condition**, for a step the bot
     /// makes no input at, places no body for and fights nothing in: the first
     /// term nothing brings about without an act this path does not make.
     /// `None` where the engine cannot show that, a clause it does not read
-    /// among them — the game judges that one.
+    /// among them — the game judges that one. The step's gate is not asked: a
+    /// path that waits here holds it, which the path's own proofs answer for.
     ///
     /// `made` holds the triggers and objectives the path performs before the
     /// step ends.
     pub fn never_met(&self, of: &WhenOf, made: &BTreeSet<&str>) -> Option<String> {
-        let (terms, unread) = self.own_terms(of);
+        let (terms, unread) = self.own_terms(of, false);
         if unread {
             return None;
         }
@@ -480,12 +521,12 @@ impl<'a> Reader<'a> {
                 let acts: BTreeSet<&str> = self
                     .producers_of(t)
                     .filter_map(|p| match &p.fires {
-                        Fires::Act(id) => Some(id.as_str()),
+                        Fires::Act(id) | Fires::Objective(id) => Some(id.as_str()),
                         _ => None,
                     })
                     .collect();
                 let how = if acts.is_empty() {
-                    "nothing the path does or waits for writes it".to_string()
+                    "what writes it waits on an act the path does not perform by then".to_string()
                 } else {
                     format!(
                         "only {} writes it, which the path does not perform by then",
@@ -519,11 +560,13 @@ impl<'a> Reader<'a> {
             _ if self.census_of(t).is_some() => true,
             _ => {
                 let producers: Vec<&Producer> = self.producers_of(t).collect();
-                producers.iter().any(|p| match &p.fires {
-                    Fires::When => p.terms.iter().all(|t| self.comes(t, made, known)),
-                    Fires::Act(id) | Fires::Objective(id) => made.contains(id.as_str()),
-                    Fires::Fall(_) | Fires::Other => true,
-                })
+                // Written by nothing is `DW0204`'s and `DW0501`'s to refuse.
+                producers.is_empty()
+                    || producers.iter().any(|p| match &p.fires {
+                        Fires::When => p.terms.iter().all(|t| self.comes(t, made, known)),
+                        Fires::Act(id) | Fires::Objective(id) => made.contains(id.as_str()),
+                        Fires::Fall(_) | Fires::Other => true,
+                    })
             }
         };
         known.insert(key, yes);
