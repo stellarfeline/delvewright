@@ -787,11 +787,29 @@ fn standing_box(cell: [i32; 3], (w, h): (f64, f64)) -> BodyBox {
     }
 }
 
+/// The actors some line of the campaign summons: `spawn-actor`, and
+/// `unleash-actor` for one that enters by it.
+fn summoned_actors(c: &delvewright_dsl::Campaign) -> std::collections::BTreeSet<&str> {
+    use delvewright_dsl::Verb;
+    let mut out = std::collections::BTreeSet::new();
+    delvewright_dsl::for_each_effect_root(c, &mut |_, list| {
+        for e in list {
+            e.visit_deep(&mut |x| {
+                if let Verb::SpawnActor { actor } | Verb::UnleashActor { actor } = &x.verb {
+                    out.insert(actor.as_str());
+                }
+            });
+        }
+    });
+    out
+}
+
 /// **Everything the engine stands, each at its mark**: every press's click box
 /// and every area's tiles (a box that stands in any of its states), every NPC's
 /// body and dialogue box, every actor's body and, where it wears one, its answer
 /// box, and every assembly's hitbox — in that order, each class in declaration
-/// order. A body is stood at its declared mark; a body the story moves, at the
+/// order. An actor no line of the campaign summons stands nowhere, so it is not
+/// here. A body is stood at its declared mark; a body the story moves, at the
 /// mark it starts from. Read by a question about a scene the story has not
 /// placed yet: what a click could meet at a press's own state is what the
 /// caller narrows it to ([`Scene::stand`]).
@@ -853,7 +871,11 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
             pressed: None,
         });
     }
+    let summoned = summoned_actors(c);
     for a in &c.quests.content.actors {
+        if !summoned.contains(a.id.as_str()) {
+            continue;
+        }
         let Some(cell) = plan.body_point(BodyRef::Actor(a)) else {
             continue;
         };

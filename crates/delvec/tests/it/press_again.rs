@@ -156,7 +156,12 @@ fn a_press_in_reach_from_where_the_party_was_left_needs_no_walk() {
     let fence = json!([{"type": "fill-region",
         "region": {"anchor": "anchor/fence", "extent": [0, 0, 2]},
         "block": "minecraft:oak_fence[north=true,south=true]"}]);
-    let s = steps("held", fence, "flag/pulled").expect("builds");
+    // An actor declared between the two and summoned by nobody stands nowhere.
+    let s = built("held", fence, "flag/pulled", |c| {
+        c["actors"] = json!([{"id": "actor/nobody", "entity": "minecraft:zombie",
+                              "anchor": "anchor/latch", "offset": [1, 0, 0]}]);
+    })
+    .expect("builds");
     let cord = at(&s, "trigger/cord");
     assert_eq!(cord.len(), 2, "{s:#?}");
     assert!(!inputs(&s[cord[1]]).contains(&"go"), "{:#}", s[cord[1]]);
