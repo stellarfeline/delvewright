@@ -30,6 +30,7 @@ use std::collections::BTreeSet;
 
 use super::World;
 use crate::compiler::failure::Failure;
+use crate::compiler::nav::route::start::LegStart;
 use crate::compiler::plan::Plan;
 
 use super::DW_SHOT_UNSEEN;
@@ -691,7 +692,19 @@ impl ActDomain {
                         step,
                     );
                     let leg_world = (!st.is_empty()).then(|| world.with_region_state(&st));
-                    let walk = leg_world.as_ref().unwrap_or(world).walk_region(&[p[0].pos]);
+                    let walk = {
+                        let leg = leg_world.as_ref().unwrap_or(world);
+                        LegStart::of(
+                            world,
+                            leg,
+                            &plan.region_events,
+                            &|g, s| plan.gate_fired_before(g, s),
+                            &p[0],
+                            step,
+                            false,
+                        )
+                        .region(leg, p[0].pos)
+                    };
                     (leg_world, walk)
                 })
         });
@@ -857,7 +870,16 @@ pub fn when_stances(
                 // The bot's own route: the leg it is walked along on cue to
                 // the cell it waits on, so the walk relation, as the route
                 // proof walks it.
-                let reached = leg_world.walk_region(&[p[0].pos]);
+                let reached = LegStart::of(
+                    world,
+                    leg_world,
+                    &plan.region_events,
+                    &|g, s| plan.gate_fired_before(g, s),
+                    &p[0],
+                    step,
+                    false,
+                )
+                .region(leg_world, p[0].pos);
                 standable_in(leg_world)
                     .into_iter()
                     .filter(|c| reached.contains(c))

@@ -235,6 +235,19 @@ impl RegionState {
             && self.keep_out.is_empty()
     }
 
+    /// Whether this state holds every block and every fluid as `other` does:
+    /// the two differ, if at all, in what is armed — a staged lethal volume, a
+    /// completion volume kept out of — and never in the ground.
+    pub(in crate::compiler::nav) fn same_ground(&self, other: &RegionState) -> bool {
+        let ground = |st: &RegionState| RegionState {
+            lethal: BTreeSet::new(),
+            lethal_regions: Vec::new(),
+            keep_out: Vec::new(),
+            ..st.clone()
+        };
+        ground(self) == ground(other)
+    }
+
     /// This state with `cells` opened: taken out of every fill and laid as a
     /// clear — what pulling a shortcut's lever does to its door in this
     /// configuration ([`World::in_shortcut_rounds`]).
@@ -986,6 +999,19 @@ impl World {
             self.region_state_without_world_load(region_events, to_step, &fired, Some(from_step));
         st.keep_out = keep_out_of(region_events, to_step);
         st
+    }
+
+    /// **The state the party finds when it arrives at step `step`**: every write
+    /// the step's ancestors fire, and none of the step's own — and, on a region
+    /// the path has opened by then, the path's own order, as a leg into the
+    /// step credits it ([`World::leg_region_state`]).
+    pub(in crate::compiler::nav) fn arrival_region_state(
+        &self,
+        region_events: &RegionEvents,
+        ancestor: &dyn Fn(usize, usize) -> bool,
+        step: usize,
+    ) -> RegionState {
+        self.region_state_inner(region_events, step, ancestor, step.checked_sub(1), true)
     }
 
     /// [`World::leg_region_state`] for a leg the player is asked to WALK — the

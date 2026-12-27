@@ -339,6 +339,47 @@ fn a_granted_go_has_no_walked_leg_into_it() {
     );
 }
 
+/// **A play performed where the water has come in is walked out of it**: the
+/// keeper's word floods the floor round him inside a rim one high, the party
+/// in it, before the play's first `go`. The proof starts the body where it floats, not on the
+/// nearest dry floor, and the leg it exports says so.
+#[test]
+fn a_play_whose_floor_has_flooded_since_starts_afloat() {
+    let flood = |q: &mut Value| {
+        let talk = q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap();
+        for (r, block) in [(2, "minecraft:stone"), (1, "minecraft:water")] {
+            talk.push(json!({
+                "type": "fill-region",
+                "region": {"anchor": "anchor/keeper-stand", "extent": [r, 0, r]},
+                "block": block,
+                "happening": {"text": "the water comes in", "verb": "arrives"},
+            }));
+        }
+    };
+    let dir = campaign("flooded-go", the_play(), CLAUSE, flood);
+    let b = built(&dir);
+    assert!(b.ok, "the build refused: {:#?}\n{}", b.diags, b.text);
+    let wp: Value = serde_json::from_slice(
+        &std::fs::read(
+            dir.with_extension("out")
+                .join("validation/critical-path-waypoints.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let legs = wp["legs"].as_array().unwrap();
+    println!("legs {legs:#?}");
+    let talked = legs[0]["waypoints"].as_array().unwrap().last().unwrap();
+    assert_eq!(
+        &legs[1]["from"], talked,
+        "the play starts where the talk was"
+    );
+    assert_eq!(&legs[1]["waypoints"][0], talked, "afloat in that cell");
+    assert_eq!(&legs[1]["water"][0], talked);
+}
+
 /// **An act made where the body already stands exports no leg** (the gallery
 /// bot's lockstep): the bot walks to an act's stance only when it is not
 /// there yet, and matches each walk against the next waypoint leg in path

@@ -155,6 +155,23 @@ base `applyInput` for the player whose client this is.
   graph credits a landing in exactly those cells (`landing_cells`), within the
   collision tolerance above.
 
+### 4.1 A body inside a block
+
+**Cited** `LocalPlayer.aiStep`, `LocalPlayer.moveTowardsClosestSpace`,
+`LocalPlayer.suffocatesAt` (the client jar of §0).
+
+- Each tick, unless the body has no physics, the client asks the four points
+  `0.35 × width` off its centre on both axes. A point whose block column holds a
+  suffocating block anywhere in the height of the body's box
+  (`collidesWithSuffocatingBlock`, the box deflated by `1e-7`) sets the body's
+  velocity to `0.1` on one axis, toward the nearest of the west, east, north and
+  south neighbours whose own column does not. With no such neighbour nothing moves
+  it. A block that does not suffocate (a slab, a fence) pushes nobody.
+- **Derived**: a full block laid where a body stands, or at its head, puts the body
+  out on an open side at once, the side decided by where in its cell it stood; a
+  block one high at the feet with room over it can also be jumped onto (§5), for
+  the box a body is already inside does not stop its move out of it (§4).
+
 ## 5. Jump
 
 **Cited** `LivingEntity.jumpFromGround`, `getJumpPower`, `getJumpBoostPower`.

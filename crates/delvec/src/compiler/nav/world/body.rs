@@ -1328,7 +1328,14 @@ impl World {
     /// body stands on, or nowhere at all. Nothing deeper than the survivable fall
     /// is a landing, and water that deep is not looked for: a fall that far into
     /// water is not counted as a way in.
-    fn settle_fp(&self, x: i32, z: i32, top: i32, from: i64, fp: &Footprint) -> Option<[i32; 3]> {
+    pub(in crate::compiler::nav) fn settle_fp(
+        &self,
+        x: i32,
+        z: i32,
+        top: i32,
+        from: i64,
+        fp: &Footprint,
+    ) -> Option<[i32; 3]> {
         let deepest = unarmoured_survivable_fall_blocks() as i32;
         let bottom = from.div_euclid(FULL_16) as i32 - deepest - 1;
         let mut y = top;
@@ -1471,7 +1478,7 @@ impl World {
     /// The surface a body wading into the water at `c` rises to: up the column
     /// through water to the first cell with air over it, or `None` when the
     /// column is capped (water under a roof is water a body cannot breathe in).
-    fn surface_over(&self, c: [i32; 3]) -> Option<[i32; 3]> {
+    pub(in crate::compiler::nav) fn surface_over(&self, c: [i32; 3]) -> Option<[i32; 3]> {
         let mut y = c[1];
         while self.is_water([c[0], y, c[2]]) {
             if self.is_water_surface([c[0], y, c[2]]) {
