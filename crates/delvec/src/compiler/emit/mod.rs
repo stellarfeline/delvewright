@@ -739,10 +739,17 @@ fn emit_judged(
                     }
                 };
                 let batches = vec![&E_EDIT_BATCH; laid.len()];
+                // Each is judged beside every batch that waits for its beat.
+                let waiting: crate::compiler::edit::WaitingWrites = laid
+                    .iter()
+                    .filter(|(_, l)| l.applied == delvewright_dsl::EditApplied::ByEffect)
+                    .map(|(_, l)| (l.id.clone(), l.writes.clone()))
+                    .collect();
                 bench.run_members(&batches, |i| {
                     rd(plan, &ep)
                         .with(EDIT_WORLD, &laid[i].0)
                         .with(EDIT_LAID, &laid[i].1)
+                        .with(EDIT_WAITING, &waiting)
                 })?;
                 drop(laid);
                 if let Some(f) = unlaid {

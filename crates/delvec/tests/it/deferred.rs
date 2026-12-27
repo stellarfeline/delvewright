@@ -342,6 +342,42 @@ fn a_waiting_batch_never_speaks_for_a_refused_finished_world() {
     assert!(!both.contains("batch/wall-down"), "{both}");
 }
 
+/// **A waiting batch is judged beside the others that wait.** A partition laid
+/// at build shuts the exit until `batch/partition-down` carves it at the
+/// keeper's beat; `batch/lights`, applied at the same beat, touches no way. The
+/// world `batch/lights` leaves has the partition carved from that beat on, as
+/// the finished world has, so the build is not refused for a way the story has
+/// opened.
+#[test]
+fn a_waiting_batch_is_judged_beside_what_the_others_write_at_their_beats() {
+    let dir = edits_copy("deferred-edit-beside");
+    let batch = |id: &str, select: Value, edit: Value| {
+        json!({"id": id, "area": "area/keep", "edits": [
+            {"verb": "select", "name": "region/r", "shape": {"kind": "box",
+             "frame": {"kind": "piece-local", "piece": 0, "prefab": "prefab/hello-room"},
+             "min": select[0], "max": select[1]}},
+            edit
+        ]})
+    };
+    let row = json!([[1, 1, 5], [9, 4, 5]]);
+    let stone = json!({"verb": "fill", "region": "region/r",
+                       "recipe": {"blocks": [{"block": "minecraft:stone", "weight": 1.0}]}});
+    let carve = json!({"verb": "carve", "region": "region/r"});
+    let mut down = batch("batch/partition-down", row.clone(), carve);
+    let mut lights = batch("batch/lights", json!([[1, 1, 1], [1, 1, 1]]), stone.clone());
+    down["applied"] = json!("by-effect");
+    lights["applied"] = json!("by-effect");
+    common::patch_file(&dir.join("world-edits.json"), move |w| {
+        // Only the batches this test is about.
+        w["content"]["batches"] = json!([batch("batch/partition", row, stone), lights, down]);
+    });
+    defer(&dir, None, Some("batch/partition-down"));
+    defer(&dir, None, Some("batch/lights"));
+    let r = build_dir(&dir, &dir.with_extension("out"));
+    let err = String::from_utf8_lossy(&r.stderr).to_string();
+    assert!(r.status.success(), "{err}");
+}
+
 #[test]
 fn a_batch_nothing_applies_and_a_second_write_are_dw1094() {
     let dir = edits_copy("deferred-edit-unapplied");

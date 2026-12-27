@@ -419,16 +419,35 @@ pub fn replay(
         .batches
         .iter()
         .rposition(|b| b.applied == delvewright_dsl::EditApplied::AtBuild);
+    // What every batch that waits for its beat writes, dated in each world
+    // judged below: laid once ahead, since an earlier batch is judged beside
+    // a later one. A batch that cannot be laid is refused by the lay below.
+    let waiting = if r
+        .batches
+        .iter()
+        .any(|b| b.applied == delvewright_dsl::EditApplied::ByEffect)
+    {
+        let mut ahead = Replay::start(plan, prefabs, structures, &mut None)
+            .expect("the script that started above");
+        while ahead.lay_next().unwrap_or(false) {
+            ahead.close_batch();
+        }
+        ahead.by_effect_writes
+    } else {
+        WaitingWrites::new()
+    };
+    let dated = plan.with_edit_writes(&waiting);
     let mut warnings = Vec::new();
     while r.lay_next()? {
         let last_built = built == Some(r.next - 1);
         if crate::compiler::emit::judges_world(r.laid()) {
-            judge_batch(plan, r.world(), r.laid(), &mut warnings)
+            judge_batch(plan, &waiting, r.world(), r.laid(), &mut warnings)
                 .map_err(|f| name_the_maker(f, plan, plan, prefabs, structures, None))?;
         } else if last_built {
             judge_written(plan, r.world(), r.laid(), &mut warnings)?;
             // The world this batch leaves is the finished one: its own
             // refusal is what is said, with the batch that made it beside it.
+            let plan = dated.as_ref().unwrap_or(plan);
             let mut judging = Judging::every(plan, &mut warnings);
             check_world_invariants(plan, r.world(), Some(&r.laid().before), "", &mut judging)
                 .map_err(|f| name_the_maker(f, plan, plan, prefabs, structures, None))?;
@@ -460,6 +479,10 @@ pub fn replay_view(
     }
     Ok(Some(r.finish()))
 }
+
+/// What each batch applied by an effect writes, cell → block, by batch id
+/// ([`EditReplay::by_effect_writes`]).
+pub type WaitingWrites = BTreeMap<String, BTreeMap<[i32; 3], String>>;
 
 /// **One batch as it was laid**, before a batch that waits for its beat is
 /// taken back out (spec-0151 §2: the replay lays, a check judges): what a
@@ -845,15 +868,21 @@ impl<'p, 'c> Replay<'p, 'c> {
 /// declared intents only report is one of them, and the proofs after it are
 /// judged all the same ([`Judging`]).
 ///
+/// The world is judged with what every batch that waits for its beat writes
+/// (`waiting`) dated at that beat, as the final world is: a leg after the beat
+/// of another batch is walked over that batch's cells, never over the ground it
+/// replaced.
+///
 /// # Errors
 /// The first refusal, naming the batch.
 pub fn judge_batch(
     plan: &Plan,
+    waiting: &WaitingWrites,
     world: &Assembled,
     laid: &Laid,
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<(), Failure> {
-    judge_laid(plan, world, laid, warnings, true)
+    judge_laid(plan, world, laid, warnings, Some(waiting))
 }
 
 /// **What one laid batch wrote, judged** (spec-0017; spec-0152 §6): gravity
@@ -872,17 +901,17 @@ pub fn judge_written(
     laid: &Laid,
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<(), Failure> {
-    judge_laid(plan, world, laid, warnings, false)
+    judge_laid(plan, world, laid, warnings, None)
 }
 
-/// [`judge_batch`] (`whole`) or [`judge_written`]: one sequence, so the
+/// [`judge_batch`] (`whole`, the waiting batches' writes) or [`judge_written`]: one sequence, so the
 /// written half is judged in the same order by both.
 fn judge_laid(
     plan: &Plan,
     world: &Assembled,
     laid: &Laid,
     warnings: &mut Vec<Diagnostic>,
-    whole: bool,
+    whole: Option<&WaitingWrites>,
 ) -> Result<(), Failure> {
     let bid = laid.id.as_str();
     let mut judging = Judging::every(plan, warnings);
@@ -906,8 +935,10 @@ fn judge_laid(
     // proofs below can never see (they model walkability and light, not
     // whether a dispenser is still a dispenser).
     judging.take(check_trap_hardware(plan, bid, &laid.writes))?;
-    if whole {
+    if let Some(waiting) = whole {
         let said = format!("{AFTER_BATCH}{bid}`: ");
+        let dated = plan.with_edit_writes(waiting);
+        let plan = dated.as_ref().unwrap_or(plan);
         check_world_invariants(plan, world, Some(&laid.before), &said, &mut judging)?;
     }
     let supported = check_support(
@@ -999,20 +1030,21 @@ const AFTER_BATCH: &str = "after world-edits batch `";
 
 /// **The worlds the batches applied at build leave, in order, laid again** for
 /// a refused build: the world under every batch first, the finished one last.
-/// `judged` is the plan they are judged by.
-struct BuiltWorlds<'p> {
-    judged: &'p Plan<'p>,
+/// `judged` is the plan they are judged by, what every batch that waits for
+/// its beat writes dated in it, as the final world's is.
+struct BuiltWorlds<'c> {
+    judged: Plan<'c>,
     worlds: Vec<Assembled>,
     /// The batch that made each world after the first.
     made_by: Vec<String>,
 }
 
-impl<'p> BuiltWorlds<'p> {
+impl<'c> BuiltWorlds<'c> {
     /// `lay` is the plan the replay is laid by, over `pristine` or a fresh
     /// assembly. `None` when the script lays nothing.
     fn lay(
         lay: &Plan,
-        judged: &'p Plan<'p>,
+        judged: &Plan<'c>,
         prefabs: &crate::compiler::registry::PrefabRegistry,
         structures: &BTreeMap<String, Vec<u8>>,
         mut pristine: Option<Assembled>,
@@ -1029,6 +1061,9 @@ impl<'p> BuiltWorlds<'p> {
                 made_by.push(id);
             }
         }
+        let judged = judged
+            .with_edit_writes(&r.finish().by_effect_writes)
+            .unwrap_or_else(|| judged.clone());
         Some(BuiltWorlds {
             judged,
             worlds,
@@ -1039,21 +1074,21 @@ impl<'p> BuiltWorlds<'p> {
     /// What world `i` is refused for under `judging`, in its own words.
     fn refusal(&self, i: usize, judging: &mut Judging<'_>) -> Option<Failure> {
         let before = i.checked_sub(1).map(|b| &self.worlds[b]);
-        check_world_invariants(self.judged, &self.worlds[i], before, "", judging).err()
+        check_world_invariants(&self.judged, &self.worlds[i], before, "", judging).err()
     }
 
     /// What the finished world is refused for first, or `None` where these
     /// proofs pass it.
     fn finished_refusal(&self) -> Option<Failure> {
         let mut unread = Vec::new();
-        let mut judging = Judging::every(self.judged, &mut unread);
+        let mut judging = Judging::every(&self.judged, &mut unread);
         self.refusal(self.made_by.len(), &mut judging)
     }
 
     /// World `i` judged for `code` alone.
     fn fault(&self, i: usize, code: DwCode) -> Option<Fault> {
         let mut unread = Vec::new();
-        let mut judging = Judging::only(self.judged, code, &mut unread);
+        let mut judging = Judging::only(&self.judged, code, &mut unread);
         let refused = self.refusal(i, &mut judging)?;
         Some(Fault {
             message: refused.message,

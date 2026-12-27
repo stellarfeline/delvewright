@@ -7129,7 +7129,10 @@ world. Invariants:
   (`DW0322`, `nav::verify_boundary_safety`, stated per **horizon** — see the
   `DW0322` catalog row and *Boundary safety and the world-generator ambient*
   below), which is what lets an edit script reshape a boundary into natural
-  landform. The batches **applied at build** are all laid before any player
+  landform. That world is judged with what every batch that waits for its beat
+  writes dated at the beat, as the final world is (`Plan::with_edit_writes`): a
+  leg after another batch's beat is walked over that batch's cells, never over
+  the ground it replaced. The batches **applied at build** are all laid before any player
   joins: the world the last of them leaves is the built world, which the
   checks of the final world judge, and no check judges the worlds between
   them. `emit::checks::EDIT_WORLD_CODES` names, for each code the batch check

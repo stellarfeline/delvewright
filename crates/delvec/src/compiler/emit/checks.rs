@@ -417,7 +417,7 @@ fn e_edit_batch(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
     let (plan, world, laid) = (r.plan_erased(), r.get(EDIT_WORLD), r.get(EDIT_LAID));
     if judges_world(laid) {
-        crate::compiler::edit::judge_batch(plan, world, laid, &mut warnings)?;
+        crate::compiler::edit::judge_batch(plan, r.get(EDIT_WAITING), world, laid, &mut warnings)?;
     } else {
         crate::compiler::edit::judge_written(plan, world, laid, &mut warnings)?;
     }
