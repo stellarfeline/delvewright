@@ -630,6 +630,34 @@ impl ReachJudgement {
         }
     }
 
+    /// **The judgement in the world the objective is due in.** The world as
+    /// built, unless its volume holds no footing there and the critical path
+    /// arrives here: then the world as it stands when that step is next
+    /// ([`crate::compiler::nav::world_while_next`]), whose writes — a tide let
+    /// out, a floor laid — are what make the place one. Answers that world and
+    /// its own population beside the judgement when it is the one judged, so a
+    /// remedy is searched over the same one.
+    pub fn take_when_due(
+        plan: &Plan,
+        world: &World,
+        standing: &BTreeSet<[i32; 3]>,
+        roots: &[[i32; 3]],
+        site: &ReachSite,
+    ) -> (ReachJudgement, Option<(World, BTreeSet<[i32; 3]>)>) {
+        let built = Self::take(world, standing, site.pos, site.radius);
+        if !built.standable.is_empty() {
+            return (built, None);
+        }
+        let Some(due) = path_step(plan, &site.objective_id)
+            .and_then(|k| crate::compiler::nav::world_while_next(plan, world, k))
+        else {
+            return (built, None);
+        };
+        let standing = due.body_region(roots);
+        let judged = Self::take(&due, &standing, site.pos, site.radius);
+        (judged, Some((due, standing)))
+    }
+
     /// Footprint cells no body can walk to the anchor's footing from without
     /// leaving the volume — `DW0881`'s finding, sorted (ADR-0006).
     pub fn off_floor(&self) -> Vec<[i32; 3]> {
@@ -641,6 +669,13 @@ impl ReachJudgement {
     pub fn green(&self) -> bool {
         !self.standable.is_empty() && self.off_floor().is_empty()
     }
+}
+
+/// The critical-path step that arrives at `objective`, if the path has one.
+fn path_step(plan: &Plan, objective: &str) -> Option<usize> {
+    plan.critical_path
+        .iter()
+        .position(|s| matches!(s, Step::Reach { objective_id, .. } if objective_id == objective))
 }
 
 /// **The smallest radius that answers both reach rules**, searched `1..=ceiling`,
@@ -716,8 +751,10 @@ pub fn judge_reach_completion(
     entry: Option<[i32; 3]>,
 ) -> Result<(), Failure> {
     let standing = standing_population(world, entry);
+    let roots: Vec<[i32; 3]> = entry.into_iter().collect();
     for site in sites(plan) {
-        let judged = ReachJudgement::take(world, &standing, site.pos, site.radius);
+        let (judged, due) = ReachJudgement::take_when_due(plan, world, &standing, &roots, &site);
+        let (world, standing) = due.as_ref().map_or((world, &standing), |(w, s)| (w, s));
         let vol = &judged.vol;
         let standable = &judged.standable;
         if standable.is_empty() {
@@ -727,7 +764,7 @@ pub fn judge_reach_completion(
             // derived from the geometry and never re-judged is how this pair
             // came to name each other's refusal as a remedy.
             let ceiling = site.radius.max(RADIUS_SEARCH_CEILING);
-            let move_to = smallest_answering_radius(world, &standing, site.pos, ceiling)
+            let move_to = smallest_answering_radius(world, standing, site.pos, ceiling)
                 .map_or_else(
                     || {
                         format!(
@@ -749,13 +786,18 @@ pub fn judge_reach_completion(
                 code: DW_REACH_UNCOMPLETABLE,
                 message: format!(
                     "reach objective `{}` completes only for a body inside {} at anchor `{}`, and \
-                     no cell of that volume is standable in the final assembled world — so \
+                     no cell of that volume is standable in the final assembled world{when} — so \
                      arriving cannot complete it, however the party gets there. The completion \
                      volume and the footing are the same question and this campaign answers it \
                      two ways. {move_to}",
                     site.objective_id,
                     vol.describe(),
                     site.anchor_id,
+                    when = if due.is_some() {
+                        ", nor with every write the story makes before it"
+                    } else {
+                        ""
+                    },
                 ),
             });
         }
@@ -763,9 +805,7 @@ pub fn judge_reach_completion(
         // The critical path's arrival, where there is one. The step index is how
         // a leg names the objective it walks toward, so the arrival is found by
         // the step rather than by re-deriving which leg serves which objective.
-        let Some(step_ix) = plan.critical_path.iter().position(
-            |s| matches!(s, Step::Reach { objective_id, .. } if objective_id == &site.objective_id),
-        ) else {
+        let Some(step_ix) = path_step(plan, &site.objective_id) else {
             continue;
         };
         let Some(&arrival) = arrivals.get(&step_ix) else {
@@ -1083,12 +1123,11 @@ pub fn check_reach_footprint(
     // the entry, from every checkpoint seat, from every crossing's entry point
     // and from every link's `to` — so an anchor in an area only a carry reaches
     // is judged too.
-    let standing = match entry {
-        Some(_) => world.body_region(&crate::compiler::lethal::stands_at_roots(
-            plan, world, entry,
-        )),
-        None => BTreeSet::new(),
+    let roots = match entry {
+        Some(_) => crate::compiler::lethal::stands_at_roots(plan, world, entry),
+        None => Vec::new(),
     };
+    let standing = world.body_region(&roots);
     let mut binding = ReachFootprintBinding {
         standing: standing.len(),
         ..ReachFootprintBinding::default()
@@ -1099,7 +1138,8 @@ pub fn check_reach_footprint(
         binding.sites += 1;
         // One judgement, taken once, read by both rules — this check derives no
         // standable set, footing or walk of its own (spec-0062 §7).
-        let judged = ReachJudgement::take(world, &standing, site.pos, site.radius);
+        let (judged, due) = ReachJudgement::take_when_due(plan, world, &standing, &roots, &site);
+        let (world, standing) = due.as_ref().map_or((world, &standing), |(w, s)| (w, s));
         binding.candidates += judged.candidates;
         binding.cells += judged.footprint.len();
         if judged.footing.is_empty() {
@@ -1133,7 +1173,7 @@ pub fn check_reach_footprint(
             .map(|c| format!("{c:?}"))
             .collect::<Vec<_>>()
             .join(", ");
-        let move_to = smallest_answering_radius(world, &standing, site.pos, site.radius)
+        let move_to = smallest_answering_radius(world, standing, site.pos, site.radius)
             .map_or_else(
                 || {
                     format!(
