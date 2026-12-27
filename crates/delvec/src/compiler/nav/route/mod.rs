@@ -149,6 +149,34 @@ impl World {
         self.search(start, goal, fp, avoid, &|_| 1, false, false)
     }
 
+    /// **Every cell [`World::find_path_avoiding`] finds a walk to from `start`**,
+    /// in one flood: the search has no bound but the cells it meets, so a goal
+    /// it finds is a standing cell the walk graph joins to `start` in the
+    /// direction walked. The flood also holds the cells such a walk passes and
+    /// does not end on (a climb's), which a caller asking for a goal has already
+    /// left out. Empty where `start` is avoided or does not stand.
+    pub(in crate::compiler::nav) fn walk_flood(
+        &self,
+        start: [i32; 3],
+        fp: &Footprint,
+        avoid: &dyn Fn([i32; 3]) -> bool,
+    ) -> BTreeSet<[i32; 3]> {
+        let mut met = BTreeSet::new();
+        if avoid(start) || !self.walk_stands_fp(start, fp) {
+            return met;
+        }
+        met.insert(start);
+        let mut open = vec![start];
+        while let Some(cur) = open.pop() {
+            for n in self.neighbors_fp(cur, fp) {
+                if !avoid(n) && met.insert(n) {
+                    open.push(n);
+                }
+            }
+        }
+        met
+    }
+
     /// **The route leg's walk** (spec-0134 §10): [`World::find_path`] with the
     /// water moves added — into a connected body of water, through it in every
     /// direction, and out over the climb-out band — each water step priced at
