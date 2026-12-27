@@ -732,14 +732,20 @@ pub(crate) fn measure_gate_seals(
             [from[0].min(to[0]), from[1].min(to[1]), from[2].min(to[2])],
             [from[0].max(to[0]), from[1].max(to[1]), from[2].max(to[2])],
         );
-        // A floor gate: one course, every cell blocked, nothing over any.
+        // A floor gate: one course, every cell holding a block a body stands
+        // on, nothing over any.
         let mut floor = lo[1] == hi[1];
         let mut top_16 = 0u8;
         for cell in region_cells(*from, *to) {
             let above = [cell[0], cell[1] + 1, cell[2]];
             match blocks.get(&cell) {
                 Some(name) if !is_air(name) => {
-                    let top = delvewright_dsl::blockshape::measured_collision(name)
+                    let measured = delvewright_dsl::blockshape::measured_collision(name);
+                    // Water, a cobweb, a carpet of vines: nothing holds a body.
+                    if measured.is_some_and(|m| m.span.is_none()) {
+                        floor = false;
+                    }
+                    let top = measured
                         .and_then(|m| m.span)
                         .and_then(|(_, hi)| hi.whole())
                         .and_then(|t| u8::try_from(t).ok())
@@ -2992,6 +2998,34 @@ mod tests {
         assert_eq!(shut[0].foreign, 0);
         assert_eq!(shut[0].anchor, "anchor/door");
         assert_eq!(shut[0].area, "area/keep");
+    }
+
+    /// A gate one course thick is a floor only where its blocks hold a body:
+    /// planks do, and a course of water a tide takes away does not.
+    #[test]
+    fn a_course_no_body_stands_on_is_no_floor_gate() {
+        let stand = |block: &str| {
+            let anchors: BTreeMap<(String, String), ResolvedAnchor> = [(
+                ("area/keep".to_string(), "anchor/hatch".to_string()),
+                ResolvedAnchor::Gate {
+                    from: [0, 64, 6],
+                    to: [1, 64, 6],
+                    block: block.to_string(),
+                },
+            )]
+            .into();
+            let blocks: BTreeMap<[i32; 3], String> = region_cells([0, 64, 6], [1, 64, 6])
+                .map(|c| (c, block.to_string()))
+                .collect();
+            measure_gate_seals(&anchors, &crate::compiler::blockstate::interned(blocks))
+                .remove(0)
+                .stand
+        };
+        let planks = stand("minecraft:oak_planks").expect("a floor");
+        assert!((planks.feet_y - 65.0).abs() < f64::EPSILON);
+        for wet in ["minecraft:water", "minecraft:water[level=0]"] {
+            assert_eq!(stand(wet), None, "{wet}");
+        }
     }
 
     /// Air by any of its three spellings is not a seal, and a blockstate is the

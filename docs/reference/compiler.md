@@ -6856,7 +6856,8 @@ per-gate row (`area`, `anchor`, region, `cells`, `blocked_at_world_load`,
 region, so its blocks at any instant are the clock's phase, which
 `tools/ci/check-written-world.py` counts as such — and `stand`), and `unbound`
 when the model treats none of them as shut. `stand` is set for a gate that is a
-**floor** — one course thick, every cell blocked at world load, nothing over any
+**floor** — one course thick, every cell holding a block a body stands on at
+world load (water is none), nothing over any
 cell — and is `{feet_y, points}`: the feet height of a body standing on it (the
 course plus the tallest measured collision top among its blocks) and every cell
 centre, midpoint and shared corner over it, measured from the bytes; `null` for
