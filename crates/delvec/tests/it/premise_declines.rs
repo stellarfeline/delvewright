@@ -141,7 +141,7 @@ fn an_out_of_line_test_module_is_not_production() {
 /// spec-0113 A9: **every reader that floods a private relation instead of the
 /// reach graph, enumerated** — every production call of the cell relation
 /// `moves_of` and of the walk relation's floods (`walk_region`,
-/// `walk_region_rooted`). A route proof walks on cue and reads the walk
+/// `walk_region_rooted`, `swim_region`). A route proof walks on cue and reads the walk
 /// relation (§4.5); a mob's moves are not a player's (§4.6); every other
 /// "where can a body be" question reads the graph. A new call reds this test
 /// until it is listed here, with its reason at the call site.
@@ -163,7 +163,12 @@ fn the_graph_declines_are_enumerated() {
     let files = common::source_scan::production_sources(&src);
     let mut found: Vec<(String, &str, usize)> = Vec::new();
     for (rel, prod) in &files {
-        for pat in ["moves_of(", ".walk_region(", ".walk_region_rooted("] {
+        for pat in [
+            "moves_of(",
+            ".walk_region(",
+            ".walk_region_rooted(",
+            ".swim_region(",
+        ] {
             let n = prod.matches(pat).count();
             if n > 0 {
                 found.push((rel.clone(), pat, n));
@@ -207,17 +212,6 @@ fn the_graph_declines_are_enumerated() {
             1,
             Question::StepLegality,
         ),
-        // The bot's own route. A play's stances (spec-0147 §5.2, §5.3): the
-        // cell an act is clicked from, the cell of a `go`'s box and the cell
-        // a `mount` boards from — each where the leg the route proof judges
-        // ends and the body performing the play is walked on cue, read from
-        // the walk of that leg's world from where the step before left it.
-        (
-            "compiler/nav/play.rs",
-            ".walk_region(",
-            3,
-            Question::BotRoute,
-        ),
         // The bot's own route. The recovery stake's way home
         // (`reachable_under_every_quest_state` and `seat_reach`, whose one
         // reader is `compiler/stake.rs`): the route the party walks back on
@@ -226,6 +220,25 @@ fn the_graph_declines_are_enumerated() {
             "compiler/nav/route/region.rs",
             ".walk_region(",
             2,
+            Question::BotRoute,
+        ),
+        // The bot's own route. Where a walked leg can go from its start
+        // (`LegStart::region`), swimming where a write has since moved the
+        // ground under the body: the one read of a leg's walk that a play's
+        // stances (spec-0147 §5.2, §5.3: the cell an act is clicked from, the
+        // cell of a `go`'s box, the cell a `mount` boards from) and the act
+        // stances of `nav/shot.rs` below take, each where the leg the route
+        // proof judges ends and the body is walked on cue.
+        (
+            "compiler/nav/route/start.rs",
+            ".swim_region(",
+            1,
+            Question::BotRoute,
+        ),
+        (
+            "compiler/nav/route/start.rs",
+            ".walk_region(",
+            1,
             Question::BotRoute,
         ),
         // The bot's own route. A shot's stance (spec-0134 §2): the cell the
@@ -237,15 +250,14 @@ fn the_graph_declines_are_enumerated() {
         // walks to the step, in that leg's gate state, or from the same walk
         // from the start where that leg gives none. And a block a `when` step
         // sets (spec-0148 §7.2): the stance the bot is walked to and acts
-        // from. Four reads: the one walk from the start (`start_walk`); the
-        // walk from every cell the path stands the party in and the walk of
-        // the leg into the step, the two domains one act at a block (a shot
-        // trigger's, a block a `when` step sets) is chosen in
-        // (`ActDomain`); and the walk of the leg into a `when` step's box.
+        // from. Two reads here: the one walk from the start (`start_walk`),
+        // and the walk from every cell the path stands the party in, a domain
+        // an act at a block is chosen in (`ActDomain`); the walk of the leg
+        // into the step is `LegStart::region`'s.
         (
             "compiler/nav/shot.rs",
             ".walk_region(",
-            4,
+            2,
             Question::BotRoute,
         ),
         (

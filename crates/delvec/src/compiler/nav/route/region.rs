@@ -2301,4 +2301,27 @@ mod tests {
             .expect_err("water the party may never pour is no water to swim");
         assert_eq!(err.code, DW_FLUID_FILL_ON_CRITICAL_PATH);
     }
+
+    /// Every entry of the fill shapes is in the state's fingerprint, its cell
+    /// and its shape alike, so no proof is kept across a changed one.
+    #[test]
+    fn a_changed_fill_shape_moves_the_fingerprint() {
+        let of = |cell: [i32; 3], shape: Option<FillShape>| {
+            let mut st = RegionState::default();
+            st.fill_shapes.extend(shape.map(|s| (cell, s)));
+            crate::compiler::check::fingerprint::of(&st)
+        };
+        let c = [1, 64, 1];
+        let prints = [
+            of(c, None),
+            of(c, Some(FillShape::Top(8))),
+            of(c, Some(FillShape::Top(9))),
+            of(c, Some(FillShape::Barrier)),
+            of(c, Some(FillShape::Tips)),
+            of([1, 64, 2], Some(FillShape::Tips)),
+        ];
+        let distinct: BTreeSet<_> = prints.iter().collect();
+        assert_eq!(distinct.len(), prints.len());
+        assert_eq!(of(c, Some(FillShape::Tips)), prints[4]);
+    }
 }
