@@ -371,3 +371,49 @@ fn a_first_kill_bundle_on_a_wave_that_scales_pays_once_per_body_met() {
         );
     }
 }
+
+/// **A wave is seated in the world it spawns into** (`DW0312`): stone the beat
+/// before lays over a seat the world as built offers moves the wave off it, and
+/// the same stone laid at the spawn's own beat, or after it, moves nothing.
+#[test]
+fn a_wave_is_seated_in_the_world_its_spawn_finds() {
+    let stone = |beat: Option<&str>| {
+        let out = build_with(|c| {
+            let Some(beat) = beat else { return };
+            let fill = serde_json::from_value(serde_json::json!({
+                "type": "fill-region",
+                "region": { "anchor": "anchor/wave", "extent": [0, 0, 0] },
+                "block": "minecraft:stone"
+            }))
+            .expect("the fill parses");
+            c.quests.content.quests[1]
+                .on_objective_complete
+                .entry(serde_json::from_value(serde_json::json!(beat)).expect("an objective id"))
+                .or_default()
+                .push(fill);
+        });
+        let s = text(
+            &out,
+            "datapack/data/souls-bonfire/function/spawn_ambush.mcfunction",
+        );
+        s.lines()
+            .filter_map(|l| l.split_once("summon minecraft:sheep "))
+            .map(|(_, at)| {
+                at.split_whitespace()
+                    .take(3)
+                    .map(|n| n.parse::<f64>().expect("a coordinate").floor() as i32)
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let built = stone(None);
+    assert_eq!(built.len(), 2, "two sheep: {built:?}");
+    let moved = stone(Some("obj/key"));
+    assert_eq!(moved.len(), 2, "two sheep still: {moved:?}");
+    assert_ne!(built, moved, "the seat under the stone is given up");
+    assert!(
+        moved.iter().all(|c| *c != built[0]),
+        "{built:?} -> {moved:?}"
+    );
+    assert_eq!(built, stone(Some("obj/door")), "the spawn's own beat");
+}
