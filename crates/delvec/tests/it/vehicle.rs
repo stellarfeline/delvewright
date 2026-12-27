@@ -1727,8 +1727,11 @@ fn a_ride_arrives_after_what_precedes_its_objective() {
 /// as the final build does: a leg declared ridden on a boat seated on the
 /// floor, walled off by a course two high, is refused as the boat out of its
 /// medium (`DW1097`) at the batch's door, never as the walk it is not
-/// (`DW0311`). The batch only stamps one cell of the shell; red on a batch
-/// door that asks the route proof alone.
+/// (`DW0311`). The batch waits for the keeper's beat, so its door judges the
+/// world it leaves, and only stamps one cell of the shell: the finished world
+/// is refused by the same proofs, its own words are the ones said, and no
+/// batch is named for them. Red on a batch door that asks the route proof
+/// alone.
 #[test]
 fn a_batch_names_an_unseated_ride_by_its_vehicle_not_as_a_walk() {
     let boat = r#"{ "id": "vehicle/v", "entity": "minecraft:oak_boat",
@@ -1750,6 +1753,7 @@ fn a_batch_names_an_unseated_ride_by_its_vehicle_not_as_a_walk() {
         "stage": "world-edits",
         "content": { "batches": [{
             "id": "batch/stamp",
+            "applied": "by-effect",
             "area": "area/keep",
             "edits": [
                 {
@@ -1775,14 +1779,20 @@ fn a_batch_names_an_unseated_ride_by_its_vehicle_not_as_a_walk() {
         serde_json::to_string_pretty(&doc).unwrap(),
     )
     .unwrap();
+    common::patch_file(&dir.join("quests.json"), |q| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .expect("the keeper's beat")
+            .push(serde_json::json!({"type": "apply-edits", "batch": "batch/stamp"}));
+    });
     let (code, msg) = match try_build(&dir, &lib) {
         Ok(_) => panic!("expected the build to be refused"),
         Err(BuildFailure::Diagnostic { code, message }) => (code.to_string(), message),
         Err(e) => panic!("expected a diagnostic, got {e:?}"),
     };
     assert!(
-        msg.contains("after world-edits batch `batch/stamp`"),
-        "the batch's door is the one that refuses: {code}: {msg}"
+        msg.contains("No single world-edits batch was found to have made this"),
+        "the batch made none of it: {code}: {msg}"
     );
     assert_eq!(code, "DW1097", "{msg}");
 }

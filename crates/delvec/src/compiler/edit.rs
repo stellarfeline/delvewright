@@ -385,9 +385,16 @@ pub fn has_edits(campaign: &delvewright_dsl::Campaign) -> bool {
         .is_some_and(|e| !e.content.batches.is_empty())
 }
 
+/// Whether a refused build walks the replay again ([`name_the_maker`]): the
+/// refusal is a waiting batch's, to be held against the finished world, or the
+/// script has a batch applied at build that may have made it.
+pub(crate) fn may_name_a_maker(campaign: &delvewright_dsl::Campaign, message: &str) -> bool {
+    message.starts_with(AFTER_BATCH) || has_built_batch(campaign)
+}
+
 /// Whether the campaign's edit script has a batch applied at build
 /// (spec-0134 §6): one whose world is the built world's making.
-pub fn has_built_batch(campaign: &delvewright_dsl::Campaign) -> bool {
+fn has_built_batch(campaign: &delvewright_dsl::Campaign) -> bool {
     campaign.world_edits.as_ref().is_some_and(|e| {
         e.content
             .batches

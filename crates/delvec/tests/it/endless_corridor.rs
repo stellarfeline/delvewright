@@ -719,8 +719,8 @@ fn a_refusal_after_a_world_edits_batch_prints_the_loop_binding() {
     let run = build(&dir);
     let line = run.refused("DW0946");
     assert!(
-        line.contains("after world-edits batch `batch/a-lamp-in-the-landing-bay`"),
-        "the refusal is the batch replay's: {line}"
+        line.contains("World-edits batch `batch/a-lamp-in-the-landing-bay` made this"),
+        "the refusal names the batch that made it: {line}"
     );
     let at = |needle: &str| run.stderr.find(needle);
     let binding = at("loop binding:").unwrap_or_else(|| {

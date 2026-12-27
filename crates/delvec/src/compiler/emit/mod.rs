@@ -530,7 +530,7 @@ fn emit_all(
         BuildFailure::Diagnostic { code, message }
             if mode == Mode::Proven
                 && names_a_batch(*code)
-                && crate::compiler::edit::has_built_batch(plan.campaign) =>
+                && crate::compiler::edit::may_name_a_maker(plan.campaign, message) =>
         {
             crate::compiler::notes::mark("edit replay walked for the batch: start");
             let refused = crate::compiler::failure::Failure::new(*code, message.clone());
