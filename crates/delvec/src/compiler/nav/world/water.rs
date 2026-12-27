@@ -337,6 +337,21 @@ mod tests {
         );
         let dry = said(&after(&pool, vec![clear(0, 6, 1)]));
         assert!(!dry.contains("hold water"), "{dry}");
+        // Beside a region nothing opens, the opened one is not the one blamed.
+        let shut = crate::compiler::assembled::GateSeal {
+            anchor: "anchor/step".to_string(),
+            region: ([9, 64, 1], [9, 64, 1]),
+            ..seal.clone()
+        };
+        let both = crate::compiler::nav::route::region::gate_blame(
+            &[&seal, &shut],
+            &events,
+            &linear,
+            9,
+            &after(&pool, vec![clear(0, 6, 1)]),
+        );
+        assert!(both.contains("stands open on it"), "{both}");
+        assert!(!both.contains("compiler defect"), "{both}");
     }
 
     /// Water flows seven cells and no further along a level floor: past them

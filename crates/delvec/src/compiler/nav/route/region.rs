@@ -975,8 +975,10 @@ pub(in crate::compiler::nav) fn gate_blame(
                 // The opener emptied the region before this leg, so what is in
                 // the way is what came back into it: the water a source left
                 // round the box lets in ([`World::settled_water`]). A region
-                // holding none is unreachable here, and stated anyway, because
-                // a silent third branch is how a blame list starts lying.
+                // holding none is not in the way: the route crosses another
+                // that is. One alone holding none is unreachable here, and
+                // stated anyway, because a silent branch is how a blame list
+                // starts lying.
                 let (lo, hi) = g.region;
                 let wet = (lo[0]..=hi[0])
                     .flat_map(|x| (lo[1]..=hi[1]).map(move |y| (x, y)))
@@ -989,6 +991,10 @@ pub(in crate::compiler::nav) fn gate_blame(
                          that: a source still standing beside or above the region flows back in \
                          — clear that source in the same beat, or lay a block between"
                     )
+                } else if gates.len() > 1 {
+                    "it is opened before this leg and stands open on it; another region named \
+                     here shuts the way"
+                        .to_string()
                 } else {
                     "an opener DOES precede this leg (compiler defect, escalate it)".to_string()
                 }
