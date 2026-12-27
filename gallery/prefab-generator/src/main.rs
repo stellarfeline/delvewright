@@ -5875,9 +5875,17 @@ fn write_long_hall(out: &Path) {
         let set_in_wall = cells
             .get(&[x, y, z])
             .is_some_and(|(name, _)| name == "minecraft:target");
+        // A basin a line empties names the floor its water stands on: the cell
+        // over it is the same water, and never a block.
+        let is_water = |p: [i32; 3]| {
+            cells
+                .get(&p)
+                .is_some_and(|(name, _)| name == "minecraft:water")
+        };
+        let sunk = is_water([x, y, z]) && is_water([x, y + 1, z]);
         assert!(
             (holds || !solid.contains(&[x, y, z]))
-                && (set_in_wall || !solid.contains(&[x, y + 1, z])),
+                && (set_in_wall || sunk || !solid.contains(&[x, y + 1, z])),
             "{LONG_HALL_ID}: `{}` at {:?} is not a clear cell",
             a.name,
             a.pos
