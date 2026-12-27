@@ -5,7 +5,9 @@
 
 use super::facts::*;
 use super::*;
-use crate::compiler::check::{Check, Checks, Derived, Reads, Sink, Verdict, refuse_shortfalls};
+use crate::compiler::check::{
+    Check, Checks, Derived, Reads, Sink, Verdict, refuse_shortfalls, refuse_shortfalls_listing,
+};
 
 /// What the world block derives for emission: the routes and placements every
 /// emitter reads. Nothing a check yields is among them.
@@ -126,10 +128,7 @@ pub(super) fn prove_world<'f, 'c>(
     // world (the footing the room really offers), which no reading of the
     // plan alone can produce. Everything below is a consumer of this answer.
     let (waves, rings) = {
-        let (v, short) = derived(plan_wave_spawns(plan, world), || {
-            (BTreeMap::new(), BTreeMap::new())
-        })
-        .split();
+        let (v, short) = plan_wave_spawns(plan, world).split();
         bench.refuse_short(&W_WAVES_SHORT, Reads::of(plan), &short)?;
         v
     };
@@ -347,7 +346,7 @@ world_check!(
 world_check!(
     W_WAVES_SHORT,
     "world/wave-seats",
-    refuse_shortfalls,
+    refuse_shortfalls_listing,
     ["DW0312", "DW0387"]
 );
 world_check!(W_FIREWORK, "world/firework", w_firework, ["DW0899"]);

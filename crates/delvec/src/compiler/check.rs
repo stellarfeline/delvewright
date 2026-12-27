@@ -226,6 +226,11 @@ impl Shortfalls {
         self.0.is_empty()
     }
 
+    /// Each, for a derivation that gathers those of its parts.
+    pub fn into_failures(self) -> Vec<Failure> {
+        self.0
+    }
+
     /// The words of the first `n`, for the line a look build prints about
     /// itself. Counting and naming is not judging.
     pub fn first_words(&self, n: usize) -> Vec<String> {
@@ -2290,7 +2295,7 @@ impl<'s> Checks<'s> {
     }
 
     /// Run the check that refuses a derivation's shortfalls; in a look build,
-    /// count them instead.
+    /// name each in a warning of its own and count them instead.
     ///
     /// # Errors
     /// The first shortfall.
@@ -2304,6 +2309,12 @@ impl<'s> Checks<'s> {
             hold_to_listed(check, f.code.id());
         }
         if self.mode == Mode::Look {
+            for f in &short.0 {
+                crate::compiler::notes::err(format!(
+                    "{} [warning] look: left out of this build: {}",
+                    f.code, f.message
+                ));
+            }
             self.short_unrefused += short.len();
             let room = 3usize.saturating_sub(self.short_named.len());
             self.short_named.extend(short.first_words(room));
