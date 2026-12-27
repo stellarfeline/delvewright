@@ -481,6 +481,41 @@ mod tests {
         assert!(all.iter().all(|x| poured.contains(x)), "{poured:?}");
     }
 
+    /// A waterlogged block that may break leaves its water only while it may
+    /// stand: past a clear of it, or a dry block a forced write lays in its
+    /// place, there is none to break, and a later wet one brings it back.
+    #[test]
+    fn a_wet_block_replaced_can_no_longer_break_into_water() {
+        const LOGGED: &str = "minecraft:sea_pickle[pickles=4,waterlogged=true]";
+        const DRY: &str = "minecraft:sea_pickle[pickles=4,waterlogged=false]";
+        let lay = |b: &str, step: usize| {
+            RegionEvent::forced(([0, 64, 1], [0, 64, 1]), RegionWrite::Fill, step).laying(b)
+        };
+        let left = |mut events: Vec<RegionEvent>| {
+            events.push(clear(1, 6, 1));
+            let mut events = RegionEvents::from(events);
+            events.frames.push(crate::compiler::plan::Frame {
+                region: ([0, 64, 1], [0, 64, 1]),
+                blocks: vec![LOGGED.to_string()],
+                label: "may break".to_string(),
+                origin: crate::compiler::plan::FrameOrigin::Derived(
+                    crate::compiler::mayhold::Behaviour::Breaks,
+                ),
+                causes: None,
+            });
+            let world = trench([LOGGED, W, W, W, W, W, W]);
+            let w = world.with_region_state(&world.region_state_at(&events, 9, &linear));
+            (1..7).filter(|x| w.standable([*x, 64, 1])).count()
+        };
+        assert_eq!(left(vec![]), 0, "it stands, and may break");
+        assert_eq!(left(vec![lay(DRY, 2)]), 6, "a dry one stands in its place");
+        assert_eq!(left(vec![lay(DRY, 2), lay(LOGGED, 3)]), 0, "wet again");
+        let maybe =
+            RegionEvent::unforced(([0, 64, 1], [0, 64, 1]), RegionWrite::Fill, 2, "a lever")
+                .laying(DRY);
+        assert_eq!(left(vec![maybe]), 0, "a write nothing forces takes nothing");
+    }
+
     /// The sea outside every placed piece is water like any other: a clear
     /// that takes it too leaves no source behind, one that stops short of it
     /// is flowed into, and a wall laid over it holds none.

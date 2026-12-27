@@ -5722,7 +5722,9 @@ walks its floor, and the flow frame over it, if one was derived, lifts there. A
 flowing cell whose only source was cleared is dry too. A later fill of water
 makes the cell water again; where a fluid (a waterlogged
 block's too) and a clear, or a dry block a forced write lays, meet in one cell the
-later decides, whichever boxes they name. A block laid over water is a wall and
+later decides, whichever boxes they name. The water a waterlogged block may leave
+when it breaks is read by the same rule: past a clear of the block, or a dry one a
+forced write lays in its place, there is none to break. A block laid over water is a wall and
 no water; one a write may never lay leaves neither a wall to stand on nor water
 to swim. The question is asked twice, and
 only the answer both readings give is relied on: at its wettest (every frame
