@@ -535,7 +535,8 @@ fn one_function_answers_a_bodys_size() {
     );
 }
 
-/// The campaign the generated bodies are laid into: an actor and a wave stack.
+/// The campaign the generated bodies are laid into: a summoned actor and a wave
+/// stack.
 fn armed_campaign() -> Campaign {
     let dir = common::compiler_fixtures_dir().join("souls-bonfire");
     let loaded = load_campaign_dir(&dir).unwrap();
@@ -546,6 +547,9 @@ fn armed_campaign() -> Campaign {
         serde_json::from_value(json!({"id": "actor/struck", "entity": "minecraft:zombie",
             "anchor": anchor}))
         .unwrap(),
+    );
+    q.triggers[0].effects.push(
+        serde_json::from_value(json!({"type": "spawn-actor", "actor": "actor/struck"})).unwrap(),
     );
     c
 }
