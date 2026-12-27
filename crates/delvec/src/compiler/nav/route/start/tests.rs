@@ -126,16 +126,23 @@ fn a_start_the_tide_has_come_back_over_swims_ashore() {
 }
 
 /// Water the party may never pour, and lava, are no water to start in: both
-/// stay the refusal they were.
+/// are refused as a start nothing changed is, and the first says that the
+/// doubt is why.
 #[test]
 fn a_start_under_lava_or_unforced_water_is_judged_as_before() {
     let world = tank(65);
     let pour = RegionEvent::unforced(sea(65), RegionWrite::Flood, 2, "the payload of trap `t`")
         .laying("minecraft:water");
-    for e in [pour, write(2, sea(65), "minecraft:lava")] {
-        let said = refused(&world, [7, 66, 1], vec![e]);
-        assert!(!said.contains("since it came there"), "{said}");
-    }
+    let said = refused(&world, [7, 66, 1], vec![pour]);
+    assert!(said.contains("visited anchor [1, 61, 1]"), "{said}");
+    assert!(said.contains("may have reached that cell"), "{said}");
+    assert!(!said.contains("Fix the prefab"), "{said}");
+    let said = refused(
+        &world,
+        [7, 66, 1],
+        vec![write(2, sea(65), "minecraft:lava")],
+    );
+    assert!(!said.contains("since it came there"), "{said}");
 }
 
 /// A start no write has touched is the snapped cell, whatever is written

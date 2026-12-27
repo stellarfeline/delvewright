@@ -38,6 +38,9 @@ pub(in crate::compiler::nav) struct LegStart {
     /// The cell the body stood in and what a write did to it since, when one
     /// did.
     changed: Option<([i32; 3], Change)>,
+    /// The cell the body stood in, where a write that may or may not have been
+    /// made reaches it and the start is judged as one nothing changed.
+    doubt: Option<[i32; 3]>,
 }
 
 impl LegStart {
@@ -69,6 +72,7 @@ impl LegStart {
                 .into_iter()
                 .collect(),
             changed: None,
+            doubt: None,
         };
         if from.src_step >= to_step {
             return as_it_stands();
@@ -81,11 +85,16 @@ impl LegStart {
             return as_it_stands();
         }
         let Some((change, ways)) = leg.displaced(stood, &now) else {
-            return as_it_stands();
+            return LegStart {
+                doubt: (leg.doubtful(stood, &now) && !now.flood_lava.contains(&stood))
+                    .then_some(stood),
+                ..as_it_stands()
+            };
         };
         LegStart {
             ways,
             changed: Some((stood, change)),
+            doubt: None,
         }
     }
 
@@ -97,6 +106,12 @@ impl LegStart {
     /// The cell the body stood in, where a write has changed it since.
     pub(in crate::compiler::nav) fn stood(&self) -> Option<[i32; 3]> {
         self.changed.map(|(c, _)| c)
+    }
+
+    /// Whether the body stood in a cell a write that may or may not have been
+    /// made reaches, so that nothing says where it stands now.
+    pub(in crate::compiler::nav) fn in_doubt(&self) -> bool {
+        self.doubt.is_some()
     }
 
     /// **The route to `goal` in `w`** from the first place that has one: the
@@ -153,10 +168,22 @@ impl LegStart {
     }
 
     /// What a refusal of this leg says of its start; empty where no write has
-    /// changed it.
+    /// changed it, and where one that may have still leaves the body a floor.
     pub(in crate::compiler::nav) fn words(&self) -> String {
         let Some((c, change)) = self.changed else {
-            return String::new();
+            return match self.doubt {
+                Some(c) if self.ways.is_empty() => format!(
+                    " The party stands at {c:?} when it sets off on this leg, and a write since \
+                     it came there may have reached that cell or may not have, so no proof starts \
+                     the body from it: a line that may keep what a cell held (`keep`, `replace \
+                     <filter>`), one behind a guard, one the party may skip, or a frame. Write \
+                     it as a line that is certain — a bare `fill` or `setblock` of the cells it \
+                     is to change, run by a completion on the path — and the leg starts where \
+                     that leaves the body. `validation/world-writes.json` says of every line \
+                     whether it is certain, and why not."
+                ),
+                _ => String::new(),
+            };
         };
         let (what, then) = match change {
             Change::Flooded => (
@@ -246,14 +273,7 @@ impl World {
         if self.swims_in(c) {
             return Some((Change::Flooded, vec![self.risen(c)]));
         }
-        let column = [[c[0], c[1] - 1, c[2]], c, [c[0], c[1] + 1, c[2]]];
-        let doubtful = |x: &[i32; 3]| {
-            now.unforced.contains(x)
-                || now.held.contains(x)
-                || now.framed.contains(x)
-                || (now.flooded.contains(x) && !self.is_water(*x))
-        };
-        if column.iter().any(doubtful) {
+        if self.doubtful(c, now) {
             return None;
         }
         if self.without_exclusions().without_keep_out().walk_stands(c) {
@@ -283,6 +303,19 @@ impl World {
             .chain(self.walk_stands(top).then(|| vec![top]))
             .collect();
         Some((Change::BuiltOver, ways))
+    }
+
+    /// Whether a write that may not have been made, or a fluid no body swims,
+    /// reaches the floor, the cell or the head of a body in `c`.
+    fn doubtful(&self, c: [i32; 3], now: &RegionState) -> bool {
+        [[c[0], c[1] - 1, c[2]], c, [c[0], c[1] + 1, c[2]]]
+            .iter()
+            .any(|x| {
+                now.unforced.contains(x)
+                    || now.held.contains(x)
+                    || now.framed.contains(x)
+                    || (now.flooded.contains(x) && !self.is_water(*x))
+            })
     }
 
     /// The water a body in `c` rises through: `c` up to the surface over it, or

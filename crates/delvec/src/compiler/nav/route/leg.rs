@@ -2042,6 +2042,15 @@ fn judge_leg_from(
                 if let Some(e) = gate_snap_err(from, false) {
                     return Err(e);
                 }
+                if starts.in_doubt() {
+                    return Err(Failure {
+                        code: DW_CRITICAL_UNROUTABLE,
+                        message: format!(
+                            "critical path: no floor within {SNAP_RADIUS} blocks of visited \
+                             anchor {from:?} is certain on the leg to {to:?}."
+                        ),
+                    });
+                }
                 return Err(Failure {
                     code: DW_CRITICAL_UNROUTABLE,
                     message: format!(
