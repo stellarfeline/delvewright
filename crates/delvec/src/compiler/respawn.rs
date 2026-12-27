@@ -59,7 +59,8 @@ type BundleId = usize;
 enum Act {
     SetFlag(String),
     Stage(String),
-    RemoveActor(String),
+    /// `despawn-actor` or `despawn-wave`: every body of the force leaves.
+    Remove(String),
     Unleash(String),
     MoveActor(String),
     SpawnNpc(String),
@@ -99,9 +100,9 @@ struct Sited {
     /// Every flag that must be set for this line to run — the root's own gate plus
     /// every enclosing effect's `requires_flags` plus its own.
     requires: Vec<String>,
-    /// Whether anything on the way down carries a `forbids_flags`. A negatively
-    /// gated effect is conditional, and §3 credits no conditional effect.
-    negated: bool,
+    /// Whether the line, or any line it is nested in, stands behind a term of
+    /// its `when` ([`stands_behind_a_term`]): §3 credits no conditional effect.
+    conditional: bool,
     /// Whether this line sits inside a bundle nothing forces the party to fire —
     /// a `set-checkpoint`'s `on_respawn`, a `bonfire`'s `on_rest`, a
     /// `begin-stealth`'s `on_caught`. Its root is a forced quest bundle, and the
@@ -121,7 +122,7 @@ impl Sited {
     /// Whether this line runs in **every** state a death can occur in — the only
     /// kind of effect a reset credit or a prefix removal may be read off.
     fn unconditional(&self) -> bool {
-        self.requires.is_empty() && !self.negated
+        self.requires.is_empty() && !self.conditional
     }
 
     /// Whether the party is FORCED to fire this line: a quest bundle the path is
@@ -196,6 +197,9 @@ pub struct Evidence {
     /// The routed critical path: per destination step, every cell the party walks
     /// to reach it (including the endpoints).
     route: Vec<(usize, Vec<[i32; 3]>)>,
+    /// The waves every rest at a fire seats again once the party has met them
+    /// (`respawns_on_rest`), whatever removed them before it.
+    returning: BTreeSet<String>,
 }
 
 impl Evidence {
@@ -221,6 +225,11 @@ impl Evidence {
             onsets,
             checkpoint_bundle,
             route,
+            returning: plan
+                .reseat_waves()
+                .iter()
+                .map(|w| w.id.as_str().to_string())
+                .collect(),
         }
     }
 
@@ -255,9 +264,7 @@ pub(crate) fn reset_state(cp: &CheckpointPlan, force: &str) -> ResetState {
     walk_bundle(&cp.on_respawn, &mut |eff, gated| {
         let act = act_of(eff);
         let touches = match &act {
-            Act::Stage(id) | Act::RemoveActor(id) | Act::Unleash(id) | Act::MoveActor(id) => {
-                id == force
-            }
+            Act::Stage(id) | Act::Remove(id) | Act::Unleash(id) | Act::MoveActor(id) => id == force,
             _ => false,
         };
         if !touches {
@@ -266,7 +273,7 @@ pub(crate) fn reset_state(cp: &CheckpointPlan, force: &str) -> ResetState {
         if gated {
             conditional_touch.get_or_insert_with(|| {
                 format!(
-                    "`{}`'s `{}` bundle touches `{force}` only behind a flag gate, and the \
+                    "`{}`'s `{}` bundle touches `{force}` only behind a gate, and the \
                      post-reset world must hold in every state a death can occur in — no \
                      credit",
                     cp.anchor,
@@ -276,21 +283,23 @@ pub(crate) fn reset_state(cp: &CheckpointPlan, force: &str) -> ResetState {
             return;
         }
         match act {
-            Act::RemoveActor(_) => {
+            Act::Remove(_) => {
                 state = ResetState::Removed(format!(
                     "`{}`'s own `{}` bundle unconditionally removes `{force}` \
-                     (`despawn-actor`), so the force has no cells in the world the reset \
+                     (`{}`), so the force has no cells in the world the reset \
                      leaves",
                     cp.anchor,
-                    if cp.rest { "on_rest" } else { "on_respawn" }
+                    if cp.rest { "on_rest" } else { "on_respawn" },
+                    eff.verb.tag()
                 ));
             }
             Act::Stage(_) => {
                 state = ResetState::ReStaged(format!(
-                    "`{}`'s own `{}` bundle re-stages `{force}` (`spawn-actor`) at its own \
+                    "`{}`'s own `{}` bundle re-stages `{force}` (`{}`) at its own \
                      anchor, so the force is measured there, in its re-staged state",
                     cp.anchor,
-                    if cp.rest { "on_rest" } else { "on_respawn" }
+                    if cp.rest { "on_rest" } else { "on_respawn" },
+                    eff.verb.tag()
                 ));
             }
             Act::Unleash(_) => { /* an unleash summons nothing; it changes no cell */ }
@@ -392,11 +401,16 @@ impl Evidence {
 
     /// Whether the **forced** prefix up to and including the seating bundle
     /// unconditionally removes a force — the surviving-route half of §4a's
-    /// closure.
+    /// closure. Never of a wave a rest seats again: a fire rested at after the
+    /// removal brings it back. The seat's own bundle runs after that re-seat
+    /// (`emit::checkpoint`), so a removal there ([`reset_state`]) holds of it.
     fn prefix_removes(&self, cp: &CheckpointPlan, force: &str) -> bool {
+        if self.returning.contains(force) {
+            return false;
+        }
         let seat = self.checkpoint_bundle.get(&cp.index).copied();
         self.sited.iter().any(|s| {
-            matches!(&s.act, Act::RemoveActor(id) if id == force)
+            matches!(&s.act, Act::Remove(id) if id == force)
                 && s.forced()
                 && (s.step < cp.fire_step || Some(s.bundle) == seat)
         })
@@ -527,7 +541,7 @@ fn site_effects(plan: &Plan) -> Vec<Sited> {
         let mut push = |eff: &QuestEffect,
                         pointer: &str,
                         requires: Vec<String>,
-                        negated: bool,
+                        conditional: bool,
                         in_hook: bool| {
             // When the line fires and whether the path is forced to fire it:
             // the one reading, `plan::firing_of`. A quest bundle the path never
@@ -551,7 +565,7 @@ fn site_effects(plan: &Plan) -> Vec<Sited> {
                 line,
                 step,
                 requires,
-                negated,
+                conditional,
                 optional: in_hook,
                 path_forced,
                 root: root.clone(),
@@ -574,7 +588,7 @@ fn site_effects(plan: &Plan) -> Vec<Sited> {
 
 /// Descend a bundle in emitted line order, accumulating every enclosing gate.
 /// What [`deep`] hands each visited line: the effect, the gates it inherits,
-/// whether anything on the way down forbids a flag, and whether it sits inside a
+/// whether any line on the way down stands behind a term, and whether it sits inside a
 /// bundle only a death or a catch reaches.
 type LineVisitor<'a> = dyn FnMut(&QuestEffect, &str, Vec<String>, bool, bool) + 'a;
 
@@ -585,7 +599,7 @@ fn deep(
     list: &[QuestEffect],
     base: &str,
     inherited: &[String],
-    negated: bool,
+    conditional: bool,
     optional: bool,
     push: &mut LineVisitor<'_>,
     conditions: &delvewright_dsl::Conditions,
@@ -600,8 +614,8 @@ fn deep(
                 .iter()
                 .map(|f| f.as_str().to_string()),
         );
-        let negated = negated || !eff.gate().to_abstain(conditions).forbids_flags().is_empty();
-        push(eff, &pointer, requires.clone(), negated, optional);
+        let conditional = conditional || stands_behind_a_term(eff);
+        push(eff, &pointer, requires.clone(), conditional, optional);
         for (pseg, _, inner) in eff.nested_effect_lists_labeled() {
             // `on_respawn` / `on_rest` / `on_caught` are reached by dying or by
             // being caught. Their root is a forced quest bundle and the lines
@@ -613,7 +627,7 @@ fn deep(
                 inner,
                 &format!("{pointer}/{pseg}"),
                 &requires,
-                negated,
+                conditional,
                 optional,
                 push,
                 conditions,
@@ -622,19 +636,23 @@ fn deep(
     }
 }
 
+/// Whether the line stands behind a flag, a state or a condition at all: a fact
+/// of the line as written, where a condition term of any standing is a term
+/// (spec-0145 §7).
+fn stands_behind_a_term(eff: &QuestEffect) -> bool {
+    let w = eff.gate().written();
+    !w.requires_flags.is_empty()
+        || !w.forbids_flags.is_empty()
+        || !w.requires_state.is_empty()
+        || !w.requires_conditions.is_empty()
+}
+
 /// Walk one bundle in emitted line order, telling the visitor whether the line is
 /// behind any gate at all.
 fn walk_bundle(list: &[QuestEffect], f: &mut dyn FnMut(&QuestEffect, bool)) {
     fn go(list: &[QuestEffect], gated: bool, f: &mut dyn FnMut(&QuestEffect, bool)) {
         for eff in list {
-            // Whether the line stands behind a flag or a condition at all is
-            // a fact of the line as written: a condition term of any standing
-            // is a term (spec-0145 §7).
-            let w = eff.gate().written();
-            let gated = gated
-                || !w.requires_flags.is_empty()
-                || !w.forbids_flags.is_empty()
-                || !w.requires_conditions.is_empty();
+            let gated = gated || stands_behind_a_term(eff);
             f(eff, gated);
             for (_, _, inner) in eff.nested_effect_lists_labeled() {
                 go(inner, gated, f);
@@ -650,7 +668,8 @@ fn act_of(eff: &QuestEffect) -> Act {
         Verb::SetFlag { flag, .. } => Act::SetFlag(flag.as_str().to_string()),
         Verb::SpawnWave { wave, .. } => Act::Stage(wave.as_str().to_string()),
         Verb::SpawnActor { actor, .. } => Act::Stage(actor.as_str().to_string()),
-        Verb::DespawnActor { actor, .. } => Act::RemoveActor(actor.as_str().to_string()),
+        Verb::DespawnActor { actor, .. } => Act::Remove(actor.as_str().to_string()),
+        Verb::DespawnWave { wave } => Act::Remove(wave.as_str().to_string()),
         Verb::UnleashActor { actor, .. } => Act::Unleash(actor.as_str().to_string()),
         Verb::MoveActor { actor, .. } => Act::MoveActor(actor.as_str().to_string()),
         Verb::SpawnNpc { npc, .. } => Act::SpawnNpc(npc.as_str().to_string()),
@@ -992,7 +1011,7 @@ mod tests {
         let ResetState::Ambiguous(why) = reset_state(&cp, "actor/warden") else {
             panic!("a flag-gated removal is not a removal");
         };
-        assert!(why.contains("flag gate"), "{why}");
+        assert!(why.contains("behind a gate"), "{why}");
         // …and a bundle that never mentions the force at all is untouched, which
         // is a third answer rather than a quiet third spelling of "removed".
         assert_eq!(
@@ -1001,13 +1020,59 @@ mod tests {
         );
     }
 
+    /// `line`, behind the guard `when`.
+    fn when(when: serde_json::Value, line: QuestEffect) -> QuestEffect {
+        QuestEffect {
+            when: Some(serde_json::from_value(when).expect("the guard parses")),
+            ..line
+        }
+    }
+
+    /// **A wave is removed as an actor is**: `despawn-wave` takes every body of
+    /// it off the board, a later `spawn-wave` puts it back, and a gated one is
+    /// no removal, whatever follows it.
+    #[test]
+    fn a_wave_removed_by_the_reset_is_gone_and_a_gated_one_is_not() {
+        let gone = |w: &str| -> QuestEffect {
+            Verb::DespawnWave {
+                wave: delvewright_dsl::WaveId(w.into()),
+            }
+            .into()
+        };
+        let back: QuestEffect =
+            serde_json::from_value(serde_json::json!({"type": "spawn-wave", "wave": "wave/doors"}))
+                .expect("a spawn-wave parses");
+        let state = |list: Vec<QuestEffect>| reset_state(&checkpoint(list), "wave/doors");
+        let ResetState::Removed(why) = state(vec![gone("wave/doors")]) else {
+            panic!("an unconditional despawn-wave is a removal");
+        };
+        assert!(why.contains("`despawn-wave`"), "{why}");
+        let ResetState::ReStaged(why) = state(vec![gone("wave/doors"), back]) else {
+            panic!("a wave spawned after its removal stands there");
+        };
+        assert!(why.contains("`spawn-wave`"), "{why}");
+        assert_eq!(state(vec![gone("wave/other")]), ResetState::Untouched);
+        for guard in [
+            serde_json::json!({"requires_flags": ["flag/x"]}),
+            serde_json::json!({"forbids_flags": ["flag/x"]}),
+            serde_json::json!({"requires_state": [
+                {"state": "state/x", "op": "at-least", "value": 1}]}),
+            serde_json::json!({"requires_conditions": ["condition/x"]}),
+        ] {
+            let line = when(guard.clone(), gone("wave/doors"));
+            for list in [vec![line.clone()], vec![line, gone("wave/doors")]] {
+                assert!(matches!(state(list), ResetState::Ambiguous(_)), "{guard}");
+            }
+        }
+    }
+
     fn sited(bundle: usize, line: usize, step: usize, requires: &[&str], act: Act) -> Sited {
         Sited {
             bundle,
             line,
             step,
             requires: requires.iter().map(|s| (*s).to_string()).collect(),
-            negated: false,
+            conditional: false,
             optional: false,
             path_forced: true,
             root: Root::Quest,
@@ -1105,6 +1170,7 @@ mod tests {
             onsets,
             checkpoint_bundle: [(0usize, 7usize)].into_iter().collect(),
             route,
+            returning: BTreeSet::new(),
         }
     }
 
@@ -1218,11 +1284,17 @@ mod tests {
                     ..sited(1, 0, 0, &[], Act::Stage("actor/warden".into()))
                 },
                 sited(7, 2, 3, &[], Act::DespawnNpc("npc/host".into())),
-                sited(7, 3, 3, &[], Act::RemoveActor("actor/warden".into())),
+                sited(7, 3, 3, &[], Act::Remove("actor/warden".into())),
             ],
             Vec::new(),
         );
         assert!(closed.bearer_bound(&cp, "actor/warden").is_some());
+        // A wave every rest seats again is not gone for being removed once.
+        let returns = Evidence {
+            returning: ["actor/warden".to_string()].into_iter().collect(),
+            ..closed
+        };
+        assert!(returns.bearer_bound(&cp, "actor/warden").is_none());
     }
 
     /// **A line only a death reaches is not part of the forced prefix.** A
@@ -1247,7 +1319,7 @@ mod tests {
                 sited(7, 2, 3, &[], Act::DespawnNpc("npc/host".into())),
                 Sited {
                     optional: true,
-                    ..sited(7, 3, 3, &[], Act::RemoveActor("actor/warden".into()))
+                    ..sited(7, 3, 3, &[], Act::Remove("actor/warden".into()))
                 },
             ],
             Vec::new(),
