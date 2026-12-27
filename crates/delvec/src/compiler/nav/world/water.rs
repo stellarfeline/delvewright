@@ -447,6 +447,40 @@ mod tests {
         assert!(wet(&w).is_empty(), "{:?}", wet(&w));
     }
 
+    /// A dry block laid over a fluid, or in place of a waterlogged one, by a
+    /// later write of another box is no source; laid before it, the fluid
+    /// stands.
+    #[test]
+    fn a_dry_block_laid_over_water_holds_none() {
+        const LOGGED: &str = "minecraft:sea_pickle[pickles=4,waterlogged=true]";
+        const DRY: &str = "minecraft:sea_pickle[pickles=4,waterlogged=false]";
+        const GRAVEL: &str = "minecraft:gravel";
+        // Two boxes over the pool's first cell: that cell alone, and it with
+        // the wall beside it.
+        let lay = |b: &str, x0: i32, step: usize| {
+            RegionEvent::forced(([x0, 64, 1], [0, 64, 1]), RegionWrite::Fill, step).laying(b)
+        };
+        let left = |first: RegionEvent, then: RegionEvent| {
+            wet(&after(&trench([W; 7]), vec![first, then, clear(1, 6, 3)]))
+        };
+        let (none, all) = ([0_i32; 0], [1, 2, 3, 4, 5, 6]);
+        assert_eq!(left(lay(LOGGED, -1, 1), lay(DRY, 0, 2)), none);
+        assert_eq!(left(lay(LOGGED, -1, 1), lay(GRAVEL, 0, 2)), none);
+        assert_eq!(left(pour(-1, 0, 1), lay(GRAVEL, 0, 2)), none);
+        assert_eq!(left(lay(DRY, 0, 1), lay(LOGGED, -1, 2)), all);
+        // The block is a wall, and a body stands on it; one a beat the party may
+        // never play lays is a wall, and no body rests in it or over it.
+        let w = after(&trench([W; 7]), vec![lay(GRAVEL, 0, 2)]);
+        assert!(w.solid.contains(&[0, 64, 1]) && !w.holds_water([0, 64, 1]));
+        let maybe =
+            RegionEvent::unforced(([0, 64, 1], [0, 64, 1]), RegionWrite::Fill, 2, "a lever")
+                .laying(GRAVEL);
+        let w = after(&trench([W; 7]), vec![maybe]);
+        assert_eq!(w.rest_kind([0, 64, 1]), None);
+        let poured = left(lay(GRAVEL, 0, 1), pour(-1, 0, 2));
+        assert!(all.iter().all(|x| poured.contains(x)), "{poured:?}");
+    }
+
     /// The sea outside every placed piece is water like any other: a clear
     /// that takes it too leaves no source behind, one that stops short of it
     /// is flowed into, and a wall laid over it holds none.

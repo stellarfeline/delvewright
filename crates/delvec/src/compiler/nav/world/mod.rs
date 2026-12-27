@@ -1574,6 +1574,12 @@ impl World {
             base: self.base,
             built: self.built.clone(),
         };
+        // A block laid over a fluid replaces it.
+        for c in extra {
+            w.flooded.remove(c);
+            w.lava.remove(c);
+            w.unswum.remove(c);
+        }
         w.drop_unheld_climbs(extra);
         for c in extra {
             // A sealed cell holds the sealing block, not the trapdoor or the
@@ -1882,6 +1888,7 @@ impl World {
             .with_cleared(&st.cleared)
             .with_sealed_by(&st.solid, &st.fill_footprints, &st.fill_hides)
             .with_unforced(&walled)
+            .with_no_water_under(&walled, &st.flow_framed)
             .with_flooded(
                 &st.flooded,
                 &st.flood_regions,
@@ -1896,6 +1903,23 @@ impl World {
             Some(s) => w.with_settled_water(s, st),
             None => w,
         }
+    }
+
+    /// This world with no water in the cells of `walls` a write may have laid a
+    /// block in: the party may arrive to find the wall, so no body swims there.
+    /// Water a fluid's own flow may move (`flowing`) is still water.
+    fn with_no_water_under(
+        mut self,
+        walls: &BTreeSet<[i32; 3]>,
+        flowing: &BTreeSet<[i32; 3]>,
+    ) -> World {
+        for c in walls {
+            if !flowing.contains(c) && !self.lava.contains(c) {
+                self.flooded.remove(c);
+            }
+        }
+        self.fingerprint = std::sync::OnceLock::new();
+        self
     }
 
     /// This world with a thin floor laid in each cell of `floors`, at its top

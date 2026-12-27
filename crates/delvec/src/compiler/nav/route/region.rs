@@ -551,6 +551,10 @@ impl World {
         // past every step where the party, not the path, says when.
         let mut emptied: Vec<(Bbox, usize)> = Vec::new();
         let mut poured: Vec<(Bbox, usize)> = Vec::new();
+        // The same for a dry block a forced fill lays over the fluid, and for
+        // the last step a waterlogged one is laid at.
+        let mut covered: Vec<(Bbox, usize)> = Vec::new();
+        let mut logged_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
         for (region, (step, write, forced, blame, block, pressed, quiet)) in latest {
             if quiet && matches!(write, RegionWrite::Clear | RegionWrite::Pass) {
                 st.quiet
@@ -595,6 +599,7 @@ impl World {
                 // world-load seal, whose block the bytes hold — the bytes'.
                 match block.as_deref() {
                     Some(b) => {
+                        let mut dry = true;
                         // Each cell's own block (`region_fill`).
                         for (c, s) in crate::compiler::region_fill::cells(region, b) {
                             let fp = delvewright_dsl::blockshape::server_footprint(&s);
@@ -605,8 +610,15 @@ impl World {
                                 st.fill_hides.insert(c);
                             }
                             if crate::compiler::assembled::is_waterlogged(&s) {
+                                dry = false;
+                                let at = if forced && !pressed { step } else { usize::MAX };
+                                let e = logged_at.entry(c).or_insert(at);
+                                *e = (*e).max(at);
                                 st.logged.insert(c);
                             }
+                        }
+                        if dry && forced && !pressed {
+                            covered.push((region, step));
                         }
                     }
                     None => {
@@ -645,7 +657,7 @@ impl World {
             };
             into.extend(crate::compiler::assembled::region_cells(region.0, region.1));
         }
-        take_back(&mut st, &emptied, &poured);
+        take_back(&mut st, &emptied, &poured, &covered, &logged_at);
         // spec-0086 §5.1: every loop slab whose gate may be open here holds,
         // read through the same liveness a staged volume's gate is.
         for (v, live) in
@@ -868,20 +880,26 @@ impl World {
     }
 }
 
-/// Take out of `st`'s floods every cell a clear empties after the last fluid
-/// laid there ([`RegionState::undone`]). Boxes meet cell by cell: a drained
-/// pool need not be drained by the box that filled it.
-fn take_back(st: &mut RegionState, emptied: &[(Bbox, usize)], poured: &[(Bbox, usize)]) {
-    let both: BTreeSet<[i32; 3]> = st.cleared.intersection(&st.flooded).copied().collect();
-    if both.is_empty() {
+/// Take out of `st`'s fluids every cell a clear empties
+/// ([`RegionState::undone`]) or a dry block is laid in after the last fluid
+/// laid there. Boxes meet cell by cell: a drained pool need not be drained by
+/// the box that filled it, nor a wet block replaced by the box that laid it.
+fn take_back(
+    st: &mut RegionState,
+    emptied: &[(Bbox, usize)],
+    poured: &[(Bbox, usize)],
+    covered: &[(Bbox, usize)],
+    logged_at: &BTreeMap<[i32; 3], usize>,
+) {
+    if st.flooded.is_empty() && st.logged.is_empty() {
         return;
     }
-    // The last step a box of `boxes` holds each cell of `both` at.
-    let last = |boxes: &[(Bbox, usize)]| {
+    // The last step a box of `boxes` holds each cell of `of` at.
+    let last = |boxes: &[(Bbox, usize)], of: &dyn Fn(&[i32; 3]) -> bool| {
         let mut out: BTreeMap<[i32; 3], usize> = BTreeMap::new();
         for ((a, b), step) in boxes {
             for c in crate::compiler::assembled::region_cells(*a, *b) {
-                if both.contains(&c) {
+                if of(&c) {
                     let e = out.entry(c).or_insert(*step);
                     *e = (*e).max(*step);
                 }
@@ -889,15 +907,31 @@ fn take_back(st: &mut RegionState, emptied: &[(Bbox, usize)], poured: &[(Bbox, u
         }
         out
     };
-    let (emptied, poured) = (last(emptied), last(poured));
-    let undone: BTreeSet<[i32; 3]> = both
-        .iter()
-        .filter(|c| emptied.get(*c) > poured.get(*c))
+    let wet = |c: &[i32; 3]| st.flooded.contains(c) || st.logged.contains(c);
+    let (emptied, covered) = (last(emptied, &wet), last(covered, &wet));
+    let poured = last(poured, &|c| {
+        emptied.contains_key(c) || covered.contains_key(c)
+    });
+    let over = |by: &BTreeMap<[i32; 3], usize>, c: &[i32; 3]| {
+        by.get(c).is_some_and(|s| {
+            poured.get(c).is_none_or(|p| s > p) && logged_at.get(c).is_none_or(|l| s > l)
+        })
+    };
+    let undone: BTreeSet<[i32; 3]> = emptied
+        .keys()
+        .filter(|c| over(&emptied, c))
         .copied()
         .collect();
-    st.flooded.retain(|c| !undone.contains(c));
-    st.flood_unswum.retain(|c| !undone.contains(c));
-    st.flood_lava.retain(|c| !undone.contains(c));
+    let gone: BTreeSet<[i32; 3]> = covered
+        .keys()
+        .filter(|c| over(&covered, c))
+        .chain(&undone)
+        .copied()
+        .collect();
+    st.flooded.retain(|c| !gone.contains(c));
+    st.flood_unswum.retain(|c| !gone.contains(c));
+    st.flood_lava.retain(|c| !gone.contains(c));
+    st.logged.retain(|c| !gone.contains(c));
     st.undone = undone;
 }
 

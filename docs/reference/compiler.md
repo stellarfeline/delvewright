@@ -5720,8 +5720,11 @@ a cell of it a clear took is a source no longer (`water::Standing::drained`),
 nor is one a forced write laid a block over. A cell nothing flows into is dry: a body
 walks its floor, and the flow frame over it, if one was derived, lifts there. A
 flowing cell whose only source was cleared is dry too. A later fill of water
-makes the cell water again; where a flood and a clear meet in one cell the later
-of the two decides, whichever boxes they name. The question is asked twice, and
+makes the cell water again; where a fluid (a waterlogged
+block's too) and a clear, or a dry block a forced write lays, meet in one cell the
+later decides, whichever boxes they name. A block laid over water is a wall and
+no water; one a write may never lay leaves neither a wall to stand on nor water
+to swim. The question is asked twice, and
 only the answer both readings give is relied on: at its wettest (every frame
 that may lay a fluid read as laid, every wall a frame or an unforced write may
 take away read as gone) a cell must be dry to be floor, and as the forced writes
