@@ -789,9 +789,9 @@ pub(super) fn drive_presses(
                 .filter(|o| {
                     reader_at(&o.reader).is_none_or(|r| {
                         r >= si
-                            && !due
-                                .range(si + 1..=r.max(si))
-                                .any(|(_, v)| v.iter().any(|s| s.trigger() == Some(t.id.as_str())))
+                            && !due.range(si..=r).any(|(k, v)| {
+                                *k > si && v.iter().any(|s| s.trigger() == Some(t.id.as_str()))
+                            })
                     })
                 })
                 .collect();

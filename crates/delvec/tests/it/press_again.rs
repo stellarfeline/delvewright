@@ -17,6 +17,16 @@ use serde_json::{Value, json};
 /// The exported steps of the campaign: `night` is what the knock at the door
 /// plays, `last` the flag the way out waits on.
 fn steps(name: &str, night: Value, last: &str) -> Result<Vec<Value>, BuildFailure> {
+    built(name, night, last, |_| {})
+}
+
+/// [`steps`] with `edit` applied to the quests' content.
+fn built(
+    name: &str,
+    night: Value,
+    last: &str,
+    edit: impl FnOnce(&mut Value),
+) -> Result<Vec<Value>, BuildFailure> {
     let dir = prefabs_with_doorway_anchors(&format!("dw-press-again-{name}"));
     let meta = dir.join("hello-room.json");
     let mut m: Value = serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap();
@@ -25,7 +35,7 @@ fn steps(name: &str, night: Value, last: &str) -> Result<Vec<Value>, BuildFailur
     std::fs::write(&meta, serde_json::to_vec_pretty(&m).unwrap()).unwrap();
     let mut knock = vec![json!({"type": "set-flag", "flag": "flag/night"})];
     knock.extend(night.as_array().unwrap().iter().cloned());
-    let q = json!({
+    let mut q = json!({
         "dsl_version": DSL_VERSION, "campaign_id": "hello-world", "stage": "quests",
         "content": {
             "quests": [{
@@ -54,6 +64,7 @@ fn steps(name: &str, night: Value, last: &str) -> Result<Vec<Value>, BuildFailur
             }]
         }
     });
+    edit(&mut q["content"]);
     let out = try_build(&parse_hw(&q.to_string()), &dir);
     let _ = std::fs::remove_dir_all(&dir);
     out.map(|t| {
@@ -106,6 +117,28 @@ fn a_press_that_gives_more_later_is_made_again_in_front_of_the_step_that_waits()
 fn a_flag_the_first_press_gave_brings_no_second_press() {
     let s = steps("once", json!([]), "flag/tried").expect("builds");
     assert_eq!(at(&s, "trigger/cord").len(), 1, "{s:#?}");
+}
+
+/// A flag that waits on a count of the pulls is paid by as many pulls in front
+/// of the step that reads it, and the pull at night is still its own.
+#[test]
+fn a_flag_behind_a_count_of_presses_is_paid_where_it_is_read() {
+    let s = built("counted", json!([]), "flag/pulled", |c| {
+        c["state"] = json!([{"id": "state/pulls", "scope": "party", "initial": 0,
+                             "note": "pulls made"}]);
+        let e = c["triggers"][0]["effects"].as_array_mut().unwrap();
+        e[0]["when"] = json!({"requires_state":
+            [{"state": "state/pulls", "op": "at-least", "value": 2}]});
+        e.insert(
+            0,
+            json!({"type": "add-state", "state": "state/pulls", "amount": 1}),
+        );
+    })
+    .expect("builds");
+    let cord = at(&s, "trigger/cord");
+    let knock = at(&s, "obj/knock")[0];
+    assert_eq!(cord.iter().filter(|i| **i < knock).count(), 2, "{cord:?}");
+    assert_eq!(cord.iter().filter(|i| **i > knock).count(), 1, "{cord:?}");
 }
 
 /// Night fences the party in beside the door, in reach of the cord and off
