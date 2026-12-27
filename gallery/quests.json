@@ -5432,7 +5432,7 @@
               "text": "the party steps down onto the floor of the basin that stood full",
               "verb": "arrives"
             },
-            "hint": "The basin at the west end of the ledge has run dry, and its floor shows.",
+            "hint": "The basin beside the grate has run dry, and its floor shows.",
             "id": "obj/stand-in-the-basin",
             "radius": 1,
             "title": "Step into the empty basin",
