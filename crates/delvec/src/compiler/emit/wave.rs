@@ -36,12 +36,13 @@ pub(super) struct WaveGeometry<'a> {
 /// ([`crate::compiler::nav::mob_footprint`]: its kind, at the `scale` it declares,
 /// on the mount it is summoned on), the stacks larger than a walker choosing
 /// first ([`seat_stacks`]). A wave that needs more standable footing than its room
-/// offers fails the build with [`DW_WAVE_NO_ROOM`] (`DW0312`). A wave whose spawn anchor resolves
+/// offers is a shortfall ([`DW_WAVE_NO_ROOM`], `DW0312`) and has no entry here; every
+/// other wave keeps its seats. A wave whose spawn anchor resolves
 /// in no assembled area is skipped (DW0310 handles the dangling reference).
 pub(super) fn plan_wave_spawns(
     plan: &Plan,
     world: &crate::compiler::nav::World,
-) -> Result<(WavePlacements, WaveRings), BuildFailure> {
+) -> crate::compiler::check::Derived<(WavePlacements, WaveRings)> {
     // Wave mobs cannot right-click a fence gate open: seat them on the
     // no-gate-use view, where a closed gate cell is a 1.5-tall barrier — never a
     // seat, and never a doorway the seating flood spills through.
@@ -55,6 +56,7 @@ pub(super) fn plan_wave_spawns(
     let c = plan.campaign;
     let mut out: WavePlacements = BTreeMap::new();
     let mut rings: WaveRings = BTreeMap::new();
+    let mut short = Vec::new();
     for w in &c.quests.content.waves {
         let (Some(anchor), Some(area)) = (
             wave_spawn_pos(plan, w.id.as_str()),
@@ -62,60 +64,127 @@ pub(super) fn plan_wave_spawns(
         ) else {
             continue;
         };
-        let need = plan::wave_total(w).max(0) as usize;
-        // spec-0016 §6: an aggro-edge wave is spirit-summoned at the edge of
-        // perception instead of seated around its anchor, so its cells come from
-        // per-mob rings across the whole ARENA rather than the anchor's room.
-        if w.summon == Some(delvewright_dsl::WaveSummon::AggroEdge) {
-            let (cells, centre) = plan_aggro_edge_spawns(plan, world, w, area, anchor)?;
-            out.insert(w.id.as_str().to_string(), cells);
-            rings.insert(w.id.as_str().to_string(), centre);
+        let (seats, failed) =
+            super::routes::derived(seat_wave(plan, world, w, area, anchor).map(Some), || None)
+                .split();
+        short.extend(failed.into_failures());
+        let Some((cells, centre)) = seats else {
             continue;
+        };
+        out.insert(w.id.as_str().to_string(), cells);
+        if let Some(centre) = centre {
+            rings.insert(w.id.as_str().to_string(), centre);
         }
-        // The room the wave's mobs must stay inside, so the placement flood-fill
-        // never crosses a socket seam.
-        let bounds = plan.piece_bounds(area, anchor);
-        let cells = world.confined_standable_cells(anchor, bounds);
-        if cells.len() < need {
-            return Err(BuildFailure::Diagnostic {
-                code: DW_WAVE_NO_ROOM,
-                message: format!(
-                    "spawn-wave `{wave}` needs {need} standable spawn cell(s) near \
-                     anchor `{anchor_name}` in area `{area}`, but its room provides \
-                     only {found}. Each wave mob must stand on validated footing \
-                     inside the anchor's own piece (bounds {bounds:?}); the compiler \
-                     will not pile mobs into blocks or spill them across a socket \
-                     seam. Fix the content: shrink this wave's mob count (currently \
-                     {need}) or spawn it in a larger room. Do NOT widen the piece's \
-                     socket seams or move the anchor into an adjoining room — that \
-                     reopens the cross-seam spill this guard prevents.",
-                    wave = w.id.as_str(),
-                    anchor_name = w.anchor.as_str(),
-                    found = cells.len(),
-                ),
-            });
-        }
-        let seated = seat_stacks(world, w, &cells).map_err(|(mob, found)| {
-            let need = mob.count.max();
-            BuildFailure::Diagnostic {
-                code: DW_WAVE_NO_ROOM,
-                message: format!(
-                    "`spawn-wave` `{wave}` needs {need} spawn cell(s) near anchor \
-                     `{anchor_name}` in area `{area}` that hold {body}, and its room provides \
-                     {found}: every column under the body must be level floor with the body's \
-                     whole height clear over it, inside the anchor's own piece (bounds \
-                     {bounds:?}). A body seated in a smaller place stands inside the blocks \
-                     around it. Fix the content: spawn it in a room that holds it, lower its \
-                     `attributes.scale`, or shrink the stack",
-                    wave = w.id.as_str(),
-                    anchor_name = w.anchor.as_str(),
-                    body = body_words(mob),
-                ),
-            }
-        })?;
-        out.insert(w.id.as_str().to_string(), seated);
     }
-    Ok((out, rings))
+    crate::compiler::check::Derived::with_short((out, rings), short)
+}
+
+/// The seats of one wave, and the centre of its ring where it has one.
+type WaveSeats = (Vec<[i32; 3]>, Option<[i32; 3]>);
+
+/// One wave's seats, and the centre of its perception ring where it is
+/// summoned on one.
+fn seat_wave(
+    plan: &Plan,
+    world: &crate::compiler::nav::World,
+    w: &delvewright_dsl::Wave,
+    area: &str,
+    anchor: [i32; 3],
+) -> Result<WaveSeats, BuildFailure> {
+    // spec-0016 §6: an aggro-edge wave is spirit-summoned at the edge of
+    // perception instead of seated around its anchor, so its cells come from
+    // per-mob rings across the whole ARENA rather than the anchor's room.
+    if w.summon == Some(delvewright_dsl::WaveSummon::AggroEdge) {
+        let (cells, centre) = plan_aggro_edge_spawns(plan, world, w, area, anchor)?;
+        return Ok((cells, Some(centre)));
+    }
+    let built = seat_in_room(plan, world, w, area, anchor);
+    // The world it spawns into: the story may have let the sea out of the
+    // room, or laid a wall in it, by then. A wave the path never spawns
+    // keeps the world as built.
+    let due = plan::spawn_step(plan, w.id.as_str())
+        .and_then(|k| crate::compiler::nav::world_while_next(plan, world, k));
+    let seated = match (built, due) {
+        (built, None) => built?,
+        (Ok(seats), Some(due)) if seats_hold(&due, w, &seats) => seats,
+        (_, Some(due)) => seat_in_room(plan, &due, w, area, anchor)?,
+    };
+    Ok((seated, None))
+}
+
+/// The wave seated in `world` near its anchor, one cell per body in summon
+/// order, or `DW0312` where the anchor's room has no footing for it.
+fn seat_in_room(
+    plan: &Plan,
+    world: &crate::compiler::nav::World,
+    w: &delvewright_dsl::Wave,
+    area: &str,
+    anchor: [i32; 3],
+) -> Result<Vec<[i32; 3]>, BuildFailure> {
+    let need = plan::wave_total(w).max(0) as usize;
+    // The room the wave's mobs must stay inside, so the placement flood-fill
+    // never crosses a socket seam.
+    let bounds = plan.piece_bounds(area, anchor);
+    let cells = world.confined_standable_cells(anchor, bounds);
+    if cells.len() < need {
+        return Err(BuildFailure::Diagnostic {
+            code: DW_WAVE_NO_ROOM,
+            message: format!(
+                "spawn-wave `{wave}` needs {need} standable spawn cell(s) near \
+                 anchor `{anchor_name}` in area `{area}`, but its room provides \
+                 only {found}. Each wave mob must stand on validated footing \
+                 inside the anchor's own piece (bounds {bounds:?}); the compiler \
+                 will not pile mobs into blocks or spill them across a socket \
+                 seam. Fix the content: shrink this wave's mob count (currently \
+                 {need}) or spawn it in a larger room. Do NOT widen the piece's \
+                 socket seams or move the anchor into an adjoining room — that \
+                 reopens the cross-seam spill this guard prevents.",
+                wave = w.id.as_str(),
+                anchor_name = w.anchor.as_str(),
+                found = cells.len(),
+            ),
+        });
+    }
+    seat_stacks(world, w, &cells).map_err(|(mob, found)| {
+        let need = mob.count.max();
+        BuildFailure::Diagnostic {
+            code: DW_WAVE_NO_ROOM,
+            message: format!(
+                "`spawn-wave` `{wave}` needs {need} spawn cell(s) near anchor \
+                 `{anchor_name}` in area `{area}` that hold {body}, and its room provides \
+                 {found}: every column under the body must be level floor with the body's \
+                 whole height clear over it, inside the anchor's own piece (bounds \
+                 {bounds:?}). A body seated in a smaller place stands inside the blocks \
+                 around it. Fix the content: spawn it in a room that holds it, lower its \
+                 `attributes.scale`, or shrink the stack",
+                wave = w.id.as_str(),
+                anchor_name = w.anchor.as_str(),
+                body = body_words(mob),
+            ),
+        }
+    })
+}
+
+/// Whether every body of the wave still stands in its seat in `world`; `seats`
+/// is in summon order.
+fn seats_hold(
+    world: &crate::compiler::nav::World,
+    w: &delvewright_dsl::Wave,
+    seats: &[[i32; 3]],
+) -> bool {
+    use crate::compiler::nav::RestKind;
+    let mut rest = seats;
+    w.mobs.iter().all(|m| {
+        let (own, after) = rest.split_at((m.count.max() as usize).min(rest.len()));
+        rest = after;
+        world
+            .seats_of(own, &crate::compiler::nav::mob_footprint(m))
+            .len()
+            == own.len()
+            && own
+                .iter()
+                .all(|&c| world.rest_kind(c) == Some(RestKind::Standing))
+    })
 }
 
 /// One cell of `cells` per body of the wave, in summon order: each stack takes

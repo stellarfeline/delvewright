@@ -236,6 +236,9 @@ pub struct SpaceWrite {
     /// may keep what a cell held (`set-kept`, `fill-filtered`, a masked or
     /// filtered `clone`, a `clone` from cells some runtime write reaches).
     pub sure: bool,
+    /// Whether it writes with no neighbour update (`strict`): water beside its
+    /// cells neither flows in nor drains until something else updates it.
+    pub quiet: bool,
 }
 
 impl SpaceWrite {
@@ -553,6 +556,9 @@ impl Account {
                         target: r.target_kind().unwrap_or(TargetKind::Named),
                         writes,
                         sure,
+                        quiet: r
+                            .row
+                            .is_some_and(|row| row.path.iter().any(|n| n == "strict")),
                     };
                     if let Some(cell) = sw.cells().into_iter().find(|c| kept.contains_key(c)) {
                         return Err(BuildFailure::Diagnostic {

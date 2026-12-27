@@ -1818,37 +1818,38 @@ fn breach(id: &str) -> serde_json::Value {
     )
 }
 
-/// The ground's judgement of the copy at `dir`: its replay walked with every
-/// batch applied at build judged whole, and the first refusal
-/// (`edit::first_refused_batch`).
-fn grounds_refusal(dir: &Path) -> Option<delvec::compiler::failure::Failure> {
-    use delvec::compiler::load::load_campaign_dir;
-    use delvec::compiler::plan::Plan;
-    use delvec::compiler::registry::PrefabRegistry;
-    let loaded = load_campaign_dir(dir).unwrap();
-    let c = delvewright_dsl::parse_campaign(&loaded.raw).expect("parses");
-    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
-    let plan = Plan::build(&c, &prefabs).expect("plan builds");
-    let mut structures = BTreeMap::new();
-    for area in &plan.areas {
-        for piece in &area.pieces {
-            for t in &piece.templates {
-                let bytes = std::fs::read(common::prefabs_dir().join(&t.structure_file)).unwrap();
-                structures.insert(t.structure_file.clone(), bytes);
-            }
-        }
-    }
-    delvec::compiler::edit::first_refused_batch(&plan, &plan, &prefabs, &structures, None)
+/// Build the copy at `dir`: its exit code and all it printed.
+fn built(dir: &Path) -> (Option<i32>, String) {
+    let out = dir.with_extension("out");
+    let _ = std::fs::remove_dir_all(&out);
+    let r = delvec(&[
+        "build",
+        dir.to_str().unwrap(),
+        "-o",
+        out.to_str().unwrap(),
+        "--prefabs",
+        &prefabs_arg(),
+    ]);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&r.stdout),
+        String::from_utf8_lossy(&r.stderr)
+    );
+    (r.status.code(), said)
 }
 
-/// **The declared loosening of spec-0152 §6**: a batch applied at build that
-/// breaches the outer wall, and a later batch applied at build that mends
-/// it. The ground judged the world after every batch and refused the first
-/// (`DW0322`, naming it); the world after it is one no body stands in, and
-/// the built world — the one the checks of the final world judge — is whole,
-/// so the build admits it.
+/// **A half-laid world is judged by nothing** (spec-0152 §6): a batch applied
+/// at build that breaches the outer wall is `DW0322` alone, and with a later
+/// batch that mends the wall the build admits both. No body stands in the
+/// world between them.
 #[test]
-fn a_breach_a_later_batch_at_build_mends_builds_where_the_ground_refused_it() {
+fn a_breach_a_later_batch_at_build_mends_builds() {
+    let alone = edits_copy("edits-breach-alone");
+    set_batches(&alone, serde_json::json!([breach("batch/breach-wall")]));
+    let (code, said) = built(&alone);
+    assert_eq!(code, Some(3), "{said}");
+    assert!(said.contains("DW0322"), "{said}");
+
     let dir = edits_copy("edits-breach-mended");
     let mend = box_batch(
         "batch/mend-wall",
@@ -1860,43 +1861,37 @@ fn a_breach_a_later_batch_at_build_mends_builds_where_the_ground_refused_it() {
         ]}}),
     );
     set_batches(&dir, serde_json::json!([breach("batch/breach-wall"), mend]));
-    let ground = grounds_refusal(&dir).expect("the ground's judgement refuses the breach");
-    assert_eq!(ground.code.to_string(), "DW0322", "{}", ground.message);
-    assert!(
-        ground
-            .message
-            .starts_with("after world-edits batch `batch/breach-wall`: "),
-        "{}",
-        ground.message
-    );
-    let out = tmp("edits-breach-mended-out");
-    let r = delvec(&[
-        "build",
-        dir.to_str().unwrap(),
-        "-o",
-        out.to_str().unwrap(),
-        "--prefabs",
-        &prefabs_arg(),
-    ]);
-    let err = String::from_utf8_lossy(&r.stderr);
-    assert_eq!(r.status.code(), Some(0), "the mended script builds:\n{err}");
-    let line = err
+    let (code, said) = built(&dir);
+    assert_eq!(code, Some(0), "the mended script builds:\n{said}");
+    let line = said
         .lines()
         .find(|l| l.starts_with("proofs: "))
-        .unwrap_or_else(|| panic!("the build prints its `proofs:` line:\n{err}"));
+        .unwrap_or_else(|| panic!("the build prints its `proofs:` line:\n{said}"));
     assert!(
         line.contains("; 2 edit batch(es) laid, the world judged after 0; "),
         "the `proofs:` line counts the batches laid and the worlds judged: {line}"
     );
 }
 
+/// The refusal a refused build prints under `code`, whole: from the line its
+/// code opens to the one its class closes (a boundary refusal lists its cells
+/// over several lines).
+fn refusal<'s>(said: &'s str, code: &str) -> &'s str {
+    let from = said
+        .find(&format!("{code} [error]"))
+        .unwrap_or_else(|| panic!("no {code} refusal was printed:\n{said}"));
+    let len = said[from..]
+        .find("[refuses: ")
+        .unwrap_or_else(|| panic!("the {code} refusal has no end:\n{said}"));
+    &said[from..from + len]
+}
+
 /// **A second batch applied at build that opens the floor to the void is
-/// refused naming that batch, in the ground's words** (spec-0152 §6): the
-/// world after it is the built world, a check of the final world refuses
-/// it, and the bench walks the replay with the ground's judgement — the
-/// refusal the build prints is the one the ground printed.
+/// refused in the finished world's own words, with that batch named beside
+/// them**: the world after it is the finished world, and the world before it
+/// is not refused for the void.
 #[test]
-fn a_second_batch_that_opens_a_void_is_refused_naming_it_in_the_grounds_words() {
+fn a_second_batch_that_opens_a_void_is_named_beside_the_finished_worlds_refusal() {
     let dir = edits_copy("edits-second-void");
     let dress = box_batch(
         "batch/dress-floor",
@@ -1916,33 +1911,66 @@ fn a_second_batch_that_opens_a_void_is_refused_naming_it_in_the_grounds_words() 
         serde_json::json!({ "verb": "carve" }),
     );
     set_batches(&dir, serde_json::json!([dress, void]));
-    let ground = grounds_refusal(&dir).expect("the ground's judgement refuses the void");
+    let (code, said) = built(&dir);
+    assert_eq!(code, Some(3), "build-tier refusal:\n{said}");
+    let line = refusal(&said, "DW0322");
     assert!(
-        ground
-            .message
-            .starts_with("after world-edits batch `batch/open-void`: "),
-        "{}",
-        ground.message
+        line.contains("World-edits batch `batch/open-void` made this"),
+        "{line}"
     );
-    let out = tmp("edits-second-void-out");
-    let r = delvec(&[
-        "build",
-        dir.to_str().unwrap(),
-        "-o",
-        out.to_str().unwrap(),
-        "--prefabs",
-        &prefabs_arg(),
-    ]);
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&r.stdout),
-        String::from_utf8_lossy(&r.stderr)
+    assert!(!said.contains("after world-edits batch"), "{said}");
+}
+
+/// **The finished world's refusal is the one printed, whatever a half-laid
+/// world would have been refused for.** The first batch takes the keep's
+/// lanterns, the second lights it again and breaches the outer wall. The
+/// world between them is dark and nobody stands in it; the finished world is
+/// refused for the breach, so the build says the breach and names the batch
+/// that made it.
+#[test]
+fn a_dark_half_laid_world_never_speaks_for_a_breached_finished_one() {
+    let dir = edits_copy("edits-dark-between");
+    common::outcome::declare_intents(&dir, &["play-in-light"]);
+    let mut dark = box_batch(
+        "batch/lights-out",
+        [1, 4, 1],
+        [9, 4, 9],
+        serde_json::json!({ "verb": "replace", "matching": ["minecraft:lantern"], "recipe": {
+            "blocks": [{ "block": "minecraft:stone", "weight": 1.0 }]
+        }}),
     );
-    assert_eq!(r.status.code(), Some(3), "build-tier refusal:\n{said}");
+    // Alone, the first batch is refused for the dark it leaves.
+    set_batches(&dir, serde_json::json!([dark]));
+    let (code, said) = built(&dir);
+    assert_ne!(code, Some(0), "{said}");
     assert!(
-        said.contains(&format!("{}", ground.code)) && said.contains(&ground.message),
-        "the build's refusal is the ground's ({}: {}):\n{said}",
-        ground.code,
-        ground.message
+        refusal(&said, "DW0210").contains("World-edits batch `batch/lights-out` made this"),
+        "{said}"
     );
+
+    dark["note"] = serde_json::json!("the lanterns come down");
+    let mut relit = breach("batch/lit-and-breached");
+    relit["edits"].as_array_mut().unwrap().extend(
+        serde_json::json!([
+            { "verb": "select", "name": "region/lamps", "shape": {
+                "kind": "box",
+                "frame": { "kind": "piece-local", "piece": 0, "prefab": "prefab/hello-room" },
+                "min": [1, 4, 1], "max": [9, 4, 9]
+            }},
+            { "verb": "replace", "region": "region/lamps", "matching": ["minecraft:stone"],
+              "recipe": { "blocks": [{ "block": "minecraft:glowstone", "weight": 1.0 }] } }
+        ])
+        .as_array()
+        .unwrap()
+        .clone(),
+    );
+    set_batches(&dir, serde_json::json!([dark, relit]));
+    let (code, said) = built(&dir);
+    assert_eq!(code, Some(3), "{said}");
+    assert!(
+        refusal(&said, "DW0322").contains("World-edits batch `batch/lit-and-breached` made this"),
+        "{said}"
+    );
+    // The binding notes name the code as well; a finding of it is what is absent.
+    assert!(!said.contains("DW0210 ["), "{said}");
 }

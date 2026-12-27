@@ -104,22 +104,27 @@ impl Aabb {
         (0..3).all(|i| self.min[i] < o.max[i] && self.max[i] > o.min[i])
     }
 
-    /// How far `other` may move by `off` along `axis` before it meets this box.
+    /// How far `other` may move by `off` along `axis` before it meets this box,
+    /// `slack` being how deep the two may already overlap and still count as
+    /// touching ([`Rules::slack`]).
     #[inline]
-    fn offset_along(&self, other: &Aabb, axis: usize, off: f64) -> f64 {
+    fn offset_along(&self, other: &Aabb, axis: usize, off: f64, slack: f64) -> f64 {
+        if off.abs() < slack {
+            return 0.0;
+        }
         let (a, b) = match axis {
             0 => (1, 2),
             1 => (0, 2),
             _ => (0, 1),
         };
-        if other.max[a] > self.min[a]
-            && other.min[a] < self.max[a]
-            && other.max[b] > self.min[b]
-            && other.min[b] < self.max[b]
+        if other.max[a] - slack > self.min[a]
+            && other.min[a] + slack < self.max[a]
+            && other.max[b] - slack > self.min[b]
+            && other.min[b] + slack < self.max[b]
         {
-            if off > 0.0 && other.max[axis] <= self.min[axis] {
+            if off > 0.0 && other.max[axis] - slack <= self.min[axis] {
                 return (self.min[axis] - other.max[axis]).min(off);
-            } else if off < 0.0 && other.min[axis] >= self.max[axis] {
+            } else if off < 0.0 && other.min[axis] + slack >= self.max[axis] {
                 return (self.max[axis] - other.min[axis]).max(off);
             }
         }
@@ -329,6 +334,20 @@ pub enum Rules {
     Bot,
     /// The pinned jar's rules where the record cites them.
     Game,
+}
+
+impl Rules {
+    /// How deep a body's box may overlap a collision box and still only touch
+    /// it: the game's `1e-7` (`VoxelShape.collideX`), which stops a body whose
+    /// position rounds a hair into the wall it stands against, and nothing in
+    /// prismarine, where such a body walks through.
+    #[inline]
+    fn slack(self) -> f64 {
+        match self {
+            Rules::Bot => 0.0,
+            Rules::Game => 1e-7,
+        }
+    }
 }
 
 /// One tick's controls: the keys held and where the body faces.
@@ -998,14 +1017,14 @@ fn horizontal_order(rules: Rules, d: [f64; 3]) -> [usize; 2] {
 }
 
 #[inline]
-fn collide_axes(boxes: &[Aabb], bb: &mut Aabb, d: &mut [f64; 3], order: [usize; 2]) {
+fn collide_axes(boxes: &[Aabb], bb: &mut Aabb, d: &mut [f64; 3], order: [usize; 2], slack: f64) {
     for b in boxes {
-        d[1] = b.offset_along(bb, 1, d[1]);
+        d[1] = b.offset_along(bb, 1, d[1], slack);
     }
     *bb = bb.offset([0.0, d[1], 0.0]);
     for axis in order {
         for b in boxes {
-            d[axis] = b.offset_along(bb, axis, d[axis]);
+            d[axis] = b.offset_along(bb, axis, d[axis], slack);
         }
         let mut m = [0.0; 3];
         m[axis] = d[axis];
@@ -1092,7 +1111,8 @@ fn move_entity<W: CollisionWorld + ?Sized>(
     let query = start.extend([dx, dy, dz]);
     surrounding(world, &query, &mut scratch.boxes);
     let mut d = [dx, dy, dz];
-    collide_axes(&scratch.boxes, &mut bb, &mut d, order);
+    let slack = rules.slack();
+    collide_axes(&scratch.boxes, &mut bb, &mut d, order, slack);
     [dx, dy, dz] = d;
 
     if body.step_height > 0.0
@@ -1109,8 +1129,8 @@ fn move_entity<W: CollisionWorld + ?Sized>(
         let bxz = b1.extend([dx, 0.0, dz]);
         let (mut dy1, mut dy2) = (up, up);
         for b in boxes.iter() {
-            dy1 = b.offset_along(&bxz, 1, dy1);
-            dy2 = b.offset_along(&b2, 1, dy2);
+            dy1 = b.offset_along(&bxz, 1, dy1, slack);
+            dy2 = b.offset_along(&b2, 1, dy2, slack);
         }
         b1 = b1.offset([0.0, dy1, 0.0]);
         b2 = b2.offset([0.0, dy2, 0.0]);
@@ -1118,8 +1138,8 @@ fn move_entity<W: CollisionWorld + ?Sized>(
         let mut d2 = [old_x, 0.0, old_z];
         for axis in order {
             for b in boxes.iter() {
-                d1[axis] = b.offset_along(&b1, axis, d1[axis]);
-                d2[axis] = b.offset_along(&b2, axis, d2[axis]);
+                d1[axis] = b.offset_along(&b1, axis, d1[axis], slack);
+                d2[axis] = b.offset_along(&b2, axis, d2[axis], slack);
             }
             let mut m1 = [0.0; 3];
             m1[axis] = d1[axis];
@@ -1137,7 +1157,7 @@ fn move_entity<W: CollisionWorld + ?Sized>(
         };
         let mut ny = ny;
         for b in boxes.iter() {
-            ny = b.offset_along(&nbb, 1, ny);
+            ny = b.offset_along(&nbb, 1, ny, slack);
         }
         nbb = nbb.offset([0.0, ny, 0.0]);
         if col_x * col_x + col_z * col_z >= nx * nx + nz * nz {

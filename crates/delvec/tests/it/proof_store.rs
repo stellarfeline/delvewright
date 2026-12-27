@@ -630,6 +630,12 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "every entry, key and value, as the list of the map's entries in key order: nothing left out",
     ),
     (
+        "crates/delvec/src/compiler/nav/route/region.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "pub(in crate::compiler::nav) fill_shapes: BTreeMap<[i32; 3], FillShape>",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
+    (
         "crates/delvec/src/compiler/play.rs",
         "with = \"crate::compiler::check::statics::pairs\"",
         "pub cells: BTreeMap<[i32; 3], String>",

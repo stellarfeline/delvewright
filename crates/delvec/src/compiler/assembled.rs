@@ -194,8 +194,18 @@ pub fn is_lava(name: &str) -> bool {
 /// - a flood **source** (it wets its neighbours), and
 /// - its host block's normal collision class (solid / tall / gate): the cell is
 ///   still occupied by the block, so nothing walks or flows *into* it.
+///
+/// A name that leaves the property out is read at the block's pinned default,
+/// what the game resolves it to: a bare `minecraft:tube_coral_fan` is placed
+/// waterlogged.
 pub fn is_waterlogged(name: &str) -> bool {
-    state_value(name, "waterlogged") == Some("true")
+    match state_value(name, "waterlogged") {
+        Some(v) => v == "true",
+        None => delvewright_dsl::blocks::BlockRegistry::v1_21_11()
+            .default_state(&format!("minecraft:{}", bare_id(name)))
+            .and_then(|d| d.get("waterlogged"))
+            .is_some_and(|v| v == "true"),
+    }
 }
 
 /// Whether a block **can** hold water — its pinned registry entry carries the
@@ -722,14 +732,20 @@ pub(crate) fn measure_gate_seals(
             [from[0].min(to[0]), from[1].min(to[1]), from[2].min(to[2])],
             [from[0].max(to[0]), from[1].max(to[1]), from[2].max(to[2])],
         );
-        // A floor gate: one course, every cell blocked, nothing over any.
+        // A floor gate: one course, every cell holding a block a body stands
+        // on, nothing over any.
         let mut floor = lo[1] == hi[1];
         let mut top_16 = 0u8;
         for cell in region_cells(*from, *to) {
             let above = [cell[0], cell[1] + 1, cell[2]];
             match blocks.get(&cell) {
                 Some(name) if !is_air(name) => {
-                    let top = delvewright_dsl::blockshape::measured_collision(name)
+                    let measured = delvewright_dsl::blockshape::measured_collision(name);
+                    // Water, a cobweb, a carpet of vines: nothing holds a body.
+                    if measured.is_some_and(|m| m.span.is_none()) {
+                        floor = false;
+                    }
+                    let top = measured
                         .and_then(|m| m.span)
                         .and_then(|(_, hi)| hi.whole())
                         .and_then(|t| u8::try_from(t).ok())
@@ -2058,6 +2074,9 @@ pub struct Occupancy {
     /// class: a rail is a thin floor decoration; this is the medium a minecart
     /// moves in.
     pub rails: BTreeMap<[i32; 3], crate::compiler::rail::Rail>,
+    /// Which of `flooded` are sources and what stops a fluid beside the
+    /// classes above: what the flow rule reads when a write clears a cell.
+    pub standing: crate::compiler::nav::water::Standing,
 }
 
 /// **What keeps one climbable where it is** (spec-0099 §3.2), as the cells its
@@ -2326,6 +2345,7 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
     let mut barriers = CellSet::builder(lo, hi);
     let mut sources = CellSet::builder(lo, hi);
     let mut lava_sources = CellSet::builder(lo, hi);
+    let mut running: BTreeSet<[i32; 3]> = BTreeSet::new();
     let mut partial: CellMap<u8> = CellMap::new();
     let mut waterloggable = CellSet::builder(lo, hi);
     let mut footprints: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16> =
@@ -2374,6 +2394,9 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
         }
         if let Some(lava) = role.source {
             sources.insert(cell);
+            if k.collision == Collision::Fluid && runs(name.as_str()) {
+                running.insert(cell);
+            }
             if lava {
                 lava_sources.insert(cell);
             }
@@ -2446,10 +2469,35 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
     // The sets stay pairwise disjoint: a waterlogged (or fluid-adjacent) barrier
     // cell is already impassable as its host class, so it must not also appear as
     // free water — `flooded` means "a walker would be in open water here".
-    let flooded: CellSet = flood(&barriers, &sources)
-        .into_iter()
+    let pooled = flood_of(&barriers, &sources);
+    let flooded: CellSet = pooled
+        .wet
+        .keys()
         .filter(|c| !barriers.contains(c))
+        .copied()
         .collect();
+    let standing = {
+        // The sources proper: a fluid block laid at a flowing level is wet in
+        // the world as placed and no source of its own.
+        let still: CellSet = sources.iter().filter(|c| !running.contains(c)).collect();
+        let formed = if running.is_empty() {
+            pooled.formed
+        } else {
+            flood_of(&barriers, &still).formed
+        };
+        crate::compiler::nav::water::Standing {
+            flowing: flooded
+                .iter()
+                .filter(|c| !still.contains(c) && !formed.contains(c))
+                .collect(),
+            logged: sources.iter().filter(|c| barriers.contains(c)).collect(),
+            stops: barriers
+                .iter()
+                .filter(|c| !solid.contains(c) && !tall.contains(c) && !use_gates.contains(c))
+                .collect(),
+            ..Default::default()
+        }
+    };
     let lava: CellSet = if lava_sources.is_empty() {
         CellSet::new()
     } else {
@@ -2476,7 +2524,14 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
         leaves,
         hurting,
         rails,
+        standing,
     }
+}
+
+/// Whether a fluid block is laid **flowing**: a `level` past the source's own
+/// (`LiquidBlock.LEVEL`, 0).
+fn runs(name: &str) -> bool {
+    state_value(name, "level").is_some_and(|l| l != "0")
 }
 
 /// What [`occupancy_over`] and [`climb_holds`] read of one block state: each
@@ -2602,105 +2657,129 @@ const HORIZ4: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 /// one flow model, two seed sets, so a change to decay or to source formation
 /// cannot leave the two disagreeing about the same room.
 pub(crate) fn flood(solid: &CellSet, sources: &CellSet) -> BTreeSet<[i32; 3]> {
+    flood_of(solid, sources).wet.into_keys().collect()
+}
+
+/// [`flood`], with which of the wet cells are sources.
+fn flood_of(solid: &CellSet, sources: &CellSet) -> Flow {
     if sources.is_empty() {
-        return BTreeSet::new();
+        return Flow::default();
     }
-    let pooled = form_sources(solid, sources);
-    spread(solid, &pooled)
-}
-
-/// Whether cell `c` has support below (a solid floor or standing water) — the
-/// condition under which vanilla water pools/forms a source instead of flowing down.
-fn supported_below(solid: &CellSet, sources: &CellSet, c: [i32; 3]) -> bool {
-    let below = [c[0], c[1] - 1, c[2]];
-    solid.contains(&below) || sources.contains(&below)
-}
-
-/// Grow `init` by vanilla infinite-water source formation: a **supported** air cell
-/// with ≥2 horizontally-adjacent source cells becomes a source, cascading to
-/// fixpoint. This fills a walled basin (the field case: the `cave-shore` pool's
-/// omitted source-row middle) that plain decay would leave dry one cell short.
-///
-/// Deterministic (ADR-0006): a queue cascade guarded by a `BTreeSet`; the fixpoint
-/// source set is independent of visit order.
-fn form_sources(solid: &CellSet, init: &CellSet) -> CellSet {
-    use std::collections::VecDeque;
-    let mut sources = init.clone();
-    // Seed the cascade with the open (air) cells neighbouring a source — the only
-    // cells that can newly qualify.
-    let mut queue: VecDeque<[i32; 3]> = VecDeque::new();
-    for s in init.iter() {
-        for &c in &open_neighbours(solid, &sources, s) {
-            queue.push_back(c);
-        }
-    }
-    while let Some(c) = queue.pop_front() {
-        if sources.contains(&c) || solid.contains(&c) {
-            continue;
-        }
-        if !supported_below(solid, &sources, c) {
-            continue;
-        }
-        let adjacent_sources = HORIZ4
-            .iter()
-            .filter(|(dx, dz)| sources.contains(&[c[0] + dx, c[1], c[2] + dz]))
-            .count();
-        if adjacent_sources >= 2 {
-            sources.insert(c);
-            // c is a new source: its air neighbours (and the cell above, for stacked
-            // pools) may now qualify — re-examine them.
-            for &n in &open_neighbours(solid, &sources, c) {
-                queue.push_back(n);
-            }
-            let up = [c[0], c[1] + 1, c[2]];
-            if !solid.contains(&up) && !sources.contains(&up) {
-                queue.push_back(up);
-            }
-        }
-    }
-    sources
-}
-
-/// The horizontally-adjacent cells of `c` that are open (not solid, not already a
-/// source) — the candidates a new source can propagate pooling into.
-fn open_neighbours(solid: &CellSet, sources: &CellSet, c: [i32; 3]) -> Vec<[i32; 3]> {
-    HORIZ4
-        .iter()
-        .map(|(dx, dz)| [c[0] + dx, c[1], c[2] + dz])
-        .filter(|n| !solid.contains(n) && !sources.contains(n))
-        .collect()
-}
-
-/// Flow `sources` outward through air: infinite downward fall (level reset to 0 on
-/// the way down) plus horizontal spread with 1-per-step decay up to
-/// [`WATER_FLOW_RANGE`], blocked by solid cells. Returns every wet cell.
-///
-/// Deterministic (ADR-0006): 0-1 BFS (down = level-0 edge, horizontal = +1 edge)
-/// seeded from `sources` in sorted order with a fixed neighbour order; the resulting
-/// wet-cell set is independent of visit order. Downward is bounded at the lowest
-/// solid/source cell — a column into the void reaches no standable ground.
-fn spread(solid: &CellSet, sources: &CellSet) -> BTreeSet<[i32; 3]> {
-    use std::collections::VecDeque;
-    let Some(min_y) = solid
+    let floor = solid
         .iter()
         .chain(sources.iter())
         .map(|c| c[1])
         .min()
-        .map(|y| y - 1)
-    else {
-        return BTreeSet::new();
-    };
+        .unwrap_or_default()
+        - 1;
+    let stops = |c: &[i32; 3]| solid.contains(c);
+    let holds = |c: &[i32; 3]| sources.contains(c);
+    flow(&stops, &stops, &holds, sources.iter(), floor)
+}
+
+/// Where a fluid stands and flows ([`flow`]).
+#[derive(Debug, Default)]
+pub(crate) struct Flow {
+    /// Every wet cell with its decay level, `0` at a source and under a fall.
+    pub(crate) wet: BTreeMap<[i32; 3], u8>,
+    /// The cells that became sources, the ones asked from left out.
+    pub(crate) formed: BTreeSet<[i32; 3]>,
+}
+
+/// **The one flow model**, over a world told by its answers: `stops` a cell
+/// whose block no fluid enters, `supports` a cell a pool stands on, `holds` a
+/// cell that holds a source. `seeds` are the sources the flow is asked from
+/// and `floor` the lowest course it falls to. [`flood`] asks it from every
+/// source of a world, and a region state's drained cells from the sources
+/// round them (`nav::world::water`).
+///
+/// Deterministic (ADR-0006): both phases end in a fixpoint independent of the
+/// order cells are visited in.
+pub(crate) fn flow(
+    stops: &dyn Fn(&[i32; 3]) -> bool,
+    supports: &dyn Fn(&[i32; 3]) -> bool,
+    holds: &dyn Fn(&[i32; 3]) -> bool,
+    seeds: impl Iterator<Item = [i32; 3]>,
+    floor: i32,
+) -> Flow {
+    let seeds: Vec<[i32; 3]> = seeds.collect();
+    let formed = form_sources(stops, supports, holds, &seeds);
+    let wet = spread(
+        stops,
+        holds,
+        seeds.into_iter().chain(formed.iter().copied()),
+        floor,
+    );
+    Flow { wet, formed }
+}
+
+/// The sources that form beside `seeds` by vanilla infinite-water source
+/// formation: a **supported** air cell (a solid block or standing water below)
+/// with ≥2 horizontally-adjacent source cells becomes a source, cascading to
+/// fixpoint. This fills a walled basin (the field case: the `cave-shore` pool's
+/// omitted source-row middle) that plain decay would leave dry one cell short.
+fn form_sources(
+    stops: &dyn Fn(&[i32; 3]) -> bool,
+    supports: &dyn Fn(&[i32; 3]) -> bool,
+    holds: &dyn Fn(&[i32; 3]) -> bool,
+    seeds: &[[i32; 3]],
+) -> BTreeSet<[i32; 3]> {
+    use std::collections::VecDeque;
+    let mut formed: BTreeSet<[i32; 3]> = BTreeSet::new();
+    // Seed the cascade with the open (air) cells neighbouring a source — the only
+    // cells that can newly qualify.
+    let mut queue: VecDeque<[i32; 3]> = VecDeque::new();
+    let beside = |c: [i32; 3]| HORIZ4.map(|(dx, dz)| [c[0] + dx, c[1], c[2] + dz]);
+    for s in seeds {
+        queue.extend(beside(*s).into_iter().filter(|n| !stops(n) && !holds(n)));
+    }
+    while let Some(c) = queue.pop_front() {
+        let source = |n: &[i32; 3]| holds(n) || formed.contains(n);
+        if source(&c) || stops(&c) {
+            continue;
+        }
+        let below = [c[0], c[1] - 1, c[2]];
+        if !supports(&below) && !source(&below) {
+            continue;
+        }
+        if beside(c).iter().filter(|n| source(n)).count() >= 2 {
+            formed.insert(c);
+            // c is a new source: its air neighbours (and the cell above, for stacked
+            // pools) may now qualify — re-examine them.
+            queue.extend(beside(c));
+            queue.push_back([c[0], c[1] + 1, c[2]]);
+        }
+    }
+    formed
+}
+
+/// Flow `sources` outward through air: infinite downward fall (level reset to 0 on
+/// the way down) plus horizontal spread with 1-per-step decay up to
+/// [`WATER_FLOW_RANGE`], blocked by the cells that stop it. Returns every wet
+/// cell with its level.
+///
+/// 0-1 BFS (down = level-0 edge, horizontal = +1 edge). Downward is bounded at
+/// `floor` — a column into the void reaches no standable ground.
+fn spread(
+    stops: &dyn Fn(&[i32; 3]) -> bool,
+    holds: &dyn Fn(&[i32; 3]) -> bool,
+    sources: impl Iterator<Item = [i32; 3]>,
+    floor: i32,
+) -> BTreeMap<[i32; 3], u8> {
+    use std::collections::VecDeque;
     let mut level: BTreeMap<[i32; 3], u8> = BTreeMap::new();
     let mut dq: VecDeque<[i32; 3]> = VecDeque::new();
-    for s in sources.iter() {
+    for s in sources {
         level.insert(s, 0);
         dq.push_back(s);
     }
     while let Some(c) = dq.pop_front() {
         let l = level[&c];
+        // A source asked from flows on its own; one that was not is not entered.
+        let enters = |n: &[i32; 3]| !stops(n) && !holds(n);
         // Downward: infinite fall, resets to full strength (level 0). A 0-cost edge.
         let d = [c[0], c[1] - 1, c[2]];
-        if d[1] >= min_y && !solid.contains(&d) && level.get(&d).is_none_or(|&e| e > 0) {
+        if d[1] >= floor && level.get(&d).is_none_or(|&e| e > 0) && enters(&d) {
             level.insert(d, 0);
             dq.push_front(d);
         }
@@ -2709,14 +2788,14 @@ fn spread(solid: &CellSet, sources: &CellSet) -> BTreeSet<[i32; 3]> {
         if l < WATER_FLOW_RANGE {
             for (dx, dz) in HORIZ4 {
                 let n = [c[0] + dx, c[1], c[2] + dz];
-                if !solid.contains(&n) && level.get(&n).is_none_or(|&e| e > l + 1) {
+                if level.get(&n).is_none_or(|&e| e > l + 1) && enters(&n) {
                     level.insert(n, l + 1);
                     dq.push_back(n);
                 }
             }
         }
     }
-    level.into_keys().collect()
+    level
 }
 
 delvewright_dsl::dw_code! {
@@ -2919,6 +2998,34 @@ mod tests {
         assert_eq!(shut[0].foreign, 0);
         assert_eq!(shut[0].anchor, "anchor/door");
         assert_eq!(shut[0].area, "area/keep");
+    }
+
+    /// A gate one course thick is a floor only where its blocks hold a body:
+    /// planks do, and a course of water a tide takes away does not.
+    #[test]
+    fn a_course_no_body_stands_on_is_no_floor_gate() {
+        let stand = |block: &str| {
+            let anchors: BTreeMap<(String, String), ResolvedAnchor> = [(
+                ("area/keep".to_string(), "anchor/hatch".to_string()),
+                ResolvedAnchor::Gate {
+                    from: [0, 64, 6],
+                    to: [1, 64, 6],
+                    block: block.to_string(),
+                },
+            )]
+            .into();
+            let blocks: BTreeMap<[i32; 3], String> = region_cells([0, 64, 6], [1, 64, 6])
+                .map(|c| (c, block.to_string()))
+                .collect();
+            measure_gate_seals(&anchors, &crate::compiler::blockstate::interned(blocks))
+                .remove(0)
+                .stand
+        };
+        let planks = stand("minecraft:oak_planks").expect("a floor");
+        assert!((planks.feet_y - 65.0).abs() < f64::EPSILON);
+        for wet in ["minecraft:water", "minecraft:water[level=0]"] {
+            assert_eq!(stand(wet), None, "{wet}");
+        }
     }
 
     /// Air by any of its three spellings is not a seal, and a blockstate is the

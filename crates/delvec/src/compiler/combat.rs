@@ -1943,6 +1943,7 @@ mod tests {
     /// An occupancy view holding nothing but the given solid cells.
     fn occ(solid: BTreeSet<[i32; 3]>) -> crate::compiler::assembled::Occupancy {
         crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),

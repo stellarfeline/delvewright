@@ -221,6 +221,46 @@ fn a_volume_with_footing_in_it_is_clean() {
     });
 }
 
+/// **A place the story makes.** No footing in the volume as built; the talk
+/// before it lays the floor, so the world the party arrives in holds some, and
+/// both reach rules judge that one. The same floor laid after the arrival, or by
+/// a beat nothing forces, is none.
+#[test]
+fn a_floor_the_story_lays_before_the_arrival_is_the_footing_judged() {
+    use delvec::compiler::plan::{RegionEvent, RegionEvents, RegionWrite};
+    let c = campaign(2);
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let mut plan = Plan::build(&c, &prefabs).expect("plan builds");
+    let (pos, obj) = only_site(&plan);
+    let due = reach_step(&plan, &obj);
+    let away = [pos[0] + 4, pos[1], pos[2]];
+    let world = floor_at([away[0], away[1] - 1, away[2]]);
+    let floor = (
+        [pos[0], pos[1] - 1, pos[2]],
+        [pos[0] + 3, pos[1] - 1, pos[2]],
+    );
+    let mut judged = |ev: RegionEvent| {
+        plan.region_events = RegionEvents::from(vec![ev.laying("minecraft:stone")]);
+        let (b, off) = check_reach_footprint(&plan, &world, Some(away));
+        off.expect("the floor laid is one walk");
+        (
+            judge_reach_completion(&plan, &world, &BTreeMap::new(), Some(away)).is_ok(),
+            b.cells > 0,
+        )
+    };
+    let fill = RegionWrite::Fill;
+    assert_eq!(
+        judged(RegionEvent::forced(floor, fill, due - 1)),
+        (true, true)
+    );
+    assert_eq!(
+        judged(RegionEvent::forced(floor, fill, due)),
+        (false, false)
+    );
+    let lever = RegionEvent::unforced(floor, fill, due - 1, "a lever");
+    assert_eq!(judged(lever), (false, false));
+}
+
 /// **Red.** The same anchor with its floor moved four blocks away: no cell of the
 /// volume the author declared is standable, so nothing a player can do completes
 /// the objective. The finding as a property — a completion volume no body can

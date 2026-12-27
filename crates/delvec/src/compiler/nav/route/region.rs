@@ -5,7 +5,7 @@
 use crate::compiler::nav::world::{
     LethalRegion, Liveness, StagedVolume, World, liveness_of, loop_gate_words,
 };
-use crate::compiler::plan::{Plan, RegionEvent, RegionEvents, RegionWrite};
+use crate::compiler::plan::{FrameOrigin, Plan, RegionEvent, RegionEvents, RegionWrite};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What every runtime-written region has become, as of one point in the quest DAG:
@@ -43,6 +43,11 @@ pub(in crate::compiler::nav) struct RegionState {
     /// The cells of `flooded` a lava fill writes: lava to every reader of the
     /// world, the reach graph's included.
     pub(in crate::compiler::nav) flood_lava: BTreeSet<[i32; 3]>,
+    /// The cells of `cleared` whose fluid an earlier write of the campaign's
+    /// own laid: a forced clear dated after every fluid fill over the cell.
+    pub(in crate::compiler::nav) undone: BTreeSet<[i32; 3]>,
+    /// Cells a fill lays a **waterlogged** block in: a wall that is a source.
+    pub(in crate::compiler::nav) logged: BTreeSet<[i32; 3]>,
     /// Cells an **unforced** fill has written by this point: a solid block laid from
     /// a beat the party may never play ([`crate::compiler::plan::RegionEvent::is_forced`]).
     ///
@@ -73,6 +78,16 @@ pub(in crate::compiler::nav) struct RegionState {
     /// frame, and so a proof of closure can read them open instead
     /// ([`RegionState::frames_open`]).
     pub(in crate::compiler::nav) framed: BTreeSet<[i32; 3]>,
+    /// Cells of `cleared` a write with no neighbour update cleared: the water
+    /// round them is as it was until something updates it
+    /// ([`World::settled_water`]).
+    pub(in crate::compiler::nav) quiet: BTreeSet<[i32; 3]>,
+    /// The cells of `framed` nothing but a fluid's flow frames (spec-0148
+    /// §6.2): the frame lifts where this state's own water leaves the cell dry
+    /// ([`World::settled_water`]).
+    pub(in crate::compiler::nav) flow_framed: BTreeSet<[i32; 3]>,
+    /// The cells of `framed` a frame of another kind may lay a fluid in.
+    pub(in crate::compiler::nav) framed_fluid: BTreeSet<[i32; 3]>,
     /// The frames behind `framed`, each in words.
     pub(in crate::compiler::nav) framed_regions: Vec<UnforcedBox>,
     /// The cells of `framed` whose frame may lay a thin floor — a block a
@@ -91,6 +106,10 @@ pub(in crate::compiler::nav) struct RegionState {
     /// that no proof leans on (spec-0148 §3.1, `RegionEvents::unleaned`): to
     /// a proof of closure, open ([`RegionState::frames_open`]).
     pub(in crate::compiler::nav) may_open: BTreeSet<[i32; 3]>,
+    /// The cells of `cleared` a proof of closure opened though no write of
+    /// this state surely clears them ([`RegionState::frames_open`]): open to a
+    /// body, and as wet as they were.
+    pub(in crate::compiler::nav) may_drain: BTreeSet<[i32; 3]>,
     /// Cells of every **staged** lethal volume that may be live at this point
     /// (spec-0088, [`World::staged_liveness`]) — impassable, widened by the
     /// walker's body, never floor, exactly as a volume live from world-load.
@@ -118,12 +137,53 @@ pub(in crate::compiler::nav) struct RegionState {
     #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) fill_footprints:
         BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
+    /// For each cell in `solid` whose fill block is no full cube to a body
+    /// standing on it, what it is ([`FillShape`]): the block of the last fill
+    /// laid there. Absent = a full cube.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
+    pub(in crate::compiler::nav) fill_shapes: BTreeMap<[i32; 3], FillShape>,
     /// The cells in `solid` whose fill block **hides** what stands behind it
     /// from the eye ([`delvewright_dsl::blockshape::hides`]): the block the
     /// command lays, or — for a world-load seal — the bytes' own
     /// ([`crate::compiler::assembled::GateSeal::hiding`]). A fill of iron bars
     /// is solid to a body and looked through by an eye.
     pub(in crate::compiler::nav) fill_hides: BTreeSet<[i32; 3]>,
+}
+
+/// What a block a write lays is to a body that would stand on it, where it is
+/// no full cube — the classes a placed block has in a [`World`].
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub(in crate::compiler::nav) enum FillShape {
+    /// A floor at this many sixteenths: a slab, a snow drift ([`World`]'s
+    /// `partial`).
+    Top(u8),
+    /// A fence, a wall or a shut fence gate: 1.5 blocks tall, never a floor.
+    Barrier,
+    /// A leaf that tips off what stands on it.
+    Tips,
+}
+
+impl FillShape {
+    /// The shape of `block`, or `None` for a full cube.
+    fn of(block: &str) -> Option<FillShape> {
+        use delvewright_dsl::blockshape::{Collision, collision_class};
+        match collision_class(block) {
+            Collision::PartialFloor(top) => Some(FillShape::Top(top)),
+            Collision::TallBarrier => Some(FillShape::Barrier),
+            Collision::OpensByHand
+                if block
+                    .split('[')
+                    .next()
+                    .is_some_and(|id| id.ends_with("_fence_gate")) =>
+            {
+                Some(FillShape::Barrier)
+            }
+            Collision::Tips => Some(FillShape::Tips),
+            _ => None,
+        }
+    }
 }
 
 /// The step each laid write fires at, beside [`RegionState::laid`]. Provenance,
@@ -158,7 +218,7 @@ type UnforcedBox = (([i32; 3], [i32; 3]), String);
 /// it leaves, whether the party is forced to cause it, and the beat to blame if they
 /// are not. Forcedness travels WITH the winner, so latest-write-wins needs no special
 /// case for a forced write landing on top of an unforced one.
-type LatestWrite = (usize, RegionWrite, bool, String, Option<String>, bool);
+type LatestWrite = (usize, RegionWrite, bool, String, Option<String>, bool, bool);
 
 impl RegionState {
     /// Nothing has been written by this point — the caller routes the base world
@@ -175,6 +235,19 @@ impl RegionState {
             && self.keep_out.is_empty()
     }
 
+    /// Whether this state holds every block and every fluid as `other` does:
+    /// the two differ, if at all, in what is armed — a staged lethal volume, a
+    /// completion volume kept out of — and never in the ground.
+    pub(in crate::compiler::nav) fn same_ground(&self, other: &RegionState) -> bool {
+        let ground = |st: &RegionState| RegionState {
+            lethal: BTreeSet::new(),
+            lethal_regions: Vec::new(),
+            keep_out: Vec::new(),
+            ..st.clone()
+        };
+        ground(self) == ground(other)
+    }
+
     /// This state with `cells` opened: taken out of every fill and laid as a
     /// clear — what pulling a shortcut's lever does to its door in this
     /// configuration ([`World::in_shortcut_rounds`]).
@@ -183,6 +256,7 @@ impl RegionState {
         st.solid.retain(|c| !cells.contains(c));
         st.unforced.retain(|c| !cells.contains(c));
         st.fill_footprints.retain(|c, _| !cells.contains(c));
+        st.fill_shapes.retain(|c, _| !cells.contains(c));
         st.fill_hides.retain(|c| !cells.contains(c));
         st.cleared.extend(cells.iter().copied());
         st
@@ -194,6 +268,8 @@ impl RegionState {
     pub(in crate::compiler::nav) fn without_frames(&self) -> RegionState {
         let mut st = self.clone();
         st.framed.clear();
+        st.flow_framed.clear();
+        st.framed_fluid.clear();
         st.framed_regions.clear();
         st
     }
@@ -233,7 +309,10 @@ impl RegionState {
             .copied()
             .collect();
         let mut st = self.with_opened(&opened);
+        st.may_drain = opened.difference(&self.cleared).copied().collect();
         st.framed.clear();
+        st.flow_framed.clear();
+        st.framed_fluid.clear();
         st.framed_regions.clear();
         st.framed_floors.clear();
         st.may_open.clear();
@@ -354,6 +433,66 @@ pub(in crate::compiler::nav) fn frame_blame_over(
         .flat_map(|c| [*c, [c[0], c[1] + 1, c[2]]])
         .collect();
     unforced_blame_over(regions, &with_heads)
+}
+
+/// Whether a write inside the frame may leave a fluid source.
+fn lays_fluid(f: &crate::compiler::plan::Frame) -> bool {
+    f.blocks
+        .iter()
+        .any(|b| crate::compiler::assembled::flood_role(b).source.is_some())
+}
+
+/// **The water that may stand on a route no frame lies over**: the first cell of
+/// the way `free` routes through — a body's feet or head — that `held` floods and
+/// `free` does not, with what may let the water in, in words: the frame nearest
+/// it that may leave a source, or, with none, the frame over the nearest block
+/// that holds water back. The flow runs from that frame's cell, so the frame
+/// itself is off the way and [`frame_blame_over`] names none.
+pub(in crate::compiler::nav) fn doubtful_water_over(
+    held: &World,
+    free: &World,
+    cells: &[[i32; 3]],
+    framed_fluid: &BTreeSet<[i32; 3]>,
+    frames: &[crate::compiler::plan::Frame],
+    standing: &[UnforcedBox],
+) -> Option<([i32; 3], String)> {
+    let wet = cells
+        .iter()
+        .flat_map(|c| [*c, [c[0], c[1] + 1, c[2]]])
+        .find(|c| held.flooded.contains(c) && !free.flooded.contains(c))?;
+    let far = |c: &[i32; 3]| -> u32 { (0..3).map(|i| c[i].abs_diff(wet[i])).sum() };
+    let source = framed_fluid
+        .iter()
+        .filter(|c| c[1] >= wet[1])
+        .min_by_key(|c| (far(c), **c))
+        .and_then(|c| {
+            let by = frames.iter().find(|f| f.contains(*c) && lays_fluid(f))?;
+            Some(format!(
+                "{c:?} ({}) may leave a source that flows there",
+                by.label
+            ))
+        });
+    let dam = || {
+        let holds_back = |c: &[i32; 3]| {
+            c[1] >= wet[1]
+                && free.solid.contains(c)
+                && [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]
+                    .iter()
+                    .any(|d| {
+                        free.flooded
+                            .contains(&[c[0] + d[0], c[1] + d[1], c[2] + d[2]])
+                    })
+        };
+        standing
+            .iter()
+            .flat_map(|((lo, hi), why)| {
+                crate::compiler::assembled::region_cells(*lo, *hi).map(move |c| (c, why))
+            })
+            .filter(|(c, _)| holds_back(c))
+            .min_by_key(|(c, _)| (far(c), *c))
+            .map(|(c, why)| format!("the block at {c:?} holds water back, and it may go ({why})"))
+    };
+    Some((wet, source.or_else(dam)?))
 }
 
 /// The unforced boxes a route's `cells` stand in or on, each named with the beat that
@@ -513,6 +652,7 @@ impl World {
                     ev.blame().to_string(),
                     ev.block().map(str::to_string),
                     ev.is_pressed(),
+                    ev.is_quiet(),
                 );
                 let e = latest.entry(ev.region).or_insert_with(|| key.clone());
                 if ev.fire_step >= e.0 {
@@ -521,7 +661,28 @@ impl World {
             }
         }
         let mut st = RegionState::default();
-        for (region, (step, write, forced, blame, block, pressed)) in latest {
+        // What a forced clear takes back of a fluid laid before it: the last
+        // step a clear empties each cell at, and the last a fluid is laid at —
+        // past every step where the party, not the path, says when.
+        let mut emptied: Vec<(Bbox, usize)> = Vec::new();
+        let mut poured: Vec<(Bbox, usize)> = Vec::new();
+        // The same for a dry block a forced fill lays over the fluid, and for
+        // the last step a waterlogged one is laid at.
+        let mut covered: Vec<(Bbox, usize)> = Vec::new();
+        let mut logged_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+        // The step of the last forced fill of each cell, whose block it holds.
+        let mut filled_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+        for (region, (step, write, forced, blame, block, pressed, quiet)) in latest {
+            if quiet && matches!(write, RegionWrite::Clear | RegionWrite::Pass) {
+                st.quiet
+                    .extend(crate::compiler::assembled::region_cells(region.0, region.1));
+            }
+            match write {
+                RegionWrite::Clear | RegionWrite::Pass => emptied.push((region, step)),
+                RegionWrite::Flood if forced && !pressed => poured.push((region, step)),
+                RegionWrite::Flood => poured.push((region, usize::MAX)),
+                RegionWrite::Fill | RegionWrite::Unseal => {}
+            }
             // The bytes this configuration holds: a forced write lays its block
             // (or air); a fill whose block the model does not know — a world-load
             // seal — leaves the bytes as the prefab built them.
@@ -555,6 +716,7 @@ impl World {
                 // world-load seal, whose block the bytes hold — the bytes'.
                 match block.as_deref() {
                     Some(b) => {
+                        let mut dry = true;
                         // Each cell's own block (`region_fill`).
                         for (c, s) in crate::compiler::region_fill::cells(region, b) {
                             let fp = delvewright_dsl::blockshape::server_footprint(&s);
@@ -564,6 +726,23 @@ impl World {
                             if delvewright_dsl::blockshape::hides(&s) {
                                 st.fill_hides.insert(c);
                             }
+                            if forced && filled_at.get(&c).is_none_or(|at| *at <= step) {
+                                filled_at.insert(c, step);
+                                match FillShape::of(&s) {
+                                    Some(shape) => st.fill_shapes.insert(c, shape),
+                                    None => st.fill_shapes.remove(&c),
+                                };
+                            }
+                            if crate::compiler::assembled::is_waterlogged(&s) {
+                                dry = false;
+                                let at = if forced && !pressed { step } else { usize::MAX };
+                                let e = logged_at.entry(c).or_insert(at);
+                                *e = (*e).max(at);
+                                st.logged.insert(c);
+                            }
+                        }
+                        if dry && forced && !pressed {
+                            covered.push((region, step));
                         }
                     }
                     None => {
@@ -602,6 +781,21 @@ impl World {
             };
             into.extend(crate::compiler::assembled::region_cells(region.0, region.1));
         }
+        // The cells a waterlogged block's break may leave its water in: water
+        // only while that block may stand there.
+        let spills = |f: &crate::compiler::plan::Frame| {
+            f.origin == FrameOrigin::Derived(crate::compiler::mayhold::Behaviour::Breaks)
+                && f.blocks
+                    .iter()
+                    .any(|b| crate::compiler::assembled::is_waterlogged(b))
+        };
+        let spilled: BTreeSet<[i32; 3]> = region_events
+            .frames
+            .iter()
+            .filter(|f| spills(f))
+            .flat_map(|f| f.cells())
+            .collect();
+        let replaced = take_back(&mut st, &emptied, &poured, &covered, &logged_at, &spilled);
         // spec-0086 §5.1: every loop slab whose gate may be open here holds,
         // read through the same liveness a staged volume's gate is.
         for (v, live) in
@@ -633,8 +827,11 @@ impl World {
         // spec-0148 §5: every frame standing at this arrival — one with no
         // dated cause at every step, one a write causes once that write has
         // fired, by the rule every write above takes — at its worst for a walk.
+        let mut walled: BTreeSet<[i32; 3]> = BTreeSet::new();
+        let fired =
+            crate::compiler::plan::FiredWrites::of(region_events, &|step| ancestor(step, arrival));
         for f in &region_events.frames {
-            if !f.stands(region_events, &|step| ancestor(step, arrival)) {
+            if !f.stands(&fired) {
                 continue;
             }
             if let Some(top) = f
@@ -648,9 +845,19 @@ impl World {
                     *e = (*e).min(top);
                 }
             }
+            if f.origin == FrameOrigin::Derived(crate::compiler::mayhold::Behaviour::Flows) {
+                st.flow_framed.extend(f.cells());
+            } else {
+                walled.extend(f.cells());
+                if lays_fluid(f) {
+                    let gone = |c: &[i32; 3]| spills(f) && replaced.contains(c);
+                    st.framed_fluid.extend(f.cells().filter(|c| !gone(c)));
+                }
+            }
             st.framed.extend(f.cells());
             st.framed_regions.push((f.region, f.label.clone()));
         }
+        st.flow_framed.retain(|c| !walled.contains(c));
         // spec-0148 §3.1: an opening of the campaign's own no proof leans on.
         for ((lo, hi), _) in &region_events.unleaned {
             st.may_open
@@ -794,6 +1001,19 @@ impl World {
         st
     }
 
+    /// **The state the party finds when it arrives at step `step`**: every write
+    /// the step's ancestors fire, and none of the step's own — and, on a region
+    /// the path has opened by then, the path's own order, as a leg into the
+    /// step credits it ([`World::leg_region_state`]).
+    pub(in crate::compiler::nav) fn arrival_region_state(
+        &self,
+        region_events: &RegionEvents,
+        ancestor: &dyn Fn(usize, usize) -> bool,
+        step: usize,
+    ) -> RegionState {
+        self.region_state_inner(region_events, step, ancestor, step.checked_sub(1), true)
+    }
+
     /// [`World::leg_region_state`] for a leg the player is asked to WALK — the
     /// single site that decides it, shared by the proof (`route_visited`) and the
     /// exported routes (`route_walked_legs`), so the route the harness walks is the
@@ -809,6 +1029,70 @@ impl World {
     ) -> RegionState {
         self.leg_region_state(region_events, ancestor, from_step, to_step)
     }
+}
+
+/// Take out of `st`'s fluids every cell a clear empties
+/// ([`RegionState::undone`]) or a dry block is laid in after the last fluid
+/// laid there. Boxes meet cell by cell: a drained pool need not be drained by
+/// the box that filled it, nor a wet block replaced by the box that laid it.
+///
+/// Answers the cells of `spilled` — where a waterlogged block may break and
+/// leave its water — a clear or a dry block took that block out of: no write
+/// lays it there again, so there is none to break.
+fn take_back(
+    st: &mut RegionState,
+    emptied: &[(Bbox, usize)],
+    poured: &[(Bbox, usize)],
+    covered: &[(Bbox, usize)],
+    logged_at: &BTreeMap<[i32; 3], usize>,
+    spilled: &BTreeSet<[i32; 3]>,
+) -> BTreeSet<[i32; 3]> {
+    if st.flooded.is_empty() && st.logged.is_empty() && spilled.is_empty() {
+        return BTreeSet::new();
+    }
+    // The last step a box of `boxes` holds each cell of `of` at.
+    let last = |boxes: &[(Bbox, usize)], of: &dyn Fn(&[i32; 3]) -> bool| {
+        let mut out: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+        for ((a, b), step) in boxes {
+            for c in crate::compiler::assembled::region_cells(*a, *b) {
+                if of(&c) {
+                    let e = out.entry(c).or_insert(*step);
+                    *e = (*e).max(*step);
+                }
+            }
+        }
+        out
+    };
+    let wet = |c: &[i32; 3]| st.flooded.contains(c) || st.logged.contains(c) || spilled.contains(c);
+    let (emptied, covered) = (last(emptied, &wet), last(covered, &wet));
+    let poured = last(poured, &|c| {
+        emptied.contains_key(c) || covered.contains_key(c)
+    });
+    let over = |by: &BTreeMap<[i32; 3], usize>, c: &[i32; 3]| {
+        by.get(c).is_some_and(|s| {
+            poured.get(c).is_none_or(|p| s > p) && logged_at.get(c).is_none_or(|l| s > l)
+        })
+    };
+    let undone: BTreeSet<[i32; 3]> = emptied
+        .keys()
+        .filter(|c| over(&emptied, c))
+        .copied()
+        .collect();
+    let gone: BTreeSet<[i32; 3]> = covered
+        .keys()
+        .filter(|c| over(&covered, c))
+        .chain(&undone)
+        .copied()
+        .collect();
+    st.undone = undone
+        .into_iter()
+        .filter(|c| st.flooded.contains(c) || st.logged.contains(c))
+        .collect();
+    st.flooded.retain(|c| !gone.contains(c));
+    st.flood_unswum.retain(|c| !gone.contains(c));
+    st.flood_lava.retain(|c| !gone.contains(c));
+    st.logged.retain(|c| !gone.contains(c));
+    gone.intersection(spilled).copied().collect()
 }
 
 /// The completion volumes a leg arriving at `step` keeps out of, as the
@@ -837,11 +1121,12 @@ pub(in crate::compiler::nav) fn leg_fired(
 /// route crosses: each gate's anchor, its region, what the world puts in it, and —
 /// the part that turns a symptom into a repair — **what the campaign does to it**.
 ///
-/// Three answers, and they are three different bugs: nothing opens it anywhere
+/// Four answers, and they are four different bugs: nothing opens it anywhere
 /// (a missing `open-gate`), something opens it but only from a bundle the party is
 /// not forced to fire (a shop purchase, a sprung trap, a shortcut taken from the
 /// far side — [`crate::compiler::plan::collect_region_events`]'s rule is that an optional
-/// firing may seal a region and may never open one), or something opens it at a
+/// firing may seal a region and may never open one), or something opens it and
+/// the water beside it flows back in, or something opens it at a
 /// step that is not a causal ancestor of this leg (opened, but too late, or on a
 /// parallel branch).
 pub(in crate::compiler::nav) fn gate_blame(
@@ -849,6 +1134,7 @@ pub(in crate::compiler::nav) fn gate_blame(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
     arrival: usize,
+    leg_world: &World,
 ) -> String {
     if gates.is_empty() {
         return "(none — the counterfactual route crosses no measured gate seal; this is a \
@@ -880,10 +1166,32 @@ pub(in crate::compiler::nav) fn gate_blame(
                  long way)"
                     .to_string()
             } else if openers.iter().any(|&s| ancestor(s, arrival)) {
-                // Unreachable while this is the blamed gate — an opener that is a
-                // causal ancestor cancels the world-load fill — and stated anyway,
-                // because a silent third branch is how a blame list starts lying.
-                "an opener DOES precede this leg (compiler defect, escalate it)".to_string()
+                // The opener emptied the region before this leg, so what is in
+                // the way is what came back into it: the water a source left
+                // round the box lets in ([`World::settled_water`]). A region
+                // holding none is not in the way: the route crosses another
+                // that is. One alone holding none is unreachable here, and
+                // stated anyway, because a silent branch is how a blame list
+                // starts lying.
+                let (lo, hi) = g.region;
+                let wet = (lo[0]..=hi[0])
+                    .flat_map(|x| (lo[1]..=hi[1]).map(move |y| (x, y)))
+                    .flat_map(|(x, y)| (lo[2]..=hi[2]).map(move |z| [x, y, z]))
+                    .filter(|c| leg_world.flooded.contains(c))
+                    .count();
+                if wet > 0 {
+                    format!(
+                        "it is opened before this leg, and {wet} cell(s) of it hold water after \
+                         that: a source still standing beside or above the region flows back in \
+                         — clear that source in the same beat, or lay a block between"
+                    )
+                } else if gates.len() > 1 {
+                    "it is opened before this leg and stands open on it; another region named \
+                     here shuts the way"
+                        .to_string()
+                } else {
+                    "an opener DOES precede this leg (compiler defect, escalate it)".to_string()
+                }
             } else {
                 let steps: Vec<String> = openers.iter().map(|s| s.to_string()).collect();
                 format!(
@@ -1546,34 +1854,30 @@ mod tests {
         }
     }
 
-    /// A runtime **clear** declared over a box a different write floods does not dry
-    /// it: within one quest state the order is clear → fill → flood, so the wettest
-    /// answer is the one that survives.
-    ///
-    /// This is [`World::with_cleared`]'s stated rule reaching a case it could not
-    /// reach before — a `fill … air` against a wet cell lets the water back in
-    /// rather than removing it, and the water may now be water a runtime write put
-    /// there rather than only water a prefab did. What the ordering guards is a
-    /// reorder of [`World::with_region_state`]: run the clear last and this campaign
-    /// silently proves a dry floor again.
+    /// **The later of a flood and a clear says what a cell holds**, whichever
+    /// boxes they name: a clear after the flood empties the cell, and what
+    /// stops the leg is the floor that is gone; a flood after the clear is the
+    /// fluid's own refusal.
     #[test]
-    fn a_clear_over_a_flooded_box_does_not_dry_it() {
+    fn the_later_of_a_flood_and_a_clear_over_one_cell_decides_it() {
         let world = floored(5, 1, 65, &[]);
         let a = at_step([0, 65, 0], 1);
         let b = at_step([4, 65, 0], 2);
-        let flood = RegionEvent::forced(([2, 64, 0], [2, 64, 0]), RegionWrite::Flood, 0)
-            .laying("minecraft:lava");
+        let flood = |step| {
+            RegionEvent::forced(([2, 64, 0], [2, 64, 0]), RegionWrite::Flood, step)
+                .laying("minecraft:lava")
+        };
         // A different box (so it is a different region, with its own latest write)
         // covering the flooded floor cell and the air above it.
-        let clear = RegionEvent::forced(([2, 64, 0], [2, 65, 0]), RegionWrite::Clear, 1);
-        let err = route_visited(
-            &world,
-            &[a, b],
-            &RegionEvents::from(vec![flood.clone(), clear.clone()]),
-            &linear,
-        )
-        .unwrap_err();
-        assert_eq!(err.code, DW_FLUID_FILL_ON_CRITICAL_PATH);
+        let clear = |step| RegionEvent::forced(([2, 64, 0], [2, 65, 0]), RegionWrite::Clear, step);
+        for (events, code) in [
+            (vec![flood(0), clear(1)], DW_CRITICAL_UNROUTABLE),
+            (vec![clear(0), flood(1)], DW_FLUID_FILL_ON_CRITICAL_PATH),
+        ] {
+            let err =
+                route_visited(&world, &[a, b], &RegionEvents::from(events), &linear).unwrap_err();
+            assert_eq!(err.code, code, "{}", err.message);
+        }
     }
 
     /// A campaign that writes no fluid pays nothing: the counterfactual is never
@@ -1996,5 +2300,28 @@ mod tests {
         let err = route_visited(&world, &[a, b], &RegionEvents::from(vec![flood]), &linear)
             .expect_err("water the party may never pour is no water to swim");
         assert_eq!(err.code, DW_FLUID_FILL_ON_CRITICAL_PATH);
+    }
+
+    /// Every entry of the fill shapes is in the state's fingerprint, its cell
+    /// and its shape alike, so no proof is kept across a changed one.
+    #[test]
+    fn a_changed_fill_shape_moves_the_fingerprint() {
+        let of = |cell: [i32; 3], shape: Option<FillShape>| {
+            let mut st = RegionState::default();
+            st.fill_shapes.extend(shape.map(|s| (cell, s)));
+            crate::compiler::check::fingerprint::of(&st)
+        };
+        let c = [1, 64, 1];
+        let prints = [
+            of(c, None),
+            of(c, Some(FillShape::Top(8))),
+            of(c, Some(FillShape::Top(9))),
+            of(c, Some(FillShape::Barrier)),
+            of(c, Some(FillShape::Tips)),
+            of([1, 64, 2], Some(FillShape::Tips)),
+        ];
+        let distinct: BTreeSet<_> = prints.iter().collect();
+        assert_eq!(distinct.len(), prints.len());
+        assert_eq!(of(c, Some(FillShape::Tips)), prints[4]);
     }
 }

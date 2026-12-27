@@ -5,7 +5,9 @@
 //! has and no item in hand. Every item the engine puts in a player's hands — a
 //! kit item, a `give-item`, a container's loot, a shop offer's effects — and
 //! every effect it grants (`give-effect`) is read here for what it does to that
-//! body (a wave's or an actor's `drops` are read as loot):
+//! body (a wave's or an actor's `drops` are read as loot). An effect granted to
+//! an audience of bodies ([`delvewright_dsl::EffectAudience::is_body`]) reaches
+//! no player and is not read; one that states no audience is:
 //!
 //! * **an unmodelled movement**: an effect the graph does not fly (`speed`,
 //!   `slowness`, `jump_boost`, `slow_falling`, `levitation`,
@@ -255,6 +257,15 @@ fn enchantment_rule(item: &str, enchantment: &str) -> Option<(Kind, &'static str
     })
 }
 
+/// Whether an effect's own audience holds no player. One that states none, or
+/// one this does not read, may hold one.
+fn only_bodies(effect: &serde_json::Map<String, Value>) -> bool {
+    effect.get("audience").is_some_and(|a| {
+        serde_json::from_value::<delvewright_dsl::EffectAudience>(a.clone())
+            .is_ok_and(|a| a.is_body())
+    })
+}
+
 struct Reader<'a> {
     out: MovementItems,
     path: &'a [Step],
@@ -376,7 +387,7 @@ impl Reader<'_> {
                             self.stack(&stack.item, ench.as_ref(), contents.as_ref(), &source, at);
                         }
                     }
-                    Some("give-effect") => {
+                    Some("give-effect") if !only_bodies(m) => {
                         if let Some(effect) = m.get("effect").and_then(Value::as_str) {
                             self.out.examined += 1;
                             if let Some((kind, rule)) = effect_rule(effect) {
@@ -657,6 +668,39 @@ mod tests {
             assert_eq!(f[0].severity(), delvewright_dsl::Severity::Warning);
             assert!(f[0].message.contains(item), "{name}: {}", f[0].message);
         }
+    }
+
+    /// **An effect counts by whom it reaches**: over every kind of audience,
+    /// one laid on bodies is no player's movement, and one that names players,
+    /// or names nobody, is.
+    #[test]
+    fn an_effect_on_bodies_alone_is_no_players_movement() {
+        let given = |audience: Option<Value>| {
+            let mut e = serde_json::json!({
+                "type": "give-effect", "effect": "minecraft:slowness", "seconds": 5
+            });
+            if let Some(a) = audience {
+                e["audience"] = a;
+            }
+            let mut c = hello_world();
+            c.quests.content.quests[0]
+                .on_complete
+                .push(serde_json::from_value(e).expect("the effect parses"));
+            movement_items(&c, &[]).unmodelled.len()
+        };
+        let bodies = [
+            serde_json::json!({"wave": "wave/lamps"}),
+            serde_json::json!({"actor": "actor/guest"}),
+            serde_json::json!({"npc": "npc/keeper"}),
+            serde_json::json!({"bodies": [{"npc": "npc/keeper"}, {"actor": "actor/guest"}]}),
+        ];
+        for a in bodies {
+            assert_eq!(given(Some(a.clone())), 0, "{a}");
+        }
+        for a in ["party", "actor"] {
+            assert_eq!(given(Some(a.into())), 1, "{a}");
+        }
+        assert_eq!(given(None), 1, "no audience stated");
     }
 
     /// A fall reducer is admitted, and makes every fall survivable to the graph.

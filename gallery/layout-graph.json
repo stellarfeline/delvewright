@@ -234,6 +234,11 @@
       },
       {
         "node": "node/long-hall",
+        "objective": "obj/stand-in-the-basin",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
         "objective": "obj/bucket-a-salmon",
         "quest": "quest/long-hall"
       }

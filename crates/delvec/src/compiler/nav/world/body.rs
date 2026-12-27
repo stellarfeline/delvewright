@@ -368,7 +368,9 @@ pub struct AnchorRoot {
 /// this module's is the **measurement** of a rise: real collision tops, water,
 /// tall barriers and a footprint's highest supporting face are facts about an
 /// assembled world, and a box of cells has none of them.
-use delvewright_dsl::metrics::{FULL_16, step_allowed, unarmoured_survivable_fall_blocks};
+use delvewright_dsl::metrics::{
+    FULL_16, crossing_top_80, step_allowed, unarmoured_survivable_fall_blocks,
+};
 
 /// **How high the cell relation lets a body afloat climb out**, in whole cells
 /// above the top water cell: a ledge whose standing cell is one over it. The
@@ -827,6 +829,35 @@ impl World {
         out
     }
 
+    /// Whether the columns of the standing cells `a` and `b` hold the body at
+    /// the higher of its two floors, `from_16` and `to_16`: the room a step
+    /// asks for ([`delvewright_dsl::metrics::step_allowed`]). The cells the
+    /// body stands in are its own; this reads those over them.
+    fn clears_crossing(
+        &self,
+        a: [i32; 3],
+        b: [i32; 3],
+        from_16: i64,
+        to_16: i64,
+        fp: &Footprint,
+    ) -> bool {
+        let top_80 = crossing_top_80(from_16, to_16, fp.body().height);
+        let top = (top_80 - 1).div_euclid(80) as i32;
+        [a, b].into_iter().all(|c| {
+            fp.cols.iter().all(|&[dx, dz]| {
+                (c[1] + fp.height..=top).all(|y| !self.is_occupied([c[0] + dx, y, c[2] + dz]))
+            })
+        })
+    }
+
+    /// The highest cell of the next column a body leaving `c` sideways with its
+    /// feet at `here` moves into: a body on a fence top is half a block into the
+    /// cell over the one its head is in.
+    fn leaving_top(c: [i32; 3], here: i64, fp: &Footprint) -> i32 {
+        let top_80 = crossing_top_80(here, here, fp.body().height);
+        ((top_80 - 1).div_euclid(80) as i32).max(c[1] + 1)
+    }
+
     /// Whether a body crosses from column `a` to the neighbouring column `b`
     /// sweeping feet `lo_16..=hi_16` — [`World::leaf_stopping`] answering none.
     pub(in crate::compiler::nav) fn crosses(
@@ -1075,8 +1106,13 @@ impl World {
     }
 
     /// The walkable top face of the block directly below cell `c`, in sixteenths
-    /// of a block above that block's own cell floor (16 = a full cube).
+    /// of a block above that block's own cell floor (16 = a full cube, 24 = a
+    /// fence, a wall or a shut gate: the walk relation stands no walker there,
+    /// and the reach graph asks it of a body already on one).
     fn floor_top_16(&self, support: [i32; 3]) -> i64 {
+        if self.tall.contains(&support) || self.use_gates.contains(&support) {
+            return (BARRIER_HEIGHT * FULL_16 as f64) as i64;
+        }
         self.partial
             .get(&support)
             .copied()
@@ -1104,14 +1140,14 @@ impl World {
     /// Standable cardinal neighbours of `c`, allowing a one-cell step up or down.
     /// Fixed order for determinism.
     ///
-    /// A step **up** past the auto-step budget is a jump: the entity's head sweeps
-    /// through the cell `height` above its feet at the source, so that cell must be
-    /// clear or it head-bonks and the move is physically impossible (a mineflayer
-    /// bot refuses it with "No path to the goal!"). Modelling that jump-clearance
-    /// here — not just the destination's standability — keeps a routed/exported
-    /// path actually walkable: an assembled seam that ramps up under a low ceiling
-    /// becomes a `DW0311` build error instead of a runtime strand on geometry the
-    /// compiler wrongly "proved" connected.
+    /// A step crosses at the higher of its two floors, so both columns must hold
+    /// the body there: a ceiling two courses over the lower one stops a jump up
+    /// from under it and a step down in under it alike (a mineflayer bot refuses
+    /// the jump with "No path to the goal!"). Modelling that room here — not just
+    /// the destination's standability — keeps a routed/exported path actually
+    /// walkable: an assembled seam that ramps under a low ceiling becomes a
+    /// `DW0311` build error instead of a runtime strand on geometry the compiler
+    /// wrongly "proved" connected.
     ///
     /// **Public**, and the widening is the point rather than a convenience: the
     /// step rule is the engine's ONE answer to "can a body get from here to
@@ -1129,13 +1165,14 @@ impl World {
     /// Footprint-aware standable neighbours (spec-0014), gated by the **physical
     /// rise** between the two standing surfaces rather than by cell adjacency:
     ///
-    /// - rise ≤ [`delvewright_dsl::metrics::MAX_AUTO_STEP_16`] — a walk-up. No jump, so no headroom is
-    ///   required above the source cell. This is what admits the step onto a bottom
-    ///   slab under a low ceiling that the old full-cube rule wrongly refused.
-    /// - rise ≤ [`delvewright_dsl::metrics::MAX_JUMP_RISE_16`] — a jump; the swept head cell must be clear.
+    /// - rise ≤ [`delvewright_dsl::metrics::MAX_AUTO_STEP_16`] — a walk-up.
+    /// - rise ≤ [`delvewright_dsl::metrics::MAX_JUMP_RISE_16`] — a jump.
     /// - anything higher is **impossible** and is refused. The load-bearing case:
     ///   standing on a bottom slab and "stepping" onto a full block one cell up is
     ///   a 1.5-block rise the old model proved as an ordinary `+1` step.
+    ///
+    /// Either step, and one down, also needs the body's room at the higher of the
+    /// two floors over both columns ([`World::clears_crossing`]).
     ///
     /// Those three arms are [`step_allowed`], in `delvewright-dsl`, and are asked
     /// rather than restated: `delvec::schem`'s walk asks the same function of
@@ -1198,10 +1235,6 @@ impl World {
         fp: &Footprint,
     ) -> Vec<[i32; 3]> {
         const HORIZ: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-        let head_clear_to_jump = fp
-            .cols
-            .iter()
-            .all(|&[dx, dz]| !self.is_occupied([c[0] + dx, c[1] + fp.height, c[2] + dz]));
         let here = self.feet_16_fp(c, fp);
         let mut out = Vec::new();
         for (dx, dz) in HORIZ {
@@ -1215,10 +1248,10 @@ impl World {
                 // stays here is the MEASUREMENT of the rise, which is this
                 // model's own: real collision tops, and the footprint's highest
                 // supporting face.
-                if !step_allowed(rise, || head_clear_to_jump) {
+                let there = here + rise;
+                if !step_allowed(rise, || self.clears_crossing(c, n, here, there, fp)) {
                     continue;
                 }
-                let there = here + rise;
                 if !self.crosses(c, n, here.min(there), here.max(there), fp) {
                     continue;
                 }
@@ -1254,39 +1287,28 @@ impl World {
             return out;
         }
         let here = perched.unwrap_or_else(|| self.feet_16_fp(c, fp));
-        // The head sweeps the cells over the body's top at the source for a jump.
-        let top = c[1] + fp.height + i32::from(perched.is_some());
-        let head_clear = || {
-            fp.cols
-                .iter()
-                .all(|&[dx, dz]| !self.is_occupied([c[0] + dx, top, c[2] + dz]))
-        };
         for (dx, dz) in HORIZ {
             for dy in [0i32, -1, 1] {
                 let n = [c[0] + dx, c[1] + dy, c[2] + dz];
                 if let Some(feet) = self.perch_feet_16(n, fp)
-                    && step_allowed(feet - here, head_clear)
+                    && step_allowed(feet - here, || self.clears_crossing(c, n, here, feet, fp))
                     && self.crosses(c, n, here.min(feet), here.max(feet), fp)
                 {
                     out.push(n);
                 }
-                if perched.is_some()
-                    && self.standable_fp(n, fp)
-                    && step_allowed(self.feet_16_fp(n, fp) - here, head_clear)
-                    && self.crosses(
-                        c,
-                        n,
-                        here.min(self.feet_16_fp(n, fp)),
-                        here.max(self.feet_16_fp(n, fp)),
-                        fp,
-                    )
-                {
-                    out.push(n);
+                if perched.is_some() && self.standable_fp(n, fp) {
+                    let there = self.feet_16_fp(n, fp);
+                    if step_allowed(there - here, || self.clears_crossing(c, n, here, there, fp))
+                        && self.crosses(c, n, here.min(there), here.max(there), fp)
+                    {
+                        out.push(n);
+                    }
                 }
             }
             if perched.is_some() {
                 let (x1, z1) = (c[0] + dx, c[2] + dz);
-                if (c[1]..=c[1] + 1).all(|y| !self.is_occupied([x1, y, z1]))
+                let top = Self::leaving_top(c, here, fp);
+                if (c[1]..=top).all(|y| !self.is_occupied([x1, y, z1]))
                     && self.crosses(c, [x1, c[1], z1], here, here, fp)
                     && let Some(n) = self.settle_fp(x1, z1, c[1] - 1, here, fp)
                 {
@@ -1306,7 +1328,14 @@ impl World {
     /// body stands on, or nowhere at all. Nothing deeper than the survivable fall
     /// is a landing, and water that deep is not looked for: a fall that far into
     /// water is not counted as a way in.
-    fn settle_fp(&self, x: i32, z: i32, top: i32, from: i64, fp: &Footprint) -> Option<[i32; 3]> {
+    pub(in crate::compiler::nav) fn settle_fp(
+        &self,
+        x: i32,
+        z: i32,
+        top: i32,
+        from: i64,
+        fp: &Footprint,
+    ) -> Option<[i32; 3]> {
         let deepest = unarmoured_survivable_fall_blocks() as i32;
         let bottom = from.div_euclid(FULL_16) as i32 - deepest - 1;
         let mut y = top;
@@ -1421,7 +1450,7 @@ impl World {
                 out.push(s);
             }
             // Fall: step sideways into the next column and drop.
-            if clear(x1, c[1], c[1] + 1, z1)
+            if clear(x1, c[1], Self::leaving_top(c, here, fp), z1)
                 && let Some(n) = settle(x1, z1, c[1] - 1, here)
             {
                 out.push(n);
@@ -1449,7 +1478,7 @@ impl World {
     /// The surface a body wading into the water at `c` rises to: up the column
     /// through water to the first cell with air over it, or `None` when the
     /// column is capped (water under a roof is water a body cannot breathe in).
-    fn surface_over(&self, c: [i32; 3]) -> Option<[i32; 3]> {
+    pub(in crate::compiler::nav) fn surface_over(&self, c: [i32; 3]) -> Option<[i32; 3]> {
         let mut y = c[1];
         while self.is_water([c[0], y, c[2]]) {
             if self.is_water_surface([c[0], y, c[2]]) {

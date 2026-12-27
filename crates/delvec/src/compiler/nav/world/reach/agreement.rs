@@ -1637,7 +1637,8 @@ fn the_portal_edges_are_the_edges_that_cross_a_chunk_face() {
 /// around the sea's band (y 53..=66 over x, z 0..=11, sea level 62 over a
 /// floor at 54): every cell a solid, a 1.5-tall barrier, a fence gate,
 /// authored water, lava or air, with one placed piece's box and one killing
-/// volume laid over it. A killing volume is no water to the rest relation
+/// volume laid over it, and some of the band's cells emptied by a clear. A
+/// killing volume is no water to the rest relation
 /// and is not carried by the snapshot, so its cells are held to "no water,
 /// no rest state" instead. And the general form of the ground-in-the-band
 /// defect: no solid or 1.5-tall cell is a rest state, and the closure from a
@@ -1710,6 +1711,13 @@ fn the_sea_the_launches_read_is_the_sea_the_rest_relation_reads() {
         p.lethal_regions = vec![("pit".to_string(), (lo, [lo[0] + 2, lo[1] + 2, lo[2] + 2]))];
         let w = World::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                // Some cells of the band emptied by a clear: no sea there.
+                standing: crate::compiler::nav::water::Standing {
+                    drained: (0..12)
+                        .flat_map(|x| (55..=62).map(move |y| [x, y, (x * 5 + y) % 12]))
+                        .collect(),
+                    ..Default::default()
+                },
                 solid: solid.into(),
                 tall: tall.into(),
                 use_gates: gates.into(),

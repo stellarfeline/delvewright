@@ -1044,6 +1044,7 @@ mod leave_tests {
         solid.remove(&[3, 0, 3]);
         solid.insert([3, -1, 3]);
         let occ = crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),
@@ -1076,6 +1077,7 @@ mod leave_tests {
         solid.remove(&[12, 0, 12]);
         solid.insert([12, -1, 12]);
         let occ = crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),

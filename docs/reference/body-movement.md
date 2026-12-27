@@ -123,7 +123,13 @@ base `applyInput` for the player whose client this is.
 - The movement is resolved **one axis at a time, `y` first**, then the larger of
   the two horizontal components, then the other, each against the body's box as
   the previous axes left it. An interval that merely touches a shape (within
-  `1e-7`) does not collide with it.
+  `1e-7`) does not collide with it, and a box up to `1e-7` inside a shape along
+  the axis it moves on is still stopped by it (**cited**
+  `VoxelShape.collideX(AxisCycle, AABB, double)`: the box is read `1e-7` smaller
+  on every side, and a gap down to `-1e-7` still bounds the move; a move shorter
+  than `1e-7` is `0`). So a body whose position rounds a hair into the wall it
+  stands against does not pass it. prismarine has no such tolerance, and
+  `Rules::Bot` reproduces that.
 - **Step-up**: with `step_height` `0.6` (`Attributes.STEP_HEIGHT`), when the body is
   `onGround` or was stopped moving down, and a horizontal axis was blocked, every
   collider edge height up to `0.6` above the body's feet is tried as a lift; the
@@ -148,6 +154,23 @@ base `applyInput` for the player whose client this is.
   strict comparisons, so a face the box only touches is no support). The reach
   graph credits a landing in exactly those cells (`landing_cells`), within the
   collision tolerance above.
+
+### 4.1 A body inside a block
+
+**Cited** `LocalPlayer.aiStep`, `LocalPlayer.moveTowardsClosestSpace`,
+`LocalPlayer.suffocatesAt` (the client jar of §0).
+
+- Each tick, unless the body has no physics, the client asks the four points
+  `0.35 × width` off its centre on both axes. A point whose block column holds a
+  suffocating block anywhere in the height of the body's box
+  (`collidesWithSuffocatingBlock`, the box deflated by `1e-7`) sets the body's
+  velocity to `0.1` on one axis, toward the nearest of the west, east, north and
+  south neighbours whose own column does not. With no such neighbour nothing moves
+  it. A block that does not suffocate (a slab, a fence) pushes nobody.
+- **Derived**: a full block laid where a body stands, or at its head, puts the body
+  out on an open side at once, the side decided by where in its cell it stood; a
+  block one high at the feet with room over it can also be jumped onto (§5), for
+  the box a body is already inside does not stop its move out of it (§4).
 
 ## 5. Jump
 

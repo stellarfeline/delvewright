@@ -5425,6 +5425,21 @@
           },
           {
             "after": [
+              "obj/read-the-tide-mark"
+            ],
+            "anchor": "anchor/cistern-basin-floor",
+            "happening": {
+              "text": "the party steps down onto the floor of the basin that stood full",
+              "verb": "arrives"
+            },
+            "hint": "The basin beside the grate has run dry, and its floor shows.",
+            "id": "obj/stand-in-the-basin",
+            "radius": 1,
+            "title": "Step into the empty basin",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
               "obj/ride-the-line"
             ],
             "anchor": "anchor/long-hall-slip",
@@ -5608,6 +5623,12 @@
             {
               "race": "race/up-the-lane",
               "type": "start-race"
+            }
+          ],
+          "obj/read-the-tide-mark": [
+            {
+              "function": "cistern/ebb",
+              "type": "run"
             }
           ],
           "obj/ride-clover": [

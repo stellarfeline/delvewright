@@ -963,6 +963,24 @@ fn boxed(plan: &crate::compiler::plan::Plan<'_>, standing: &[Target], tag: &str)
     })
 }
 
+/// **The click box of the press whose block stands in `cell`**, where that
+/// box stands in every state the press can be in
+/// ([`crate::compiler::pressable::PressPlan::boxed_always`]): the thing a hand
+/// put to that block meets, so a use on the block is a use on the box. `None`
+/// for a cell no press stands its block in, for a press over an area, and for
+/// a press whose box comes and goes with its state: there the block takes the
+/// use in one state and the box in another, and nothing here says which holds.
+pub fn own_box(
+    plan: &crate::compiler::plan::Plan<'_>,
+    standing: &[Target],
+    cell: [i32; 3],
+) -> Option<Target> {
+    plan.presses()
+        .iter()
+        .filter(|p| p.area.is_none() && p.boxed_always() && p.cells().contains(&cell))
+        .find_map(|p| boxed(plan, standing, &p.tag))
+}
+
 /// **What a click trigger is aimed at** (the trigger arm of
 /// [`press_target`]): its kind, the thing the press proofs say takes it, and
 /// the tag of a box that stands aside while it is made. `None` for a trigger

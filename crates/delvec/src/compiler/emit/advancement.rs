@@ -349,3 +349,40 @@ pub(super) fn emit_advancements(
     ));
     advs
 }
+
+/// **The advancements of the delve a use on the click box of `press` grants**,
+/// by name: every one whose criterion is a right-click on an interaction
+/// entity wearing a tag that box wears ([`crate::compiler::pressable::box_tags`]),
+/// read off the advancements as they are emitted. The game grants them where it
+/// handles the client's packet, so a PackTest body's `dummy … use entity`,
+/// which sends none, grants none (`docs/reference/authored-content.md`), and a
+/// trial grants them after it.
+pub(in crate::compiler) fn granted_by_use(
+    plan: &Plan,
+    press: &crate::compiler::pressable::PressPlan,
+) -> Vec<String> {
+    let worn: Vec<String> = crate::compiler::pressable::box_tags(plan, press)
+        .iter()
+        .map(|t| format!("{{Tags:[\"{t}\"]}}"))
+        .collect();
+    emit_advancements(
+        plan,
+        &delvewright_dsl::Chrome::default(),
+        &WavePlacements::new(),
+    )
+    .into_iter()
+    .filter(|(_, v)| {
+        v["criteria"].as_object().is_some_and(|c| {
+            c.values().any(|k| {
+                let e = &k["conditions"]["entity"];
+                k["trigger"] == "minecraft:player_interacted_with_entity"
+                    && e["type"] == "minecraft:interaction"
+                    && e["nbt"]
+                        .as_str()
+                        .is_some_and(|n| worn.iter().any(|w| w == n))
+            })
+        })
+    })
+    .map(|(name, _)| name)
+    .collect()
+}

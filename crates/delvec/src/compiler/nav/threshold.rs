@@ -34,9 +34,10 @@
 //! stand on the cell's floor.
 
 use crate::compiler::failure::Failure;
+use crate::compiler::nav::route::start::LegStart;
 use crate::compiler::nav::route::{VisitedPos, critical_positions};
 use crate::compiler::nav::world::World;
-use crate::compiler::nav::world::body::Footprint;
+
 use crate::compiler::plan::{Plan, RegionEvents, Step};
 use delvewright_dsl::TriggerOn;
 use std::collections::BTreeSet;
@@ -207,23 +208,18 @@ pub(in crate::compiler::nav) fn passage(
             owned = world.with_region_state(&st);
             &owned
         };
-        let (Some(start), Some(goal)) = (
-            w.snap_endpoint(a.pos, false),
-            w.snap_endpoint(b.pos, b.talk_to),
-        ) else {
+        let from = LegStart::of(world, w, region_events, ancestor, a, b.src_step, false);
+        let (Some(start), Some(goal)) = (from.floor(), w.snap_endpoint(b.pos, b.talk_to)) else {
             return Passage::Crossed(n);
         };
-        let Some(cells) = w.find_path_avoiding(start, goal, &Footprint::player(), &|c| {
-            volume.surely_fires(w, c)
-        }) else {
+        let Some(cells) = from.walk_avoiding(w, goal, &|c| volume.surely_fires(w, c)) else {
             return Passage::Crossed(n);
         };
         if first.is_none() {
             // The clearest witness: a walk that never comes within reach of the
             // selector, where one exists.
-            let fp = Footprint::player();
-            let clear = w.find_path_avoiding(start, goal, &fp, &|c| volume.may_fire(w, c));
-            let centred = || w.find_path_avoiding(start, goal, &fp, &|c| volume.centre_fires(w, c));
+            let clear = from.walk_avoiding(w, goal, &|c| volume.may_fire(w, c));
+            let centred = || from.walk_avoiding(w, goal, &|c| volume.centre_fires(w, c));
             let (margin, cells) = match clear {
                 Some(p) => (Margin::Clear, p),
                 None => match centred() {

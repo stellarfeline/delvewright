@@ -92,6 +92,7 @@ fn two_ledges(rise: i64) -> (World, [i32; 3], [i32; 3]) {
 
     let world = World::from_occupancy(
         Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),

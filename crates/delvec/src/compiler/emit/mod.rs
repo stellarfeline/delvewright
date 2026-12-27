@@ -495,9 +495,10 @@ type Emitted = (
 /// [`emit_judged`], with a refusal of the built world named for the batch
 /// that made it (spec-0152 §6): when a proven build is refused under a world
 /// code of `build/edit-batch` that a check of the final world judges in its
-/// stead, and the script has a batch applied at build, the replay is walked
-/// again with the ground's judgement and its first refusal is the build's;
-/// where no batch's world is refused, the final check's refusal stands.
+/// stead, and the script has a batch applied at build, the refusal is the
+/// final check's own, and the replay is walked again to name beside it the
+/// batch that made it, or that none was found
+/// ([`crate::compiler::edit::name_the_maker`]).
 #[allow(clippy::too_many_arguments)]
 fn emit_all(
     plan: &Plan,
@@ -526,15 +527,16 @@ fn emit_all(
         store,
     )
     .map_err(|refusal| match &refusal {
-        BuildFailure::Diagnostic { code, .. }
+        BuildFailure::Diagnostic { code, message }
             if mode == Mode::Proven
                 && names_a_batch(*code)
-                && crate::compiler::edit::has_built_batch(plan.campaign) =>
+                && crate::compiler::edit::may_name_a_maker(plan.campaign, message) =>
         {
             crate::compiler::notes::mark("edit replay walked for the batch: start");
-            let named = name_the_batch(plan, input_bytes, structures, prefabs);
+            let refused = crate::compiler::failure::Failure::new(*code, message.clone());
+            let named = name_the_batch(refused, plan, input_bytes, structures, prefabs);
             crate::compiler::notes::mark("edit replay walked for the batch: done");
-            named.map_or(refusal, BuildFailure::from)
+            BuildFailure::from(named)
         }
         _ => refusal,
     })
@@ -544,18 +546,20 @@ fn emit_all(
 /// laid by (the authored account joined, as [`emit_judged`] joins it) and
 /// the same plan with its words erased, which `build/edit-batch` judges by.
 fn name_the_batch(
+    refused: crate::compiler::failure::Failure,
     plan: &Plan,
     input_bytes: &BTreeMap<String, Vec<u8>>,
     structures: &BTreeMap<String, Vec<u8>>,
     prefabs: &crate::compiler::registry::PrefabRegistry,
-) -> Option<crate::compiler::failure::Failure> {
+) -> crate::compiler::failure::Failure {
     let pristine = crate::compiler::assembled::assemble(plan, structures);
     let (account, _) = authored_account(plan, input_bytes, &pristine);
     let authored = plan.with_authored(std::sync::Arc::new(account));
     let plan = authored.as_ref().unwrap_or(plan);
     let erased_campaign = crate::compiler::check::erase_words(plan.campaign);
     let judged = erased(plan, Some(&erased_campaign));
-    crate::compiler::edit::first_refused_batch(
+    crate::compiler::edit::name_the_maker(
+        refused,
         plan,
         judged.as_ref().unwrap_or(plan),
         prefabs,
@@ -735,10 +739,17 @@ fn emit_judged(
                     }
                 };
                 let batches = vec![&E_EDIT_BATCH; laid.len()];
+                // Each is judged beside every batch that waits for its beat.
+                let waiting: crate::compiler::edit::WaitingWrites = laid
+                    .iter()
+                    .filter(|(_, l)| l.applied == delvewright_dsl::EditApplied::ByEffect)
+                    .map(|(_, l)| (l.id.clone(), l.writes.clone()))
+                    .collect();
                 bench.run_members(&batches, |i| {
                     rd(plan, &ep)
                         .with(EDIT_WORLD, &laid[i].0)
                         .with(EDIT_LAID, &laid[i].1)
+                        .with(EDIT_WAITING, &waiting)
                 })?;
                 drop(laid);
                 if let Some(f) = unlaid {

@@ -10,6 +10,9 @@
 //! with no gate a mob opens. A census `of` a kind or an NPC names no seat a
 //! mob walks from, and is stated unproven on the binding line.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
 use delvewright_dsl::CensusOf;
 
 use super::{Footprint, SNAP_RADIUS, World, entity_footprint};
@@ -42,91 +45,97 @@ impl CensusBinding {
 }
 
 /// How far round a census's box the walk between two of its cells may stray
-/// when [`seat_cells`] asks which other cells the first reached one joins: a
+/// when [`Walks::seat_cells`] asks which other cells the first reached one joins: a
 /// cell joined only by a longer way round is left out, never let in.
 const CELL_JOIN_MARGIN: i32 = 2;
 
-/// The first cell of `goals` (in order) a body of footprint `fp` standing at
-/// `start` walks to, by the one router.
-fn first_reached(
-    world: &World,
-    start: [i32; 3],
-    goals: &[[i32; 3]],
-    fp: &Footprint,
-) -> Option<usize> {
-    goals
-        .iter()
-        .position(|g| *g == start || world.find_path_fp(start, *g, fp).is_some())
+/// An inclusive cell box, `(lo, hi)`.
+type Region = ([i32; 3], [i32; 3]);
+
+/// Cells in [`box_stands`] order, shared by every condition that asks for them.
+type Cells = Rc<Vec<[i32; 3]>>;
+
+/// A body's walk, told apart by everything its footprint holds.
+type Kind = String;
+
+/// **Every walk the census proof asks, each asked once**: a flood from a seat
+/// over the whole world, and one from the cell it first reaches over the box,
+/// kept for every later condition that asks the same. Each flood is linear in
+/// the cells it meets, so the proof's time grows with the box and the seats and
+/// never with the box's square.
+struct Walks<'w> {
+    world: &'w World,
+    /// The standable cells of a box, in [`box_stands`] order.
+    stands: BTreeMap<(Region, Kind), Cells>,
+    /// Every cell a body starting here walks to.
+    from_seat: BTreeMap<([i32; 3], Kind), BTreeSet<[i32; 3]>>,
+    /// The box's standable cells joined to its cell of this place in the order.
+    joined: BTreeMap<(Region, Kind, usize), Cells>,
+    /// How many floods were walked.
+    floods: usize,
 }
 
-/// Whether a body of footprint `fp` seated at `seat` walks into `region`.
-pub fn seat_reaches(
-    world: &World,
-    seat: [i32; 3],
-    region: ([i32; 3], [i32; 3]),
-    fp: &Footprint,
-) -> bool {
-    let Some(start) = world.snap_standable_fp(seat, SNAP_RADIUS, fp) else {
-        return false;
-    };
-    first_reached(
-        world,
-        start,
-        &box_stands(world, region, std::slice::from_ref(fp)),
-        fp,
-    )
-    .is_some()
-}
+impl<'w> Walks<'w> {
+    fn new(world: &'w World) -> Self {
+        Walks {
+            world,
+            stands: BTreeMap::new(),
+            from_seat: BTreeMap::new(),
+            joined: BTreeMap::new(),
+            floods: 0,
+        }
+    }
 
-/// **The cells of `region` a body seated at `seat` walks into**, in
-/// [`box_stands`] order: the first standable cell its walk reaches, and every
-/// other standable cell of the box that one joins by a walk kept within
-/// [`CELL_JOIN_MARGIN`] of the box. Empty exactly when [`seat_reaches`] is
-/// false. A cell that stands but which the body's walk never meets — a pocket
-/// sealed off inside the box, a cake's top course — is no place to put it.
-pub fn seat_cells(
-    world: &World,
-    seat: [i32; 3],
-    region: ([i32; 3], [i32; 3]),
-    fp: &Footprint,
-) -> Vec<[i32; 3]> {
-    let Some(start) = world.snap_standable_fp(seat, SNAP_RADIUS, fp) else {
-        return Vec::new();
-    };
-    let goals = box_stands(world, region, std::slice::from_ref(fp));
-    let Some(first) = first_reached(world, start, &goals, fp) else {
-        return Vec::new();
-    };
-    let reached = goals[first];
-    let (lo, hi) = region;
-    let m = CELL_JOIN_MARGIN;
-    let outside = move |c: [i32; 3]| (0..3).any(|i| c[i] < lo[i] - m || c[i] > hi[i] + m);
-    // The cells before `first` were each asked of the seat and refused; one
-    // the reached cell joined would contradict that, so they stay out.
-    goals[first..]
-        .iter()
-        .filter(|g| {
-            **g == reached
-                || world
-                    .find_path_avoiding(reached, **g, fp, &outside)
-                    .is_some()
-        })
-        .copied()
-        .collect()
-}
-
-/// `DW1089` for one body `who` of kind `entity` and footprint `fp` seated at
-/// `seat`, or `None` when it walks into `region`.
-pub fn seat_unreached(
-    world: &World,
-    datum: &str,
-    who: &str,
-    seat: [i32; 3],
-    region: ([i32; 3], [i32; 3]),
-    entity: &str,
-    fp: &Footprint,
-) -> Option<Failure> {
-    (!seat_reaches(world, seat, region, fp)).then(|| unreached(datum, who, seat, region, entity))
+    /// **The cells of `region` a body seated at `seat` walks into**, in
+    /// [`box_stands`] order: the first standable cell its walk reaches, and
+    /// every later standable cell of the box that one joins by a walk kept
+    /// within [`CELL_JOIN_MARGIN`] of the box. Empty when the walk enters the
+    /// box nowhere. A cell that stands but which the body's walk never meets —
+    /// a pocket sealed off inside the box, a cake's top course — is no place to
+    /// put it.
+    fn seat_cells(&mut self, seat: [i32; 3], region: Region, fp: &Footprint) -> Cells {
+        let world = self.world;
+        let kind = format!("{fp:?}");
+        let Some(start) = world.snap_standable_fp(seat, SNAP_RADIUS, fp) else {
+            return Rc::default();
+        };
+        let goals = Rc::clone(
+            self.stands
+                .entry((region, kind.clone()))
+                .or_insert_with(|| Rc::new(box_stands(world, region, std::slice::from_ref(fp)))),
+        );
+        if goals.is_empty() {
+            return Rc::default();
+        }
+        let floods = &mut self.floods;
+        let walked = self
+            .from_seat
+            .entry((start, kind.clone()))
+            .or_insert_with(|| {
+                *floods += 1;
+                world.walk_flood(start, fp, &|_| false)
+            });
+        let Some(first) = goals.iter().position(|g| walked.contains(g)) else {
+            return Rc::default();
+        };
+        // The cells before `first` are none the seat's walk reaches, and one
+        // the reached cell joined would be, so they stay out.
+        let joined = self.joined.entry((region, kind, first)).or_insert_with(|| {
+            *floods += 1;
+            let (lo, hi) = region;
+            let m = CELL_JOIN_MARGIN;
+            let outside = move |c: [i32; 3]| (0..3).any(|i| c[i] < lo[i] - m || c[i] > hi[i] + m);
+            let joins = world.walk_flood(goals[first], fp, &outside);
+            Rc::new(
+                goals[first..]
+                    .iter()
+                    .filter(|g| joins.contains(*g))
+                    .copied()
+                    .collect(),
+            )
+        });
+        Rc::clone(joined)
+    }
 }
 
 /// The `DW1089` refusal itself.
@@ -149,9 +158,6 @@ fn unreached(
     }
 }
 
-/// A walk already asked: the footprint's columns and height, and its seat.
-type AskedSeat = (Vec<[i32; 2]>, i32, [i32; 3]);
-
 /// A body as the refusal names it: its kind, and its size where it declares one.
 pub(in crate::compiler::nav) fn sized_words(
     entity: &str,
@@ -171,13 +177,13 @@ pub struct CensusProof {
     pub binding: CensusBinding,
     /// **Where a census places its bodies** (spec-0134 §1), per counted datum,
     /// in placement order: for a census of a wave or an actor, the cells of
-    /// its box that body's own walk from its seat reaches ([`seat_cells`],
+    /// its box that body's own walk from its seat reaches ([`Walks::seat_cells`],
     /// for every mob kind of a wave) — so no body is put inside a block, onto
     /// a floor's course, or into a pocket of the box it could never walk to;
     /// for a census of a kind or an NPC, which names no seat, every cell of
     /// the box a body of the set stands in ([`box_stands`]). A vehicle's
     /// riders are placed by boarding and take none.
-    pub cells: std::collections::BTreeMap<String, Vec<[i32; 3]>>,
+    pub cells: BTreeMap<String, Vec<[i32; 3]>>,
 }
 
 /// The census proof over the assembled world: every wave's spawn anchor (for
@@ -194,6 +200,7 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
     };
     let c = plan.campaign;
     let mut proof = CensusProof::default();
+    let mut walks = Walks::new(world);
     let b = &mut proof.binding;
     for s in &c.quests.content.state {
         let Some(k) = &s.counts else {
@@ -271,20 +278,18 @@ pub fn check_censuses(plan: &Plan, world: &World) -> Result<CensusProof, Failure
         // Every body of the set walks to the cells it is put on: the box's
         // cells each seat-and-kind's walk reaches, kept where all agree.
         let mut cells: Option<Vec<[i32; 3]>> = None;
-        let mut asked: std::collections::BTreeMap<AskedSeat, Vec<[i32; 3]>> =
-            std::collections::BTreeMap::new();
         for (who, seat, entity, fp) in seats {
-            let reached = asked
-                .entry((fp.cols.clone(), fp.height, seat))
-                .or_insert_with(|| seat_cells(world, seat, region, &fp))
-                .clone();
+            let reached = walks.seat_cells(seat, region, &fp);
             if reached.is_empty() {
                 return Err(unreached(s.id.as_str(), &who, seat, region, &entity));
             }
             b.proven += 1;
             cells = Some(match cells {
-                None => reached,
-                Some(prev) => prev.into_iter().filter(|c| reached.contains(c)).collect(),
+                None => reached.to_vec(),
+                Some(prev) => {
+                    let reached: BTreeSet<_> = reached.iter().collect();
+                    prev.into_iter().filter(|c| reached.contains(c)).collect()
+                }
             });
         }
         proof
@@ -318,7 +323,14 @@ pub(in crate::compiler::nav) fn box_stands(
 mod tests {
     use super::*;
     use crate::compiler::nav::testkit::floored;
-    use std::collections::BTreeSet;
+
+    fn seat_cells(world: &World, seat: [i32; 3], region: Region, fp: &Footprint) -> Vec<[i32; 3]> {
+        Walks::new(world).seat_cells(seat, region, fp).to_vec()
+    }
+
+    fn seat_reaches(world: &World, seat: [i32; 3], region: Region, fp: &Footprint) -> bool {
+        !seat_cells(world, seat, region, fp).is_empty()
+    }
 
     /// A goat's pen across a fence (a two-high wall at x = 5) from its seat;
     /// with `gate` the fence has a one-cell gap.
@@ -340,29 +352,14 @@ mod tests {
         let pen_box = ([7, 65, 1], [9, 65, 3]);
         assert!(!seat_reaches(&pen(false), [1, 65, 2], pen_box, &goat));
         assert!(seat_reaches(&pen(true), [1, 65, 2], pen_box, &goat));
-        let f = seat_unreached(
-            &pen(false),
+        let f = unreached(
             "state/goats-home",
             "a goat",
             [1, 65, 2],
             pen_box,
             "minecraft:goat",
-            &goat,
-        )
-        .expect("the fenced goat is refused");
-        assert_eq!(f.code, "DW1089");
-        assert!(
-            seat_unreached(
-                &pen(true),
-                "state/goats-home",
-                "a goat",
-                [1, 65, 2],
-                pen_box,
-                "minecraft:goat",
-                &goat,
-            )
-            .is_none()
         );
+        assert_eq!(f.code, "DW1089");
     }
 
     /// A box that takes in the floor course under its standing course (the
@@ -438,6 +435,152 @@ mod tests {
         let pen_box = ([7, 65, 1], [9, 65, 3]);
         assert!(seat_cells(&fenced, [1, 65, 2], pen_box, &goat).is_empty());
         assert!(!seat_reaches(&fenced, [1, 65, 2], pen_box, &goat));
+    }
+
+    /// The answer asked a cell at a time of the one router: what
+    /// [`Walks::seat_cells`] answers by flood.
+    fn seat_cells_by_search(
+        world: &World,
+        seat: [i32; 3],
+        region: Region,
+        fp: &Footprint,
+    ) -> Vec<[i32; 3]> {
+        let Some(start) = world.snap_standable_fp(seat, SNAP_RADIUS, fp) else {
+            return Vec::new();
+        };
+        let goals = box_stands(world, region, std::slice::from_ref(fp));
+        let Some(first) = goals
+            .iter()
+            .position(|g| world.find_path_fp(start, *g, fp).is_some())
+        else {
+            return Vec::new();
+        };
+        let (lo, hi) = region;
+        let m = CELL_JOIN_MARGIN;
+        let outside = move |c: [i32; 3]| (0..3).any(|i| c[i] < lo[i] - m || c[i] > hi[i] + m);
+        goals[first..]
+            .iter()
+            .filter(|g| {
+                world
+                    .find_path_avoiding(goals[first], **g, fp, &outside)
+                    .is_some()
+            })
+            .copied()
+            .collect()
+    }
+
+    /// **The flood is the per-cell search**: over generated rooms of columns of
+    /// every height a step, a jump or neither climbs, slabs, fences, ladders,
+    /// lintels and one-way moves (a declared jump; a ladder no wall holds the
+    /// way back up to), for bodies one and two cells wide, two and three tall,
+    /// asked in one memo so an answer kept for one seat or box is read by
+    /// another.
+    #[test]
+    fn a_flood_answers_what_a_search_for_each_cell_answers() {
+        let (mut some, mut none, mut partial, mut one_way) = (0, 0, 0, 0);
+        for seed in 0..160u64 {
+            let mut x = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+            let mut next = |n: u64| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x % n) as i32
+            };
+            const W: i32 = 11;
+            let mut blocks: Vec<([i32; 3], &str)> = Vec::new();
+            let mut top = BTreeMap::new();
+            for cx in 0..W {
+                for cz in 0..W {
+                    // One room in four is near flat, so a walk covers it all.
+                    let flat = seed % 4 == 0 && next(8) != 0;
+                    let h = [0, 0, 0, 0, 0, 1, 1, 2, 4][next(9) as usize];
+                    let h = if flat { 0 } else { h };
+                    for y in 0..=h {
+                        blocks.push(([cx, 64 + y, cz], "minecraft:stone"));
+                    }
+                    let y = 65 + h;
+                    top.insert([cx, cz], y);
+                    match if flat { 9 } else { next(14) } {
+                        0 => blocks.push(([cx, y, cz], "minecraft:oak_slab[type=bottom]")),
+                        1 => blocks.push(([cx, y, cz], "minecraft:oak_fence")),
+                        2 => blocks.push(([cx, y + 2, cz], "minecraft:stone")),
+                        3 => blocks.push(([cx, y, cz], "minecraft:ladder[facing=west]")),
+                        _ => {}
+                    }
+                }
+            }
+            let mut world = crate::compiler::nav::testkit::blocks_world(&blocks);
+            for _ in 0..3 {
+                let mut cell = || {
+                    let (cx, cz) = (next(W as u64), next(W as u64));
+                    [cx, top[&[cx, cz]], cz]
+                };
+                world.declared_jumps.push((cell(), cell()));
+            }
+            let mut walks = Walks::new(&world);
+            for entity in [
+                "minecraft:goat",
+                "minecraft:iron_golem",
+                "minecraft:chicken",
+            ] {
+                let fp = entity_footprint(entity, None);
+                for region in [([3, 64, 3], [8, 69, 8]), ([0, 64, 0], [10, 69, 10])] {
+                    for _ in 0..3 {
+                        let (cx, cz) = (next(W as u64), next(W as u64));
+                        let seat = [cx, top[&[cx, cz]], cz];
+                        let want = seat_cells_by_search(&world, seat, region, &fp);
+                        let got = walks.seat_cells(seat, region, &fp);
+                        assert_eq!(
+                            *got, want,
+                            "seed {seed}: {entity} at {seat:?} into {region:?}"
+                        );
+                        let stands = box_stands(&world, region, std::slice::from_ref(&fp)).len();
+                        match want.len() {
+                            0 => none += 1,
+                            n if n < stands => partial += 1,
+                            _ => some += 1,
+                        }
+                        if let (Some(a), Some(b)) = (want.first(), want.last()) {
+                            one_way += usize::from(world.find_path_fp(*b, *a, &fp).is_none());
+                        }
+                    }
+                }
+            }
+        }
+        for (what, n) in [
+            ("all", some),
+            ("none", none),
+            ("partial", partial),
+            ("one-way", one_way),
+        ] {
+            assert!(
+                n > 20,
+                "{what}: {n} (all {some}, none {none}, partial {partial}, one-way {one_way})"
+            );
+        }
+    }
+
+    /// **A condition more is no flood more**: the walks taken for a box and its
+    /// seats are the same however many conditions count them.
+    #[test]
+    fn the_floods_do_not_grow_with_the_conditions() {
+        let world = pen(true);
+        let bodies = ["minecraft:goat", "minecraft:iron_golem"].map(|e| entity_footprint(e, None));
+        let pen_box = ([6, 65, 0], [9, 65, 4]);
+        let floods = |conditions: usize| {
+            let mut walks = Walks::new(&world);
+            for _ in 0..conditions {
+                for fp in &bodies {
+                    for seat in [[1, 65, 2], [2, 65, 2], [3, 65, 1]] {
+                        walks.seat_cells(seat, pen_box, fp);
+                    }
+                }
+            }
+            walks.floods
+        };
+        // At most one flood a body and seat, and one a body in the box.
+        assert!((1..=8).contains(&floods(1)), "{}", floods(1));
+        assert_eq!(floods(40), floods(1));
     }
 
     #[test]

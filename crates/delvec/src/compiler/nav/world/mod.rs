@@ -13,6 +13,8 @@ pub(in crate::compiler::nav) mod confine;
 pub mod courses;
 pub use confine::*;
 pub(crate) mod reach;
+/// What water a clear leaves ([`water`]).
+pub mod water;
 pub use reach::*;
 
 use crate::compiler::cellset::{CellMap, CellSet};
@@ -320,6 +322,9 @@ pub struct World {
     pub(in crate::compiler::nav) tall: CellSet,
     pub(in crate::compiler::nav) use_gates: CellSet,
     pub(in crate::compiler::nav) flooded: CellSet,
+    /// Which of `flooded` are sources, and what stops a fluid
+    /// ([`water::Standing`]): read when a write clears a cell that held one.
+    pub(in crate::compiler::nav) standing: water::Standing,
     /// For each `solid` cell whose walkable top face sits **below** the cell
     /// top, that height in sixteenths. Absent = a full cube. Feeds
     /// the physical step rule in [`World::neighbors_fp`].
@@ -559,6 +564,7 @@ pub struct Floors {
 #[derive(serde::Serialize)]
 struct Cells {
     solid: CellSet,
+    standing: water::Standing,
     hiding: CellSet,
     tall: CellSet,
     use_gates: CellSet,
@@ -907,6 +913,7 @@ impl World {
             tall: self.tall.clone(),
             use_gates: self.use_gates.clone(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial: self.partial.clone(),
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -1208,6 +1215,7 @@ impl World {
                 tall: occ.tall,
                 use_gates: occ.use_gates,
                 flooded: occ.flooded,
+                standing: occ.standing,
                 partial: occ.partial,
                 waterloggable: occ.waterloggable,
                 lava: occ.lava,
@@ -1236,6 +1244,7 @@ impl World {
                 tall: self.tall.clone(),
                 use_gates: self.use_gates.clone(),
                 flooded: self.flooded.clone(),
+                standing: self.standing.clone(),
                 partial: self.partial.clone(),
                 waterloggable: self.waterloggable.clone(),
                 lava: self.lava.clone(),
@@ -1342,6 +1351,7 @@ impl World {
             tall: cells.tall,
             use_gates: cells.use_gates,
             flooded: cells.flooded,
+            standing: cells.standing,
             partial: cells.partial,
             waterloggable: cells.waterloggable,
             lava: cells.lava,
@@ -1447,7 +1457,7 @@ impl World {
     }
 
     /// Whether `c` is ambient sea water: inside the ocean generator's water
-    /// layers, not overwritten by a placed piece, and holding no block the
+    /// layers, not overwritten by a placed piece nor emptied by a clear, and holding no block the
     /// assembly wrote there — a solid (the terrain's ground in the sea's band
     /// is one), a 1.5-tall barrier, a fence gate, lava, or a killing volume.
     /// Water the assembly wrote outside every box stays water. This is what
@@ -1460,6 +1470,7 @@ impl World {
             Ambient::Ocean(sea) => {
                 c[1] > sea.floor_top
                     && c[1] <= sea.level
+                    && !self.standing.drained.contains(&c)
                     && !self.is_built(c)
                     && !self.solid.contains(&c)
                     && !self.tall.contains(&c)
@@ -1529,6 +1540,7 @@ impl World {
             tall: self.tall.clone(),
             use_gates: self.use_gates.clone(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial,
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -1562,6 +1574,12 @@ impl World {
             base: self.base,
             built: self.built.clone(),
         };
+        // A block laid over a fluid replaces it.
+        for c in extra {
+            w.flooded.remove(c);
+            w.lava.remove(c);
+            w.unswum.remove(c);
+        }
         w.drop_unheld_climbs(extra);
         for c in extra {
             // A sealed cell holds the sealing block, not the trapdoor or the
@@ -1583,9 +1601,10 @@ impl World {
     ///
     /// "Emptied of blocks" is exactly the four block-derived classes: a cleared
     /// cell is no longer a full cube, a 1.5-tall barrier, a closed fence gate, or a
-    /// partial floor. `flooded` is deliberately **left alone**: a `fill … air`
-    /// against a cell the model floods does not remove the water, it lets the water
-    /// back in, so a cleared cell the model already knows is wet stays impassable.
+    /// partial floor. `flooded` is left alone here, because whether the water goes
+    /// too is a question about every write of the state and not about this one:
+    /// [`World::settled_water`] answers it, and [`World::with_region_state`] applies
+    /// the answer once every write is laid.
     ///
     /// A clear that *opens* a dry region into adjacent water floods it through a
     /// frame the closure derives over the block map (`mayhold::close`,
@@ -1597,6 +1616,7 @@ impl World {
             tall: self.tall.clone(),
             use_gates: self.use_gates.clone(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial: self.partial.clone(),
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -1680,6 +1700,7 @@ impl World {
             tall: self.tall.clone(),
             use_gates: self.use_gates.clone(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial: self.partial.clone(),
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -1776,6 +1797,7 @@ impl World {
             tall: self.tall.clone(),
             use_gates: self.use_gates.clone(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial: self.partial.clone(),
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -1846,19 +1868,28 @@ impl World {
         // (spec-0086 §5.1), so it joins that set here and nowhere else.
         // A frame's cells (spec-0148 §5.3) wall the same way: a write inside
         // it may lay a wall or take the floor at any time.
+        // A frame of a fluid's flow lifts where the state's own water leaves
+        // the cell dry ([`World::settled_water`]).
+        let settled = self.settled_water(st);
+        let dry = |c: &[i32; 3]| {
+            st.flow_framed.contains(c) && settled.as_ref().is_some_and(|s| s.dry.contains(c))
+        };
         let walled: BTreeSet<[i32; 3]> = if st.held.is_empty() && st.framed.is_empty() {
             st.unforced.clone()
         } else {
             st.unforced
                 .iter()
                 .chain(&st.held)
-                .chain(&st.framed)
+                .chain(st.framed.iter().filter(|c| !dry(c)))
                 .copied()
                 .collect()
         };
-        self.with_cleared(&st.cleared)
+        let w = self
+            .with_cleared(&st.cleared)
             .with_sealed_by(&st.solid, &st.fill_footprints, &st.fill_hides)
+            .with_fill_shapes(&st.fill_shapes)
             .with_unforced(&walled)
+            .with_no_water_under(&walled, &st.flow_framed)
             .with_flooded(
                 &st.flooded,
                 &st.flood_regions,
@@ -1868,7 +1899,59 @@ impl World {
             .with_staged_lethal(&st.lethal, &st.lethal_regions)
             .with_keep_out(&st.keep_out)
             .with_laid_hurting(&st.laid)
-            .with_thin_floors(&st.floors_laid)
+            .with_thin_floors(&st.floors_laid);
+        match &settled {
+            Some(s) => w.with_settled_water(s, st),
+            None => w,
+        }
+    }
+
+    /// This world with no water in the cells of `walls` a write may have laid a
+    /// block in: the party may arrive to find the wall, so no body swims there.
+    /// Water a fluid's own flow may move (`flowing`) is still water.
+    fn with_no_water_under(
+        mut self,
+        walls: &BTreeSet<[i32; 3]>,
+        flowing: &BTreeSet<[i32; 3]>,
+    ) -> World {
+        for c in walls {
+            if !flowing.contains(c) && !self.lava.contains(c) {
+                self.flooded.remove(c);
+            }
+        }
+        self.fingerprint = std::sync::OnceLock::new();
+        self
+    }
+
+    /// This world with each cell a write filled holding its block's own shape to
+    /// a body standing on it: a slab its height, a fence or a wall its half block
+    /// more and no floor, as the same block placed by a piece holds
+    /// ([`crate::compiler::nav::route::region::FillShape`]). A world with none
+    /// is returned unchanged.
+    fn with_fill_shapes(
+        mut self,
+        shapes: &BTreeMap<[i32; 3], crate::compiler::nav::route::region::FillShape>,
+    ) -> World {
+        use crate::compiler::nav::route::region::FillShape;
+        if shapes.is_empty() {
+            return self;
+        }
+        for (c, shape) in shapes {
+            match shape {
+                FillShape::Top(top) => {
+                    self.partial.insert(*c, *top);
+                }
+                FillShape::Barrier => {
+                    self.solid.remove(c);
+                    self.floors.footprints.remove(c);
+                    self.tall.insert(*c);
+                }
+                FillShape::Tips => {
+                    self.floors.tipping.insert(*c);
+                }
+            }
+        }
+        self.resieve()
     }
 
     /// This world with a thin floor laid in each cell of `floors`, at its top
@@ -1973,6 +2056,7 @@ impl World {
             tall: self.tall.clone(),
             use_gates: self.use_gates.clone(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial: self.partial.clone(),
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -2069,6 +2153,7 @@ impl World {
             tall,
             use_gates: CellSet::new(),
             flooded: self.flooded.clone(),
+            standing: self.standing.clone(),
             partial: self.partial.clone(),
             waterloggable: self.waterloggable.clone(),
             lava: self.lava.clone(),
@@ -2208,6 +2293,7 @@ impl World {
         let solid_hides = solid.clone();
         Self::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                standing: Default::default(),
                 solid: solid.into(),
                 tall: (BTreeSet::new()).into(),
                 use_gates: (BTreeSet::new()).into(),

@@ -188,9 +188,8 @@ fn reseat(
 }
 
 /// Move a wave's anchor. The reset route needs a seat whose ONLY overlapping
-/// force is one a reset can remove — and no verb removes a wave, so a wave left
-/// in range would keep the build red whatever the fold does, and the test would
-/// be measuring the wrong thing.
+/// force is the one the reset under test removes: another left in range would
+/// keep the build red whatever the fold does.
 fn move_wave(quests: &mut serde_json::Value, id: &str, anchor: &str) {
     for w in quests["content"]["waves"].as_array_mut().unwrap() {
         if w["id"] == id {
@@ -294,6 +293,49 @@ fn a_reset_that_removes_the_force_is_credited_and_its_absence_is_red() {
             .iter()
             .any(|v| v == "actor/warden"),
         "a credited pair is COMPARED, not skipped — the ledger must not lose it: {l}"
+    );
+}
+
+/// **A wave is taken off the board as an actor is**: the seat stands in the
+/// guards' reach at a beat nothing forced follows, and its own `despawn-wave`
+/// is what separates the retry — ungated; behind a state it is none.
+#[test]
+fn a_reset_that_removes_a_wave_is_credited_and_a_gated_one_is_red() {
+    let seated = |tag: &str, on_respawn: serde_json::Value| {
+        let tmp = TempCampaign::new(tag);
+        campaign_from("souls-bonfire", tmp.path(), |q| {
+            reseat(q, "anchor/door", "obj/shrine", on_respawn);
+            if tag == "wave-gated" {
+                q["content"]["state"] =
+                    json!([{"id": "state/watch", "scope": "party", "initial": 0}]);
+                q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"type": "add-state", "state": "state/watch", "amount": 1}));
+            }
+        });
+        build_from("souls-bonfire", tmp.path())
+    };
+    let gone = json!({"type": "despawn-wave", "wave": "wave/guards"});
+    let mut sometimes = gone.clone();
+    sometimes["when"] =
+        json!({"requires_state": [{"state": "state/watch", "op": "at-least", "value": 1}]});
+    for (tag, bundle) in [
+        ("wave-stays", json!([])),
+        ("wave-gated", json!([sometimes])),
+    ] {
+        let (code, message) =
+            diagnostic(seated(tag, bundle).expect_err("the guards stand by the seat"));
+        assert_eq!(code, "DW0478", "{tag}: {message}");
+        assert!(message.contains("wave/guards"), "{tag}: {message}");
+    }
+    let l = ledger(&seated("wave-gone", json!([gone])).expect("the reset removes the guards"));
+    let credit = &l["rest_points"][0]["credited"][0];
+    assert_eq!(credit["id"], "wave/guards", "{l}");
+    assert_eq!(credit["kind"], "reset", "{l}");
+    assert!(
+        credit["reason"].as_str().unwrap().contains("despawn-wave"),
+        "{l}"
     );
 }
 
@@ -554,4 +596,36 @@ fn a_bearer_removed_only_by_a_beat_the_path_never_plays_closes_nothing() {
         message.contains("actor/warden") && message.contains("anchor/door"),
         "{message}"
     );
+}
+
+/// **A removal behind a state is one the path need not make**: the same beat on
+/// the exported path, its two removals waiting on a tally, closes no staging
+/// window.
+#[test]
+fn a_bearer_removed_only_behind_a_state_closes_nothing() {
+    let tmp = TempCampaign::new("bearer-behind-a-state");
+    bearer_removed_by_aside(tmp.path(), true);
+    let p = tmp.path().join("quests.json");
+    let mut q: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    q["content"]["state"] = json!([{"id": "state/watch", "scope": "party", "initial": 0}]);
+    let quests = q["content"]["quests"].as_array_mut().unwrap();
+    quests[0]["on_objective_complete"]["obj/talk"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "add-state", "state": "state/watch", "amount": 1}));
+    for line in quests.last_mut().unwrap()["on_complete"]
+        .as_array_mut()
+        .unwrap()
+    {
+        line["when"] =
+            json!({"requires_state": [{"state": "state/watch", "op": "at-least", "value": 1}]});
+    }
+    std::fs::write(&p, serde_json::to_string_pretty(&q).unwrap()).unwrap();
+    let (code, message) = diagnostic(
+        build_from("souls-bonfire", tmp.path())
+            .expect_err("a bearer removed only behind a state may still stand"),
+    );
+    assert_eq!(code, "DW0478", "{message}");
+    assert!(message.contains("actor/warden"), "{message}");
 }

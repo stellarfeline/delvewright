@@ -32,6 +32,7 @@ impl Build {
         p.built = built;
         World::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                standing: Default::default(),
                 solid: (self.solid.clone()).into(),
                 tall: (self.tall.clone()).into(),
                 use_gates: (BTreeSet::new()).into(),
@@ -52,6 +53,175 @@ impl Build {
             p,
         )
     }
+}
+
+/// Whether a body standing anywhere on the floor of `from` comes to rest on
+/// `to`, held to one facing, with and without the jump held: the simulator
+/// alone, asked from a grid of starts rather than from the launch set.
+fn simulated_move(dense: &Dense, from: [i32; 3], to: [i32; 3]) -> bool {
+    let body = Attributes::PLAYER;
+    let world = Sim(dense);
+    let Some(feet) = feet_of(dense, from) else {
+        return false;
+    };
+    let starts = (0..=8).flat_map(|i| (0..=4).map(move |k| (i, k)));
+    starts
+        .map(|(i, k)| {
+            [
+                f64::from(from[0]) + f64::from(i) / 8.0,
+                feet,
+                f64::from(from[2]) + 0.3 + f64::from(k) / 10.0,
+            ]
+        })
+        .filter(|p| landing_cells(dense, &body, *p).contains(&from))
+        .any(|p| {
+            (0..24).any(|k| {
+                [false, true].into_iter().any(|jump| {
+                    let mut st = State::standing(p, &body);
+                    let mut input = Input::forward(f64::from(k) * 15.0);
+                    input.jump = jump;
+                    (0..40).any(|_| {
+                        sim::tick(&world, &body, Rules::Game, &mut st, &input);
+                        st.on_ground && landing_cells(dense, &body, st.pos).contains(&to)
+                    })
+                })
+            })
+        })
+}
+
+/// **A step under a hanging block is one answer**: in a corridor one cell wide
+/// and two long, floored with every pair of a full block, slabs, a stair, a
+/// snow drift, a fence and a wall, level and a course apart, bare or with a
+/// block, a lantern or a chain two cells over either floor, the reach graph
+/// takes a body from one floor to the other exactly where the simulator does.
+#[test]
+fn a_step_under_a_hanging_block_is_the_simulators() {
+    const FLOORS: [&str; 7] = [
+        "minecraft:stone",
+        "minecraft:oak_slab[type=bottom]",
+        "minecraft:oak_slab[type=top]",
+        "minecraft:spruce_stairs[facing=east,half=bottom,shape=straight]",
+        "minecraft:snow[layers=5]",
+        "minecraft:dark_oak_fence",
+        "minecraft:cobblestone_wall",
+    ];
+    const LIDS: [&str; 3] = [
+        "minecraft:stone",
+        "minecraft:soul_lantern[hanging=true]",
+        "minecraft:iron_chain[axis=y]",
+    ];
+    let mut cases = Vec::new();
+    for a in FLOORS {
+        for b in FLOORS {
+            for dy in 0..=1 {
+                cases.push((a, b, dy, None));
+                for lid in LIDS {
+                    cases.extend([0, 1].map(|over| (a, b, dy, Some((lid, over)))));
+                }
+            }
+        }
+    }
+    let judged = par_map(&cases, |&(a, b, dy, lid)| {
+        let mut blocks: Vec<([i32; 3], &str)> = Vec::new();
+        for c in crate::compiler::assembled::region_cells([-1, 63, -1], [2, 71, 1]) {
+            let floor = 64 + if c[0] == 1 { dy } else { 0 };
+            if c[2] != 0 || !(0..=1).contains(&c[0]) || c[1] < floor {
+                blocks.push((c, "minecraft:stone"));
+            }
+        }
+        blocks.extend([([0, 64, 0], a), ([1, 64 + dy, 0], b)]);
+        if let Some((lid, over)) = lid {
+            blocks.push(([over, 67 + over * dy, 0], lid));
+        }
+        let w = crate::compiler::nav::testkit::blocks_world(&blocks);
+        let dense = Dense::of(&w);
+        let ends = [[0, 65, 0], [1, 65 + dy, 0]];
+        [(ends[0], ends[1]), (ends[1], ends[0])].map(|(from, to)| {
+            // A floor whose own lid leaves no room to stand is no rest state.
+            let rests = [from, to].iter().all(|c| w.rest_kind(*c).is_some());
+            rests.then(|| {
+                let graph = w.body_edges(from).iter().any(|e| e.to == to);
+                (graph, simulated_move(&dense, from, to))
+            })
+        })
+    });
+    let mut wrong = Vec::new();
+    let mut taken = [0, 0];
+    for (case, dirs) in cases.iter().zip(&judged) {
+        for (back, (graph, flown)) in dirs.iter().flatten().enumerate() {
+            taken[usize::from(*flown)] += 1;
+            if graph != flown {
+                wrong.push(format!("{case:?} {back}: graph {graph}, simulator {flown}"));
+            }
+        }
+    }
+    assert!(taken.iter().all(|n| *n > 100), "refused, taken: {taken:?}");
+    assert!(
+        wrong.is_empty(),
+        "{} of {taken:?}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// **A place under a lantern is no trap for the way in alone**: a stair between
+/// two fences, walled north and roofed south, a soul lantern two cells over it.
+/// Whatever move takes a body in off a fence top, one takes it out.
+#[test]
+fn a_stair_under_a_lantern_lets_out_whatever_it_lets_in() {
+    let mut blocks: Vec<([i32; 3], &str)> = Vec::new();
+    for x in 0..=6 {
+        for z in 0..=4 {
+            blocks.push(([x, 63, z], "minecraft:stone"));
+            if (1..=3).contains(&z) {
+                let block = if x % 2 == 0 {
+                    "minecraft:dark_oak_fence"
+                } else {
+                    "minecraft:mossy_cobblestone"
+                };
+                blocks.push(([x, 64, z], block));
+            }
+        }
+    }
+    blocks.extend([
+        (
+            [3, 64, 2],
+            "minecraft:spruce_stairs[facing=east,half=bottom,shape=straight]",
+        ),
+        ([3, 65, 1], "minecraft:cracked_deepslate_tiles"),
+        ([4, 65, 3], "minecraft:dark_oak_log[axis=x]"),
+        ([3, 66, 3], "minecraft:dark_oak_log[axis=x]"),
+        ([2, 67, 3], "minecraft:dark_oak_log[axis=x]"),
+        ([3, 67, 2], "minecraft:soul_lantern[hanging=true]"),
+    ]);
+    let stair = [3, 65, 2];
+    let w = crate::compiler::nav::testkit::blocks_world(&blocks);
+    let ways = |from: [i32; 3]| w.body_edges(from);
+    let into: Vec<_> = [
+        [2, 65, 1],
+        [2, 65, 2],
+        [2, 65, 3],
+        [4, 65, 1],
+        [4, 65, 2],
+        [3, 66, 1],
+    ]
+    .into_iter()
+    .filter(|from| w.rest_kind(*from).is_some())
+    .flat_map(|from| ways(from).into_iter().map(move |e| (from, e)))
+    .filter(|(_, e)| e.to == stair)
+    .collect();
+    assert!(
+        into.is_empty() || !ways(stair).is_empty(),
+        "in by {into:?}, and no way out"
+    );
+    // Without the lantern the stair is walked both ways.
+    let bare: Vec<_> = blocks
+        .into_iter()
+        .filter(|(c, _)| *c != [3, 67, 2])
+        .collect();
+    let w = crate::compiler::nav::testkit::blocks_world(&bare);
+    assert!(w.body_edges([2, 65, 2]).iter().any(|e| e.to == stair));
+    assert!(w.body_edges(stair).iter().any(|e| e.to == [4, 65, 2]));
 }
 
 /// The walk relation's closure: the relation a route proof walks, which these

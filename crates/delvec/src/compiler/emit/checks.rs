@@ -209,7 +209,8 @@ check!(
     "build/blockout-battery",
     e_blockout,
     [
-        "DW0821", "DW0822", "DW0833", "DW0836", "DW0837", "DW0838", "DW0877", "DW0986", "DW1189"
+        "DW0821", "DW0822", "DW0833", "DW0836", "DW0837", "DW0838", "DW0877", "DW0986", "DW0990",
+        "DW1189"
     ]
 );
 check!(
@@ -417,7 +418,7 @@ fn e_edit_batch(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
     let (plan, world, laid) = (r.plan_erased(), r.get(EDIT_WORLD), r.get(EDIT_LAID));
     if judges_world(laid) {
-        crate::compiler::edit::judge_batch(plan, world, laid, &mut warnings)?;
+        crate::compiler::edit::judge_batch(plan, r.get(EDIT_WAITING), world, laid, &mut warnings)?;
     } else {
         crate::compiler::edit::judge_written(plan, world, laid, &mut warnings)?;
     }
@@ -1906,8 +1907,16 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         .unwrap_or(u32::MAX)
         .saturating_add(pack::LOAD_MARGIN_TICKS);
     let meta = text::json_bytes(&player::datapack_meta(&plan.namespace));
+    let granted_by_use = |body: &str| -> Vec<String> {
+        plan.presses()
+            .iter()
+            .find(|p| plan::perform::engine_box_selector(&p.tag) == body)
+            .map(|p| advancement::granted_by_use(plan, p))
+            .unwrap_or_default()
+    };
     let written = pack::write(&pack::Inputs {
         plan,
+        granted_by_use: &granted_by_use,
         performances: plays,
         supplies: play_supplies,
         premises: hashes,

@@ -37,6 +37,7 @@ fn floored_holding(
     solid.extend(extra.iter().copied());
     World::from_occupancy(
         crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),
@@ -600,26 +601,49 @@ fn step_up_from_a_bottom_slab_onto_a_full_block_is_impossible() {
 }
 
 #[test]
-fn step_up_onto_a_bottom_slab_needs_no_jump_headroom() {
-    // The other direction — a step vanilla ADMITS that the full-cube model
-    // refused. From a full floor onto a bottom slab is a 0.5-block rise: an
-    // auto-step (vanilla `maxUpStep` 0.6), not a jump, so a ceiling directly
-    // over the walker's jump arc is irrelevant. The old rule treated it as a
-    // "+1 cell" jump and demanded head clearance that a real player never
-    // needs.
-    let world = blocks_world(&[
-        ([0, 64, 0], "minecraft:stone"), // stand at y=65
-        ([1, 64, 0], "minecraft:stone"),
-        ([1, 65, 0], "minecraft:oak_slab[type=bottom]"), // slab top y=65.5
-        ([0, 67, 0], "minecraft:stone"),                 // ceiling over the source
-    ]);
-    assert!(world.standable([0, 65, 0]));
-    assert!(world.standable([1, 66, 0]));
-    assert!(
-        world.neighbors([0, 65, 0]).contains(&[1, 66, 0]),
-        "a 0.5-block auto-step must be legal even under a low ceiling: {:?}",
-        world.neighbors([0, 65, 0])
-    );
+fn a_step_crosses_at_the_higher_floor_under_any_lid() {
+    // A doorway two blocks high, its floor a block, a slab, a carpet or nothing
+    // lower than the floor beside it. The body crosses at the higher floor, so
+    // the lintel stops it both ways past the 3/16 it has over its head, and a
+    // doorway a course higher stops neither.
+    for (beside, passes) in [
+        ("minecraft:stone", false),
+        ("minecraft:oak_slab[type=bottom]", false),
+        ("minecraft:white_carpet", true),
+        ("minecraft:air", true),
+    ] {
+        for lintel in [67, 68] {
+            let world = blocks_world(&[
+                ([0, 64, 0], "minecraft:stone"),
+                ([0, lintel, 0], "minecraft:stone"),
+                ([1, 64, 0], "minecraft:stone"),
+                ([1, 65, 0], beside),
+            ]);
+            let door = [0, 65, 0];
+            let up = i32::from(matches!(
+                world.rest_kind([1, 66, 0]),
+                Some(crate::compiler::nav::RestKind::Standing)
+            ));
+            let out = [1, 65 + up, 0];
+            assert!(world.standable(door) && world.standable(out), "{beside}");
+            let want = passes || lintel == 68;
+            assert_eq!(
+                world.neighbors(door).contains(&out),
+                want,
+                "out onto {beside} under a lintel at {lintel}"
+            );
+            assert_eq!(
+                world.neighbors(out).contains(&door),
+                want,
+                "in from {beside} under a lintel at {lintel}"
+            );
+            assert_eq!(
+                world.body_edge_cells(out).contains(&door),
+                want,
+                "a body's whole reach, in from {beside} under a lintel at {lintel}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1187,4 +1211,50 @@ fn the_predicates_of_the_rest_relation_are_private_to_the_world() {
         }
     }
     eprintln!("rest predicates private to the world: {checked} declaration(s) checked");
+}
+
+/// Bars standing in a wall are joined, so no body goes between their posts,
+/// and bars laid flat still let one through the squares between their arms.
+#[test]
+fn a_wall_of_bars_stops_a_body_and_a_floor_of_them_drops_it() {
+    const BARS: &str = "minecraft:iron_bars[east=true,west=true]";
+    const STONE: &str = "minecraft:stone";
+    let hall = |filling: Option<&'static str>, top: i32| {
+        let mut b: Vec<([i32; 3], &str)> = Vec::new();
+        for x in 5..15 {
+            for z in 80..92 {
+                b.push(([x, 63, z], STONE));
+            }
+            for y in 64..70 {
+                let gap = (9..12).contains(&x) && y < top;
+                if let Some(block) = if gap { filling } else { Some(STONE) } {
+                    b.push(([x, y, 85], block));
+                }
+            }
+        }
+        // A rise behind the wall: the course a jump lands on.
+        b.push(([11, 64, 84], STONE));
+        let w = blocks_world(&b);
+        let reached = w.body_flood(&[[9, 64, 87]], &Confinement::none());
+        (
+            w.is_sieve([10, 65, 85]),
+            reached
+                .iter()
+                .any(|c| c[2] < 85 && (5..15).contains(&c[0]) && c[1] < 67),
+        )
+    };
+    for top in [66, 67] {
+        assert_eq!(
+            hall(Some(BARS), top),
+            (true, false),
+            "through a wall of bars"
+        );
+        assert!(hall(None, top).1, "through the same opening with none");
+    }
+    let bar = delvewright_dsl::blockshape::server_footprint("minecraft:iron_bars");
+    let cells: BTreeSet<[i32; 3]> =
+        crate::compiler::assembled::region_cells([3, 63, 3], [4, 63, 4]).collect();
+    let fps = cells.iter().map(|c| (*c, bar)).collect();
+    let floor = hatch_over_cellar(None).with_sealed_by(&cells, &fps, &BTreeSet::new());
+    assert!(floor.body_edge_cells([2, 64, 3]).contains(&[3, 60, 3]));
 }

@@ -31,6 +31,9 @@ pub(super) const EDIT_WORLD: FactId<crate::compiler::assembled::Assembled> =
     FactId::varying("edit-world");
 /// The edit batch just laid.
 pub(super) const EDIT_LAID: FactId<crate::compiler::edit::Laid> = FactId::varying("edit-laid");
+/// What each batch applied by an effect writes, the script laid whole.
+pub(super) const EDIT_WAITING: FactId<crate::compiler::edit::WaitingWrites> =
+    FactId::new("edit-waiting");
 /// The edit replay, done.
 pub(super) const EDIT_REPLAY: FactId<Option<crate::compiler::edit::EditReplay>> =
     FactId::new("edit-replay");

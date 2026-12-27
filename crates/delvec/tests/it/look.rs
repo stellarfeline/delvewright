@@ -660,3 +660,47 @@ fn the_probe_shards_cover_every_probe_once() {
         probes.len()
     );
 }
+
+/// **A wave with no room is left out alone**: two waves of a campaign, one
+/// asking more seats than its room has. The proven build refuses it; the look
+/// build writes the other wave's spawn, and warns of the one it left out by
+/// name.
+#[test]
+fn a_look_leaves_out_only_the_wave_it_cannot_seat() {
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join("look-one-wave");
+    let _ = std::fs::remove_dir_all(&scratch);
+    let campaign = scratch.join("souls-bonfire");
+    for (rel, bytes) in read_tree(&common::compiler_fixtures_dir().join("souls-bonfire")) {
+        let to = campaign.join(rel);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, bytes).unwrap();
+    }
+    let quests = campaign.join("quests.json");
+    let mut doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&quests).unwrap()).unwrap();
+    let waves = doc["content"]["waves"].as_array_mut().unwrap();
+    assert_eq!(waves.len(), 2, "the fixture's premise");
+    assert_eq!(waves[1]["id"], "wave/ambush");
+    waves[1]["mobs"][0]["count"] = 600.into();
+    std::fs::write(&quests, serde_json::to_vec(&doc).unwrap()).unwrap();
+
+    let prefabs = common::prefabs_dir();
+    let proven = build(&campaign, &prefabs, &scratch.join("proven"), false);
+    let words = String::from_utf8_lossy(&proven.stderr);
+    assert!(!proven.status.success(), "{words}");
+    assert!(words.contains("DW0312"), "{words}");
+
+    let out = scratch.join("look");
+    let look = build(&campaign, &prefabs, &out, true);
+    let words = String::from_utf8_lossy(&look.stderr);
+    assert!(look.status.success(), "{words}");
+    let warned: Vec<&str> = words
+        .lines()
+        .filter(|l| l.starts_with("DW0312 [warning] look: "))
+        .collect();
+    assert_eq!(warned.len(), 1, "{words}");
+    assert!(warned[0].contains("wave/ambush"), "{}", warned[0]);
+    let function = out.join("datapack/data/souls-bonfire/function");
+    assert!(function.join("spawn_guards.mcfunction").is_file());
+    assert!(!function.join("spawn_ambush.mcfunction").is_file());
+}

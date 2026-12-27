@@ -407,16 +407,85 @@ fn the_simulator_reproduces_the_live_spike() {
     }
 }
 
+/// A body that starts against a wall, its position rounded a hair into it or
+/// out of it, is stopped by the wall: at every wall face in sixteenths, on both
+/// sides, a few representable positions either way.
+#[test]
+fn a_body_against_a_wall_does_not_walk_through_it() {
+    let body = Attributes::PLAYER;
+    let half = body.width / 2.0;
+    let mut inside = 0;
+    for k in 0..256 {
+        let face = 80.0 + f64::from(k) / 16.0;
+        for (yaw, side) in [(-90.0, -1.0), (90.0, 1.0)] {
+            for ulp in -3..=3i64 {
+                let x = face + side * half;
+                let x = f64::from_bits(x.to_bits().wrapping_add_signed(ulp));
+                struct Wall(f64, f64);
+                impl CollisionWorld for Wall {
+                    fn shapes(&self, c: [i32; 3], out: &mut Vec<Aabb>) {
+                        let [cx, y, z] = c.map(f64::from);
+                        if c[1] == 0 {
+                            out.push(Aabb::new(cx, y, z, cx + 1.0, y + 1.0, z + 1.0));
+                        }
+                        // The wall fills the cells its extent lies in.
+                        let (a, b) = (self.0.max(cx), self.1.min(cx + 1.0));
+                        if (1..4).contains(&c[1]) && a < b {
+                            out.push(Aabb::new(a, y, z, b, y + 1.0, z + 1.0));
+                        }
+                    }
+                    fn material(&self, _: [i32; 3]) -> Material {
+                        Material::Plain
+                    }
+                    fn fluid(&self, _: [i32; 3]) -> Option<Fluid> {
+                        None
+                    }
+                }
+                let wall = if side < 0.0 {
+                    Wall(face, face + 0.25)
+                } else {
+                    Wall(face - 0.25, face)
+                };
+                let mut st = State::standing([x, 1.0, 0.5], &body);
+                let bb = st.aabb(&body);
+                inside += usize::from(if side < 0.0 {
+                    bb.max[0] > face
+                } else {
+                    bb.min[0] < face
+                });
+                for _ in 0..20 {
+                    tick(&wall, &body, Rules::Game, &mut st, &Input::forward(yaw));
+                }
+                assert!(
+                    (st.pos[0] - x).abs() < 1e-6,
+                    "from {x} against {face} to {}",
+                    st.pos[0]
+                );
+            }
+        }
+    }
+    assert!(inside > 0, "no start lay inside a wall");
+}
+
+/// Where [`simulated_step`] lays a lid two cells over a standing cell.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Lid {
+    None,
+    Source,
+    Entered,
+}
+
 /// What the simulator says a body standing on a floor `a` sixteenths tall can
 /// do toward a floor `b` sixteenths tall in the next cell `dy` cells up: walk
-/// onto it, jump onto it, or neither. A lid two cells over the source's
-/// standing cell when `lid`.
-fn simulated_step(a: i64, b: i64, dy: i32, lid: bool, rules: Rules) -> super::super::Rise {
+/// onto it, jump onto it, or neither.
+fn simulated_step(a: i64, b: i64, dy: i32, lid: Lid, rules: Rules) -> super::super::Rise {
     let mut r = Rig::default();
     r.fill([-4, 0, -1], [0, 0, 1], a as f64 / 16.0);
     r.fill([1, dy, -1], [5, dy, 1], b as f64 / 16.0);
-    if lid {
-        r.fill([-4, 3, -1], [0, 3, 1], 1.0);
+    match lid {
+        Lid::None => {}
+        Lid::Source => r.fill([-4, 3, -1], [0, 3, 1], 1.0),
+        Lid::Entered => r.fill([1, dy + 3, -1], [5, dy + 3, 1], 1.0),
     }
     let target = f64::from(dy) + b as f64 / 16.0;
     let body = Attributes::PLAYER;
@@ -445,39 +514,50 @@ fn simulated_step(a: i64, b: i64, dy: i32, lid: bool, rules: Rules) -> super::su
 /// heights in sixteenths a collision top can take (1..=16, which covers every
 /// partial floor the collision table holds) and a neighbour one cell down, level
 /// or up, the simulator's verdict on the one-cell step is `step_allowed`'s, with
-/// the head clear and, from a full floor, under a lid two cells over the feet; and the simulator
+/// the head clear and under a lid two cells over either standing cell; and the simulator
 /// admits the sprint across one column that the walk relation refuses.
 #[test]
 fn the_step_rule_is_the_simulators() {
     let mut pairs = 0;
+    let mut grazed = Vec::new();
     for a in 1..=16i64 {
         for b in 1..=16i64 {
             for dy in -1..=1i32 {
                 let rise = i64::from(dy) * 16 + b - a;
                 let want = super::super::classify_rise_16(rise);
-                let open = simulated_step(a, b, dy, false, Rules::Game);
+                let open = simulated_step(a, b, dy, Lid::None, Rules::Game);
                 assert_eq!(
                     open, want,
                     "floor {a}/16 to {b}/16 {dy:+} cell(s): rise {rise}/16"
                 );
-                // The head term is consulted for a jump only. The lid sits two
-                // whole cells over the feet only on a full floor; over a partial
-                // one the cell the walk relation asks about is higher than the
-                // head, which is its measurement and not the rule.
-                if a == 16 && want == super::super::Rise::Jump {
-                    let lidded = simulated_step(a, b, dy, true, Rules::Game);
-                    let allowed = super::super::step_allowed(rise, || false);
-                    assert_eq!(
-                        lidded != super::super::Rise::Beyond,
-                        allowed,
-                        "floor {a}/16 to {b}/16 {dy:+} cell(s) under a lid: rise {rise}/16, the simulator {lidded:?}"
+                // Under a lid over either column: the body crosses at the higher
+                // floor, so the lid is clear of it there or stops it.
+                for (lid, under) in [(Lid::Source, 3), (Lid::Entered, i64::from(dy) + 3)] {
+                    let lidded = simulated_step(a, b, dy, lid, Rules::Game);
+                    let top = super::super::crossing_top_80(
+                        a,
+                        i64::from(dy) * 16 + b,
+                        super::super::PLAYER_HEIGHT,
                     );
+                    let allowed = super::super::step_allowed(rise, || top <= under * 80);
+                    let goes = lidded != super::super::Rise::Beyond;
+                    if goes == allowed {
+                        continue;
+                    }
+                    // Never a step the body does not make, but for three thin
+                    // rises onto the tallest floors under the lid.
+                    grazed.push((a, b, dy, lid));
+                    assert!(allowed, "{a}/16 to {b}/16 {dy:+} under {lid:?}: {lidded:?}");
                 }
                 pairs += 1;
             }
         }
     }
     assert_eq!(pairs, 16 * 16 * 3);
+    assert_eq!(
+        grazed,
+        [(13, 15), (13, 16), (14, 16)].map(|(a, b)| (a, b, 0, Lid::Entered))
+    );
     // A sprint across a one-column gap with no jump: no walk step joins the
     // two floors, and the body crosses.
     let mut r = Rig::default();

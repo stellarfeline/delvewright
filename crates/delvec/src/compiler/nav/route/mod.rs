@@ -3,10 +3,13 @@
 //! quest configurations the path passes ([`Configuration`]).
 //!
 //! The runtime-written region state a leg is routed under is [`region`]; the
-//! leg judgement and the link-aware routing of a whole path is [`leg`].
+//! leg judgement and the link-aware routing of a whole path is [`leg`]; where a
+//! leg starts from, when a write has changed the cell the body stands in, is
+//! [`start`].
 
 pub(in crate::compiler::nav) mod leg;
 pub(in crate::compiler::nav) mod region;
+pub(in crate::compiler::nav) mod start;
 pub use leg::*;
 pub(crate) use region::{LaidWrite, lay_writes};
 
@@ -149,6 +152,34 @@ impl World {
         self.search(start, goal, fp, avoid, &|_| 1, false, false)
     }
 
+    /// **Every cell [`World::find_path_avoiding`] finds a walk to from `start`**,
+    /// in one flood: the search has no bound but the cells it meets, so a goal
+    /// it finds is a standing cell the walk graph joins to `start` in the
+    /// direction walked. The flood also holds the cells such a walk passes and
+    /// does not end on (a climb's), which a caller asking for a goal has already
+    /// left out. Empty where `start` is avoided or does not stand.
+    pub(in crate::compiler::nav) fn walk_flood(
+        &self,
+        start: [i32; 3],
+        fp: &Footprint,
+        avoid: &dyn Fn([i32; 3]) -> bool,
+    ) -> BTreeSet<[i32; 3]> {
+        let mut met = BTreeSet::new();
+        if avoid(start) || !self.walk_stands_fp(start, fp) {
+            return met;
+        }
+        met.insert(start);
+        let mut open = vec![start];
+        while let Some(cur) = open.pop() {
+            for n in self.neighbors_fp(cur, fp) {
+                if !avoid(n) && met.insert(n) {
+                    open.push(n);
+                }
+            }
+        }
+        met
+    }
+
     /// **The route leg's walk** (spec-0134 §10): [`World::find_path`] with the
     /// water moves added — into a connected body of water, through it in every
     /// direction, and out over the climb-out band — each water step priced at
@@ -165,9 +196,71 @@ impl World {
     /// before, and a leg a hop carries is one the reach graph's simulator
     /// proves a body makes, never one it merely could.
     pub fn find_route(&self, start: [i32; 3], goal: [i32; 3]) -> Option<Vec<[i32; 3]>> {
+        if !self.walk_stands(start) {
+            return None;
+        }
+        self.find_route_afloat(start, goal)
+    }
+
+    /// [`World::find_route`] from a cell a body stands in **or swims in**: the
+    /// leg of a body the water has reached where it stood
+    /// ([`start::LegStart`]). Every other route starts on a floor.
+    pub(in crate::compiler::nav) fn find_route_afloat(
+        &self,
+        start: [i32; 3],
+        goal: [i32; 3],
+    ) -> Option<Vec<[i32; 3]>> {
         let fp = Footprint::player();
         self.search(start, goal, &fp, &|_| false, &|_| 1, true, false)
             .or_else(|| self.search(start, goal, &fp, &|_| false, &|_| 1, true, true))
+    }
+
+    /// [`World::find_path_avoiding`] with the water moves, from a cell a body
+    /// stands or swims in.
+    pub(in crate::compiler::nav) fn swim_path_avoiding(
+        &self,
+        start: [i32; 3],
+        goal: [i32; 3],
+        avoid: &dyn Fn([i32; 3]) -> bool,
+    ) -> Option<Vec<[i32; 3]>> {
+        self.search(
+            start,
+            goal,
+            &Footprint::player(),
+            avoid,
+            &|_| 1,
+            true,
+            false,
+        )
+    }
+
+    /// **Every standing cell the route leg's walk and swim reach from
+    /// `starts`**, each a cell a body stands or swims in: the cells
+    /// [`World::find_route_afloat`] finds a route to without a hop.
+    pub(in crate::compiler::nav) fn swim_region(
+        &self,
+        starts: impl IntoIterator<Item = [i32; 3]>,
+    ) -> BTreeSet<[i32; 3]> {
+        let fp = Footprint::player();
+        let mut open: Vec<[i32; 3]> = starts
+            .into_iter()
+            .filter(|c| self.walk_stands_fp(*c, &fp) || self.swims_in(*c))
+            .collect();
+        let mut met: BTreeSet<[i32; 3]> = open.iter().copied().collect();
+        while let Some(cur) = open.pop() {
+            let dry = if self.swims_in(cur) {
+                Vec::new()
+            } else {
+                self.neighbors_fp(cur, &fp)
+            };
+            for n in dry.into_iter().chain(self.swim_moves(cur, &fp)) {
+                if met.insert(n) {
+                    open.push(n);
+                }
+            }
+        }
+        met.retain(|c| self.walk_stands_fp(*c, &fp));
+        met
     }
 
     /// **The walk between two named cells**: an A* route from `from` to `to`,
@@ -316,7 +409,8 @@ impl World {
         if start == goal {
             return self.walk_stands_fp(start, fp).then(|| vec![start]);
         }
-        if !self.walk_stands_fp(start, fp) || !self.walk_stands_fp(goal, fp) {
+        let sets_off = self.walk_stands_fp(start, fp) || (swim && self.swims_in(start));
+        if !sets_off || !self.walk_stands_fp(goal, fp) {
             return None;
         }
         let h =
@@ -917,10 +1011,17 @@ pub(crate) fn critical_route_cells(plan: &Plan, world: &World) -> Vec<(usize, Ve
                 leg_owned = world.with_region_state(&st);
                 &leg_owned
             };
-            if let (Some(a), Some(b)) = (
-                leg.snap_endpoint(pair[0].pos, pair[0].talk_to),
-                leg.snap_endpoint(pair[1].pos, pair[1].talk_to),
-            ) && let Some(path) = leg.find_route(a, b)
+            let from = start::LegStart::of(
+                world,
+                leg,
+                &plan.region_events,
+                &ancestor,
+                &pair[0],
+                pair[1].src_step,
+                pair[0].talk_to,
+            );
+            if let Some(b) = leg.snap_endpoint(pair[1].pos, pair[1].talk_to)
+                && let Some(path) = from.route(leg, b)
             {
                 cells.extend(path);
             }

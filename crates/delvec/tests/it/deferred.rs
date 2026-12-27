@@ -256,6 +256,128 @@ fn a_batch_that_takes_the_lamps_is_dw0210_though_it_waits() {
     assert!(err.contains("batch/lights-out"), "{err}");
 }
 
+/// **A finding the campaign's intents only report ends no judgement**: a
+/// waiting batch that takes the lanterns and breaches the outer wall is dark,
+/// which is reported, and is refused for the breach behind it.
+#[test]
+fn a_reported_dark_batch_is_still_judged_for_the_breach_it_leaves() {
+    let dir = edits_copy("deferred-edit-dark-and-breached");
+    common::patch_file(&dir.join("world-edits.json"), |w| {
+        let frame = json!({"kind": "piece-local", "piece": 0, "prefab": "prefab/hello-room"});
+        w["content"]["batches"].as_array_mut().unwrap().push(json!({
+            "id": "batch/lights-out", "area": "area/keep", "applied": "by-effect",
+            "edits": [
+                {"verb": "select", "name": "region/lamp-row",
+                 "shape": {"kind": "box", "frame": frame, "min": [1, 4, 1], "max": [9, 4, 9]}},
+                {"verb": "select", "name": "region/lamps",
+                 "shape": {"kind": "palette-match", "blocks": ["minecraft:lantern"],
+                           "within": "region/lamp-row"}},
+                {"verb": "carve", "region": "region/lamps"},
+                {"verb": "select", "name": "region/wall",
+                 "shape": {"kind": "box", "frame": frame, "min": [4, 1, 0], "max": [6, 2, 0]}},
+                {"verb": "carve", "region": "region/wall"}
+            ]
+        }));
+    });
+    defer(&dir, None, Some("batch/lights-out"));
+    let r = build_dir(&dir, &dir.with_extension("out"));
+    let err = String::from_utf8_lossy(&r.stderr).to_string();
+    assert_eq!(r.status.code(), Some(3), "{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.contains("DW0322") && l.contains("batch/lights-out")),
+        "{err}"
+    );
+}
+
+/// **The finished world's refusal is said before a waiting batch's.** A
+/// waiting batch that breaches a wall is refused under its own name; with a
+/// batch applied at build breaching the wall across the room, the finished
+/// world is refused too, and that refusal is the one printed, beside the
+/// batch that made it.
+#[test]
+fn a_waiting_batch_never_speaks_for_a_refused_finished_world() {
+    let breach = |id: &str, z: i32| {
+        json!({
+            "id": id, "area": "area/keep",
+            "edits": [
+                {"verb": "select", "name": "region/wall",
+                 "shape": {"kind": "box", "frame": {"kind": "piece-local", "piece": 0,
+                           "prefab": "prefab/hello-room"}, "min": [4, 1, z], "max": [6, 2, z]}},
+                {"verb": "carve", "region": "region/wall"}
+            ]
+        })
+    };
+    let mut waiting = breach("batch/wall-down", 0);
+    waiting["applied"] = json!("by-effect");
+    let refused = |name: &str, more: Option<serde_json::Value>| {
+        let dir = edits_copy(name);
+        common::patch_file(&dir.join("world-edits.json"), |w| {
+            let batches = w["content"]["batches"].as_array_mut().unwrap();
+            batches.push(waiting.clone());
+            batches.extend(more);
+        });
+        defer(&dir, None, Some("batch/wall-down"));
+        let r = build_dir(&dir, &dir.with_extension("out"));
+        let err = String::from_utf8_lossy(&r.stderr).to_string();
+        assert_eq!(r.status.code(), Some(3), "{err}");
+        let from = err.find("DW0322 [error]").expect(&err);
+        let len = err[from..].find("[refuses: ").expect(&err);
+        err[from..from + len].to_string()
+    };
+    let alone = refused("deferred-edit-breach", None);
+    assert!(
+        alone.contains("after world-edits batch `batch/wall-down`"),
+        "{alone}"
+    );
+    assert!(!alone.contains("made this"), "{alone}");
+    let both = refused(
+        "deferred-edit-two-breaches",
+        Some(breach("batch/far-wall-down", 10)),
+    );
+    assert!(
+        both.contains("World-edits batch `batch/far-wall-down` made this"),
+        "{both}"
+    );
+    assert!(!both.contains("batch/wall-down"), "{both}");
+}
+
+/// **A waiting batch is judged beside the others that wait.** A partition laid
+/// at build shuts the exit until `batch/partition-down` carves it at the
+/// keeper's beat; `batch/lights`, applied at the same beat, touches no way. The
+/// world `batch/lights` leaves has the partition carved from that beat on, as
+/// the finished world has, so the build is not refused for a way the story has
+/// opened.
+#[test]
+fn a_waiting_batch_is_judged_beside_what_the_others_write_at_their_beats() {
+    let dir = edits_copy("deferred-edit-beside");
+    let batch = |id: &str, select: Value, edit: Value| {
+        json!({"id": id, "area": "area/keep", "edits": [
+            {"verb": "select", "name": "region/r", "shape": {"kind": "box",
+             "frame": {"kind": "piece-local", "piece": 0, "prefab": "prefab/hello-room"},
+             "min": select[0], "max": select[1]}},
+            edit
+        ]})
+    };
+    let row = json!([[1, 1, 5], [9, 4, 5]]);
+    let stone = json!({"verb": "fill", "region": "region/r",
+                       "recipe": {"blocks": [{"block": "minecraft:stone", "weight": 1.0}]}});
+    let carve = json!({"verb": "carve", "region": "region/r"});
+    let mut down = batch("batch/partition-down", row.clone(), carve);
+    let mut lights = batch("batch/lights", json!([[1, 1, 1], [1, 1, 1]]), stone.clone());
+    down["applied"] = json!("by-effect");
+    lights["applied"] = json!("by-effect");
+    common::patch_file(&dir.join("world-edits.json"), move |w| {
+        // Only the batches this test is about.
+        w["content"]["batches"] = json!([batch("batch/partition", row, stone), lights, down]);
+    });
+    defer(&dir, None, Some("batch/partition-down"));
+    defer(&dir, None, Some("batch/lights"));
+    let r = build_dir(&dir, &dir.with_extension("out"));
+    let err = String::from_utf8_lossy(&r.stderr).to_string();
+    assert!(r.status.success(), "{err}");
+}
+
 #[test]
 fn a_batch_nothing_applies_and_a_second_write_are_dw1094() {
     let dir = edits_copy("deferred-edit-unapplied");

@@ -1206,11 +1206,16 @@ export const methods = {
         `above it; every control let go, allowing ${budget}ms for the game to carry the body in\n`,
     );
     const deadline = Date.now() + budget;
-    while (Date.now() < deadline) {
-      if (this.death) throw this.death;
-      if (inside()) return false;
-      if (bot.entity.onGround) break;
-      await delay(GATE_DASH_TICK_MS);
+    this.lettingGo = true;
+    try {
+      while (Date.now() < deadline) {
+        if (this.death) throw this.death;
+        if (inside()) return false;
+        if (bot.entity.onGround) break;
+        await delay(GATE_DASH_TICK_MS);
+      }
+    } finally {
+      this.lettingGo = false;
     }
     const p = bot.entity.position;
     const rest = bot.entity.onGround;

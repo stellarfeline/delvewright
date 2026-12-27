@@ -4,8 +4,10 @@
 
 use crate::compiler::failure::Failure;
 use crate::compiler::nav::route::region::{
-    RegionState, frame_blame_over, gate_blame, held_blame_over, unforced_blame_over,
+    RegionState, doubtful_water_over, frame_blame_over, gate_blame, held_blame_over,
+    unforced_blame_over,
 };
+use crate::compiler::nav::route::start::LegStart;
 use crate::compiler::nav::route::{LegRoute, VisitedPos};
 use crate::compiler::nav::world::World;
 use crate::compiler::nav::world::body::SNAP_RADIUS;
@@ -46,13 +48,19 @@ pub(in crate::compiler::nav) fn route_walked_legs(
             &leg_world_owned
         };
         let sealed = st.solid.clone();
-        let (Some(start), Some(goal)) = (
-            leg_world.snap_endpoint(pair[0].pos, false),
-            leg_world.snap_endpoint(pair[1].pos, pair[1].talk_to),
-        ) else {
+        let start = LegStart::of(
+            world,
+            leg_world,
+            region_events,
+            ancestor,
+            &pair[0],
+            pair[1].src_step,
+            false,
+        );
+        let Some(goal) = leg_world.snap_endpoint(pair[1].pos, pair[1].talk_to) else {
             continue;
         };
-        if let Some(cells) = leg_world.find_route(start, goal) {
+        if let Some(cells) = start.route(leg_world, goal) {
             let water = cells
                 .iter()
                 .copied()
@@ -567,6 +575,7 @@ pub(in crate::compiler::nav) fn to_standable(
             st.flooded.remove(&c);
             st.unforced.remove(&c);
             st.fill_footprints.remove(&c);
+            st.fill_shapes.remove(&c);
             st.fill_hides.remove(&c);
             match wr.write {
                 crate::compiler::plan::RegionWrite::Flood => {
@@ -601,13 +610,12 @@ enum LinkMiss {
     NoOnward,
 }
 
-/// The nearest stand cell of `cands` to `from` by proven route length, ties
+/// The nearest stand cell of `cands` to the leg's `start` by proven route length, ties
 /// broken by cell order (ADR-0006) — `None` when none is reachable.
-fn nearest_stand(w: &World, from: &VisitedPos, cands: &[[i32; 3]]) -> Option<[i32; 3]> {
-    let start = w.snap_endpoint(from.pos, false)?;
+fn nearest_stand(w: &World, start: &LegStart, cands: &[[i32; 3]]) -> Option<[i32; 3]> {
     cands
         .iter()
-        .filter_map(|c| w.find_route(start, *c).map(|p| (p.len(), *c)))
+        .filter_map(|c| start.route(w, *c).map(|p| (p.len(), *c)))
         .min()
         .map(|(_, c)| c)
 }
@@ -637,6 +645,15 @@ fn decompose(
         owned = world.with_region_state(&st);
         &owned
     };
+    let start = LegStart::of(
+        world,
+        leg,
+        region_events,
+        ancestor,
+        from,
+        end.src_step,
+        false,
+    );
     for &li in carries.live_at(end.src_step) {
         if used.iter().any(|(u, _)| *u == li) {
             continue;
@@ -671,7 +688,7 @@ fn decompose(
             ));
             continue;
         }
-        let Some(stand) = nearest_stand(leg, from, &cands) else {
+        let Some(stand) = nearest_stand(leg, &start, &cands) else {
             misses.entry(li).or_insert(LinkMiss::Unreachable);
             continue;
         };
@@ -1028,12 +1045,13 @@ fn performed_link(
         owned = world.with_region_state(&st);
         &owned
     };
+    let start = LegStart::of(world, leg, region_events, ancestor, from, step, false);
     for (li, l) in carries.links.iter().enumerate() {
         if &l.trigger_id != trigger_id {
             continue;
         }
         let cands = stand_cells(leg, l, carries.presses);
-        let Some(stand) = nearest_stand(leg, from, &cands) else {
+        let Some(stand) = nearest_stand(leg, &start, &cands) else {
             continue;
         };
         if !to_standable(world, &st, l) {
@@ -1127,11 +1145,12 @@ fn keep_out_stance(
         owned = world.with_region_state(&st);
         &owned
     };
-    let Some(start) = leg.snap_endpoint(from.pos, false) else {
+    let start = LegStart::of(world, leg, region_events, ancestor, from, step, false);
+    if start.floor().is_none() {
         // The leg's own start does not stand: the walk proof refuses that leg in
         // its own words.
         return Ok(None);
-    };
+    }
     let presses = carries.presses.reach(leg);
     // The cells a body stands in on this path — every NPC's station a
     // `talk-to` walks to, and the trigger's own target. The world model holds
@@ -1171,7 +1190,7 @@ fn keep_out_stance(
                 if best.is_some_and(|(bd, _, _)| bd < d2) {
                     continue;
                 }
-                let Some(route) = leg.find_route(start, c) else {
+                let Some(route) = start.route(leg, c) else {
                     continue;
                 };
                 let key = (d2, route.len(), c);
@@ -1725,11 +1744,29 @@ pub(in crate::compiler::nav) fn route_visited(
 /// Judge ONE walked leg, `pair[0] → pair[1]`, over its causally-sealed world —
 /// every refusal `DW0311` and its family give for a leg that does not route. A
 /// `transport_before` leg is a ride and is not judged.
+///
+/// A refusal of a leg whose start a write has changed since the party came
+/// there says so, and where the proof starts the body ([`LegStart::words`]).
 pub(in crate::compiler::nav) fn judge_leg(
     world: &World,
     pair: &[VisitedPos],
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
+) -> Result<(), Failure> {
+    let mut said = String::new();
+    judge_leg_from(world, pair, region_events, ancestor, &mut said).map_err(|mut f| {
+        f.message.push_str(&said);
+        f
+    })
+}
+
+/// [`judge_leg`], leaving in `said` what a refusal says of the leg's start.
+fn judge_leg_from(
+    world: &World,
+    pair: &[VisitedPos],
+    region_events: &RegionEvents,
+    ancestor: &dyn Fn(usize, usize) -> bool,
+    said: &mut String,
 ) -> Result<(), Failure> {
     {
         let from = pair[0].pos;
@@ -1780,6 +1817,7 @@ pub(in crate::compiler::nav) fn judge_leg(
         // lifted. Built only for a leg that has one, so every campaign without
         // a frame routes over the identical single world.
         let framed_regions = st.framed_regions.clone();
+        let framed_fluid = st.framed_fluid.clone();
         let unframed_owned;
         let unframed: Option<&World> = if st.framed.is_empty() {
             None
@@ -1866,6 +1904,7 @@ pub(in crate::compiler::nav) fn judge_leg(
                 region_events,
                 ancestor,
                 pair[1].src_step,
+                leg_world,
             );
             Some(Failure {
                 code: DW_GATE_NEVER_OPENED,
@@ -1964,7 +2003,17 @@ pub(in crate::compiler::nav) fn judge_leg(
                 &format!("the only footing within {SNAP_RADIUS} blocks of visited anchor {at:?}"),
             ))
         };
-        let start = match leg_world.snap_endpoint(from, false) {
+        let starts = LegStart::of(
+            world,
+            leg_world,
+            region_events,
+            ancestor,
+            &pair[0],
+            pair[1].src_step,
+            false,
+        );
+        *said = starts.words();
+        let start = match starts.floor() {
             Some(c) => c,
             None => {
                 if let Some(e) = keep_out_snap_err(from, false) {
@@ -1972,6 +2021,17 @@ pub(in crate::compiler::nav) fn judge_leg(
                 }
                 if let Some(e) = lethal_snap_err(from, false) {
                     return Err(e);
+                }
+                if let Some(stood) = starts.stood() {
+                    return Err(Failure {
+                        code: DW_CRITICAL_UNROUTABLE,
+                        message: format!(
+                            "critical path: the party cannot set off from {stood:?} to {to:?}. \
+                             Leave the body a way out of what the write lays there, make the \
+                             write after the party has left the cell, or carry the party off it \
+                             in the same act."
+                        ),
+                    });
                 }
                 if let Some(e) = fluid_snap_err(from, false) {
                     return Err(e);
@@ -1981,6 +2041,15 @@ pub(in crate::compiler::nav) fn judge_leg(
                 }
                 if let Some(e) = gate_snap_err(from, false) {
                     return Err(e);
+                }
+                if starts.in_doubt() {
+                    return Err(Failure {
+                        code: DW_CRITICAL_UNROUTABLE,
+                        message: format!(
+                            "critical path: no floor within {SNAP_RADIUS} blocks of visited \
+                             anchor {from:?} is certain on the leg to {to:?}."
+                        ),
+                    });
                 }
                 return Err(Failure {
                     code: DW_CRITICAL_UNROUTABLE,
@@ -2025,12 +2094,12 @@ pub(in crate::compiler::nav) fn judge_leg(
                 });
             }
         };
-        if leg_world.find_route(start, goal).is_none() {
+        if starts.route(leg_world, goal).is_none() {
             // An armed objective first: the most specific answer there is — the
             // geometry and every premise carry the party, and only the order
             // the path walks its objectives in does not.
             if let Some(free) = unkept
-                && let Some(cells) = free.find_route(start, goal)
+                && let Some(cells) = starts.route(free, goal)
             {
                 return Err(keep_out_failure(
                     &cells,
@@ -2075,6 +2144,28 @@ pub(in crate::compiler::nav) fn judge_leg(
                 && let Some(cells) = free.find_route(s2, g2)
             {
                 let frames = frame_blame_over(&framed_regions, &cells).join("; ");
+                if frames.is_empty()
+                    && let Some((wet, source)) = doubtful_water_over(
+                        leg_world,
+                        free,
+                        &cells,
+                        &framed_fluid,
+                        &region_events.frames,
+                        &framed_regions,
+                    )
+                {
+                    return Err(Failure {
+                        code: DW_CRITICAL_UNROUTABLE,
+                        message: format!(
+                            "critical path: the only route from {from:?} (floor {start:?}) to \
+                             {to:?} (floor {goal:?}) passes {wet:?}, which may be under water \
+                             again: {source}, and a cell that may hold water or not is neither \
+                             floor nor water to swim. Clear the water at that block too, lay a dry \
+                             block that stays there in its place before this leg, or give it a \
+                             support nothing takes away."
+                        ),
+                    });
+                }
                 return Err(Failure {
                     code: DW_CRITICAL_UNROUTABLE,
                     message: format!(
@@ -2198,6 +2289,7 @@ pub(in crate::compiler::nav) fn judge_leg(
                     region_events,
                     ancestor,
                     pair[1].src_step,
+                    leg_world,
                 );
                 return Err(Failure {
                     code: DW_GATE_NEVER_OPENED,

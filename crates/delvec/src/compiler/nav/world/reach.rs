@@ -148,13 +148,24 @@ impl BodyRoute {
 /// A cell's code: bits 0..=4 the collision shape (`0` none, `1..=16` a floor
 /// that many sixteenths tall, [`BARRIER`] a fence-class 1.5-block box), bit 5
 /// water, bit 6 lava, bit 7 a kept climbable, bits 8..=11 the [`Material`], bit
-/// 12 [`TIPS`], and bits 16.. the footprint of a **sieve** ([`super::Floors::sieve`]): one plus
+/// 12 [`TIPS`], bits 28..=31 the [`ARMS`] of a bar, and bits 16..=27 the footprint of a **sieve** ([`super::Floors::sieve`]): one plus
 /// its position in [`delvewright_dsl::blockshape::server_footprint_palette`],
 /// `0` for a shape that covers its cell.
 type Code = u32;
 const SHAPE: Code = 0x1f;
 const MATERIAL: Code = 0xf00;
 const POSTS_SHIFT: u32 = 16;
+const POSTS: Code = 0xfff;
+/// The arms of an iron bar's or a pane's post toward the bar beside it: the bit
+/// that holds each, the step to that neighbour, and the arm's box in the cell
+/// as `[x0, z0, x1, z1]`. The server joins two that stand side by side, so a body
+/// between them meets one wall and not two posts.
+const ARMS: [(Code, [i32; 2], [f64; 4]); 4] = [
+    (1 << 28, [0, -1], [0.4375, 0.0, 0.5625, 0.4375]),
+    (1 << 29, [0, 1], [0.4375, 0.5625, 0.5625, 1.0]),
+    (1 << 30, [-1, 0], [0.0, 0.4375, 0.4375, 0.5625]),
+    (1 << 31, [1, 0], [0.5625, 0.4375, 1.0, 0.5625]),
+];
 /// A fence, wall or gate: a full-width box 1.5 tall. The model carries no
 /// post-and-arm geometry, so a barrier is read as its whole cell — more top to
 /// land on and less room to squeeze past (stated in `docs/reference/compiler.md`).
@@ -194,6 +205,32 @@ fn material_of_code(c: Code) -> Material {
         8 => Material::Cobweb,
         _ if c & CLIMB != 0 => Material::Climbable,
         _ => Material::Plain,
+    }
+}
+
+impl World {
+    /// The [`ARMS`] of the bar at the sieve cell `c`. Bars standing side by side
+    /// in a wall, more than one course high, are joined; every other neighbour a
+    /// bar joins is a whole cell, and leaves a post no gap a body fits. One
+    /// course laid flat keeps its posts alone: the launches flown would miss the
+    /// squares between its arms, and the fall through it is the reading that
+    /// hides no pit.
+    fn bar_arms(&self, c: [i32; 3]) -> Code {
+        static POST: OnceLock<delvewright_dsl::blockshape::Footprint16> = OnceLock::new();
+        let post = POST
+            .get_or_init(|| delvewright_dsl::blockshape::server_footprint("minecraft:iron_bars"));
+        let bar = |c: [i32; 3]| {
+            self.solid.contains(&c)
+                && self.partial.get(&c).is_none()
+                && self.floors.footprints.get(&c) == Some(post)
+        };
+        let wall = |c: [i32; 3]| bar(c) && [-1, 1].iter().any(|dy| bar([c[0], c[1] + dy, c[2]]));
+        if !wall(c) {
+            return 0;
+        }
+        ARMS.iter()
+            .filter(|(_, [dx, dz], _)| wall([c[0] + dx, c[1], c[2] + dz]))
+            .fold(0, |arms, (arm, ..)| arms | arm)
     }
 }
 
@@ -523,7 +560,13 @@ impl Dense {
                 note(*b);
             }
         }
-        for set in [&world.solid, &world.tall, &world.use_gates, &world.flooded] {
+        for set in [
+            &world.solid,
+            &world.tall,
+            &world.use_gates,
+            &world.flooded,
+            &world.standing.drained,
+        ] {
             for c in set.iter() {
                 note(c);
             }
@@ -604,6 +647,9 @@ impl Dense {
                 cells[i] = f(cells[i]);
             }
         };
+        for c in world.standing.drained.iter() {
+            set(c, &|_| 0);
+        }
         for c in world.solid.iter() {
             let top = world.partial.get(&c).copied().unwrap_or(16) as Code;
             set(c, &|_| top.max(1));
@@ -644,6 +690,10 @@ impl Dense {
                     v | ((index as Code + 1) << POSTS_SHIFT)
                 }
             });
+        }
+        for c in world.floors.sieve.iter() {
+            let arms = world.bar_arms(*c);
+            set(*c, &|v| if v >> POSTS_SHIFT == 0 { v } else { v | arms });
         }
         // An open door's or trapdoor's leaf ([`super::Floors::leaves`]) is no
         // collision class: the cell relation asks it of every crossing
@@ -766,10 +816,12 @@ impl<C: Codes + ?Sized> CollisionWorld for Sim<'_, C> {
         let code = self.0.code(c);
         if let Some(top) = top_of(code) {
             let (x, y, z) = (f64::from(c[0]), f64::from(c[1]), f64::from(c[2]));
-            match code >> POSTS_SHIFT {
+            match (code >> POSTS_SHIFT) & POSTS {
                 0 => out.push(Aabb::new(x, y, z, x + 1.0, y + top, z + 1.0)),
                 p => {
-                    for r in posts_of(p as usize - 1) {
+                    let arms = ARMS.iter().filter(|(arm, ..)| code & arm != 0);
+                    let posts = posts_of(p as usize - 1).iter();
+                    for r in posts.chain(arms.map(|(.., r)| r)) {
                         out.push(Aabb::new(
                             x + r[0],
                             y,
@@ -2628,6 +2680,9 @@ impl World {
             cells(b"lava", &mut self.lava.iter());
             cells(b"climb", &mut self.climb.iter());
             cells(b"furniture", &mut self.furniture.iter());
+            if !self.standing.drained.is_empty() {
+                cells(b"drained", &mut self.standing.drained.iter());
+            }
             h.update(b"partial");
             for (c, v) in self.partial.iter() {
                 for x in c {
@@ -2655,6 +2710,10 @@ impl World {
                         for r in fp {
                             h.update(r.to_le_bytes());
                         }
+                    }
+                    let arms = self.bar_arms(*c);
+                    if arms != 0 {
+                        h.update(arms.to_le_bytes());
                     }
                 }
             }
@@ -3051,6 +3110,13 @@ impl World {
     /// rest state the walk relation never stands a body in (spec-0113 §4.1).
     pub fn is_perched(&self, c: [i32; 3]) -> bool {
         !self.standable_fp(c, &Footprint::player()) && self.perch_feet_16_player(c)
+    }
+
+    /// Whether a body in `c` would stand on the top of a wall that may not be
+    /// there: one a write nothing forces, a loop's slab or a frame may lay
+    /// ([`World::with_unforced`]). A real barrier's top is a rest; this is none.
+    pub fn perches_on_doubt(&self, c: [i32; 3]) -> bool {
+        self.pinned.contains(&[c[0], c[1] - 1, c[2]]) && self.is_perched(c)
     }
 
     /// **The feet height of a body perched in `c`** ([`World::is_perched`]):

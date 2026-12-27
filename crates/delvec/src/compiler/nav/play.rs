@@ -19,6 +19,9 @@
 //!   everything the engine stands ([`click::standing`]). An answer box steps
 //!   aside only for a `use-body` whose `with` is the tool a gathered
 //!   `collect` open at the performance is owed ([`bodies::windows_for`]).
+//!   A `use-block` on the block a press boxes in every state is a click on
+//!   that press's own box ([`click::own_box`]); any other box in front of it
+//!   is in the way.
 //!   Otherwise `DW1162`, naming the play, the step, the stance tried and what
 //!   the click meets.
 //!
@@ -36,8 +39,10 @@ use crate::compiler::flow::{Owed, PlayDebt};
 use crate::compiler::nav::route::LegRoute;
 use crate::compiler::nav::route::VisitedPos;
 use crate::compiler::nav::route::leg::{judge_leg, route_walked_legs};
+use crate::compiler::nav::route::start::{LegStart, stands_since};
 use crate::compiler::nav::vehicle::VehiclePlan;
 use crate::compiler::nav::{BodyBox, DW_CRITICAL_UNROUTABLE, World};
+use crate::compiler::plan::perform::{ENGINE_BOX, engine_box_selector};
 use crate::compiler::plan::{Plan, RegionEvents, Step};
 use crate::compiler::play::{Aimed, DW_PLAY_CLICK, Performance, Resolved};
 
@@ -226,6 +231,29 @@ impl Prover<'_> {
         (!st.is_empty()).then(|| self.world.with_region_state(&st))
     }
 
+    /// **Every cell the body on foot at `from` walks to in `leg`** on its way
+    /// to the performing step, from where the leg starts ([`LegStart`]).
+    fn set_off(&self, leg: &World, from: Body) -> std::collections::BTreeSet<[i32; 3]> {
+        let at = VisitedPos {
+            pos: from.cell,
+            transport_before: false,
+            talk_to: false,
+            src_step: from.from_step,
+            by_link: false,
+            by_loop: false,
+        };
+        LegStart::of(
+            self.world,
+            leg,
+            self.path.region_events,
+            self.path.ancestor,
+            &at,
+            self.at,
+            false,
+        )
+        .region(leg, from.cell)
+    }
+
     /// Judge the walked leg `from → to` by the route proof's own judge.
     fn walk(&self, over: &World, from: Body, to: [i32; 3], words: &str) -> Result<(), Failure> {
         self.walk_into(over, from, to, self.at, words)
@@ -334,12 +362,17 @@ impl Prover<'_> {
     ) -> Result<Performance, Failure> {
         // Where the party stands when it performs the play: the cell the
         // path's last leg ends on — beside a body it talked to, never in the
-        // body's own cell, as the route proof snaps that leg's end.
+        // body's own cell, as the route proof snaps that leg's end. What a
+        // write has done to that cell since is asked of each leg out of it
+        // ([`Self::set_off`]).
         let mut body = Body {
-            cell: self
-                .world
-                .snap_endpoint(start.pos, start.talk_to)
-                .unwrap_or(start.pos),
+            cell: stands_since(
+                self.world,
+                self.path.region_events,
+                self.path.ancestor,
+                &start,
+            )
+            .unwrap_or(start.pos),
             from_step: start.src_step,
             aboard: None,
         };
@@ -393,12 +426,12 @@ impl Prover<'_> {
                         // route is proven (spec-0147 §2.4) and, a carry, it
                         // exports no walked leg (spec-0150 §3).
                         None if s.granted => {
-                            let cell = self.go_stance(leg, body.cell, to, &words)?;
+                            let cell = self.go_stance(leg, body, to, &words)?;
                             self.judge_granted(self.world, body, cell, &words)?;
                             cell
                         }
                         None => {
-                            let cell = self.go_stance(leg, body.cell, to, &words)?;
+                            let cell = self.go_stance(leg, body, to, &words)?;
                             self.walk(self.world, body, cell, &words)?;
                             cell
                         }
@@ -429,7 +462,7 @@ impl Prover<'_> {
                         });
                     };
                     let v = &self.plan.vehicles[vi];
-                    let board = self.boarding(leg, v, body.cell, &words)?;
+                    let board = self.boarding(leg, v, body, &words)?;
                     self.walk_act(
                         &self.world.with_sealed(&v.body_cells()),
                         body,
@@ -506,7 +539,7 @@ impl Prover<'_> {
                     let stance = match body.aboard {
                         None => {
                             // The bot's own route: the stance the performer is walked to on cue.
-                            let walk = leg.walk_region(&[body.cell]);
+                            let walk = self.set_off(leg, body);
                             let c = click::stance(&scene, &target, input, &walk, body.cell)
                                 .map_err(|no| self.refuse(&words, &target, no.tried))?;
                             // A granted act's stance and route are proven
@@ -576,12 +609,13 @@ impl Prover<'_> {
                             .map(|b| (thousandths(b.lo), thousandths(b.hi)))
                             .collect();
                     }
-                    if let Thing::Body(id) = &target.thing {
-                        r.body = Some((
-                            self.body_kind(id),
-                            thousandths(target.bx.lo),
-                            thousandths(target.bx.hi),
-                        ));
+                    let kind = match &target.thing {
+                        Thing::Body(id) => Some(self.body_kind(id)),
+                        Thing::Box { .. } => Some(ENGINE_BOX.to_string()),
+                        Thing::Block(_) | Thing::Area(..) => None,
+                    };
+                    if let Some(kind) = kind {
+                        r.body = Some((kind, thousandths(target.bx.lo), thousandths(target.bx.hi)));
                     }
                 }
                 _ => {}
@@ -643,7 +677,7 @@ impl Prover<'_> {
     fn go_stance(
         &self,
         leg: &World,
-        from: [i32; 3],
+        from: Body,
         to: &str,
         words: &str,
     ) -> Result<[i32; 3], Failure> {
@@ -652,7 +686,7 @@ impl Prover<'_> {
         }
         let (lo, hi) = self.place(to, words)?;
         // The bot's own route: the cell of the box the performer is walked to on cue.
-        let reached = leg.walk_region(&[from]);
+        let reached = self.set_off(leg, from);
         let centre = [
             (lo[0] + hi[0]).div_euclid(2),
             lo[1],
@@ -668,8 +702,9 @@ impl Prover<'_> {
                 code: DW_CRITICAL_UNROUTABLE,
                 message: format!(
                     "{words} goes to `{to}`, and no standable cell of its box \
-                     {lo:?}..{hi:?} is walked to from {from:?} in the world as the path holds \
-                     it there: open a way into the box, or name a place the party reaches"
+                     {lo:?}..{hi:?} is walked to from {:?} in the world as the path holds \
+                     it there: open a way into the box, or name a place the party reaches",
+                    from.cell
                 ),
             })
     }
@@ -730,21 +765,21 @@ impl Prover<'_> {
         &self,
         leg: &World,
         v: &VehiclePlan,
-        from: [i32; 3],
+        from: Body,
         words: &str,
     ) -> Result<[i32; 3], Failure> {
         let round = leg.with_sealed(&v.body_cells());
         // The bot's own route: the boarding cell the performer is walked to on cue.
-        let reached = round.walk_region(&[from]);
+        let reached = self.set_off(&round, from);
         leg.boarding_cells(v)
             .into_iter()
             .find(|c| reached.contains(c))
             .ok_or_else(|| Failure {
                 code: DW_PLAY_CLICK,
                 message: format!(
-                    "{words} boards `{}` at its mark {:?}, and the party walks from {from:?} to \
+                    "{words} boards `{}` at its mark {:?}, and the party walks from {:?} to \
                      no cell its click reaches the vehicle from",
-                    v.id, v.seat
+                    v.id, v.seat, from.cell
                 ),
             })
     }
@@ -794,6 +829,18 @@ impl Prover<'_> {
                 Target::block(c)
             }
         };
+        // A press that boxes its block is what a hand put to that block meets.
+        let boxed = |c: [i32; 3]| -> Option<(Target, Aimed)> {
+            if s.kind != StepKind::UseBlock {
+                return None;
+            }
+            let t = click::own_box(self.plan, self.standing, c)?;
+            let Thing::Box { tag, .. } = &t.thing else {
+                return None;
+            };
+            let sel = engine_box_selector(tag);
+            Some((t, Aimed::Body(sel)))
+        };
         let (_, id) = s.aim().unwrap_or(("", ""));
         if let Some(delvewright_dsl::Aim::Body(b)) = delvewright_dsl::Aim::of(id) {
             let bx = self.body_box(b).ok_or_else(|| Failure {
@@ -821,7 +868,7 @@ impl Prover<'_> {
             ));
         }
         if let Some(p) = self.point(id) {
-            return Ok((block(p), Aimed::Cell(p)));
+            return Ok(boxed(p).unwrap_or_else(|| (block(p), Aimed::Cell(p))));
         }
         let (lo, hi) = self.place(id, words)?;
         if s.kind == StepKind::Look {
@@ -836,7 +883,9 @@ impl Prover<'_> {
             (lo[2] + hi[2]).div_euclid(2),
         ];
         match solid.into_iter().min_by_key(|c| (dist2(*c, centre), *c)) {
-            Some(tile) => Ok((block(tile), Aimed::Area { lo, hi, tile })),
+            Some(tile) => {
+                Ok(boxed(tile).unwrap_or_else(|| (block(tile), Aimed::Area { lo, hi, tile })))
+            }
             None => Err(Failure {
                 code: DW_PLAY_CLICK,
                 message: format!(

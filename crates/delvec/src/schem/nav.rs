@@ -46,7 +46,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use delvewright_dsl::metrics::{FULL_16, Rise, classify_rise_16, step_allowed};
+use delvewright_dsl::metrics::{FULL_16, PLAYER_HEIGHT, crossing_top_80, step_allowed};
 
 /// A box of cells, and the one thing a walk needs to know about each.
 ///
@@ -123,11 +123,23 @@ fn feet_16<V: Voxels + ?Sized>(v: &V, c: [i32; 3]) -> i64 {
 /// rule ([`delvewright_dsl::metrics::step_allowed`]) over this box's own reading
 /// of the rise.
 ///
-/// The head sweep is `from`'s own column two courses up — a standing body is two
-/// cells tall here, so that is the cell it passes through on the way over.
+/// A standing body is two cells tall here, so the columns of `from` and `to` are
+/// its own that far up; [`lid_over`] reads the courses over them.
 fn can_step<V: Voxels + ?Sized>(v: &V, from: [i32; 3], to: [i32; 3]) -> bool {
     step_allowed(feet_16(v, to) - feet_16(v, from), || {
-        v.passable([from[0], from[1] + 2, from[2]])
+        lid_over(v, from, to).is_none()
+    })
+}
+
+/// The first cell over `from` or `to` that stops a body crossing between them at
+/// the higher of the two floors.
+fn lid_over<V: Voxels + ?Sized>(v: &V, from: [i32; 3], to: [i32; 3]) -> Option<[i32; 3]> {
+    let top_80 = crossing_top_80(feet_16(v, from), feet_16(v, to), PLAYER_HEIGHT);
+    let top = (top_80 - 1).div_euclid(80) as i32;
+    [from, to].into_iter().find_map(|c| {
+        (c[1] + 2..=top)
+            .map(|y| [c[0], y, c[2]])
+            .find(|cell| !v.passable(*cell))
     })
 }
 
@@ -175,11 +187,11 @@ pub fn standable_cells<V: Voxels + ?Sized>(v: &V) -> BTreeSet<[i32; 3]> {
 /// relation: two cells share an edge when a body could make that step in either
 /// direction.
 ///
-/// # Why undirected, stated because it used to be free
+/// # Why undirected, stated
 ///
-/// The step rule is not symmetric. A body rises a full block only when the cell
-/// its head sweeps through is clear; coming back down it asks nothing of the
-/// ceiling. So "can walk between" is a *directed* relation and does not partition
+/// The step rule is not symmetric. A body rises no further than its jump, and
+/// steps down any one cell however tall the drop between the two floors. So
+/// "can walk between" is a *directed* relation and does not partition
 /// a set — while a component is only meaningful as a partition, and this
 /// function's one job is to hand a caller every lump of floor exactly once.
 ///
@@ -190,8 +202,8 @@ pub fn standable_cells<V: Voxels + ?Sized>(v: &V) -> BTreeSet<[i32; 3]> {
 /// cells a body actually reaches is the reach graph's**
 /// ([`crate::compiler::nav::World::floor_reached`]), from real entrances,
 /// and a caller that wants that must ask for it: taking the component containing
-/// an entrance is only the same answer while the relation is symmetric, which it
-/// no longer is.
+/// an entrance is the same answer only over a symmetric relation, which this is
+/// not.
 ///
 /// Order-independent by construction and deterministic in its output (ADR-0006):
 /// the input is a `BTreeSet`, components are grown from its cells in that order,
@@ -296,18 +308,18 @@ pub fn sheltered<V: Voxels + ?Sized>(v: &V, pos: [i32; 3]) -> bool {
 /// there is no third arm and no free-text reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepRefusal {
-    /// **The rise is one a body could jump, and the takeoff has no room for its
-    /// head.** A standing body is two cells tall, so it already owns the cell it
-    /// stands in and the one above; a full-block rise makes it jump, and the
-    /// third cell — `head`, two courses over the TAKEOFF — has to be clear or it
-    /// bonks. The opening is therefore short by exactly one course, and `head` is
-    /// the cell to open.
+    /// **A body could make the rise, and the lower of the two places has no room
+    /// for its head at the higher.** A standing body is two cells tall, so it
+    /// already owns the cell it stands in and the one above; it crosses at the
+    /// higher floor, up or down, and the third cell — `head`, two courses over the
+    /// lower place — has to be clear. The opening is therefore short by exactly
+    /// one course, and `head` is the cell to open.
     ///
     /// This is the class that is invisible at every scale below the whole
     /// building: the flight itself is walkable, every render shows a stair with
     /// a floor at the top of it, and the storey above is unreachable.
     Headroom {
-        /// The cell two courses over the takeoff — one course of opening.
+        /// The cell over the lower place — one course of opening.
         head: [i32; 3],
     },
     /// The rise itself is past the jump apex: no headroom opens this one, the
@@ -355,13 +367,12 @@ pub fn refused_frontier<V: Voxels + ?Sized>(
                     continue;
                 }
                 let rise_16 = feet_16(v, to) - feet_16(v, from);
-                let refusal = match classify_rise_16(rise_16) {
-                    // `can_step` said no, so a Walk rise cannot be here: the rule
-                    // admits every one of them unconditionally.
-                    Rise::Walk | Rise::Jump => StepRefusal::Headroom {
-                        head: [x, y + 2, z],
-                    },
-                    Rise::Beyond => StepRefusal::Rise { rise_16 },
+                let refusal = if step_allowed(rise_16, || true) {
+                    // Refused for its room alone, so a lid is there.
+                    let head = lid_over(v, from, to).unwrap_or([x, y + 2, z]);
+                    StepRefusal::Headroom { head }
+                } else {
+                    StepRefusal::Rise { rise_16 }
                 };
                 out.push(RefusedStep { from, to, refusal });
             }
@@ -446,6 +457,15 @@ mod tests {
                 refusal: StepRefusal::Headroom { head: [0, 3, 0] },
             }],
             "a ceiling two courses over the feet refuses the jump, at that cell"
+        );
+        // And the step down, into the doorway that ceiling is the lintel of.
+        assert_eq!(
+            refused_frontier(&low, &cells, &BTreeSet::from([[1, 2, 0], [2, 2, 0]])),
+            vec![RefusedStep {
+                from: [1, 2, 0],
+                to: [0, 1, 0],
+                refusal: StepRefusal::Headroom { head: [0, 3, 0] },
+            }],
         );
     }
 

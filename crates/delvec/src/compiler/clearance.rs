@@ -630,6 +630,7 @@ mod tests {
     /// An [`crate::compiler::assembled::Occupancy`] with only its `solid` set filled.
     fn occ(solid: BTreeSet<[i32; 3]>) -> crate::compiler::assembled::Occupancy {
         crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),

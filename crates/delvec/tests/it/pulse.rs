@@ -649,8 +649,9 @@ fn a_pulse_the_route_never_hears_is_the_dw0995_advisory() {
 /// of the heart's box. The vein is a Pass, so the body still stands on the
 /// floor beneath it and the ledger — far, range, volume, the listening and the
 /// silent stations — is byte-identical to the keep without it. The identical
-/// fill of stone is a Fill: the body steps up onto it, so the listening
-/// station rides one block higher, while `far` — measured over the place as
+/// fill of stone is a Fill: it is laid in the cell the body came to
+/// stand in for the talk, beside the keeper, so the body gets up onto it there
+/// and the listening station is one block over that cell, while `far` — measured over the place as
 /// assembled at load (spec-0102 §4.1) — does not move.
 #[test]
 fn a_fill_a_body_walks_through_moves_neither_the_place_nor_its_stations() {
@@ -674,13 +675,25 @@ fn a_fill_a_body_walks_through_moves_neither_the_place_nor_its_stations() {
     let listening = |l: &serde_json::Value| l["pulses"][0]["stations"]["listening"]["cell"].clone();
     assert!(listening(&bare).is_array(), "{bare:#}");
     let (stone, _) = build("pass-stone", GATED, &fill("minecraft:stone"));
+    let routes: serde_json::Value =
+        serde_json::from_str(&text(&stone, "validation/critical-path-waypoints.json").unwrap())
+            .unwrap();
+    let arrived = routes["legs"][0]["waypoints"]
+        .as_array()
+        .and_then(|w| w.last())
+        .expect("the leg into the talk has an end")
+        .clone();
     let stone = ledger(&stone);
     assert_eq!(stone["pulses"][0]["far"], bare["pulses"][0]["far"]);
-    let (b, s) = (listening(&bare), listening(&stone));
+    let s = listening(&stone);
     assert_eq!(
         (s[0].clone(), s[1].as_i64().unwrap() - 1, s[2].clone()),
-        (b[0].clone(), b[1].as_i64().unwrap(), b[2].clone()),
-        "the stone raises the station one block: {stone:#}"
+        (
+            arrived[0].clone(),
+            arrived[1].as_i64().unwrap(),
+            arrived[2].clone()
+        ),
+        "the stone raises the body one block over where it came to stand: {stone:#}"
     );
 }
 

@@ -267,6 +267,7 @@ mod mob_reach_tests {
     ) -> World {
         World::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                standing: Default::default(),
                 solid: solid.into(),
                 tall: tall.into(),
                 use_gates: (BTreeSet::new()).into(),
