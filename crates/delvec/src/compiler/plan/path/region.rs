@@ -551,36 +551,60 @@ impl Frame {
         (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
     }
 
-    /// **Whether the frame stands in a configuration** whose writes are
-    /// `events`, where `fired(step)` says a write at `step` has fired
-    /// (spec-0148 §5.1): always for a frame with no dated cause, and for one
-    /// a cause of which the path holds no event laying; else while some
-    /// cause stands — its box's latest fired write, by the latest-write-wins
-    /// rule every region write takes, lays the cause's block. So a frame is
-    /// absent before its write fires, and lapses once a later write — a
-    /// clear of the source a flow came from — replaces what caused it.
-    pub fn stands(&self, events: &[RegionEvent], fired: &dyn Fn(usize) -> bool) -> bool {
+    /// **Whether the frame stands in a configuration** (spec-0148 §5.1):
+    /// always for a frame with no dated cause, and for one a cause of which
+    /// the path holds no event laying; else while some cause stands — its
+    /// box's latest fired write, by the latest-write-wins rule every region
+    /// write takes, lays the cause's block. So a frame is absent before its
+    /// write fires, and lapses once a later write — a clear of the source a
+    /// flow came from — replaces what caused it.
+    pub fn stands(&self, fired: &FiredWrites<'_>) -> bool {
         let Some(causes) = &self.causes else {
             return true;
         };
         causes.iter().any(|(region, block)| {
-            if !events
-                .iter()
-                .any(|ev| ev.region == *region && ev.block() == Some(block.as_str()))
-            {
+            let Some(on) = fired.by_box.get(region) else {
                 return true;
-            }
-            let mut latest: Option<&RegionEvent> = None;
-            for ev in events
-                .iter()
-                .filter(|ev| ev.region == *region && fired(ev.fire_step))
-            {
-                if latest.is_none_or(|l| ev.fire_step >= l.fire_step) {
-                    latest = Some(ev);
+            };
+            !on.lays.contains(&block.as_str())
+                || on.latest.is_some_and(|l| l.block() == Some(block.as_str()))
+        })
+    }
+}
+
+/// **The writes of a configuration, box by box**: which blocks the path ever
+/// lays in each box, and the latest write there that has fired. Read once for
+/// every frame of a configuration ([`Frame::stands`]).
+pub struct FiredWrites<'a> {
+    by_box: std::collections::HashMap<([i32; 3], [i32; 3]), BoxWrites<'a>>,
+}
+
+#[derive(Default)]
+struct BoxWrites<'a> {
+    lays: BTreeSet<&'a str>,
+    latest: Option<&'a RegionEvent>,
+}
+
+impl<'a> FiredWrites<'a> {
+    /// Over `events`, where `fired(step)` says a write at `step` has fired.
+    /// Empty where no frame of the path has a dated cause to ask of.
+    pub fn of(events: &'a RegionEvents, fired: &dyn Fn(usize) -> bool) -> Self {
+        let mut by_box: std::collections::HashMap<_, BoxWrites<'a>> =
+            std::collections::HashMap::new();
+        if events.frames.iter().any(|f| f.causes.is_some()) {
+            let mut at: BTreeMap<usize, bool> = BTreeMap::new();
+            for ev in events.iter() {
+                let on = by_box.entry(ev.region).or_default();
+                on.lays.extend(ev.block());
+                let step = ev.fire_step;
+                if *at.entry(step).or_insert_with(|| fired(step))
+                    && on.latest.is_none_or(|l| step >= l.fire_step)
+                {
+                    on.latest = Some(ev);
                 }
             }
-            latest.is_some_and(|l| l.block() == Some(block.as_str()))
-        })
+        }
+        FiredWrites { by_box }
     }
 }
 

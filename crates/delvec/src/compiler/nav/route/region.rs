@@ -690,8 +690,10 @@ impl World {
         // dated cause at every step, one a write causes once that write has
         // fired, by the rule every write above takes — at its worst for a walk.
         let mut walled: BTreeSet<[i32; 3]> = BTreeSet::new();
+        let fired =
+            crate::compiler::plan::FiredWrites::of(region_events, &|step| ancestor(step, arrival));
         for f in &region_events.frames {
-            if !f.stands(region_events, &|step| ancestor(step, arrival)) {
+            if !f.stands(&fired) {
                 continue;
             }
             if let Some(top) = f
