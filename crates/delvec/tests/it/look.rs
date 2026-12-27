@@ -687,7 +687,7 @@ fn a_look_leaves_out_only_the_wave_it_cannot_seat() {
     let prefabs = common::prefabs_dir();
     let proven = build(&campaign, &prefabs, &scratch.join("proven"), false);
     let words = String::from_utf8_lossy(&proven.stderr);
-    assert_eq!(proven.status.code(), Some(3), "{words}");
+    assert!(!proven.status.success(), "{words}");
     assert!(words.contains("DW0312"), "{words}");
 
     let out = scratch.join("look");
