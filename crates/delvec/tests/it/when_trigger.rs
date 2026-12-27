@@ -504,3 +504,55 @@ fn a_condition_reading_two_items_in_the_main_hand_is_dw0847() {
     let got = raised("validate", &apart, &["DW0847"]);
     assert!(got.is_empty(), "{got:#?}");
 }
+
+/// **What a consequence writes is dated by the story that causes it**
+/// (spec-0145 §5.3): its fill and its clear are forced writes at the step
+/// whose completion sets the flag it waits on, and neither is in the world
+/// before it. Where an act nobody orders may set that flag as well, the
+/// consequence may fire at any time: its fill stands from load and its clear
+/// is credited nowhere, as any trigger's the path does not perform.
+#[test]
+fn a_consequences_writes_are_dated_where_the_story_opens_its_gate() {
+    let writes = |t: &mut Value| {
+        let region = |x: u32| json!({"anchor": "anchor/exit", "extent": [x, 0, 0]});
+        t["effects"] = json!([
+            {"type": "fill-region", "region": region(0), "block": "minecraft:stone"},
+            {"type": "clear-region", "region": region(1)}
+        ]);
+    };
+    let events = |dir: &Path| {
+        let loaded = delvec::compiler::load::load_campaign_dir(dir).expect("loads");
+        let c = delvec::compiler::load::parse_loaded(&loaded).expect("parses");
+        let prefabs =
+            delvec::compiler::registry::PrefabRegistry::load_dir(&crate::common::prefabs_dir())
+                .unwrap();
+        let plan = delvec::compiler::plan::Plan::build(&c, &prefabs).expect("plan builds");
+        let talk = plan.objective_steps["obj/talk"];
+        let of: Vec<(bool, usize, bool)> = plan
+            .region_events
+            .iter()
+            // The keeper's own beat opens the keep's gate.
+            .filter(|e| e.write != delvec::compiler::plan::RegionWrite::Unseal)
+            .map(|e| (e.fills(), e.fire_step, e.is_forced()))
+            .collect();
+        (talk, of)
+    };
+    let dated = when_trigger("dated", cond("party", &[TALKED]), writes, |_| {});
+    let (talk, of) = events(&dated);
+    assert!(talk > 0, "the keeper's step is not the first");
+    assert_eq!(of, [(true, talk, true), (false, talk, true)]);
+
+    let early =
+        when_trigger("dated-early", cond("party", &[TALKED]), writes, |q| {
+            q["content"]["triggers"].as_array_mut().unwrap().push(json!({
+            "id": "trigger/early", "at": "anchor/exit", "on": {"on": "approach", "range": 2},
+            "effects": [{"type": "set-flag", "flag": "flag/talked"}]
+        }));
+        });
+    let (_, of) = events(&early);
+    assert_eq!(
+        of,
+        [(true, 0, true)],
+        "a flag an approach may set dates nothing"
+    );
+}

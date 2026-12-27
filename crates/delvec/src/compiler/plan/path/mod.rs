@@ -1310,6 +1310,12 @@ pub(crate) struct PathFiring {
     /// because it is the same kind of step to the ancestry — a party act no DAG
     /// orders, which precedes every step after it on this path.
     pub trigger_step: BTreeMap<String, usize>,
+    /// Consequence id (spec-0145 §5.3) → the objective whose completion on this
+    /// path makes its condition hold, for each one that fires there and could
+    /// not have fired before: nobody performs it, and the story dates it. The
+    /// region model dates its whole bundle there ([`firing_of`]); one absent
+    /// here is read as a trigger the path never performs.
+    pub consequences: BTreeMap<String, String>,
     /// Act id → the objective whose `requires_flags` (or taken option's
     /// `requires`) first reads a flag only that act pays on this path
     /// ([`crate::compiler::flow::Flow::act_debts`]) — the step that needs
@@ -2949,6 +2955,23 @@ pub(super) fn build_critical_path(
                 .collect()
         })
         .collect();
+    let mut firing = PathFiring {
+        obj_step,
+        trigger_step,
+        consequences: replay.consequences,
+        trigger_debts,
+        quests: path.quests.iter().cloned().collect(),
+        fired: replay.fired,
+        undecided: replay.undecided,
+        talk_taken,
+        data_before: replay.data_before,
+        data_end: replay.data_end,
+        branch_excluded,
+        keep_out,
+        armed: armed_ids_by_step,
+        unattended: unattended_by_step,
+    };
+    region::keep_dated_consequences(campaign, &mut firing, npcs);
     Ok(CriticalPath {
         steps,
         live_links_by_step,
@@ -2956,21 +2979,7 @@ pub(super) fn build_critical_path(
         transport_by_step,
         sneak_by_step,
         cutscene_by_step,
-        firing: PathFiring {
-            obj_step,
-            trigger_step,
-            trigger_debts,
-            quests: path.quests.iter().cloned().collect(),
-            fired: replay.fired,
-            undecided: replay.undecided,
-            talk_taken,
-            data_before: replay.data_before,
-            data_end: replay.data_end,
-            branch_excluded,
-            keep_out,
-            armed: armed_ids_by_step,
-            unattended: unattended_by_step,
-        },
+        firing,
         loops: spliced,
     })
 }
@@ -2986,6 +2995,8 @@ pub(super) fn build_critical_path(
 /// there. A trigger the path performs in front of a step (`due`) has its
 /// `effects` fired by the same replay ([`crate::compiler::flow::Walk::probe`]) at
 /// the state the walk holds there, and from then on its producers are credited.
+/// A consequence whose gate a step's completion opens fires there by itself,
+/// its bundle by the same probe.
 fn path_fired_lines(
     campaign: &Campaign,
     flow: &crate::compiler::flow::Flow<'_>,
@@ -3003,6 +3014,18 @@ fn path_fired_lines(
         }
     });
     let mut walk = flow.walk_performing();
+    let mut consequences: BTreeMap<String, String> = BTreeMap::new();
+    let waiting: Vec<(&str, Vec<delvewright_dsl::FlagId>)> = campaign
+        .quests
+        .content
+        .triggers
+        .iter()
+        .filter(|t| flow.is_consequence(t.id.as_str()))
+        .filter_map(|t| Some((t.id.as_str(), region::awaited_flags(campaign, t)?)))
+        .collect();
+    let holds = |walk: &crate::compiler::flow::Walk<'_, '_>, flags: &[delvewright_dsl::FlagId]| {
+        flags.iter().all(|f| walk.flags().contains(f.as_str()))
+    };
     for (si, step) in path.steps.iter().enumerate() {
         for performed in due.get(&si).into_iter().flatten() {
             // An act a debt performs by mock ([`triggers::acts_owed`]): its
@@ -3022,13 +3045,26 @@ fn path_fired_lines(
             walk.perform(trigger_id);
         }
         data_before.insert(step.objective.clone(), data_now(&walk));
+        let shut: Vec<bool> = waiting.iter().map(|(_, f)| !holds(&walk, f)).collect();
         let taken = walk.take(step);
         fired.extend(taken.fired);
         undecided.extend(taken.undecided);
+        for ((id, flags), was_shut) in waiting.iter().zip(shut) {
+            if was_shut
+                && holds(&walk, flags)
+                && let Some((base, effs)) = roots.get(id)
+            {
+                let (f, u) = walk.probe(id, effs, base);
+                fired.extend(f);
+                undecided.extend(u);
+                consequences.insert(id.to_string(), step.objective.clone());
+            }
+        }
     }
     PathReplay {
         fired,
         undecided,
+        consequences,
         data_before,
         data_end: data_now(&walk),
     }
@@ -3038,6 +3074,8 @@ fn path_fired_lines(
 struct PathReplay {
     fired: BTreeSet<String>,
     undecided: BTreeSet<String>,
+    /// Consequence id → the objective whose completion opens its gate.
+    consequences: BTreeMap<String, String>,
     data_before: BTreeMap<String, BTreeMap<String, Option<i64>>>,
     data_end: BTreeMap<String, Option<i64>>,
 }

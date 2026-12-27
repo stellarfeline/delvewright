@@ -659,7 +659,9 @@ impl std::ops::DerefMut for RegionEvents {
 ///   performs it in (`trigger_step`), and a trigger the path never performs opens
 ///   nothing; its **fills** are rooted at step 0, forced, which seals every leg
 ///   against them — a wall is assumed up from the start and never assumed down
-///   before somebody strikes it;
+///   before somebody strikes it. A consequence the story dates is struck by
+///   nobody: both its directions fire at the step whose completion opens its
+///   gate, as a quest bundle's do;
 /// - a trap payload and a dialogue-hosted `on_respawn` bundle have no step of
 ///   their own (a sprung trap, a death), so both are rooted conservatively at
 ///   step 0, which precedes every leg.
@@ -688,7 +690,8 @@ impl std::ops::DerefMut for RegionEvents {
 /// region model is registered by. A trigger's FILL keeps the treatment it has
 /// always had — fired at step 0 and forced, which seals every leg against it;
 /// only its openings are dated by the step that performs it: a wall is assumed
-/// up from the start, never assumed down before somebody strikes it. An
+/// up from the start, never assumed down before somebody strikes it
+/// (`by_trigger` is false of a consequence the story dates). An
 /// optional firing may make a region impassable, never passable.
 fn dated_writes(
     resolved: Vec<ResolvedWrite>,
@@ -1050,7 +1053,10 @@ pub(in crate::compiler::plan) fn collect_region_events(
             ),
         };
         let (fire_step, forced) = firing_of(site, path);
-        let by_trigger = matches!(site.root, EffectRoot::Trigger(_));
+        // A trigger somebody strikes. A consequence the story dates is struck by
+        // nobody: its bundle stands or falls with its step, as a quest's does.
+        let by_trigger = matches!(site.root, EffectRoot::Trigger(t)
+            if consequence_step(path, t.id.as_str()).is_none());
         // spec-0134 §6: a world-edits batch that waits for its beat is resolved
         // against the assembled world, which the plan does not hold; its firing
         // is dated here, by the same rule as every write, and its cells are
@@ -1179,33 +1185,13 @@ pub(crate) fn activation_prop(
     }
 }
 
-/// **Every flag write and datum the region model reads off one path**
-/// (spec-0088 §4.2): the [`RegionEvents`] beside `writes`, in the path's own
-/// step space.
-///
-/// The flags are collected by the walk [`collect_region_events`] takes, and
-/// dated by the same [`firing_of`]:
-///
-/// - a `set-flag` effect at any root: [`firing_of`]'s step and forcedness;
-/// - a dialogue option's `set-flag`: unforced at step 0 — a button can be
-///   pressed whenever its own gate holds, which no step bounds — and, for the
-///   option a `talk-to` on this path takes, forced at that objective's step too;
-/// - a trap's or a timed gate's `disarm.sets_flag`: unforced at step 0 — an act
-///   nothing forces;
-///
-/// and a setter in a bundle of a quest this path's world never completes, or an
-/// unforced setter of a branch flag this path's world never holds
-/// ([`PathFiring::branch_excluded`]), is dropped: the world that takes that
-/// alternative is a different path, judged on its own.
-///
-/// The data are the guaranteed replay's values ([`PathFiring::data_before`]),
-/// keyed by critical-path step, plus every datum an unforced firing writes.
-pub(crate) fn region_events_of(
+/// Every flag write one path's world can hold, dated ([`region_events_of`]),
+/// and every datum an unforced firing writes.
+fn flag_events(
     campaign: &Campaign,
-    writes: Vec<RegionEvent>,
     path: &PathFiring,
     npcs: &[NpcPlan],
-) -> RegionEvents {
+) -> (Vec<FlagEvent>, BTreeSet<String>) {
     let mut flags: Vec<FlagEvent> = Vec::new();
     let mut unforced_writers: BTreeSet<String> = BTreeSet::new();
     for_each_gate_effect(campaign, &mut |site, e| {
@@ -1289,6 +1275,106 @@ pub(crate) fn region_events_of(
     // A branch alternative this path's world does not take is set by nothing
     // on this path, whatever root its setters hang off.
     flags.retain(|e| e.forced || !path.branch_excluded.contains(&e.flag));
+    (flags, unforced_writers)
+}
+
+/// **The flags the consequence `t` waits on**, where those are the whole of
+/// its gate and it fires once: `None` for a gate that forbids a flag or reads
+/// a datum, whose turn to true no flag dates, and for one that fires again.
+pub(super) fn awaited_flags(
+    campaign: &Campaign,
+    t: &delvewright_dsl::EnvTrigger,
+) -> Option<Vec<delvewright_dsl::FlagId>> {
+    let gate = t.gate().to_act(delvewright_dsl::Conditions::of(campaign));
+    (t.once
+        && gate.forbids_flags().is_empty()
+        && gate.requires_state().is_empty()
+        && !gate.requires_flags().is_empty())
+    .then(|| gate.requires_flags().to_vec())
+}
+
+/// **Keep the consequences the story dates** ([`PathFiring::consequences`]):
+/// one whose gate waits on a flag nothing can set before the step it fires at
+/// here. A flag an act nobody orders may set as well — a disarm, a dialogue
+/// button, a purchase — may open the gate earlier than the path does, so its
+/// consequence is no dated firing and is read as a trigger the path never
+/// performs: its fills stand from load and its openings are not credited.
+///
+/// A consequence may wait on another's flag, so the rule is taken until no
+/// more fall.
+pub(super) fn keep_dated_consequences(
+    campaign: &Campaign,
+    path: &mut PathFiring,
+    npcs: &[NpcPlan],
+) {
+    while !path.consequences.is_empty() {
+        let (flags, _) = flag_events(campaign, path, npcs);
+        let dated = |id: &str| {
+            let at = consequence_step(path, id)?;
+            let t = campaign
+                .quests
+                .content
+                .triggers
+                .iter()
+                .find(|t| t.id.as_str() == id)?;
+            awaited_flags(campaign, t)?
+                .iter()
+                .any(|f| {
+                    flags
+                        .iter()
+                        .filter(|e| e.flag == f.as_str())
+                        .map(|e| e.fire_step)
+                        .min()
+                        == Some(at)
+                })
+                .then_some(())
+        };
+        let kept: BTreeMap<String, String> = path
+            .consequences
+            .iter()
+            .filter(|(id, _)| dated(id).is_some())
+            .map(|(id, o)| (id.clone(), o.clone()))
+            .collect();
+        if kept.len() == path.consequences.len() {
+            return;
+        }
+        path.consequences = kept;
+    }
+}
+
+/// The step a dated consequence fires at on `path`.
+fn consequence_step(path: &PathFiring, id: &str) -> Option<usize> {
+    path.obj_step.get(path.consequences.get(id)?).copied()
+}
+
+/// **Every flag write and datum the region model reads off one path**
+/// (spec-0088 §4.2): the [`RegionEvents`] beside `writes`, in the path's own
+/// step space.
+///
+/// The flags are collected by the walk [`collect_region_events`] takes, and
+/// dated by the same [`firing_of`]:
+///
+/// - a `set-flag` effect at any root: [`firing_of`]'s step and forcedness;
+/// - a dialogue option's `set-flag`: unforced at step 0 — a button can be
+///   pressed whenever its own gate holds, which no step bounds — and, for the
+///   option a `talk-to` on this path takes, forced at that objective's step too;
+/// - a trap's or a timed gate's `disarm.sets_flag`: unforced at step 0 — an act
+///   nothing forces;
+///
+/// and a setter in a bundle of a quest this path's world never completes, or an
+/// unforced setter of a branch flag this path's world never holds
+/// ([`PathFiring::branch_excluded`]), is dropped: the world that takes that
+/// alternative is a different path, judged on its own.
+///
+/// The data are the guaranteed replay's values ([`PathFiring::data_before`]),
+/// keyed by critical-path step, plus every datum an unforced firing writes.
+pub(crate) fn region_events_of(
+    campaign: &Campaign,
+    writes: Vec<RegionEvent>,
+    path: &PathFiring,
+    npcs: &[NpcPlan],
+) -> RegionEvents {
+    let (flags, unforced_writers) = flag_events(campaign, path, npcs);
     let before = path
         .data_before
         .iter()
@@ -1366,7 +1452,9 @@ pub(in crate::compiler::plan) fn with_loop_exercises(
 ///   skipping world leaves out, a branch it does not take), is unforced at
 ///   step 0;
 /// - an environment trigger fires at the `trigger` step the path performs it in,
-///   forced; one the path never performs is unforced at step 0;
+///   forced; a consequence the story dates ([`PathFiring::consequences`]) at the
+///   step whose completion opens its gate, forced; one the path never performs
+///   is unforced at step 0;
 /// - a trap payload and a dialogue-hosted `on_respawn` bundle have no step of
 ///   their own (a sprung trap, a death), so both are rooted conservatively at
 ///   step 0, which precedes every leg.
@@ -1412,7 +1500,12 @@ pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool)
         // springs. A line of it is forced only where its gate holds at that step.
         EffectRoot::Trigger(t) => match path.trigger_step.get(t.id.as_str()) {
             Some(&s) => (s, fires),
-            None => (0, false),
+            // spec-0145 §5.3: a consequence is performed by nobody and fires
+            // at the step whose completion opens its gate.
+            None => match consequence_step(path, t.id.as_str()) {
+                Some(s) => (s, fires),
+                None => (0, false),
+            },
         },
         EffectRoot::TrapPayload(_)
         | EffectRoot::DialogueRespawn

@@ -6526,6 +6526,15 @@ orders, so its **openings** fire at the `trigger` step the critical path perform
 it in (`plan::path_triggers`, below) and a trigger no path step performs opens
 nothing; its **fills** root at step 0, forced, so a wall a trigger raises is
 assumed up from the start and never assumed down before somebody strikes it. A
+**consequence** — a `when` over the story's own scores, which nobody performs —
+is dated by the story: where its whole gate is flags, it fires once, and one of
+those flags can be set by nothing before the step whose completion opens the
+gate, its bundle fires at that step, forced, fills and openings alike
+(`PathFiring::consequences`, `region::keep_dated_consequences`), exactly as a
+quest's bundle would. Where a flag it waits on may also be set by an act nobody
+orders (a disarm, a dialogue button, a purchase, a trigger the path does not
+perform), or its gate forbids a flag or reads a datum, no step dates it, and it
+is read as a trigger the path never performs. A
 trigger step precedes every later step of its path in the ancestry relation
 (`compute_strict_ancestor_steps`). A trap payload, a dialogue-hosted `on_respawn`
 bundle, a shortcut's `on_unlock`, the campaign's `on_death`, a shop offer's
