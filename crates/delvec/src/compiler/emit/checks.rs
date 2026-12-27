@@ -922,6 +922,7 @@ fn e_attached_writes(r: &Reads, s: &mut Sink) -> Verdict {
             plan,
             r.get(STRUCTURES),
             &r.get(EMITTED).functions,
+            r.get(NAMED_OUTSIDE),
         );
         s.line(writes.sequence.line());
         s.line(writes.by_chunk.line());

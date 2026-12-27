@@ -1189,6 +1189,15 @@ fn emit_judged(
     // The player tree's projections a check reads in place of its bytes
     // (spec-0151 §10.8): its paths, and the lines the signal rule reads.
     let player_paths: BTreeSet<String> = player_files.keys().cloned().collect();
+    let named_outside = if mode == Mode::Proven {
+        crate::compiler::attached::named_outside(
+            &plan.namespace,
+            emitted.functions.iter().map(|(n, _)| n.as_str()),
+            &player_files,
+        )
+    } else {
+        BTreeSet::new()
+    };
     let placed = emitted.ledger.clone();
     let up = unspoken(plan, unspoken_campaign.as_ref());
     let space_lines = if mode == Mode::Proven {
@@ -1201,6 +1210,7 @@ fn emit_judged(
             .with_player(&player_files)
             .with_unspoken(up.as_ref())
             .with(PLAYER_PATHS, &player_paths)
+            .with(NAMED_OUTSIDE, &named_outside)
             .with(SPACE_LINES, &space_lines)
             .with(PLACED, &placed)
             .with(EMITTED, &emitted)
