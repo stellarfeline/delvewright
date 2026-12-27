@@ -5715,7 +5715,9 @@ flow model (`nav::world::water`, `World::settled_water`): the sources still
 standing beside or over the cleared cells (a source no write cleared, a
 waterlogged block, water another write laid, the ambient sea) flow into them,
 seven cells along a level floor and down without limit, and a supported cell
-between two of them is a source again. A cell nothing flows into is dry: a body
+between two of them is a source again. The ambient sea is water like any other:
+a cell of it a clear took is a source no longer (`water::Standing::drained`),
+nor is one a forced write laid a block over. A cell nothing flows into is dry: a body
 walks its floor, and the flow frame over it, if one was derived, lifts there. A
 flowing cell whose only source was cleared is dry too. A later fill of water
 makes the cell water again; where a flood and a clear meet in one cell the later

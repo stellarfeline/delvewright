@@ -1457,7 +1457,7 @@ impl World {
     }
 
     /// Whether `c` is ambient sea water: inside the ocean generator's water
-    /// layers, not overwritten by a placed piece, and holding no block the
+    /// layers, not overwritten by a placed piece nor emptied by a clear, and holding no block the
     /// assembly wrote there — a solid (the terrain's ground in the sea's band
     /// is one), a 1.5-tall barrier, a fence gate, lava, or a killing volume.
     /// Water the assembly wrote outside every box stays water. This is what
@@ -1470,6 +1470,7 @@ impl World {
             Ambient::Ocean(sea) => {
                 c[1] > sea.floor_top
                     && c[1] <= sea.level
+                    && !self.standing.drained.contains(&c)
                     && !self.is_built(c)
                     && !self.solid.contains(&c)
                     && !self.tall.contains(&c)

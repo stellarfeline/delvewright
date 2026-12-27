@@ -2489,6 +2489,7 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
                 .iter()
                 .filter(|c| !solid.contains(c) && !tall.contains(c) && !use_gates.contains(c))
                 .collect(),
+            ..Default::default()
         }
     };
     let lava: CellSet = if lava_sources.is_empty() {

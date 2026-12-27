@@ -46,6 +46,9 @@ pub struct Standing {
     /// Cells whose block stops a fluid and no body: a gate standing open, a
     /// ladder.
     pub stops: CellSet,
+    /// Cells of the ambient sea a clear emptied: what holds in them now is
+    /// what `flooded` says, never the world generator's layers.
+    pub drained: CellSet,
 }
 
 /// What the water of one region state is ([`World::settled_water`]).
@@ -61,6 +64,8 @@ pub(in crate::compiler::nav) struct Settled {
     /// Whether some source that flows here is lava: water let in beside it is
     /// then read as lava too, which no body comes out of.
     molten: bool,
+    /// The cells the clear decides that the ambient sea held.
+    drained: BTreeSet<Cell>,
 }
 
 fn faces(c: Cell) -> [Cell; 6] {
@@ -98,7 +103,10 @@ impl World {
             st.cleared.contains(c) && !st.may_drain.contains(c) && !self.pinned.contains(c)
         };
         let drained = |c: &Cell| {
-            self.flooded.contains(c) || self.standing.logged.contains(c) || st.undone.contains(c)
+            self.flooded.contains(c)
+                || self.standing.logged.contains(c)
+                || st.undone.contains(c)
+                || self.ambient_water(*c)
         };
         if !st.cleared.iter().any(|c| cleared(c) && drained(c)) {
             return None;
@@ -107,13 +115,15 @@ impl World {
         let kept = |c: &Cell| {
             !cleared(c) && (st.logged.contains(c) || !st.solid.contains(c)) && self.is_source(*c)
         };
+        // The generator's water is a block like any other: a cell of the sea
+        // cleared, or laid over, is no longer a source of it.
+        let ambient = |c: &Cell| self.ambient_water(*c) && !cleared(c) && !st.solid.contains(c);
         let walled = |c: &Cell| {
             !st.flooded.contains(c)
                 && (st.solid.contains(c) || (!cleared(c) && self.stops_fluid(*c)))
         };
         // At its wettest.
-        let may_hold =
-            |c: &Cell| laid(c) || st.framed_fluid.contains(c) || kept(c) || self.ambient_water(*c);
+        let may_hold = |c: &Cell| laid(c) || st.framed_fluid.contains(c) || kept(c) || ambient(c);
         let may_stop = |c: &Cell| {
             walled(c)
                 && !st.may_drain.contains(c)
@@ -125,7 +135,7 @@ impl World {
             (st.flooded.contains(c) && !st.flood_unswum.contains(c))
                 || (st.logged.contains(c) && !st.unforced.contains(c))
                 || kept(c)
-                || self.ambient_water(*c)
+                || ambient(c)
         };
 
         // The cells whose water the clear decides: the cleared ones, and every
@@ -169,6 +179,11 @@ impl World {
             molten: seeds
                 .iter()
                 .any(|c| self.lava.contains(c) || st.flood_lava.contains(c)),
+            drained: asked
+                .iter()
+                .filter(|c| self.ambient_water(**c))
+                .copied()
+                .collect(),
             ..Settled::default()
         };
         let quiet = asked.iter().any(|c| st.quiet.contains(c));
@@ -203,6 +218,13 @@ impl World {
             self.lava.remove(c);
             self.unswum.remove(c);
             self.standing.flowing.remove(c);
+        }
+        for c in &settled.drained {
+            // A cell of the sea the clear leaves unsure may still be the sea.
+            if settled.unsure.contains(c) && self.ambient_water(*c) {
+                self.flooded.insert(*c);
+            }
+            self.standing.drained.insert(*c);
         }
         for c in &settled.unsure {
             if self.flooded.contains(c) {
@@ -423,6 +445,48 @@ mod tests {
         );
         // The same box again: the clear is that box's latest write.
         assert!(wet(&w).is_empty(), "{:?}", wet(&w));
+    }
+
+    /// The sea outside every placed piece is water like any other: a clear
+    /// that takes it too leaves no source behind, one that stops short of it
+    /// is flowed into, and a wall laid over it holds none.
+    #[test]
+    fn a_clear_empties_the_sea_the_generator_laid() {
+        // A walled dock in the open sea: a piece's box at x 0..=1, the sea's
+        // own cells at x 2..=3, stone all round but over the top
+        // course.
+        let mut stone: BTreeSet<Cell> = BTreeSet::new();
+        for x in -1..5 {
+            for z in 0..3 {
+                stone.insert([x, 61, z]);
+                if !((0..4).contains(&x) && z == 1) {
+                    stone.insert([x, 62, z]);
+                }
+            }
+        }
+        let flooded: BTreeSet<Cell> = [[0, 62, 1], [1, 62, 1]].into();
+        let world = ocean(stone, flooded, vec![([-1, 61, 0], [1, 66, 2])]);
+        assert!(world.ambient_water([2, 62, 1]) && world.ambient_water([3, 62, 1]));
+        let write = |x0: i32, x1: i32, w: RegionWrite, step: usize| {
+            RegionEvent::forced(([x0, 62, 1], [x1, 62, 1]), w, step)
+        };
+        let w = after(&world, vec![write(0, 3, RegionWrite::Clear, 1)]);
+        for x in 0..4 {
+            assert!(!w.holds_water([x, 62, 1]), "x {x} is dry");
+            assert!(w.standable([x, 62, 1]), "x {x} is floor");
+        }
+        let w = after(&world, vec![write(0, 2, RegionWrite::Clear, 1)]);
+        for x in 0..4 {
+            assert!(w.holds_water([x, 62, 1]), "x {x} fills from the sea left");
+        }
+        let w = after(
+            &world,
+            vec![
+                write(3, 3, RegionWrite::Fill, 1),
+                write(0, 2, RegionWrite::Clear, 2),
+            ],
+        );
+        assert!(w.standable([2, 62, 1]), "the wall stands where the sea was");
     }
 
     /// Cleared cells the ambient sea stands beside are sea again.

@@ -523,7 +523,13 @@ impl Dense {
                 note(*b);
             }
         }
-        for set in [&world.solid, &world.tall, &world.use_gates, &world.flooded] {
+        for set in [
+            &world.solid,
+            &world.tall,
+            &world.use_gates,
+            &world.flooded,
+            &world.standing.drained,
+        ] {
             for c in set.iter() {
                 note(c);
             }
@@ -604,6 +610,9 @@ impl Dense {
                 cells[i] = f(cells[i]);
             }
         };
+        for c in world.standing.drained.iter() {
+            set(c, &|_| 0);
+        }
         for c in world.solid.iter() {
             let top = world.partial.get(&c).copied().unwrap_or(16) as Code;
             set(c, &|_| top.max(1));
@@ -2628,6 +2637,9 @@ impl World {
             cells(b"lava", &mut self.lava.iter());
             cells(b"climb", &mut self.climb.iter());
             cells(b"furniture", &mut self.furniture.iter());
+            if !self.standing.drained.is_empty() {
+                cells(b"drained", &mut self.standing.drained.iter());
+            }
             h.update(b"partial");
             for (c, v) in self.partial.iter() {
                 for x in c {
