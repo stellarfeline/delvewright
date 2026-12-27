@@ -40,8 +40,7 @@ use delvewright_dsl::viewdistance::FLOOR as VIEW_DISTANCE_FLOOR;
 /// Exactly the keys a delve pins. Everything else on the pinned server version
 /// is left to the host **on purpose**, with a per-key verdict recorded in
 /// `docs/reference/compiler.md` (§World / build output).
-const PINNED_KEYS: [&str; 16] = [
-    "allow-nether",
+const PINNED_KEYS: [&str; 13] = [
     "difficulty",
     "force-gamemode",
     "gamemode",
@@ -52,9 +51,7 @@ const PINNED_KEYS: [&str; 16] = [
     "level-type",
     "max-players",
     "online-mode",
-    "pvp",
     "simulation-distance",
-    "spawn-monsters",
     "spawn-protection",
     "view-distance",
 ];

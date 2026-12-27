@@ -135,6 +135,7 @@ pub(super) fn emit_packtest(
 
     quest::emit_campaign_packtest(plan, out, moves, actor_moves);
     world::emit_sealed_state_packtest(plan, out);
+    world::emit_world_rules_packtest(plan, out);
     world::emit_declared_difficulty_packtest(plan, out);
 
     // spec-0082: per assembly, the body it spawns, every hit counter that rides

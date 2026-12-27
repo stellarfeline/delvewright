@@ -461,7 +461,10 @@ fn holders_are_stripped_summoned_filled_and_ledgered() {
         )
         .contains("glow_item_frame")
     );
-    assert!(read(&out, &format!("{fdir}/setup.mcfunction")).contains("gamerule entity_drops true"));
+    assert!(
+        read(&out, &format!("{fdir}/world_rules.mcfunction"))
+            .contains("gamerule entity_drops true")
+    );
     let ledger: serde_json::Value =
         serde_json::from_str(&read(&out, "validation/holders.json")).unwrap();
     assert_eq!(ledger["holders"], 2);

@@ -2,12 +2,15 @@
 
 use super::*;
 
-pub(super) fn sealing_commands(
-    time: delvewright_dsl::WorldTime,
-    weather: delvewright_dsl::WorldWeather,
-    difficulty: Option<delvewright_dsl::WorldDifficulty>,
-) -> Vec<String> {
-    let mut cmds = vec![
+/// The function that states every rule of the world.
+pub(super) const WORLD_RULES_FN: &str = "world_rules";
+
+/// **Every game rule a delve runs under**, one line each. `load` runs them on
+/// every start of the server and every reload, before `setup`, so a world an
+/// earlier build made runs under them too; a rule in the `#init`-guarded
+/// `setup` would reach a new world only.
+pub(super) fn world_rules() -> Vec<String> {
+    vec![
         "gamerule spawn_mobs false".to_string(),
         "gamerule advance_time false".to_string(),
         "gamerule advance_weather false".to_string(),
@@ -50,14 +53,32 @@ pub(super) fn sealing_commands(
         // rejected outright by 1.21.11 — the compiler's own command validator caught
         // `sendCommandFeedback` here before it could reach a world.)
         "gamerule send_command_feedback false".to_string(),
-        format!("time set {}", time.token(time.world_clock())),
-    ];
-    // Traps (DSL v0.6, spec-0011) exclude TNT as a payload — no gamerule separates
-    // explosion *block* damage from *entity* damage, so a TNT trap would deform the
-    // sealed jigsaw world and poison every downstream proof. `tnt_explodes false` is
-    // the defense-in-depth seal against a stray primed-TNT source (e.g. a dispenser
-    // loaded with TNT the schema forbids anyway).
-    cmds.push("gamerule tnt_explodes false".to_string());
+        // Traps (DSL v0.6, spec-0011) exclude TNT as a payload — no gamerule separates
+        // explosion *block* damage from *entity* damage, so a TNT trap would deform the
+        // sealed jigsaw world and poison every downstream proof. `tnt_explodes false` is
+        // the defense-in-depth seal against a stray primed-TNT source (e.g. a dispenser
+        // loaded with TNT the schema forbids anyway).
+        "gamerule tnt_explodes false".to_string(),
+        // The party is on one side: no player's blow, arrow or potion hurts
+        // another. 1.21.11 reads no `pvp` property
+        // (`DedicatedServerProperties.<init>`); the rule is what
+        // `ServerLevel.isPvpAllowed` reads, and its default is `true`.
+        "gamerule pvp false".to_string(),
+        // A delve is one world: no portal leads out of it into the nether.
+        // 1.21.11 reads no `allow-nether` property; the rule is what
+        // `ServerLevel.isAllowedToEnterPortal` reads, and its default is `true`.
+        "gamerule allow_entering_nether_using_portals false".to_string(),
+    ]
+}
+
+/// The clock, the sky and the difficulty a new world starts with. The first two
+/// move in play, so `setup` states them once and no reload takes them back.
+pub(super) fn sealing_commands(
+    time: delvewright_dsl::WorldTime,
+    weather: delvewright_dsl::WorldWeather,
+    difficulty: Option<delvewright_dsl::WorldDifficulty>,
+) -> Vec<String> {
+    let mut cmds = vec![format!("time set {}", time.token(time.world_clock()))];
     // Weather is emitted for the declared state, whatever it is (spec-0010, and
     // spec-0061 which made the declaration mandatory). The rule is unchanged —
     // *emit what the world declares* — and so are the bytes of every campaign

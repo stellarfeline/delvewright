@@ -38,6 +38,7 @@ pub(super) fn emit_functions(
         lines(
             &[
                 "scoreboard objectives add dw.sys dummy".to_string(),
+                format!("function {ns}:{WORLD_RULES_FN}"),
                 format!("execute unless score #init dw.sys matches 1 run function {ns}:setup"),
             ]
             .into_iter()
@@ -49,11 +50,14 @@ pub(super) fn emit_functions(
         ),
     ));
 
+    fns.push((WORLD_RULES_FN.to_string(), lines(&world_rules())));
+
     // --- setup ---
     let mut setup: Vec<String> = Vec::new();
     // Environment sealing (spec-0002): a delve is a box garden — every dynamic is
-    // authored, nothing is left to vanilla chance. Emitted first, once, guarded by
-    // the same `#init` flag as the rest of setup.
+    // authored, nothing is left to vanilla chance. The rules are `world_rules`'s;
+    // the clock, the sky and the difficulty are set here, first, once, guarded
+    // by the same `#init` flag as the rest of setup.
     setup.push(
         "# Environment sealing (spec-0002): box garden — nothing left to vanilla chance."
             .to_string(),

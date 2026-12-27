@@ -157,6 +157,8 @@ fn every_emitted_function_parses_on_the_pinned_server() {
         "gamerule advance_weather false",
         "gamerule spawn_mobs false",
         "gamerule immediate_respawn true",
+        "gamerule pvp false",
+        "gamerule allow_entering_nether_using_portals false",
     ] {
         assert!(load.contains(rule), "missing `{rule}`");
     }

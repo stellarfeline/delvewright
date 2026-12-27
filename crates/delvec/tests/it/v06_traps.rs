@@ -348,14 +348,14 @@ fn trap_dispense_and_disarm_emit_end_to_end() {
         "the disarm's lever is placed:\n{setup_finish}"
     );
 
-    // v0.6-gated TNT seal appears in setup.
-    let setup = text(
+    // v0.6-gated TNT seal appears in the world's rules.
+    let rules = text(
         &out,
-        &format!("datapack/data/{NS}/function/setup.mcfunction"),
+        &format!("datapack/data/{NS}/function/world_rules.mcfunction"),
     );
     assert!(
-        setup.contains("gamerule tnt_explodes false"),
-        "v0.6 tnt_explodes seal missing:\n{setup}"
+        rules.contains("gamerule tnt_explodes false"),
+        "v0.6 tnt_explodes seal missing:\n{rules}"
     );
 
     // The disarm function sets the flag and empties the dispenser.

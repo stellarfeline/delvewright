@@ -9,11 +9,10 @@ pub(super) fn emit_sealed_state_packtest(plan: &Plan, out: &mut BuildOutput) {
     // applied on boot. What PackTest / vanilla 1.21.11 lets us assert in-test:
     //   * `time set noon` — the world time has a read-back path
     //     (`time query daytime` -> 6000), so it is asserted directly here.
-    //   * the five gamerules — 1.21.11 gamerule *values* have NO `execute
-    //     if`/predicate read-back in vanilla, so they cannot be asserted in-game.
-    //     Their presence and exact 1.21.11 form is a compile-time regression
-    //     instead (crates/delvec/tests/it/emit.rs::environment_sealing_emitted),
-    //     which is the authoritative sealing assertion.
+    //   * every rule of `world_rules` — `gamerule <rule>` with no value answers
+    //     the rule's value (`GameRuleCommand.queryRule` returns
+    //     `GameRule.getCommandResult`: a boolean as 1 or 0), so `execute store
+    //     result` reads it (`emit_world_rules_packtest`).
     // Verified live: `function <ns>:setup` sets daytime to 6000 and this assert
     // passes on Fabric + PackTest 2.4.0.
     let mut sealed: Vec<String> = Vec::new();
@@ -29,10 +28,10 @@ pub(super) fn emit_sealed_state_packtest(plan: &Plan, out: &mut BuildOutput) {
     let sealed_clock = sealed_time.world_clock();
     let sealed_ticks = sealed_clock.daytime;
     sealed.push(format!(
-        "# time set {} -> daytime {sealed_ticks} (the sole sealing command with a",
+        "# time set {} -> daytime {sealed_ticks} (read back below;",
         sealed_time.token(sealed_clock)
     ));
-    sealed.push("# vanilla read-back path; gamerules are asserted at compile time).".to_string());
+    sealed.push("# the rules are read back by `world_rules_hold`).".to_string());
     sealed.push(
         "execute store result score #sealtime_sealed dw.sys run time query daytime".to_string(),
     );
@@ -84,6 +83,63 @@ pub(super) fn emit_sealed_state_packtest(plan: &Plan, out: &mut BuildOutput) {
     out.insert(
         format!("packtest-datapack/data/{ns}/test/sealed_state.mcfunction"),
         lines(&sealed).into_bytes(),
+    );
+}
+
+/// The world-rules test: the pinned server runs under every rule the delve
+/// states, read back from the running world twice. First as the server booted,
+/// which is `load`'s work; then with every rule set to another value and the
+/// rules run again, which is a world that already exists.
+pub(super) fn emit_world_rules_packtest(plan: &Plan, out: &mut BuildOutput) {
+    let ns = &plan.namespace;
+    let rules: Vec<(String, i64)> = world_rules()
+        .iter()
+        .map(|line| {
+            let mut words = line.split(' ').skip(1);
+            let rule = words.next().expect("a rule line names its rule");
+            let value = match words.next().expect("a rule line states its value") {
+                "true" => 1,
+                "false" => 0,
+                n => n.parse().expect("a rule is a boolean or an integer"),
+            };
+            (rule.to_string(), value)
+        })
+        .collect();
+    let mut t: Vec<String> = vec![
+        format!(
+            "#> {}: the world runs under every rule the delve states",
+            artifact_title(plan.campaign)
+        ),
+        "# @dummy".to_string(),
+        "# @timeout 100".to_string(),
+        String::new(),
+        format!("# {} rules, as the server booted.", rules.len()),
+    ];
+    let read = |t: &mut Vec<String>| {
+        for (rule, value) in &rules {
+            t.push(format!(
+                "execute store result score #rule_{rule} dw.sys run gamerule {rule}"
+            ));
+            t.push(format!("assert score #rule_{rule} dw.sys matches {value}"));
+        }
+    };
+    read(&mut t);
+    t.push("# A world that ran under other rules, and the delve loaded over it.".to_string());
+    for (line, (rule, value)) in world_rules().iter().zip(&rules) {
+        let other = if line.ends_with("true") {
+            "false".to_string()
+        } else if line.ends_with("false") {
+            "true".to_string()
+        } else {
+            (value + 1).to_string()
+        };
+        t.push(format!("gamerule {rule} {other}"));
+    }
+    t.push(format!("function {ns}:{WORLD_RULES_FN}"));
+    read(&mut t);
+    out.insert(
+        format!("packtest-datapack/data/{ns}/test/world_rules_hold.mcfunction"),
+        lines(&t).into_bytes(),
     );
 }
 
