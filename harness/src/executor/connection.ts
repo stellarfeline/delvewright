@@ -16,6 +16,7 @@ import { chunkKey } from "../shot-subjects.ts";
 import { WARDEN_DARKNESS_RANGE } from "../sculk.ts";
 import { pathfinder } from "./walk.ts";
 import { holdWalkedClimbableNodes, type ClimbHoldBot } from "../movement.ts";
+import { keepBreath, type BreathingBot } from "../breath.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /** Connection + identity for the bot. Sourced from the environment (see below). */
@@ -180,6 +181,12 @@ export const methods = {
     // The pathfinder aims a ladder cell a block above the feet; a body walking
     // along the panel's face never rises to it (spec-0099). See the rule.
     holdWalkedClimbableNodes(bot as unknown as ClimbHoldBot, (line) => process.stderr.write(line));
+    // A step that waits while the sea comes in must not drown the bot.
+    keepBreath(
+      bot as unknown as BreathingBot,
+      () => this.lettingGo || this.aboard !== undefined,
+      (line) => process.stderr.write(line),
+    );
     this.installHandlers(bot);
 
     await new Promise<void>((resolve, reject) => {

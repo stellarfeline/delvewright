@@ -297,6 +297,8 @@ export class MineflayerExecutor implements StepExecutor {
   /** The most recent death, kept after its recovery clears {@link death}: what a
    * caller that counts deaths with {@link deathSeq} reads to say where one was. */
   lastDeath: BotDeathError | undefined;
+  /** A stage has let the body go for the game to carry (`sinkInto`): nothing swims it up (`breath.ts`). */
+  lettingGo = false;
   /** Every stretch the server held the bot unhurtable (see load-window.ts). */
   loadTracer: LoadWindowTracer | undefined;
   /** The bot's `player_loaded` tracker; `undefined` for a bot adopted by {@link attachBot}. */
