@@ -2103,3 +2103,25 @@ mod tests {
         assert_eq!(k, key("a", "b", &INSTRUMENT));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{PlayerInput, found_after};
+
+    /// A use on one half of a door moves both, so the other half is found by
+    /// what a use leaves alone too; a block one over is another block's own.
+    #[test]
+    fn a_use_on_one_half_of_a_door_is_a_use_of_the_other() {
+        let door = |half: &str| format!("minecraft:oak_door[facing=north,half={half},open=false]");
+        let used = [([4, 65, 4], door("lower"), PlayerInput::Use)];
+        let found = |c: [i32; 3], b: &str| found_after(&used, (c, b));
+        assert_eq!(
+            found([4, 66, 4], &door("upper")),
+            "minecraft:oak_door[facing=north,half=upper]"
+        );
+        // The upper half of the door stacked under it, and the door beside it.
+        for (c, half) in [([4, 64, 4], "upper"), ([5, 66, 4], "upper")] {
+            assert_eq!(found(c, &door(half)), door(half));
+        }
+    }
+}
