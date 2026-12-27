@@ -130,6 +130,10 @@ pub(super) const SIDECARS: FactId<BTreeMap<String, delvewright_dsl::L10nDoc>> =
 /// wrote, and none of their bytes. A check that asks only whether the tree
 /// ships a file reads this.
 pub(super) const PLAYER_PATHS: FactId<BTreeSet<String>> = FactId::new("player-paths");
+/// **The functions a file of the datapack that is no emitted function names**
+/// ([`crate::compiler::attached::named_outside`]): an advancement's reward, a
+/// tag's value, a line of the campaign's own content.
+pub(super) const NAMED_OUTSIDE: FactId<BTreeSet<String>> = FactId::new("named-outside");
 /// **What the functions' placing lines lay** (spec-0151 §10.8): the
 /// placements ledger emission wrote back ([`super::player::Emitted`]'s), and
 /// none of the functions' other bytes.

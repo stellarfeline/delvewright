@@ -312,6 +312,8 @@ fn emit_functions(placed: &[Placed]) -> Vec<(String, String)> {
         "gamerule advance_weather false".to_string(),
         "gamerule spawn_mobs false".to_string(),
         "gamerule immediate_respawn true".to_string(),
+        "gamerule pvp false".to_string(),
+        "gamerule allow_entering_nether_using_portals false".to_string(),
         "scoreboard players set #t admit.sys 0".to_string(),
     ];
     // forceload each cell + the spawn platform (chunk regions). Through the same
@@ -461,7 +463,6 @@ fn emit_layout(gallery_id: &str, placed: &[Placed]) -> serde_json::Value {
 fn server_properties(gallery_id: &str) -> String {
     let props: BTreeMap<&str, String> = BTreeMap::from([
         ("allow-flight", "true".to_string()),
-        ("allow-nether", "false".to_string()),
         ("difficulty", "peaceful".to_string()),
         ("force-gamemode", "true".to_string()),
         ("gamemode", "creative".to_string()),
@@ -473,8 +474,6 @@ fn server_properties(gallery_id: &str) -> String {
         ("level-name", "world".to_string()),
         ("level-type", "minecraft:flat".to_string()),
         ("online-mode", "false".to_string()),
-        ("pvp", "false".to_string()),
-        ("spawn-monsters", "false".to_string()),
         ("spawn-protection", "0".to_string()),
     ]);
     let mut text =

@@ -1040,7 +1040,7 @@ fn the_score_is_painted_and_restored_by_the_bracket() {
         )
     );
 
-    // Without the score: no paint, no variant, no tick line, a two-line load,
+    // Without the score: no paint, no variant, no tick line, a three-line load,
     // and the cutscene's bracket under its old name.
     let mut unscored = scored(rising(), lament());
     unscored.as_object_mut().unwrap().remove("music");
@@ -1053,13 +1053,14 @@ fn the_score_is_painted_and_restored_by_the_bracket() {
             .iter()
             .any(|l| l.contains("cs_unpaint"))
     );
-    // Two lines of its own, beside the quota the build declares.
+    // Three lines of its own (the scoreboard, the world's rules, the guarded
+    // setup), beside the quota the build declares.
     assert_eq!(
         function(&plain, "load")
             .iter()
             .filter(|l| !l.starts_with("gamerule max_command_sequence_length "))
             .count(),
-        2
+        3
     );
     let (shots_key, _) = bare.rsplit_once("_m").unwrap();
     function(&plain, &format!("cs_{shots_key}"));

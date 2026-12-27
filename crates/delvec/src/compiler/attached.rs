@@ -39,6 +39,10 @@ use crate::compiler::blockstate::BlockMap;
 use crate::compiler::nav::{Ambient, BuiltPiece, World};
 use crate::compiler::plan::Plan;
 
+mod order;
+
+pub(crate) use order::named_outside;
+
 delvewright_dsl::dw_code! {
     /// `DW1002`: a block the build writes is one the pinned server drops — its
     /// `canSurvive` rule, measured from the jar
@@ -827,6 +831,9 @@ pub struct RuntimeBinding {
     /// judged there.
     pub judged: usize,
     pub pairs: usize,
+    /// Writes beside a block of the load taken as after it, because a write
+    /// has replaced it on every way they run.
+    pub late: usize,
     /// Block-writing lines this reader cannot lay (a relative position, a mode
     /// it does not model) — each named, never judged.
     pub unread: Vec<SequenceWrite>,
@@ -842,13 +849,15 @@ impl RuntimeBinding {
              function(s), {} of them behind a condition, may change {} cell(s); {} cell(s) judged \
              with their neighbours against every block any write may leave there ({} block(s) \
              judged) — every configuration a story path, a branch or an unforced beat can reach, \
-             in any order; {} not kept; {} line(s) not read",
+             in any order, {} write(s) beside a block taken as after it is gone; {} not kept; {} \
+             line(s) not read",
             self.writes,
             self.functions,
             self.conditional,
             self.cells,
             self.judged,
             self.pairs,
+            self.late,
             self.dropped.len(),
             self.unread.len(),
         )
@@ -882,7 +891,8 @@ impl RuntimeBinding {
         }
         msg.push_str(
             "\nRepair it where the block is authored: hang it on a block no write removes or \
-             replaces, move the write off its support, or have the write itself lay what holds \
+             replaces, clear it with an unconditional write that every way to the other write runs \
+             first, move the write off its support, or have the write itself lay what holds \
              it.",
         );
         Some(msg)
@@ -905,6 +915,7 @@ pub fn judge_writes(
     plan: &Plan,
     structures: &BTreeMap<String, Vec<u8>>,
     functions: &[(String, String)],
+    outside: &BTreeSet<String>,
 ) -> Writes {
     let ns = plan.namespace.as_str();
     let mut templates = TemplateIndex::new();
@@ -916,7 +927,14 @@ pub fn judge_writes(
             );
         }
     }
-    judge_writes_over(ns, functions, &templates, structures, &Surround::of(plan))
+    judge_writes_over(
+        ns,
+        functions,
+        &templates,
+        structures,
+        &Surround::of(plan),
+        outside,
+    )
 }
 
 /// The side of a chunk the load is replayed by, in section columns.
@@ -932,9 +950,10 @@ fn judge_writes_over(
     templates: &TemplateIndex,
     structures: &BTreeMap<String, Vec<u8>>,
     surround: &Surround,
+    outside: &BTreeSet<String>,
 ) -> Writes {
     judge_writes_by(
-        ns, functions, templates, structures, surround, CHUNK_SIDE, CHUNK_HALO,
+        ns, functions, templates, structures, surround, outside, CHUNK_SIDE, CHUNK_HALO,
     )
 }
 
@@ -1025,12 +1044,14 @@ fn reads_of(name: &str) -> u8 {
 }
 
 /// [`judge_writes_over`] with the chunk's side and first halo given.
+#[allow(clippy::too_many_arguments)]
 fn judge_writes_by(
     ns: &str,
     functions: &[(String, String)],
     templates: &TemplateIndex,
     structures: &BTreeMap<String, Vec<u8>>,
     surround: &Surround,
+    outside: &BTreeSet<String>,
     side: i32,
     halo: i32,
 ) -> Writes {
@@ -1091,7 +1112,7 @@ fn judge_writes_by(
         &load, &order, templates, structures, surround, side, halo, &mut b,
     );
     let sim = Sim { cells, surround };
-    let runtime = judge_runtime(ns, &bodies, &at_load, &sim, templates, structures);
+    let runtime = judge_runtime(ns, &bodies, &at_load, &sim, templates, structures, outside);
     Writes {
         sequence: b,
         runtime,
@@ -1496,6 +1517,7 @@ fn judge_writes_whole(
     templates: &TemplateIndex,
     structures: &BTreeMap<String, Vec<u8>>,
     surround: &Surround,
+    outside: &BTreeSet<String>,
 ) -> Writes {
     use crate::compiler::blockstate::BlockState;
     let bodies: BTreeMap<&str, &str> = functions
@@ -1659,7 +1681,7 @@ fn judge_writes_whole(
             }
         }
     }
-    let runtime = judge_runtime(ns, &bodies, &at_load, &sim, templates, structures);
+    let runtime = judge_runtime(ns, &bodies, &at_load, &sim, templates, structures, outside);
     Writes {
         sequence: b,
         runtime,
@@ -1672,7 +1694,9 @@ fn judge_writes_whole(
 /// cell may hold its loaded block or any block any of them leaves — and every
 /// cell they reach, and its neighbours, judged against all of it. Every
 /// configuration a path, a branch or an unforced beat can reach, in any order,
-/// is one of these, so it can only refuse more.
+/// is one of these, so it can only refuse more. One order is kept: a write
+/// that has replaced a block of the load on every way a later write runs
+/// ([`order::Order`]) ends that block's standing before the later one.
 fn judge_runtime(
     ns: &str,
     bodies: &BTreeMap<&str, &str>,
@@ -1680,6 +1704,7 @@ fn judge_runtime(
     loaded: &Sim,
     templates: &TemplateIndex,
     structures: &BTreeMap<String, Vec<u8>>,
+    outside: &BTreeSet<String>,
 ) -> RuntimeBinding {
     use crate::compiler::blockstate::BlockState;
     let mut r = RuntimeBinding::default();
@@ -1690,6 +1715,9 @@ fn judge_runtime(
     // always runs it whole once it runs it at all — unconditional, laid
     // everywhere, in a function with no `return` (the co-writes rule below).
     let mut whole: Vec<(usize, bool)> = Vec::new();
+    // Per write: its function and line, as the order between them is asked.
+    let mut at: Vec<(&str, usize)> = Vec::new();
+    let mut writers: BTreeSet<&str> = BTreeSet::new();
     for (f, (name, body)) in bodies.iter().enumerate() {
         if at_load.contains(*name) {
             continue;
@@ -1714,6 +1742,8 @@ fn judge_runtime(
                     r.conditional += usize::from(conditional);
                     let k = writes.len();
                     writes.push(write);
+                    at.push((name, i + 1));
+                    writers.insert(name);
                     whole.push((
                         f,
                         !returns && !conditional && laid.filter == Lays::Everywhere,
@@ -1726,7 +1756,7 @@ fn judge_runtime(
         }
         r.functions += usize::from(writes_here);
     }
-    let _ = ns;
+    let order = order::Order::of(ns, bodies, &writers, outside);
     r.cells = may.len();
     // Every state a cell may hold, from `start`: each a write leaves where its
     // filter admits a state the cell may already hold, until none is added.
@@ -1807,8 +1837,10 @@ fn judge_runtime(
             r.pairs += 1;
             // **The writes that take a two-high block whole**: one command
             // that writes an upper half's cell over it and its lower half's
-            // cell too (an `open-gate`'s clear of a door) removes the block,
-            // and what it leaves below is never under this half. Whichever
+            // cell too (an `open-gate`'s clear of a door), or two co-writes of
+            // one function (a batch that clears each half by its own line),
+            // remove the block, and what they leave below is never under this
+            // half. Whichever
             // cell it reaches first, the upper half goes without an item: the
             // pinned jar's loot tables give an upper half's item only through
             // its lower half, or only while its lower half stands under it, for
@@ -1819,20 +1851,60 @@ fn judge_runtime(
             let below = step(cell, Face::Down);
             let upper_half = crate::compiler::region_fill::two_high(name)
                 && delvewright_dsl::blockshape::state_value(name, "half") == Some("upper");
-            let ends: BTreeSet<usize> = may
-                .get(&cell)
-                .into_iter()
-                .flatten()
-                .filter(|(_, k, filter)| {
-                    upper_half
-                        && Some(*k) != origin
-                        && filter.lays_over(name)
-                        && may
-                            .get(&below)
-                            .is_some_and(|e| e.iter().any(|(_, o, _)| o == k))
-                })
-                .map(|(_, k, _)| *k)
-                .collect();
+            let mut ends: BTreeSet<usize> = BTreeSet::new();
+            if upper_half {
+                let over: Vec<usize> = may
+                    .get(&cell)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(_, k, filter)| Some(*k) != origin && filter.lays_over(name))
+                    .map(|(_, k, _)| *k)
+                    .collect();
+                // A co-write above the line that laid this half took what
+                // stood there before it.
+                let co = |o: usize, k: usize| {
+                    whole[o].1
+                        && whole[k].1
+                        && whole[o].0 == whole[k].0
+                        && origin.is_none_or(|l| whole[l].0 != whole[o].0 || l < o)
+                };
+                ends.extend(
+                    may.get(&below)
+                        .into_iter()
+                        .flatten()
+                        .map(|(_, k, _)| *k)
+                        .filter(|k| {
+                            Some(*k) != origin && over.iter().any(|o| o == k || co(*o, *k))
+                        }),
+                );
+            }
+            // **The writes that come after a block of the load is gone**: one
+            // that has replaced it, whole and over anything, on every way they
+            // run leaves nothing of it for them to drop. A block a runtime
+            // write lays may be laid again after the replacement, and is
+            // judged against every write.
+            let reads = needs(name).is_some() || crate::compiler::assembled::is_falling_block(name);
+            if origin.is_none() && reads {
+                let gone: Vec<usize> = may
+                    .get(&cell)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(_, k, _)| whole[*k].1)
+                    .map(|(_, k, _)| *k)
+                    .collect();
+                if !gone.is_empty() {
+                    let late: BTreeSet<usize> = FACES
+                        .iter()
+                        .filter_map(|f| may.get(&step(cell, *f)))
+                        .flatten()
+                        .map(|(_, k, _)| *k)
+                        .filter(|k| !ends.contains(k))
+                        .filter(|k| gone.iter().any(|g| order.before(at[*g], at[*k])))
+                        .collect();
+                    r.late += late.len();
+                    ends.extend(late);
+                }
+            }
             let mut why: Option<String> = None;
             // `canSurvive` is asked only when a write changes a cell the rule
             // reads (a `fill` or `setblock` keeps the block it places): a block
@@ -2088,7 +2160,14 @@ mod tests {
     }
 
     fn writes(f: &[(String, String)]) -> Writes {
-        judge_writes_over("t", f, &TemplateIndex::new(), &BTreeMap::new(), &void())
+        judge_writes_over(
+            "t",
+            f,
+            &TemplateIndex::new(),
+            &BTreeMap::new(),
+            &void(),
+            &BTreeSet::new(),
+        )
     }
 
     /// The Stranding's finding, reduced: gravel written over air by the
@@ -2662,10 +2741,11 @@ mod tests {
         };
         let (mut cases, mut drops, mut chained, mut regrown, mut chunks, mut runtime) =
             (0, 0, 0, 0, 0, 0);
+        let none = BTreeSet::new();
         for seed in 0..6u64 {
             let (f, templates, structures) = generated(seed, 400);
             for surround in [void(), ocean()] {
-                let whole = judge_writes_whole("t", &f, &templates, &structures, &surround);
+                let whole = judge_writes_whole("t", &f, &templates, &structures, &surround, &none);
                 let want = answer(&whole);
                 drops += whole.sequence.dropped.len();
                 chained += whole
@@ -2676,8 +2756,16 @@ mod tests {
                     .count();
                 runtime += whole.runtime.writes;
                 for (side, halo) in [(1, 1), (1, 2), (2, 4), (4, 16), (CHUNK_SIDE, CHUNK_HALO)] {
-                    let by =
-                        judge_writes_by("t", &f, &templates, &structures, &surround, side, halo);
+                    let by = judge_writes_by(
+                        "t",
+                        &f,
+                        &templates,
+                        &structures,
+                        &surround,
+                        &none,
+                        side,
+                        halo,
+                    );
                     assert_eq!(
                         answer(&by),
                         want,
@@ -2687,7 +2775,16 @@ mod tests {
                     // The chunks replayed in parallel fold to the same answer
                     // and the same binding line as at one thread.
                     let par = crate::par::with_threads(4, || {
-                        judge_writes_by("t", &f, &templates, &structures, &surround, side, halo)
+                        judge_writes_by(
+                            "t",
+                            &f,
+                            &templates,
+                            &structures,
+                            &surround,
+                            &none,
+                            side,
+                            halo,
+                        )
                     });
                     assert_eq!(
                         answer(&par),
@@ -2747,5 +2844,147 @@ mod tests {
         );
         assert!(w.sequence.refusal().is_none(), "{}", w.sequence.line());
         assert_eq!(w.runtime.writes, 0, "the ground is the load's, not play's");
+    }
+
+    /// A poppy on grass at load, and what clears it and changes the grass.
+    fn poppy(runtime: &[(&str, &[&str])]) -> Writes {
+        writes(&load(
+            &[
+                "setblock 0 64 0 minecraft:grass_block",
+                "setblock 0 65 0 minecraft:poppy",
+            ],
+            runtime,
+        ))
+    }
+
+    /// **A write that comes after a block is gone never drops it**: the
+    /// poppy's cell cleared by an earlier step of the one sequence that turns
+    /// its soil to tuff. Reversed, behind a condition, behind a filter, or
+    /// with a second way to the tuff that skips the clear, it is refused; so
+    /// is a poppy a runtime write lays, whatever cleared it.
+    #[test]
+    fn a_block_gone_before_the_write_beside_it_is_not_judged_against_it() {
+        let seq: &[&str] = &["function t:s0", "schedule function t:s1 4t"];
+        let (clear, tuff): (&[&str], &[&str]) = (
+            &["fill 0 65 0 1 65 0 minecraft:air"],
+            &["setblock 0 64 0 minecraft:tuff"],
+        );
+        let (s0, s1): (&[&str], &[&str]) = (&["function t:clear"], &["function t:tuff"]);
+        let top: &[&str] = &["function t:go"];
+        let base = [
+            ("top", top),
+            ("clear", clear),
+            ("tuff", tuff),
+            ("s0", s0),
+            ("s1", s1),
+        ];
+        let with = |more: &[(&str, &[&str])]| {
+            let mut f: BTreeMap<&str, &[&str]> = base.into_iter().collect();
+            f.insert("go", seq);
+            f.extend(more.iter().copied());
+            let f: Vec<(&str, &[&str])> = f.into_iter().filter(|(n, _)| *n != "top").collect();
+            let mut f = f;
+            f.push(("top", top));
+            f.push((
+                "tick",
+                &["execute if score #x dw.sys matches 1 run function t:top"],
+            ));
+            poppy(&f)
+        };
+        // The tick function is entered by no call; only what it calls is asked.
+        let held = with(&[]);
+        assert!(held.runtime.refusal().is_none(), "{:?}", held.runtime);
+        assert_eq!(held.runtime.late, 1, "{}", held.runtime.line());
+        for (says, more) in [
+            (
+                "reversed",
+                vec![(
+                    "go",
+                    &["function t:s1", "schedule function t:s0 4t"] as &[&str],
+                )],
+            ),
+            (
+                "a conditional step",
+                vec![(
+                    "go",
+                    &[
+                        "execute if score #x dw.sys matches 1 run function t:s0",
+                        "schedule function t:s1 4t",
+                    ] as &[&str],
+                )],
+            ),
+            (
+                "a conditional clear",
+                vec![(
+                    "clear",
+                    &["execute if score #x dw.sys matches 1 run setblock 0 65 0 minecraft:air"]
+                        as &[&str],
+                )],
+            ),
+            (
+                "a filtered clear",
+                vec![(
+                    "clear",
+                    &["fill 0 65 0 0 65 0 minecraft:air replace minecraft:fern"] as &[&str],
+                )],
+            ),
+            (
+                "a second way that skips the clear",
+                vec![("other", &["function t:tuff"] as &[&str])],
+            ),
+            (
+                "a poppy laid again before the tuff",
+                vec![(
+                    "clear",
+                    &[
+                        "setblock 0 65 0 minecraft:air",
+                        "setblock 0 65 0 minecraft:poppy",
+                    ] as &[&str],
+                )],
+            ),
+        ] {
+            let w = with(&more);
+            assert!(
+                w.runtime.refusal().is_some(),
+                "{says}: {}",
+                w.runtime.line()
+            );
+        }
+        // In one function: in order held, reversed refused.
+        let one = |lines: &[&str]| poppy(&[("open", lines)]).runtime.refusal();
+        assert!(one(&[clear[0], tuff[0]]).is_none());
+        assert!(one(&[tuff[0], clear[0]]).is_some());
+    }
+
+    /// **A door taken by two lines of one batch goes whole**: whichever half
+    /// goes first, the upper half yields no item. Two functions, or a
+    /// condition on either line, are not one removal.
+    #[test]
+    fn a_two_high_block_taken_by_two_lines_of_one_function_is_held() {
+        let door = |half: &str| format!("minecraft:oak_door[half={half}]");
+        let judged = |runtime: &[(&str, &[&str])]| {
+            let build = [
+                "setblock 0 64 0 minecraft:stone".to_string(),
+                format!("setblock 0 65 0 {}", door("lower")),
+                format!("setblock 0 66 0 {}", door("upper")),
+            ];
+            let build: Vec<&str> = build.iter().map(String::as_str).collect();
+            writes(&load(&build, runtime)).runtime.refusal()
+        };
+        let (low, up) = (
+            "setblock 0 65 0 minecraft:air",
+            "setblock 0 66 0 minecraft:air",
+        );
+        assert!(judged(&[("a", &[low, up])]).is_none());
+        assert!(judged(&[("a", &[up, low])]).is_none());
+        assert!(judged(&[("a", &[low])]).is_some());
+        assert!(judged(&[("a", &[low]), ("b", &[up])]).is_some());
+        let sometimes = format!("execute if score #x dw.sys matches 1 run {up}");
+        assert!(judged(&[("a", &[low, &sometimes])]).is_some());
+        // A half laid after the first line is taken by the second alone.
+        let laid = format!("setblock 0 66 0 {}", door("upper"));
+        assert!(judged(&[("a", &[up, &laid, low])]).is_some());
+        // The lower half still asks for its floor.
+        assert!(judged(&[("a", &["setblock 0 64 0 minecraft:air", up])]).is_some());
     }
 }

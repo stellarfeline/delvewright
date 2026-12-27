@@ -871,28 +871,75 @@ fn packtest_suite_is_a_real_test() {
 /// Environment sealing (spec-0002 "Environment sealing"): the bootstrap seals the
 /// box garden with the exact 1.21.11 gamerule commands (verified live — 1.21.11
 /// renamed the legacy camelCase rules to a snake_case registry) plus a fixed time
-/// of day. This is the authoritative sealing assertion (gamerule values have no
-/// vanilla read-back path, so PackTest cannot assert them in-game).
+/// of day. `load` states the rules on every start, outside the `#init` guard, so
+/// a world that already exists runs under them; the PackTest suite reads each
+/// one back from the running server.
 #[test]
 fn environment_sealing_emitted() {
     let out = build_hello_world();
     let setup = text(&out, "datapack/data/hello-world/function/setup.mcfunction");
+    let load = text(&out, "datapack/data/hello-world/function/load.mcfunction");
+    let rules = text(
+        &out,
+        "datapack/data/hello-world/function/world_rules.mcfunction",
+    );
 
     // Exact 1.21.11 forms — the old camelCase spellings are rejected live.
     let expected = [
-        "gamerule spawn_mobs false",                   // was doMobSpawning
-        "gamerule advance_time false",                 // was doDaylightCycle
-        "gamerule advance_weather false",              // was doWeatherCycle
-        "gamerule fire_spread_radius_around_player 0", // was doFireTick (now an int radius)
-        "gamerule mob_griefing false",                 // was mobGriefing
-        "gamerule respawn_radius 0",                   // was spawnRadius (spawn scatter off)
-        "time set noon",                               // fixed authored time (v0 default)
+        "gamerule spawn_mobs false",                          // was doMobSpawning
+        "gamerule advance_time false",                        // was doDaylightCycle
+        "gamerule advance_weather false",                     // was doWeatherCycle
+        "gamerule fire_spread_radius_around_player 0",        // was doFireTick (now an int radius)
+        "gamerule mob_griefing false",                        // was mobGriefing
+        "gamerule respawn_radius 0",                          // was spawnRadius (spawn scatter off)
+        "gamerule pvp false",                                 // was the property `pvp`
+        "gamerule allow_entering_nether_using_portals false", // was `allow-nether`
     ];
     for cmd in expected {
         assert!(
-            setup.lines().any(|l| l.trim() == cmd),
-            "sealing command missing / wrong form: `{cmd}`\nsetup:\n{setup}"
+            rules.lines().any(|l| l.trim() == cmd),
+            "sealing command missing / wrong form: `{cmd}`\nworld_rules:\n{rules}"
         );
+    }
+    assert!(setup.lines().any(|l| l == "time set noon"), "{setup}");
+
+    // Every start states the rules, and before a new world is set up.
+    let at = |line: &str| {
+        load.lines()
+            .position(|l| l == line)
+            .unwrap_or_else(|| panic!("`load` has no line `{line}`:\n{load}"))
+    };
+    assert!(
+        at("function hello-world:world_rules")
+            < at("execute unless score #init dw.sys matches 1 run function hello-world:setup")
+    );
+
+    // The PackTest suite reads back every rule stated, twice: as booted, and
+    // after each was set to another value and the rules run again.
+    let test = text(
+        &out,
+        "packtest-datapack/data/hello-world/test/world_rules_hold.mcfunction",
+    );
+    let stated: Vec<&str> = rules
+        .lines()
+        .filter_map(|l| l.strip_prefix("gamerule "))
+        .collect();
+    assert_eq!(stated.len(), 12, "{rules}");
+    let again = test
+        .find("function hello-world:world_rules")
+        .expect("the test runs the rules again");
+    for rule in stated {
+        let (name, value) = rule.split_once(' ').unwrap();
+        let n = match value {
+            "true" => "1",
+            "false" => "0",
+            n => n,
+        };
+        let read = format!("run gamerule {name}\nassert score #rule_{name} dw.sys matches {n}\n");
+        for half in [&test[..again], &test[again..]] {
+            assert_eq!(half.matches(&read).count(), 1, "`{rule}` in:\n{test}");
+        }
+        assert!(!test.contains(&format!("\ngamerule {rule}\n")), "{rule}");
     }
 
     // The legacy camelCase identifiers must never be emitted (they don't parse on
@@ -906,21 +953,10 @@ fn environment_sealing_emitted() {
         "spawnRadius",
     ] {
         assert!(
-            !setup.contains(legacy),
+            !setup.contains(legacy) && !rules.contains(legacy),
             "legacy gamerule name `{legacy}` must not be emitted (rejected on 1.21.11)"
         );
     }
-
-    // Sealing is part of the idempotent, `#init`-guarded bootstrap — it must run
-    // before the `#init` flag is set (so it fires exactly once per world).
-    let seal_idx = setup.find("gamerule ").expect("gamerule emitted");
-    let init_idx = setup
-        .find("scoreboard players set #init dw.sys 1")
-        .expect("init flag set");
-    assert!(
-        seal_idx < init_idx,
-        "sealing must precede the #init guard set"
-    );
 
     // Every emitted sealing command still validates against the vendored 1.21.11
     // command tree (covered broadly by `every_emitted_command_validates`, asserted

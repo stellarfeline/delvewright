@@ -2805,11 +2805,16 @@ CI-enforced over every fixture family by `tests/it/packtest_batch.rs`):
   state for the life of the process); equality, order, hashing and both
   formats are the text's, so interning moves no comparison, sort or message.
 
-### Environment sealing (bootstrap `#minecraft:load`, idempotent, `#init`-guarded)
+### Environment sealing (bootstrap `#minecraft:load`)
+
+`load` runs `<ns>:world_rules`, which states every game rule (`emit::world_rules`),
+on every start and reload, so a world an earlier build made runs under them too.
+The clock, the weather and the difficulty are `setup`'s, `#init`-guarded: the
+first two move in play, and no restart takes them back.
 
 **1.21.11 renamed every gamerule** (verified live, and against the vendored `crates/delvec/data/commands-1.21.11.json` the emitter checks every line against; legacy camelCase
 and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
-(`emit::sealing_commands`):
+(`emit::world_rules`, `emit::sealing_commands`):
 
 | Legacy (spec text) | 1.21.11 accepted (emitted) |
 |--------------------|----------------------------|
@@ -2823,12 +2828,19 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
 | — | `gamerule keep_inventory true` (box-garden death policy; **not in spec-0002** — see §6) |
 | — | `gamerule send_command_feedback false` (the delve's own machinery must not narrate itself: a dialogue option is a `/trigger`, and vanilla would answer it in chat) |
 | — | `gamerule tnt_explodes false` (spec-0011): defense-in-depth against a stray primed-TNT source deforming the sealed world. No gamerule separates explosion block vs. entity damage, so TNT is excluded as a trap payload by the schema and belt-and-braces sealed here. |
-| — | `time set <kw|ticks>` (declared `world.time`, required, through `WorldTime::token`: a keyword on day 0 its table argument, `noon` = daytime 6000; a celestial world the integer `day × 24000 + daytime`, `{"moon": "just-risen", "phase": "new-moon"}` = `time set 108959`; the sole seal with a vanilla read-back) |
+| the property `pvp` | `gamerule pvp false` (no player's attack hurts another player; read by `ServerLevel.isPvpAllowed`, default `true`) |
+| the property `allow-nether` | `gamerule allow_entering_nether_using_portals false` (no portal leads out of the delve into the nether; read by `ServerLevel.isAllowedToEnterPortal`, default `true`) |
+| — | `time set <kw|ticks>` (declared `world.time`, required, through `WorldTime::token`: a keyword on day 0 its table argument, `noon` = daytime 6000; a celestial world the integer `day × 24000 + daytime`, `{"moon": "just-risen", "phase": "new-moon"}` = `time set 108959`) |
 | — | `weather <kw>` (declared `world.weather`, **required**; the declared state is emitted, whatever it is — a campaign that declares `clear` emits `weather clear`) |
 | — | `difficulty <kw>` (declared `world.difficulty`; emitted **only when declared**). The shipped `server/server.properties` already carries it, so this line is not what makes the delve *image* correct — it is what makes the DATAPACK correct wherever else it is loaded (the owner's own test save, a world whose properties someone edited). `/difficulty` is idempotent. |
 
-- Gamerule *values* have no vanilla read-back → asserted at compile time only;
-  PackTest asserts the two queryable seals: `time = daytime_ticks(world.time)`
+- **Every rule is read back on the pinned server.** `gamerule <rule>` with no
+  value answers the value (`GameRuleCommand.queryRule` returns
+  `GameRule.getCommandResult`, a boolean as 1 or 0), so the PackTest
+  `world_rules_hold` stores and asserts each rule `world_rules` states, first as
+  the server booted, then after setting each to another value and running
+  `world_rules` again, which is a world that already exists.
+- PackTest asserts the clock and the difficulty too: `time = daytime_ticks(world.time)`
   (e.g. 6000 for `noon`, 18000 for `midnight`) — and, for a **celestial**
   world, the second read-back `time query day` equal to the clock's day and,
   where its moon is up, `execute store success … if predicate <ns>:moon_<phase>`
@@ -2859,7 +2871,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `max-players` is the party cap every bound is proven for
   (`delvewright_dsl::wave::MAX_PARTY`, 4: the chain quota, the census, every
   per-player count); the shared entrypoint exports it as `MAX_PLAYERS`.
-  The file writes 16 keys (17 when the campaign declares `require_resource_pack`) and the key set is asserted exactly
+  The file writes 13 keys (14 when the campaign declares `require_resource_pack`) and the key set is asserted exactly
   (`crates/delvec/tests/it/server_properties.rs`): what a delve pins and what it
   leaves to the host is a reviewed decision, not a residue.
 - **Chunk distances.** `view-distance=<n>` — the campaign's `world.view_distance`
@@ -2890,15 +2902,25 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   fitted to `crates/delvec/tests/measured/view-distance.json` and held equal to it
   by `served::tests`. `server/README.md` states the declaration, the client
   render-distance floor a player sets (the declared number), and the heap.
+- **Every pinned key is one the pinned server reads.** The keys 1.21.11 reads are
+  the ones `DedicatedServerProperties.<init>` names (`javap -p -c -constants` on
+  the class of the pinned server jar). `pvp`, `spawn-monsters`, `allow-nether`,
+  `enable-command-block`, `spawn-npcs` and `spawn-animals` are not among them: the
+  server ignores each, whatever a file or an image's environment says. The
+  engine's intent behind the first three is in `world_rules`: `pvp`, `spawn_mobs`
+  (with it `false`, `ServerLevel.isSpawningMonsters` is false whatever
+  `spawn_monsters` says) and `allow_entering_nether_using_portals`. Command blocks
+  are the rule `command_blocks_work`, default `true`; the engine states nothing
+  about them. The prefab gallery's world states the same rules in its own `load`.
 - **Unpinned keys.** The pinned server version writes 70 properties; the build
-  pins 15. Every other key is left at the host default *on purpose*, and the
+  pins 13. Every other key is left at the host default *on purpose*, and the
   distinction that matters is that a delve has two boot paths with two different
   default sources: the shipped image starts from the itzg base's own
   `/image/server.properties` template — and so does the owner's playtest server
   on a campaign, which runs a kept image built over the shipped one — while
   `tools/creator/playtest-server.sh` on a prefab (`OVERRIDE_SERVER_PROPERTIES=false`)
   copies the build's file in and lets the vanilla jar fill the rest. Measured on both paths
-  against the pinned version, the 55 unpinned keys resolve as follows.
+  against the pinned version, the unpinned keys resolve as follows.
   - **Diverge between the paths, harmless**: `enable-rcon` (image on, playtest
     server off until `playtest-server.sh` appends its own), `rcon.password` and
     `management-server-secret` (both generated per boot). Operator transport,

@@ -4123,8 +4123,7 @@ fn collect_undated_writes(
 /// **The censuses that read zero until a wave is seated** (spec-0134 §1),
 /// each with the waves that can feed it. The census is written by the engine
 /// from the bodies in its box (`emit::census`), and the world is sealed
-/// against every natural spawn (`gamerule spawn_mobs false`,
-/// `spawn-monsters=false`), so a body it counts stands in the world only
+/// against every natural spawn (`gamerule spawn_mobs false`), so a body it counts stands in the world only
 /// once something the campaign declares has seated one. A counted datum is
 /// here when every such seat is a wave the replay dates:
 ///

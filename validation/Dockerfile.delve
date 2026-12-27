@@ -72,10 +72,7 @@ ENV TYPE=VANILLA \
     GENERATOR_SETTINGS="{\"biome\":\"minecraft:the_void\",\"layers\":[]}" \
     SEED=20260729 \
     GENERATE_STRUCTURES=false \
-    SPAWN_MONSTERS=false \
     SPAWN_PROTECTION=0 \
-    ALLOW_NETHER=false \
-    PVP=false \
     # Offline by default for local play/validation; the owner sets ONLINE_MODE=TRUE
     # to join with a real account (spec-0003 auth-mode note).
     ONLINE_MODE=FALSE

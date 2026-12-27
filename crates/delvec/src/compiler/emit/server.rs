@@ -321,7 +321,7 @@ pub(super) fn pack_note(
 /// placed piece and never releases it, so scene chunks are entity-ticking
 /// wherever the party is standing; simulation distance governs only the chunks
 /// around a player that are *not* scene — backdrop ocean or void, which is inert
-/// by construction (`spawn-monsters=false` + the `spawn_mobs` seal, and traps are
+/// by construction (the `spawn_mobs` rule, and traps are
 /// command-driven, never redstone).
 ///
 /// Its job is to make the ticking rim a **known radius**. With both distances
@@ -340,7 +340,7 @@ pub(super) fn emit_server(plan: &Plan, out: &mut BuildOutput) {
     // Difficulty: the declared `world.difficulty`, else the engine's derivation
     // (`delvewright_dsl::derived_difficulty`) — `easy` once the campaign fields a
     // wave or stages a body peaceful discards, `peaceful` otherwise. Natural
-    // spawning is off either way (`spawn-monsters=false` + gamerule `spawn_mobs
+    // spawning is off either way (gamerule `spawn_mobs
     // false`); only the compiler's own summons exist.
     let difficulty = delvewright_dsl::effective_difficulty(plan.campaign).token();
     // Horizon (DSL v0.6, spec-0013). `void` (default/absent) is the empty-layer
@@ -386,6 +386,11 @@ pub(super) fn emit_server(plan: &Plan, out: &mut BuildOutput) {
     // sources happen to agree it is a coincidence of an upstream file we do not
     // own, not an invariant — so a key that matters is pinned, never inherited.
     //
+    // Every key is one the pinned server reads (`DedicatedServerProperties.<init>`).
+    // What the party may do to each other, the nether and natural spawning are
+    // game rules there, stated by `world_rules`; a property of those names is
+    // read by nothing.
+    //
     // `view-distance` is the campaign's (spec-0091) and `simulation-distance`
     // is [`DELVE_SIMULATION_DISTANCE`]; `validation/world-settings-entrypoint.sh`
     // derives both from this file, so the image cannot boot a different pair.
@@ -395,7 +400,6 @@ pub(super) fn emit_server(plan: &Plan, out: &mut BuildOutput) {
     // per-player count): a fifth player would join a world no proof covers.
     let view_distance = delvewright_dsl::viewdistance::chunks(plan.campaign);
     let mut props: BTreeMap<&str, String> = BTreeMap::from([
-        ("allow-nether", "false".to_string()),
         ("difficulty", difficulty.to_string()),
         ("force-gamemode", "true".to_string()),
         ("gamemode", "adventure".to_string()),
@@ -406,9 +410,7 @@ pub(super) fn emit_server(plan: &Plan, out: &mut BuildOutput) {
         ("level-type", "minecraft:flat".to_string()),
         ("max-players", delvewright_dsl::wave::MAX_PARTY.to_string()),
         ("online-mode", "false".to_string()),
-        ("pvp", "false".to_string()),
         ("simulation-distance", DELVE_SIMULATION_DISTANCE.to_string()),
-        ("spawn-monsters", "false".to_string()),
         ("spawn-protection", "0".to_string()),
         ("view-distance", view_distance.to_string()),
     ]);
@@ -465,7 +467,9 @@ The server jar is NOT shipped (ADR-0010); it is fetched by version at run time.\
 Level config for campaign `{}`. The world is generated on first server boot\n\
 from `server.properties` (no region files shipped, spec-0002):\n\n\
 {}- `level-seed={}` pins world generation (ADR-0006); v0 uses no other randomness.\n\
-- `gamemode=adventure`, `difficulty={}`, no structures/monsters.\n\
+- `gamemode=adventure`, `difficulty={}`, no structures.\n\
+- No natural spawning, no player damage between players and no nether portal:\n\
+  game rules, which `datapack/` states on every start.\n\
 - `view-distance={vd}` / `simulation-distance={sd}` (chunks) are pinned here rather\n\
   than left to the host: the delve renders and ticks the same everywhere. The\n\
   view distance is the campaign's declaration ({how}); a player's client draws\n\
