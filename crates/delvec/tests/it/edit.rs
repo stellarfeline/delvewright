@@ -1971,5 +1971,6 @@ fn a_dark_half_laid_world_never_speaks_for_a_breached_finished_one() {
         refusal(&said, "DW0322").contains("World-edits batch `batch/lit-and-breached` made this"),
         "{said}"
     );
-    assert!(!said.contains("DW0210"), "{said}");
+    // The binding notes name the code as well; a finding of it is what is absent.
+    assert!(!said.contains("DW0210 ["), "{said}");
 }
