@@ -681,9 +681,9 @@ impl std::ops::DerefMut for RegionEvents {
 ///   that never plays them they are unforced ([`firing_of`]);
 /// - an environment trigger's **openings** fire at the `trigger` step the path
 ///   performs it in (`trigger_step`), and a trigger the path never performs opens
-///   nothing; its **fills** are rooted at step 0, forced, which seals every leg
-///   against them — a wall is assumed up from the start and never assumed down
-///   before somebody strikes it. A consequence the story dates is struck by
+///   nothing; its **fills** seal every leg from step 0 — a wall is assumed up
+///   from the start and never assumed down before somebody strikes it — and
+///   are floor only from the step the path performs it in. A consequence the story dates is struck by
 ///   nobody: both its directions fire at the step whose completion opens its
 ///   gate, as a quest bundle's do;
 /// - a trap payload and a dialogue-hosted `on_respawn` bundle have no step of
@@ -711,10 +711,11 @@ impl std::ops::DerefMut for RegionEvents {
 /// never floor, which is already the pointwise-worst of "the water is there" and "it
 /// is not", so an unforced flood is exactly as conservative as a forced one.
 /// **One firing's writes, dated** — the one rule every runtime write of the
-/// region model is registered by. A trigger's FILL keeps the treatment it has
-/// always had — fired at step 0 and forced, which seals every leg against it;
-/// only its openings are dated by the step that performs it: a wall is assumed
-/// up from the start, never assumed down before somebody strikes it
+/// region model is registered by. A trigger's closing write stands from load as
+/// a wall and as no floor (unforced at step 0): a wall is never assumed down
+/// before somebody strikes it, and nobody stands on a block that is not laid
+/// yet. From the step a path is sure to perform the trigger at, the block is
+/// there, wall and floor. Its openings are dated by that step alone
 /// (`by_trigger` is false of a consequence the story dates). An
 /// optional firing may make a region impassable, never passable.
 fn dated_writes(
@@ -727,11 +728,16 @@ fn dated_writes(
     let mut out = Vec::new();
     for (region, write, laid) in resolved {
         let pressed = write.closes() && by_trigger;
-        let (fire_step, forced) = if pressed {
-            (0, true)
-        } else {
-            (fire_step, forced)
-        };
+        if pressed {
+            let ev = RegionEvent::unforced(region, write, 0, blame()).pressed();
+            out.push(match &laid {
+                Some(b) => ev.laying(b),
+                None => ev,
+            });
+            if !forced {
+                continue;
+            }
+        }
         if !write.closes() && !forced {
             continue;
         }
@@ -1063,9 +1069,11 @@ pub(in crate::compiler::plan) fn collect_region_events(
                  this path plays it",
                 site.path, q.id
             ),
-            // A trigger this path never performs. Only its openings are unforced,
-            // and an unforced opening is dropped before it is blamed; worded
-            // rather than `unreachable!()` so a later change cannot panic here.
+            // A trigger the path performs, before the step it performs it at.
+            EffectRoot::Trigger(t) if path.trigger_step.contains_key(t.id.as_str()) => format!(
+                "the effects of trigger `{}`, which are in the world only once it is performed",
+                t.id
+            ),
             EffectRoot::Trigger(t) => format!(
                 "the effects of trigger `{}`, which the critical path never performs",
                 t.id

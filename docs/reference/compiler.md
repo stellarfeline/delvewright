@@ -6560,8 +6560,10 @@ completion step — the player is *forced* through both, so both gate directions
 modelled. An **environment trigger** is a party act nothing on the quest DAG
 orders, so its **openings** fire at the `trigger` step the critical path performs
 it in (`plan::path_triggers`, below) and a trigger no path step performs opens
-nothing; its **fills** root at step 0, forced, so a wall a trigger raises is
-assumed up from the start and never assumed down before somebody strikes it. A
+nothing; its **fills** wall from step 0 and floor only from the step the path
+performs the trigger in, so a wall a trigger raises is assumed up from the start
+and never assumed down before somebody strikes it, and no body is stood on a
+block the trigger has not laid yet. A
 **consequence** — a `when` over the story's own scores, which nobody performs —
 is dated by the story: where its whole gate is flags, it fires once, and one of
 those flags can be set by nothing before the step whose completion opens the

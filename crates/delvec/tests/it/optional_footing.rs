@@ -59,6 +59,12 @@ pub(crate) const FORCED_CLEAR: &str = r#", { "type": "clear-region",
 /// A hello-world `quests` doc with an optional `traps` body and an extra forced
 /// effect bundle spliced in.
 pub(crate) fn quests_doc(forced_extra: &str, traps: &str) -> String {
+    quests_with(forced_extra, traps, "", "")
+}
+
+/// [`quests_doc`] with a `triggers` body and what the last objective says
+/// besides (`exit_extra`).
+fn quests_with(forced_extra: &str, traps: &str, triggers: &str, exit_extra: &str) -> String {
     format!(
         r#"{{
   "dsl_version": "{DSL_VERSION}",
@@ -72,7 +78,7 @@ pub(crate) fn quests_doc(forced_extra: &str, traps: &str) -> String {
         "objectives": [
           {{ "type": "talk-to", "id": "obj/talk", "npc": "npc/keeper" }},
           {{ "type": "reach-anchor", "id": "obj/exit", "anchor": "anchor/exit",
-             "radius": 2, "after": ["obj/talk"] }}
+             "radius": 2, "after": ["obj/talk"]{exit_extra} }}
         ],
         "on_objective_complete": {{
           "obj/talk": [ {{ "type": "open-gate", "anchor": "anchor/door" }}{forced_extra} ]
@@ -80,7 +86,8 @@ pub(crate) fn quests_doc(forced_extra: &str, traps: &str) -> String {
         "on_complete": [ {{ "type": "campaign-complete" }} ]
       }}
     ],
-    "traps": [ {traps} ]
+    "traps": [ {traps} ],
+    "triggers": [ {triggers} ]
   }}
 }}"#
     )
@@ -190,5 +197,49 @@ fn the_same_plank_from_a_forced_beat_builds() {
     let forced = format!("{FORCED_CLEAR}, {PLANK_FILL}");
     let c = parse_hw(&quests_doc(&forced, ""));
     try_build(&c, &dir).expect("footing laid by a beat the party cannot skip carries the path");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A trigger's fill floors nothing before the trigger is performed.** The
+/// plank is laid by a use on the far side, past the void: assumed standing from
+/// load it carried the forced leg to the exit over a cell no command had laid.
+#[test]
+fn a_plank_a_trigger_lays_carries_no_leg_before_the_press() {
+    let dir = prefabs_with_doorway_anchors("dw-optional-footing-trigger-far");
+    let triggers = format!(
+        r#"{{ "id": "trigger/plank", "on": {{ "on": "use" }},
+             "prop": {{ "block": "minecraft:lever[face=floor,facing=north]" }}, "at": "anchor/exit",
+             "effects": [ {PLANK_FILL} ] }}"#
+    );
+    let c = parse_hw(&quests_with(FORCED_CLEAR, "", &triggers, ""));
+    match try_build(&c, &dir) {
+        Err(emit::BuildFailure::Diagnostic { code, message }) => {
+            assert_eq!(code, "DW0546", "wrong code: {message}");
+            assert!(message.contains("trigger/plank"), "{message}");
+            assert!(message.contains("[5, 64, 6]"), "{message}");
+        }
+        other => panic!("a plank nobody has laid yet may not carry a leg: {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The other direction: the same plank from a use on the near side, which the
+/// path performs in front of the leg that crosses it, floors that leg.
+#[test]
+fn a_plank_the_path_has_laid_by_a_press_carries_the_next_leg() {
+    let dir = prefabs_with_doorway_anchors("dw-optional-footing-trigger-near");
+    let triggers = format!(
+        r#"{{ "id": "trigger/plank", "on": {{ "on": "use" }},
+             "prop": {{ "block": "minecraft:lever[face=floor,facing=north]" }}, "at": "anchor/latch", "requires_flags": ["flag/talked"],
+             "effects": [ {PLANK_FILL}, {{ "type": "set-flag", "flag": "flag/laid" }} ] }}"#
+    );
+    let talked = r#", { "type": "set-flag", "flag": "flag/talked" }"#;
+    let c = parse_hw(&quests_with(
+        &format!("{FORCED_CLEAR}{talked}"),
+        "",
+        &triggers,
+        r#", "requires_flags": ["flag/laid"]"#,
+    ));
+    try_build(&c, &dir).expect("a plank laid by a press the path has made is floor");
     let _ = std::fs::remove_dir_all(&dir);
 }
