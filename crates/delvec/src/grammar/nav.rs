@@ -568,68 +568,47 @@ mod tests {
         );
     }
 
-    /// **The step a body takes onto a bottom slab is a walk, not a jump.**
-    ///
-    /// The walk used to read every floor as a full cube, which turns an 8/16
-    /// auto-step into a 16/16 jump — and a jump is the one step that demands the
-    /// cell the head sweeps through be clear. So a beam over the low side
-    /// refused a step vanilla walks. The error only ever ran in the refusing
-    /// direction, so this is a step the engine gained rather than one it stopped
-    /// losing.
+    /// **A body steps onto a bottom slab as high as the slab, and no higher**:
+    /// the floor is measured, not read as a cube, and a beam two blocks over the
+    /// low side stops the half step as it stops a jump, since the body is at the
+    /// slab's height before it is over it.
     #[test]
-    fn a_body_walks_up_onto_a_bottom_slab_under_a_beam_that_would_stop_a_jump() {
-        let mut m = VoxelModel::new(Box3::at_origin([3, 5, 1]));
+    fn a_body_steps_up_onto_a_bottom_slab_with_room_over_the_low_side() {
         let stone = BlockState::simple("minecraft:stone_bricks");
         let slab = BlockState::with("minecraft:stone_brick_slab", [("type", "bottom")]);
-        for x in 0..3 {
-            m.set([x, 0, 0], &stone).unwrap();
-            m.set([x, 4, 0], &stone).unwrap(); // ceiling
+        for (beam, reached) in [(false, true), (true, false)] {
+            let mut m = VoxelModel::new(Box3::at_origin([3, 5, 1]));
+            for x in 0..3 {
+                m.set([x, 0, 0], &stone).unwrap();
+                m.set([x, 4, 0], &stone).unwrap(); // ceiling
+            }
+            m.set([1, 1, 0], &slab).unwrap();
+            m.set([2, 1, 0], &slab).unwrap();
+            if beam {
+                m.set([0, 3, 0], &stone).unwrap();
+            }
+            assert_eq!(
+                Voxels::floor_top_16(&m, [1, 1, 0]),
+                8,
+                "a bottom slab is measured, not read as a cube"
+            );
+            let cells = standable_cells(&m);
+            assert_eq!(
+                cells,
+                BTreeSet::from([[0, 1, 0], [1, 2, 0], [2, 2, 0]]),
+                "on the stone, and on top of each slab"
+            );
+            assert_eq!(
+                reaches(
+                    &m,
+                    &cells,
+                    &BTreeSet::from([[0, 1, 0]]),
+                    &BTreeSet::from([[2, 2, 0]])
+                ),
+                reached,
+                "a beam over the low side: {beam}"
+            );
         }
-        m.set([1, 1, 0], &slab).unwrap();
-        m.set([2, 1, 0], &slab).unwrap();
-        // The cell a jumping body's head would sweep through, blocked.
-        m.set([0, 3, 0], &stone).unwrap();
-
-        assert_eq!(
-            Voxels::floor_top_16(&m, [1, 1, 0]),
-            8,
-            "a bottom slab is measured, not read as a cube"
-        );
-        let cells = standable_cells(&m);
-        assert_eq!(
-            cells,
-            BTreeSet::from([[0, 1, 0], [1, 2, 0], [2, 2, 0]]),
-            "on the stone, and on top of each slab"
-        );
-        assert!(
-            reaches(
-                &m,
-                &cells,
-                &BTreeSet::from([[0, 1, 0]]),
-                &BTreeSet::from([[2, 2, 0]])
-            ),
-            "half a block up is an auto-step and asks nothing of the beam"
-        );
-        // And the beam is real: raise the same step to a full block and the walk
-        // refuses it, so the green above is the measurement and not a hole.
-        let mut full = VoxelModel::new(Box3::at_origin([3, 5, 1]));
-        for x in 0..3 {
-            full.set([x, 0, 0], &stone).unwrap();
-            full.set([x, 4, 0], &stone).unwrap();
-        }
-        full.set([1, 1, 0], &stone).unwrap();
-        full.set([2, 1, 0], &stone).unwrap();
-        full.set([0, 3, 0], &stone).unwrap();
-        let full_cells = standable_cells(&full);
-        assert!(
-            !reaches(
-                &full,
-                &full_cells,
-                &BTreeSet::from([[0, 1, 0]]),
-                &BTreeSet::from([[2, 2, 0]])
-            ),
-            "a whole block up is a jump, and the beam is in the way"
-        );
     }
 
     /// The other side of the same table: what is still a wall.

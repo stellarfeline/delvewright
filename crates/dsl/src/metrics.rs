@@ -162,8 +162,8 @@ pub const PLAYER_MAX_HEALTH: f64 = 20.0;
 /// The largest rise, in sixteenths of a block, a walker crosses **without
 /// jumping** — vanilla's player `maxUpStep` is 0.6 blocks, and 9/16 = 0.5625 is
 /// the largest sixteenth under it (10/16 = 0.625 already needs a jump). A rise
-/// within this budget needs no headroom above the *source* cell: the player walks
-/// straight up onto a slab or a path edge.
+/// within this budget needs no jump: the player walks straight up onto a slab or
+/// a path edge.
 pub const MAX_AUTO_STEP_16: i64 = 9;
 
 /// The largest rise a walker can reach **by jumping**, in sixteenths. A vanilla
@@ -200,19 +200,17 @@ const _: () = assert!(crate::blockshape::FULL_HEIGHT_16 as i64 == FULL_16);
 /// step and therefore only ever refuses. The rise is the input; this is the rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rise {
-    /// Inside [`MAX_AUTO_STEP_16`]: the body walks straight up, never leaves the
-    /// ground, and needs no room over its head.
+    /// Inside [`MAX_AUTO_STEP_16`]: the body walks straight up and never leaves
+    /// the ground.
     Walk,
-    /// Past the auto-step budget and inside [`MAX_JUMP_RISE_16`]: the body jumps,
-    /// so the cell its head sweeps through must be clear or it head-bonks.
+    /// Past the auto-step budget and inside [`MAX_JUMP_RISE_16`]: the body jumps.
     Jump,
     /// Past the jump apex. No player makes this step.
     Beyond,
 }
 
 /// Classify a rise between two standing surfaces, in sixteenths. Negative and
-/// zero rises are [`Rise::Walk`] — stepping down and walking level ask nothing
-/// of the ceiling.
+/// zero rises are [`Rise::Walk`].
 #[must_use]
 pub fn classify_rise_16(rise_16: i64) -> Rise {
     if rise_16 <= MAX_AUTO_STEP_16 {
@@ -224,9 +222,17 @@ pub fn classify_rise_16(rise_16: i64) -> Rise {
     }
 }
 
-/// Can a body make this step? `head_clear` answers *is the cell the head sweeps
-/// through clear at the source* — it is consulted only for a [`Rise::Jump`], so a
-/// caller may compute it lazily.
+/// Can a body make this step? `clear` answers *do both columns, the one it
+/// leaves and the one it enters, hold a body standing at the higher of the two
+/// floors* ([`crossing_top_80`]), and is asked last, so a caller may compute it
+/// lazily.
+///
+/// A body's box is over both columns while it crosses, and it is at the higher
+/// floor for all of that: an auto-step and a jump lift it before it moves over,
+/// and a step down drops it once it has left the floor it came from. So a lintel
+/// two blocks over a doorway's floor stops a body coming in from a block higher
+/// as it stops one going out. **Derived** from `Entity.collide` as the simulator
+/// runs it (`crate::metrics::body`), over every pair of floor heights.
 ///
 /// This predicate is the whole of the step rule. A walk that answers "can a body
 /// get from here to there" without going through it is a second opinion, and the
@@ -235,12 +241,16 @@ pub fn classify_rise_16(rise_16: i64) -> Rise {
 /// the other refuses, and the gate that admits a prefab proved its **positive**
 /// reachability claim over the looser of the two.
 #[must_use]
-pub fn step_allowed(rise_16: i64, head_clear: impl FnOnce() -> bool) -> bool {
-    match classify_rise_16(rise_16) {
-        Rise::Walk => true,
-        Rise::Jump => head_clear(),
-        Rise::Beyond => false,
-    }
+pub fn step_allowed(rise_16: i64, clear: impl FnOnce() -> bool) -> bool {
+    classify_rise_16(rise_16) != Rise::Beyond && clear()
+}
+
+/// The top of a body `height` blocks tall crossing between floors at `from_16`
+/// and `to_16`, in eightieths of a block: a body's height over the higher floor.
+/// What both columns must be clear below ([`step_allowed`]).
+#[must_use]
+pub fn crossing_top_80(from_16: i64, to_16: i64, height: f64) -> i64 {
+    from_16.max(to_16) * 5 + (height * 80.0).round() as i64
 }
 
 /// **Does the selector volume of the inclusive block box `lo..=hi` reach a body

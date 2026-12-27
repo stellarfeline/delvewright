@@ -6704,13 +6704,21 @@ on the **rise** between the two feet heights:
 
 | Rise | Verdict |
 |---|---|
-| ≤ 9/16 (0.5625) | a walk-up. Vanilla `maxUpStep` is 0.6, so no jump — and therefore **no headroom** is required above the source cell |
-| ≤ 20/16 (1.25) | a jump; the swept head cell above the source feet must be clear or the entity head-bonks |
+| ≤ 9/16 (0.5625) | a walk-up. Vanilla `maxUpStep` is 0.6, so no jump |
+| ≤ 20/16 (1.25) | a jump |
 | > 20/16 | **impossible** — a vanilla jump apex is ≈1.2522 blocks, so 1.3125 is unreachable |
+
+**And a step crosses at the higher of its two floors**, up or down: the body is
+lifted before it moves over and dropped after, so both columns must be clear below
+its height over that floor (`metrics::crossing_top_80`). A doorway two blocks high
+whose floor lies a slab or a block under the floor outside is passed neither way;
+past 3/16 of difference there is no room over a player's 1.8. The simulator
+(`metrics::body`) agrees over every pair of floor heights with a lid over either
+column, but for three rises of 2/16 and 3/16 it refuses.
 
 **Those three arms are one function, in one crate, and every walk in this engine
 asks it.** `delvewright_dsl::metrics::step_allowed` takes a rise in sixteenths and
-a head-clear answer and returns the verdict above; `compiler::nav` asks it, and so
+whether both columns are clear and returns the verdict above; `compiler::nav` asks it, and so
 does `delvec::schem::nav`, whose lump grouping (`components`) and refused-step
 frontier (`refused_frontier`, what `DW0895` names) read a grammar expansion, an
 ingested structure template and a reassembled zone with it. Where a body gets
