@@ -2535,6 +2535,7 @@ mod tests {
     fn world(solid: &[[i32; 3]], tall: &[[i32; 3]], flooded: &[[i32; 3]]) -> World {
         World::from_occupancy(
             Occupancy {
+                standing: Default::default(),
                 solid: solid.iter().copied().collect(),
                 tall: tall.iter().copied().collect(),
                 use_gates: (BTreeSet::new()).into(),

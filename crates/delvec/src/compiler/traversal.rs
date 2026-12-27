@@ -959,6 +959,7 @@ mod tests {
     ) -> World {
         World::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                standing: Default::default(),
                 solid: solid.into(),
                 tall: tall.into(),
                 use_gates: (gates).into(),
@@ -1169,6 +1170,7 @@ mod tests {
         let mut solid = floor(63);
         solid.insert([4, 63, 3]);
         let mut occ = crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::from([[5, 63, 3]])).into(),
             use_gates: (BTreeSet::new()).into(),

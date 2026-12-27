@@ -32,6 +32,7 @@ impl Build {
         p.built = built;
         World::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                standing: Default::default(),
                 solid: (self.solid.clone()).into(),
                 tall: (self.tall.clone()).into(),
                 use_gates: (BTreeSet::new()).into(),

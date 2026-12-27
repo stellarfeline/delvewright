@@ -256,6 +256,40 @@ fn a_batch_that_takes_the_lamps_is_dw0210_though_it_waits() {
     assert!(err.contains("batch/lights-out"), "{err}");
 }
 
+/// **A finding the campaign's intents only report ends no judgement**: a
+/// waiting batch that takes the lanterns and breaches the outer wall is dark,
+/// which is reported, and is refused for the breach behind it.
+#[test]
+fn a_reported_dark_batch_is_still_judged_for_the_breach_it_leaves() {
+    let dir = edits_copy("deferred-edit-dark-and-breached");
+    common::patch_file(&dir.join("world-edits.json"), |w| {
+        let frame = json!({"kind": "piece-local", "piece": 0, "prefab": "prefab/hello-room"});
+        w["content"]["batches"].as_array_mut().unwrap().push(json!({
+            "id": "batch/lights-out", "area": "area/keep", "applied": "by-effect",
+            "edits": [
+                {"verb": "select", "name": "region/lamp-row",
+                 "shape": {"kind": "box", "frame": frame, "min": [1, 4, 1], "max": [9, 4, 9]}},
+                {"verb": "select", "name": "region/lamps",
+                 "shape": {"kind": "palette-match", "blocks": ["minecraft:lantern"],
+                           "within": "region/lamp-row"}},
+                {"verb": "carve", "region": "region/lamps"},
+                {"verb": "select", "name": "region/wall",
+                 "shape": {"kind": "box", "frame": frame, "min": [4, 1, 0], "max": [6, 2, 0]}},
+                {"verb": "carve", "region": "region/wall"}
+            ]
+        }));
+    });
+    defer(&dir, None, Some("batch/lights-out"));
+    let r = build_dir(&dir, &dir.with_extension("out"));
+    let err = String::from_utf8_lossy(&r.stderr).to_string();
+    assert_eq!(r.status.code(), Some(3), "{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.contains("DW0322") && l.contains("batch/lights-out")),
+        "{err}"
+    );
+}
+
 #[test]
 fn a_batch_nothing_applies_and_a_second_write_are_dw1094() {
     let dir = edits_copy("deferred-edit-unapplied");

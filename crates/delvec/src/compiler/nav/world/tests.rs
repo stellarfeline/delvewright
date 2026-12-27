@@ -37,6 +37,7 @@ fn floored_holding(
     solid.extend(extra.iter().copied());
     World::from_occupancy(
         crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),

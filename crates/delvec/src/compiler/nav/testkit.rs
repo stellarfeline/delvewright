@@ -37,6 +37,7 @@ pub(in crate::compiler::nav) fn floored_with_lethal(
     let solid_hides = solid.clone();
     World::from_occupancy(
         crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: (BTreeSet::new()).into(),
             use_gates: (BTreeSet::new()).into(),
@@ -196,6 +197,7 @@ pub(in crate::compiler::nav) fn classified(
     let solid_hides = solid.clone();
     World::from_occupancy(
         crate::compiler::assembled::Occupancy {
+            standing: Default::default(),
             solid: solid.into(),
             tall: tall.iter().copied().collect(),
             use_gates: use_gates.iter().copied().collect(),

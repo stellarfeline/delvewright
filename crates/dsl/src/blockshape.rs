@@ -620,7 +620,8 @@ pub fn is_passable_trap_trigger(name: &str) -> bool {
 /// (rejects-valid); and, worse, any walkability proof that stands a body ON a
 /// tuft or flower cell is unsound (accepts-invalid).
 ///
-/// The list is the **class**, not the three ids one generator happens to scatter.
+/// The list is a class callers name; whether a block it does not hold is passed
+/// is the measured table's answer ([`collision_top_16`]).
 /// Sources: Minecraft Java 1.21.11 block shapes — every id here has an empty
 /// collision shape. Deliberately excluded because they DO collide (or attach in
 /// ways this model does not represent): `azalea`/`flowering_azalea`,
@@ -798,15 +799,40 @@ pub fn collision_top_16(name: &str) -> u8 {
     if let Some(top) = explicit_top_16(name) {
         return top;
     }
-    // Every block no rule above names: the pinned jar's own collision box, where
-    // it rests on the cell floor and tops out at a floor height (an upward
-    // dripstone tip at 11, a chest at 14, a bed at 9, soul sand at 14) — or
-    // under the thin line ([`measured_thin_floor_16`]: a lily pad at 1.5, a
-    // repeater at 2). A box that does not start at the floor, or one the table
-    // does not hold, stays the full-cube default, which over-blocks.
+    // Every block no rule above names: the pinned jar's own collision box. An
+    // empty one is 0 (a coral fan, hanging moss), save the few a walk is never
+    // routed through ([`is_empty_and_shut`]). One that tops out at a floor
+    // height is that floor (an upward dripstone tip at 11, a chest at 14, a
+    // chain lying across at 9.5, read 10) — or under the thin line
+    // ([`measured_thin_floor_16`]: a lily pad at 1.5, a repeater at 2). A block
+    // the table does not hold stays the full-cube default, which over-blocks.
+    if measured_collision(name).is_some_and(|m| m.span.is_none()) && !is_empty_and_shut(name) {
+        return 0;
+    }
     measured_partial_floor_16(name)
         .or_else(|| measured_thin_floor_16(name))
         .unwrap_or(FULL_HEIGHT_16)
+}
+
+/// **The blocks whose collision box is empty and which no walk is routed
+/// through**: fire and a portal do something to the body that crosses them, a
+/// cobweb and powder snow hold it, a moving piston is a block on its way
+/// elsewhere, and a wall state with no post and no arm is one the game
+/// re-derives from its neighbours. Reading them shut over-blocks, on purpose;
+/// every other empty box in the pinned table is passed.
+pub fn is_empty_and_shut(name: &str) -> bool {
+    matches!(
+        bare_id(name),
+        "fire"
+            | "soul_fire"
+            | "cobweb"
+            | "powder_snow"
+            | "nether_portal"
+            | "end_portal"
+            | "end_gateway"
+            | "moving_piston"
+    ) || is_tall_barrier(name)
+        || tips_body(name)
 }
 
 /// The heights [`collision_top_16`]'s own rules name, ahead of the measured
@@ -884,14 +910,12 @@ pub fn measured_thin_floor_16(name: &str) -> Option<u8> {
     measured_floor_16(name).filter(|t| *t < THIN_HEIGHT_16)
 }
 
-/// The measured top of a block whose collision box rests on its cell floor
-/// and tops out under a full cube, in whole sixteenths rounded up (a lily
-/// pad's 1.5 is 2). `None` for any other box.
+/// The measured top of a block whose collision box tops out under a full
+/// cube, in whole sixteenths rounded up (a lily pad's 1.5 is 2), wherever the
+/// box starts: a body stands on its top, whatever is open under it. `None` for
+/// any other box.
 fn measured_floor_16(name: &str) -> Option<u8> {
-    let (lo, hi) = measured_collision(name)?.span?;
-    if lo.whole() != Some(0) {
-        return None;
-    }
+    let (_, hi) = measured_collision(name)?.span?;
     let den = i32::try_from(hi.den).ok()?.max(1);
     let top = (hi.num + den - 1).div_euclid(den);
     if !(1..i32::from(FULL_HEIGHT_16)).contains(&top) {
@@ -1238,19 +1262,12 @@ pub fn press_faces(name: &str) -> PressFaces {
         .unwrap_or(PressFaces::ANY)
 }
 
-/// The measured floor height of a block whose collision box rests on its cell
-/// floor and tops out in [`THIN_HEIGHT_16`]..[`FULL_HEIGHT_16`] — a body stands
-/// on it lower than on a full cube and cannot walk through it. `None` for any
-/// other box.
+/// The measured floor height of a block whose collision box tops out in
+/// [`THIN_HEIGHT_16`]..[`FULL_HEIGHT_16`] ([`measured_floor_16`]) — a body
+/// stands on it lower than on a full cube and cannot walk through it. `None`
+/// for any other box.
 fn measured_partial_floor_16(name: &str) -> Option<u8> {
-    let (lo, hi) = measured_collision(name)?.span?;
-    let top = hi.whole()?;
-    if lo.whole() != Some(0)
-        || !(i32::from(THIN_HEIGHT_16)..i32::from(FULL_HEIGHT_16)).contains(&top)
-    {
-        return None;
-    }
-    u8::try_from(top).ok()
+    measured_floor_16(name).filter(|t| *t >= THIN_HEIGHT_16)
 }
 
 // ---------------------------------------------------------------------------
@@ -2744,11 +2761,8 @@ mod tests {
             Collision::FullCube,
             "an iron trapdoor is what its box makes it, as before"
         );
-        // A box that does not start at the floor keeps the full-cube default.
-        assert_eq!(
-            collision_top_16("minecraft:iron_chain[axis=x]"),
-            FULL_HEIGHT_16
-        );
+        // A box that starts over the cell floor is stood on at its own top.
+        assert_eq!(collision_top_16("minecraft:iron_chain[axis=x]"), 10);
         // A block that hurts stays a wall to a walk, not a step through fire.
         assert_eq!(
             collision_top_16("minecraft:campfire[lit=true]"),
@@ -3192,25 +3206,20 @@ mod tests {
         }
     }
 
-    /// **Every height this module answers is the pinned jar's, or the full-cube
-    /// default — and no block the jar gives a floor height is left a full cube.**
+    /// **Every height this module answers is the pinned jar's, and every one
+    /// that is not is on this list with its direction.**
     ///
     /// Over every row of the measured table (each a blockstate class the jar's
-    /// `getCollisionShape` answers one way), [`collision_top_16`] must either
-    /// equal the measured top (0 for an empty box), or be 16. Where it is 16, the
-    /// measured box must not be one a body stands on at a floor height — a box
-    /// from the cell floor to a whole sixteenth in 8..15. That class is the
-    /// defect this table closed: a dripstone tip modelled as a full block puts a
-    /// body's feet a course above where vanilla puts them. Anything else the
-    /// default keeps (an empty box this module refuses to route through, a
-    /// sub-thin box, a box off the floor, a fence's 24) over-blocks, the
-    /// direction this module's errors may run.
+    /// `getCollisionShape` answers one way), [`collision_top_16`] equals the
+    /// measured top (0 for an empty box, a fraction rounded up), or the row is
+    /// one of the classes below. The first four over-block, the direction this
+    /// module's errors may run; the last admits a step the game refuses.
     #[test]
-    fn every_height_is_the_jars_or_the_full_cube_default() {
+    fn every_height_is_the_jars_or_a_named_difference() {
         let mut judged = 0usize;
         let mut exact = 0usize;
         let mut bad: Vec<String> = Vec::new();
-        let mut open_defect: Vec<String> = Vec::new();
+        let mut named: std::collections::BTreeMap<&str, usize> = Default::default();
         for (id, rows) in measured_rows() {
             for (props, extent) in rows {
                 let state = if props.is_empty() {
@@ -3221,53 +3230,77 @@ mod tests {
                 };
                 judged += 1;
                 let e = i32::from(collision_top_16(&state));
-                // A floor-based box's fraction is read rounded up, as the
-                // module reads it (a lily pad's 1.5 is 2).
-                let top = match extent.span {
-                    None => Some(0),
-                    Some((lo, hi)) if lo.whole() == Some(0) && hi.den > 1 => {
-                        let den = hi.den as i32;
-                        Some((hi.num + den - 1).div_euclid(den))
-                    }
-                    Some((_, hi)) => hi.whole(),
-                };
-                if Some(e) == top {
+                let top = extent.span.map_or(0, |(_, hi)| {
+                    let den = hi.den as i32;
+                    (hi.num + den - 1).div_euclid(den)
+                });
+                if e == top {
                     exact += 1;
                     continue;
                 }
-                let floor_height = matches!(extent.span,
-                    Some((lo, hi)) if lo.whole() == Some(0)
-                        && hi.whole().is_some_and(|t| (8..16).contains(&t)));
-                // An open defect, recorded rather than closed here: a wall
-                // hanging sign's bracket is a 14..16 box at the cell top, and
-                // the `_sign` fixture rule reads it as empty — the direction
-                // that admits a step the game refuses. Named and counted, never
-                // widened.
-                if e == 0 && id.ends_with("_wall_hanging_sign") {
-                    open_defect.push(state);
-                    continue;
-                }
-                if e != i32::from(FULL_HEIGHT_16) || floor_height {
+                let why = if e == 16 && is_fluid(&state) {
+                    "a fluid, which its class answers first"
+                } else if e == 16 && extent.span.is_none() && is_empty_and_shut(&state) {
+                    "empty, kept shut"
+                } else if e == 16 && top == 24 && is_tall_barrier(&state) {
+                    "a fence or a wall, which its class answers first"
+                } else if e == 16 && hurts_body(&state) {
+                    "a block that hurts, kept a wall"
+                } else if e == 16 && id == "minecraft:piston_head" && top == 20 {
+                    "a piston's arm in the cell over it"
+                } else if e == 16 && top == 24 && id.ends_with("_fence_gate") {
+                    "a shut fence gate, which its class answers first"
+                } else if e == 16 && id.ends_with("_trapdoor") {
+                    "a trapdoor, whose leaf answers for it"
+                } else if e == 0 && id.ends_with("_wall_hanging_sign") && top == 16 {
+                    "ADMITS: a hanging sign's bracket, 14..16, read as empty"
+                } else {
                     bad.push(format!("{state}: module {e}, jar {:?}", extent.span));
-                }
+                    continue;
+                };
+                *named.entry(why).or_default() += 1;
             }
         }
         assert!(judged > 5000, "the table bound {judged} row(s)");
         assert!(
             bad.is_empty(),
-            "{} of {judged} row(s) disagree: {bad:#?}",
+            "{} of {judged} row(s) disagree and are named by nothing: {bad:#?}",
             bad.len()
         );
         assert_eq!(
-            open_defect.len(),
-            12,
-            "the wall-hanging-sign exception moved: {open_defect:#?}"
+            named.get("ADMITS: a hanging sign's bracket, 14..16, read as empty"),
+            Some(&12),
+            "{named:#?}"
         );
-        eprintln!(
-            "collision heights: {judged} measured row(s), {exact} answered exactly, {} wall \
-             hanging sign row(s) read as empty against a 14..16 bracket (open defect)",
-            open_defect.len()
-        );
+        eprintln!("collision heights: {judged} measured row(s), {exact} exact; {named:#?}");
+    }
+
+    /// **A plant with no box is no wall**, on the pinned jar's word and not on
+    /// a list of ids: a coral fan on a stair, moss hanging in a doorway. The
+    /// empty boxes a walk is never routed through stay shut.
+    #[test]
+    fn an_empty_box_is_passed_unless_it_is_kept_shut() {
+        for name in [
+            "minecraft:dead_brain_coral_fan[waterlogged=false]",
+            "minecraft:dead_tube_coral_wall_fan[facing=north,waterlogged=false]",
+            "minecraft:dead_horn_coral[waterlogged=false]",
+            "minecraft:pale_hanging_moss[tip=true]",
+            "minecraft:resin_clump[north=true]",
+            "minecraft:open_eyeblossom",
+            "minecraft:cactus_flower",
+            "minecraft:frogspawn",
+            "minecraft:big_dripleaf_stem[facing=north,waterlogged=false]",
+        ] {
+            assert_eq!(collision_class(name), Collision::Thin(0), "{name}");
+        }
+        for name in [
+            "minecraft:dead_brain_coral_block",
+            "minecraft:fire",
+            "minecraft:powder_snow",
+            "minecraft:end_gateway",
+        ] {
+            assert!(!passes_body(name), "{name}");
+        }
     }
 
     /// **The redstone table reads the jar** (spec-0100 §4.2): every spot check the

@@ -1710,6 +1710,7 @@ fn the_sea_the_launches_read_is_the_sea_the_rest_relation_reads() {
         p.lethal_regions = vec![("pit".to_string(), (lo, [lo[0] + 2, lo[1] + 2, lo[2] + 2]))];
         let w = World::from_occupancy(
             crate::compiler::assembled::Occupancy {
+                standing: Default::default(),
                 solid: solid.into(),
                 tall: tall.into(),
                 use_gates: gates.into(),
