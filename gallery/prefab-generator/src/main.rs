@@ -5492,6 +5492,15 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         role: None,
     },
     Anchor {
+        name: "anchor/cistern-basin-floor",
+        pos: [2, 2, LONG_HALL_CISTERN_Z + 17],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the floor of the basin sunk in the ledge's west end, under the water the piece \
+               is built holding: a body stands here only once the story has emptied it",
+        role: None,
+    },
+    Anchor {
         name: "anchor/long-hall-slip-stone",
         pos: [5, 1, LONG_HALL_BASIN_Z.0 + 1],
         facing: None,
@@ -5538,6 +5547,14 @@ const LONG_HALL_REGIONS: &[RegionRow] = &[
         None,
         "the pit between the landing and the ledge, two courses deep: a line fills it with \
          water to the ledge's foot",
+    ),
+    (
+        "anchor/cistern-basin",
+        [1, 2, LONG_HALL_CISTERN_Z + 16],
+        [3, 2, LONG_HALL_CISTERN_Z + 17],
+        None,
+        "the basin sunk in the ledge's west end, one course deep and built full of water: \
+         a line empties it",
     ),
 ];
 
@@ -5742,6 +5759,13 @@ fn build_long_hall() -> Structure {
     // corner, so a body that walks in walks out.
     fill([1, 1, cz + 10], [9, 2, cz + 14], "minecraft:air");
     fill([1, 2, cz + 9], [1, 2, cz + 9], "minecraft:air");
+    // The basin: one course sunk in the ledge's west end, a cell of ledge
+    // between it and the pit, and full of water as the piece is built.
+    fill(
+        [1, 2, cz + 16],
+        [3, 2, cistern_end - 1],
+        "minecraft:water[level=0]",
+    );
     // The outfall: a low grate across the ledge's far end, a cell before the
     // far wall, which the party faces when it climbs out of the pit.
     // Each bar joins the far wall behind it and the bars beside it.
