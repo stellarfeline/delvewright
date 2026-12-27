@@ -18,6 +18,11 @@
 //! **As the forced writes leave it**: a cell wet there is water a body swims; a
 //! cell wet only in the first reading may be either, so it is no floor and no
 //! water to swim.
+//!
+//! A clear written with no neighbour update (`strict`) is a third case: the
+//! source beside it does not flow in, and a flow whose source it took does not
+//! drain, until something else updates the cell. Round such a clear every cell
+//! the two readings do not both leave as it stands may be either.
 
 use crate::compiler::assembled::flow;
 use crate::compiler::cellset::CellSet;
@@ -166,17 +171,18 @@ impl World {
                 .any(|c| self.lava.contains(c) || st.flood_lava.contains(c)),
             ..Settled::default()
         };
+        let quiet = asked.iter().any(|c| st.quiet.contains(c));
         for c in &asked {
-            if !wettest.wet.contains_key(c) {
+            if !wettest.wet.contains_key(c) && (!quiet || cleared(c)) {
                 out.dry.insert(*c);
-            } else if !forced.wet.contains_key(c) {
+            } else if quiet || !forced.wet.contains_key(c) {
                 out.unsure.insert(*c);
             }
         }
         for c in forced.wet.keys() {
             // Beyond the cells asked, only water nothing else accounts for:
             // the ambient sea let in.
-            if !seeds.contains(c) && !st.flow_framed.contains(c) {
+            if !quiet && !seeds.contains(c) && !st.flow_framed.contains(c) {
                 out.wet.insert(*c);
                 if !forced.formed.contains(c) {
                     out.flowing.insert(*c);
@@ -231,5 +237,187 @@ impl World {
         }
         self.fingerprint = std::sync::OnceLock::new();
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::nav::testkit::*;
+    use crate::compiler::plan::{RegionEvent, RegionEvents, RegionWrite};
+
+    /// A trench seven cells long under an open top, `z` one cell wide between
+    /// stone sides: floor at 63, `cells` at `y = 64`, standing at 65 at the
+    /// ends. `cells[i]` is the block at `x = i`.
+    fn trench(cells: [&str; 7]) -> World {
+        let mut b: Vec<([i32; 3], &str)> = Vec::new();
+        for (x, name) in (0..).zip(cells) {
+            b.push(([x, 63, 1], "minecraft:stone"));
+            if name != "minecraft:air" {
+                b.push(([x, 64, 1], name));
+            }
+            for z in [0, 2] {
+                b.push(([x, 64, z], "minecraft:stone"));
+            }
+        }
+        for x in [-1, 7] {
+            b.push(([x, 64, 1], "minecraft:stone"));
+        }
+        blocks_world(&b)
+    }
+
+    const W: &str = "minecraft:water";
+
+    fn after(world: &World, events: Vec<RegionEvent>) -> World {
+        let st = world.region_state_at(&RegionEvents::from(events), 9, &linear);
+        world.with_region_state(&st)
+    }
+
+    fn clear(from: i32, to: i32, step: usize) -> RegionEvent {
+        RegionEvent::forced(([from, 64, 1], [to, 64, 1]), RegionWrite::Clear, step)
+    }
+
+    fn pour(from: i32, to: i32, step: usize) -> RegionEvent {
+        RegionEvent::forced(([from, 64, 1], [to, 64, 1]), RegionWrite::Flood, step).laying(W)
+    }
+
+    fn wet(w: &World) -> Vec<i32> {
+        (0..7)
+            .filter(|x| w.flooded.contains(&[*x, 64, 1]))
+            .collect()
+    }
+
+    /// A pool cleared whole is dry, and a body stands on its floor.
+    #[test]
+    fn a_pool_cleared_whole_is_dry() {
+        let pool = trench([W; 7]);
+        assert_eq!(wet(&pool), [0, 1, 2, 3, 4, 5, 6]);
+        let w = after(&pool, vec![clear(0, 6, 1)]);
+        assert!(wet(&w).is_empty(), "{:?}", wet(&w));
+        assert!(w.standable([3, 64, 1]), "the pool's floor is walked");
+    }
+
+    /// Cleared with one source left at its end, the pool is flowed into again:
+    /// no cell of it is dry floor.
+    #[test]
+    fn a_pool_with_its_mouth_left_open_is_flowed_into() {
+        let w = after(&trench([W; 7]), vec![clear(1, 6, 1)]);
+        assert_eq!(wet(&w), [0, 1, 2, 3, 4, 5, 6]);
+        assert!(!w.standable([3, 64, 1]));
+        // Two sources beside one supported cell make it a source again.
+        let w = after(&trench([W; 7]), vec![clear(3, 3, 1)]);
+        assert_eq!(wet(&w), [0, 1, 2, 3, 4, 5, 6]);
+        assert!(!w.standing.flowing.contains(&[3, 64, 1]));
+    }
+
+    /// Water flows seven cells and no further along a level floor: past them
+    /// the cleared pool is dry.
+    #[test]
+    fn a_flow_reaches_as_far_as_the_game_lets_it() {
+        let mut b: Vec<([i32; 3], &str)> = Vec::new();
+        for x in 0..12 {
+            b.push(([x, 63, 1], "minecraft:stone"));
+            b.push(([x, 64, 1], W));
+            b.push(([x, 64, 0], "minecraft:stone"));
+            b.push(([x, 64, 2], "minecraft:stone"));
+        }
+        b.push(([-1, 64, 1], "minecraft:stone"));
+        b.push(([12, 64, 1], "minecraft:stone"));
+        let w = after(&blocks_world(&b), vec![clear(1, 11, 1)]);
+        let wet: Vec<i32> = (0..12)
+            .filter(|x| w.flooded.contains(&[*x, 64, 1]))
+            .collect();
+        assert_eq!(wet, [0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+
+    /// A waterlogged block is a source: the cells cleared beside it are wet.
+    #[test]
+    fn a_cell_cleared_beside_a_waterlogged_block_is_flowed_into() {
+        let logged =
+            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]";
+        let w = after(&trench([logged, W, W, W, W, W, W]), vec![clear(1, 6, 1)]);
+        assert_eq!(wet(&w), [1, 2, 3, 4, 5, 6]);
+        let bare =
+            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]";
+        let w = after(&trench([bare, W, W, W, W, W, W]), vec![clear(1, 6, 1)]);
+        assert!(wet(&w).is_empty());
+    }
+
+    /// Cleared with no neighbour update, the pool may stand empty beside its
+    /// source or be flowed into, so it is no floor and no water to swim; and a
+    /// flow whose source goes the same way may stand on.
+    #[test]
+    fn a_quiet_clear_leaves_its_neighbours_either_way() {
+        let w = after(&trench([W; 7]), vec![clear(1, 6, 1).quietly()]);
+        assert_eq!(wet(&w), [0, 1, 2, 3, 4, 5, 6]);
+        assert!(w.unswum.contains(&[3, 64, 1]) && !w.standable([3, 64, 1]));
+        let w = after(&trench([W; 7]), vec![clear(0, 6, 1).quietly()]);
+        assert!(wet(&w).is_empty(), "every cell of it was cleared");
+        const F: &str = "minecraft:water[level=1]";
+        let w = after(
+            &trench([W, F, F, F, F, F, F]),
+            vec![clear(0, 0, 1).quietly()],
+        );
+        assert_eq!(wet(&w), [1, 2, 3, 4, 5, 6]);
+        assert!(w.unswum.contains(&[3, 64, 1]));
+        let w = after(&trench([W, F, F, F, F, F, F]), vec![clear(0, 0, 1)]);
+        assert!(wet(&w).is_empty(), "the flow drains: {:?}", wet(&w));
+    }
+
+    /// The water put back closes the way again, whichever boxes the writes
+    /// name; and a later clear opens it once more.
+    #[test]
+    fn the_water_put_back_is_water_again() {
+        let pool = trench([W; 7]);
+        let w = after(&pool, vec![clear(0, 6, 1), pour(0, 6, 2)]);
+        assert_eq!(wet(&w), [0, 1, 2, 3, 4, 5, 6]);
+        let w = after(&pool, vec![clear(0, 6, 1), pour(0, 3, 2), pour(4, 6, 3)]);
+        assert_eq!(wet(&w), [0, 1, 2, 3, 4, 5, 6]);
+        let w = after(
+            &pool,
+            vec![clear(0, 6, 1), pour(0, 3, 2), pour(4, 6, 3), clear(0, 6, 4)],
+        );
+        // The same box again: the clear is that box's latest write.
+        assert!(wet(&w).is_empty(), "{:?}", wet(&w));
+    }
+
+    /// Cleared cells the ambient sea stands beside are sea again.
+    #[test]
+    fn a_hole_under_the_sea_line_beside_the_sea_fills() {
+        let mut solid: BTreeSet<Cell> = BTreeSet::new();
+        for x in 0..5 {
+            for z in 0..3 {
+                solid.insert([x, 60, z]);
+            }
+        }
+        let flooded: BTreeSet<Cell> = [[1, 61, 1], [2, 61, 1]].into();
+        let closed: BTreeSet<Cell> = (0..5)
+            .flat_map(|x| (0..3).map(move |z| [x, 61, z]))
+            .filter(|c| !flooded.contains(c))
+            .collect();
+        let drain = |x0: i32| RegionEvent::forced(([x0, 61, 1], [2, 61, 1]), RegionWrite::Clear, 1);
+        let lid = |s: &BTreeSet<Cell>| -> BTreeSet<Cell> { s.union(&closed).copied().collect() };
+        let world = ocean(lid(&solid), flooded, vec![([0, 60, 0], [4, 66, 2])]);
+        let w = after(&world, vec![drain(1)]);
+        assert!(!w.flooded.contains(&[1, 61, 1]), "a walled basin dries");
+        let w = after(&world, vec![drain(0)]);
+        assert!(
+            w.flooded.contains(&[1, 61, 1]),
+            "its wall cleared, the sea is in"
+        );
+    }
+
+    /// A cell a proof of closure alone reads open keeps its water: no proof
+    /// leans on a drain the party may not have made.
+    #[test]
+    fn a_drain_nothing_forces_dries_nothing() {
+        let pool = trench([W; 7]);
+        let mut events = RegionEvents::from(vec![]);
+        events
+            .unleaned
+            .push((([0, 64, 1], [6, 64, 1]), "a lever".to_string()));
+        let st = pool.region_state_at(&events, 9, &linear);
+        assert_eq!(wet(&pool.with_region_state(&st)).len(), 7);
+        assert_eq!(wet(&pool.with_region_state(&st.frames_open())).len(), 7);
     }
 }

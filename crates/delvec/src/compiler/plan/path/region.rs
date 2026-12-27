@@ -285,6 +285,10 @@ pub struct RegionEvent {
     /// until then. Read by [`RegionEvent::is_pressed`] only; the walk's own
     /// reading of the event is unchanged.
     pressed: bool,
+    /// **Written with no neighbour update** (`strict`): the water beside a
+    /// quiet clear stays as it is until something else updates it, so what it
+    /// leaves there is either.
+    quiet: bool,
 }
 
 impl RegionEvent {
@@ -299,6 +303,7 @@ impl RegionEvent {
             blame: String::new(),
             block: None,
             pressed: false,
+            quiet: false,
         }
     }
 
@@ -318,6 +323,7 @@ impl RegionEvent {
             blame: blame.into(),
             block: None,
             pressed: false,
+            quiet: false,
         }
     }
 
@@ -327,6 +333,18 @@ impl RegionEvent {
     pub fn pressed(mut self) -> Self {
         self.pressed = true;
         self
+    }
+
+    /// This write, made with no neighbour update (see [`Self::quiet`]).
+    #[must_use]
+    pub fn quietly(mut self) -> Self {
+        self.quiet = true;
+        self
+    }
+
+    /// Whether this write updates no neighbour.
+    pub fn is_quiet(&self) -> bool {
+        self.quiet
     }
 
     /// Whether this write is a trigger's fill, which the party must press to
@@ -827,9 +845,11 @@ pub(crate) fn authored_events(
             }
         }
         let blame = format!("the content line {}, {why}. {REMEDY}", w.words());
-        out.extend(dated_writes(writes, step, forced, by_trigger, &|| {
-            blame.clone()
-        }));
+        out.extend(
+            dated_writes(writes, step, forced, by_trigger, &|| blame.clone())
+                .into_iter()
+                .map(|ev| if w.quiet { ev.quietly() } else { ev }),
+        );
     };
     for f in firings {
         for (w, dated) in account.under_run(&f.function, &f.at, f.certain) {

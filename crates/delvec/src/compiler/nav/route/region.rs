@@ -78,6 +78,10 @@ pub(in crate::compiler::nav) struct RegionState {
     /// frame, and so a proof of closure can read them open instead
     /// ([`RegionState::frames_open`]).
     pub(in crate::compiler::nav) framed: BTreeSet<[i32; 3]>,
+    /// Cells of `cleared` a write with no neighbour update cleared: the water
+    /// round them is as it was until something updates it
+    /// ([`World::settled_water`]).
+    pub(in crate::compiler::nav) quiet: BTreeSet<[i32; 3]>,
     /// The cells of `framed` nothing but a fluid's flow frames (spec-0148
     /// §6.2): the frame lifts where this state's own water leaves the cell dry
     /// ([`World::settled_water`]).
@@ -173,7 +177,7 @@ type UnforcedBox = (([i32; 3], [i32; 3]), String);
 /// it leaves, whether the party is forced to cause it, and the beat to blame if they
 /// are not. Forcedness travels WITH the winner, so latest-write-wins needs no special
 /// case for a forced write landing on top of an unforced one.
-type LatestWrite = (usize, RegionWrite, bool, String, Option<String>, bool);
+type LatestWrite = (usize, RegionWrite, bool, String, Option<String>, bool, bool);
 
 impl RegionState {
     /// Nothing has been written by this point — the caller routes the base world
@@ -533,6 +537,7 @@ impl World {
                     ev.blame().to_string(),
                     ev.block().map(str::to_string),
                     ev.is_pressed(),
+                    ev.is_quiet(),
                 );
                 let e = latest.entry(ev.region).or_insert_with(|| key.clone());
                 if ev.fire_step >= e.0 {
@@ -546,7 +551,11 @@ impl World {
         // past every step where the party, not the path, says when.
         let mut emptied: Vec<(Bbox, usize)> = Vec::new();
         let mut poured: Vec<(Bbox, usize)> = Vec::new();
-        for (region, (step, write, forced, blame, block, pressed)) in latest {
+        for (region, (step, write, forced, blame, block, pressed, quiet)) in latest {
+            if quiet && matches!(write, RegionWrite::Clear | RegionWrite::Pass) {
+                st.quiet
+                    .extend(crate::compiler::assembled::region_cells(region.0, region.1));
+            }
             match write {
                 RegionWrite::Clear | RegionWrite::Pass => emptied.push((region, step)),
                 RegionWrite::Flood if forced && !pressed => poured.push((region, step)),
@@ -1627,34 +1636,30 @@ mod tests {
         }
     }
 
-    /// A runtime **clear** declared over a box a different write floods does not dry
-    /// it: within one quest state the order is clear → fill → flood, so the wettest
-    /// answer is the one that survives.
-    ///
-    /// This is [`World::with_cleared`]'s stated rule reaching a case it could not
-    /// reach before — a `fill … air` against a wet cell lets the water back in
-    /// rather than removing it, and the water may now be water a runtime write put
-    /// there rather than only water a prefab did. What the ordering guards is a
-    /// reorder of [`World::with_region_state`]: run the clear last and this campaign
-    /// silently proves a dry floor again.
+    /// **The later of a flood and a clear says what a cell holds**, whichever
+    /// boxes they name: a clear after the flood empties the cell, and what
+    /// stops the leg is the floor that is gone; a flood after the clear is the
+    /// fluid's own refusal.
     #[test]
-    fn a_clear_over_a_flooded_box_does_not_dry_it() {
+    fn the_later_of_a_flood_and_a_clear_over_one_cell_decides_it() {
         let world = floored(5, 1, 65, &[]);
         let a = at_step([0, 65, 0], 1);
         let b = at_step([4, 65, 0], 2);
-        let flood = RegionEvent::forced(([2, 64, 0], [2, 64, 0]), RegionWrite::Flood, 0)
-            .laying("minecraft:lava");
+        let flood = |step| {
+            RegionEvent::forced(([2, 64, 0], [2, 64, 0]), RegionWrite::Flood, step)
+                .laying("minecraft:lava")
+        };
         // A different box (so it is a different region, with its own latest write)
         // covering the flooded floor cell and the air above it.
-        let clear = RegionEvent::forced(([2, 64, 0], [2, 65, 0]), RegionWrite::Clear, 1);
-        let err = route_visited(
-            &world,
-            &[a, b],
-            &RegionEvents::from(vec![flood.clone(), clear.clone()]),
-            &linear,
-        )
-        .unwrap_err();
-        assert_eq!(err.code, DW_FLUID_FILL_ON_CRITICAL_PATH);
+        let clear = |step| RegionEvent::forced(([2, 64, 0], [2, 65, 0]), RegionWrite::Clear, step);
+        for (events, code) in [
+            (vec![flood(0), clear(1)], DW_CRITICAL_UNROUTABLE),
+            (vec![clear(0), flood(1)], DW_FLUID_FILL_ON_CRITICAL_PATH),
+        ] {
+            let err =
+                route_visited(&world, &[a, b], &RegionEvents::from(events), &linear).unwrap_err();
+            assert_eq!(err.code, code, "{}", err.message);
+        }
     }
 
     /// A campaign that writes no fluid pays nothing: the counterfactual is never
