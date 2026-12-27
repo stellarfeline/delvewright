@@ -126,6 +126,13 @@ fn a_flag_behind_a_count_of_presses_is_paid_where_it_is_read() {
     let s = built("counted", json!([]), "flag/pulled", |c| {
         c["state"] = json!([{"id": "state/pulls", "scope": "party", "initial": 0,
                              "note": "pulls made"}]);
+        // The keeper lets the party at the cord, so the first pull stands in
+        // front of the very step that reads its flag.
+        c["triggers"][0]["requires_flags"] = json!(["flag/talked"]);
+        c["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type": "set-flag", "flag": "flag/talked"}));
         let e = c["triggers"][0]["effects"].as_array_mut().unwrap();
         e[0]["when"] = json!({"requires_state":
             [{"state": "state/pulls", "op": "at-least", "value": 2}]});
