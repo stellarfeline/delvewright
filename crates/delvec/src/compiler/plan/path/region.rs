@@ -769,7 +769,7 @@ pub struct EditFiring {
     pub forced: bool,
     /// Whether a trigger fires it.
     pub by_trigger: bool,
-    /// The beat it hangs off, in words, when it is unforced.
+    /// The beat it hangs off, in words, for when it is unforced.
     pub blame: String,
 }
 
