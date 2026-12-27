@@ -3065,6 +3065,13 @@ impl World {
         !self.standable_fp(c, &Footprint::player()) && self.perch_feet_16_player(c)
     }
 
+    /// Whether a body in `c` would stand on the top of a wall that may not be
+    /// there: one a write nothing forces, a loop's slab or a frame may lay
+    /// ([`World::with_unforced`]). A real barrier's top is a rest; this is none.
+    pub fn perches_on_doubt(&self, c: [i32; 3]) -> bool {
+        self.pinned.contains(&[c[0], c[1] - 1, c[2]]) && self.is_perched(c)
+    }
+
     /// **The feet height of a body perched in `c`** ([`World::is_perched`]):
     /// the barrier's collision top under it, as [`feet_of`] reads a support —
     /// `None` where no body perches.

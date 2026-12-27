@@ -595,19 +595,17 @@ impl ReachJudgement {
         radius: u32,
     ) -> ReachJudgement {
         let vol = reach_completion(pos, radius);
-        let standable: Vec<[i32; 3]> = vol
-            .cells()
-            .into_iter()
-            .filter(|&c| world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing))
-            .collect();
+        // A wall that may not be there is no footing.
+        let stands = |c: [i32; 3]| {
+            world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing)
+                && !world.perches_on_doubt(c)
+        };
+        let standable: Vec<[i32; 3]> = vol.cells().into_iter().filter(|&c| stands(c)).collect();
         let candidates = vol.footprint_candidates();
         let n_candidates = candidates.len();
         let touching: BTreeSet<[i32; 3]> = candidates
             .into_iter()
-            .filter(|&c| {
-                world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing)
-                    && vol.possibly_completes_from(c, world.feet_y(c))
-            })
+            .filter(|&c| stands(c) && vol.possibly_completes_from(c, world.feet_y(c)))
             .collect();
         let seed = anchor_footing(pos, &touching);
         let footprint: BTreeSet<[i32; 3]> = match seed {
