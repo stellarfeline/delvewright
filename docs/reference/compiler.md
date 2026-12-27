@@ -7131,15 +7131,19 @@ world. Invariants:
   refusal names the batch**: when a check of the final world refuses under a
   code of that table, its own code, words and cells are printed first and
   unchanged. Where the script has a batch applied at build, the build then
-  walks the replay (`edit::batch_that_made`), judging its worlds for that one
+  walks the replay (`edit::BuiltWorlds`), judging its worlds for that one
   code from the last back to the first that does not hold the finished world's
   own fault — for `DW0210` a cell dark in both, for every other code the same
   words about the same objects — and names the batch after it beside the
   refusal: ``World-edits batch `<id>` made this``. Where the world under every
   batch holds the fault too, or no replayed world shows it, the message says
   that no single batch was found. What a half-laid world would be refused for
-  and a later batch repairs is said by nothing. The walk runs only for a build
-  that is refused. This is a declared
+  and a later batch repairs is said by nothing. The world a batch applied by an
+  effect leaves is judged before the finished one, so a refusal of it is held
+  against the finished world first: where the same proofs refuse that, its
+  refusal is the one printed, and where they pass it the batch's stands, under
+  its own prefix and with no other batch beside it. The walk runs only for a
+  build that is refused. This is a declared
   loosening for one shape: a script whose batch applied at build breaks a
   world invariant that a later batch applied at build restores builds. The
   `proofs:` line states the batches laid and the worlds judged. Reused codes

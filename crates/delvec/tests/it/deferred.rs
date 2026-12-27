@@ -290,6 +290,58 @@ fn a_reported_dark_batch_is_still_judged_for_the_breach_it_leaves() {
     );
 }
 
+/// **The finished world's refusal is said before a waiting batch's.** A
+/// waiting batch that breaches a wall is refused under its own name; with a
+/// batch applied at build breaching the wall across the room, the finished
+/// world is refused too, and that refusal is the one printed, beside the
+/// batch that made it.
+#[test]
+fn a_waiting_batch_never_speaks_for_a_refused_finished_world() {
+    let breach = |id: &str, z: i32| {
+        json!({
+            "id": id, "area": "area/keep",
+            "edits": [
+                {"verb": "select", "name": "region/wall",
+                 "shape": {"kind": "box", "frame": {"kind": "piece-local", "piece": 0,
+                           "prefab": "prefab/hello-room"}, "min": [4, 1, z], "max": [6, 2, z]}},
+                {"verb": "carve", "region": "region/wall"}
+            ]
+        })
+    };
+    let mut waiting = breach("batch/wall-down", 0);
+    waiting["applied"] = json!("by-effect");
+    let refused = |name: &str, more: Option<serde_json::Value>| {
+        let dir = edits_copy(name);
+        common::patch_file(&dir.join("world-edits.json"), |w| {
+            let batches = w["content"]["batches"].as_array_mut().unwrap();
+            batches.push(waiting.clone());
+            batches.extend(more);
+        });
+        defer(&dir, None, Some("batch/wall-down"));
+        let r = build_dir(&dir, &dir.with_extension("out"));
+        let err = String::from_utf8_lossy(&r.stderr).to_string();
+        assert_eq!(r.status.code(), Some(3), "{err}");
+        let from = err.find("DW0322 [error]").expect(&err);
+        let len = err[from..].find("[refuses: ").expect(&err);
+        err[from..from + len].to_string()
+    };
+    let alone = refused("deferred-edit-breach", None);
+    assert!(
+        alone.contains("after world-edits batch `batch/wall-down`"),
+        "{alone}"
+    );
+    assert!(!alone.contains("made this"), "{alone}");
+    let both = refused(
+        "deferred-edit-two-breaches",
+        Some(breach("batch/far-wall-down", 10)),
+    );
+    assert!(
+        both.contains("World-edits batch `batch/far-wall-down` made this"),
+        "{both}"
+    );
+    assert!(!both.contains("batch/wall-down"), "{both}");
+}
+
 #[test]
 fn a_batch_nothing_applies_and_a_second_write_are_dw1094() {
     let dir = edits_copy("deferred-edit-unapplied");

@@ -423,7 +423,8 @@ pub fn replay(
     while r.lay_next()? {
         let last_built = built == Some(r.next - 1);
         if crate::compiler::emit::judges_world(r.laid()) {
-            judge_batch(plan, r.world(), r.laid(), &mut warnings)?;
+            judge_batch(plan, r.world(), r.laid(), &mut warnings)
+                .map_err(|f| name_the_maker(f, plan, plan, prefabs, structures, None))?;
         } else if last_built {
             judge_written(plan, r.world(), r.laid(), &mut warnings)?;
             // The world this batch leaves is the finished one: its own
@@ -906,7 +907,7 @@ fn judge_laid(
     // whether a dispenser is still a dispenser).
     judging.take(check_trap_hardware(plan, bid, &laid.writes))?;
     if whole {
-        let said = format!("after world-edits batch `{bid}`: ");
+        let said = format!("{AFTER_BATCH}{bid}`: ");
         check_world_invariants(plan, world, Some(&laid.before), &said, &mut judging)?;
     }
     let supported = check_support(
@@ -971,7 +972,7 @@ impl<'w> Judging<'w> {
     }
 }
 
-/// One world of the replay refused under one code, as [`batch_that_made`]
+/// One world of the replay refused under one code, as [`BuiltWorlds::batch_that_made`]
 /// compares it with another's.
 struct Fault {
     message: String,
@@ -992,57 +993,100 @@ impl Fault {
     }
 }
 
-/// **The batch applied at build that made what the finished world is refused
-/// for under `code`** (spec-0152 §6): the replay laid again over `pristine`
-/// (or a fresh assembly), and its worlds judged for that code alone, the
-/// finished one first and each earlier one after it, until one does not hold
-/// the finished world's own fault. The batch after that one made it. A fault
-/// of a half-laid world that a later batch repairs is no batch's here. `lay`
-/// is the plan the replay is laid by and `judged` the one its worlds are
-/// judged by. `None` when the world under every batch holds the fault too, or
-/// the replayed worlds do not show it.
-pub fn batch_that_made(
-    code: DwCode,
-    lay: &Plan,
-    judged: &Plan,
-    prefabs: &crate::compiler::registry::PrefabRegistry,
-    structures: &BTreeMap<String, Vec<u8>>,
-    pristine: Option<Assembled>,
-) -> Option<String> {
-    let mut pristine = pristine;
-    let mut r = Replay::start(lay, prefabs, structures, &mut pristine)?;
-    let mut worlds: Vec<Assembled> = vec![r.world().clone()];
-    let mut made_by: Vec<String> = Vec::new();
-    while r.lay_next().ok()? {
-        let built = r.laid().applied == delvewright_dsl::EditApplied::AtBuild;
-        let id = r.laid().id.clone();
-        r.close_batch();
-        if built {
-            worlds.push(r.world().clone());
-            made_by.push(id);
+/// How a refusal of the world one batch leaves opens: the batch it was judged
+/// after, which is no word of the finished world's.
+const AFTER_BATCH: &str = "after world-edits batch `";
+
+/// **The worlds the batches applied at build leave, in order, laid again** for
+/// a refused build: the world under every batch first, the finished one last.
+/// `judged` is the plan they are judged by.
+struct BuiltWorlds<'p> {
+    judged: &'p Plan<'p>,
+    worlds: Vec<Assembled>,
+    /// The batch that made each world after the first.
+    made_by: Vec<String>,
+}
+
+impl<'p> BuiltWorlds<'p> {
+    /// `lay` is the plan the replay is laid by, over `pristine` or a fresh
+    /// assembly. `None` when the script lays nothing.
+    fn lay(
+        lay: &Plan,
+        judged: &'p Plan<'p>,
+        prefabs: &crate::compiler::registry::PrefabRegistry,
+        structures: &BTreeMap<String, Vec<u8>>,
+        mut pristine: Option<Assembled>,
+    ) -> Option<Self> {
+        let mut r = Replay::start(lay, prefabs, structures, &mut pristine)?;
+        let mut worlds: Vec<Assembled> = vec![r.world().clone()];
+        let mut made_by: Vec<String> = Vec::new();
+        while r.lay_next().ok()? {
+            let built = r.laid().applied == delvewright_dsl::EditApplied::AtBuild;
+            let id = r.laid().id.clone();
+            r.close_batch();
+            if built {
+                worlds.push(r.world().clone());
+                made_by.push(id);
+            }
         }
+        Some(BuiltWorlds {
+            judged,
+            worlds,
+            made_by,
+        })
     }
-    let fault_of = |i: usize| -> Option<Fault> {
+
+    /// What world `i` is refused for under `judging`, in its own words.
+    fn refusal(&self, i: usize, judging: &mut Judging<'_>) -> Option<Failure> {
+        let before = i.checked_sub(1).map(|b| &self.worlds[b]);
+        check_world_invariants(self.judged, &self.worlds[i], before, "", judging).err()
+    }
+
+    /// What the finished world is refused for first, or `None` where these
+    /// proofs pass it.
+    fn finished_refusal(&self) -> Option<Failure> {
         let mut unread = Vec::new();
-        let mut judging = Judging::only(judged, code, &mut unread);
-        let before = i.checked_sub(1).map(|b| &worlds[b]);
-        let refused = check_world_invariants(judged, &worlds[i], before, "", &mut judging).err()?;
+        let mut judging = Judging::every(self.judged, &mut unread);
+        self.refusal(self.made_by.len(), &mut judging)
+    }
+
+    /// World `i` judged for `code` alone.
+    fn fault(&self, i: usize, code: DwCode) -> Option<Fault> {
+        let mut unread = Vec::new();
+        let mut judging = Judging::only(self.judged, code, &mut unread);
+        let refused = self.refusal(i, &mut judging)?;
         Some(Fault {
             message: refused.message,
             dark: std::mem::take(&mut judging.dark),
         })
-    };
-    let finished = fault_of(made_by.len())?;
-    (0..made_by.len())
-        .rev()
-        .find(|&i| !fault_of(i).is_some_and(|f| f.is(code, &finished)))
-        .map(|i| made_by[i].clone())
+    }
+
+    /// **The batch that made what the finished world is refused for under
+    /// `code`** (spec-0152 §6): the finished world is judged for that code
+    /// alone, and each earlier one after it, until one does not hold the
+    /// finished world's own fault. The batch after that one made it. A fault
+    /// of a half-laid world that a later batch repairs is no batch's here.
+    /// `None` when the world under every batch holds the fault too, or the
+    /// worlds laid again do not show it.
+    fn batch_that_made(&self, code: DwCode) -> Option<&str> {
+        let finished = self.fault(self.made_by.len(), code)?;
+        (0..self.made_by.len())
+            .rev()
+            .find(|&i| !self.fault(i, code).is_some_and(|f| f.is(code, &finished)))
+            .map(|i| self.made_by[i].as_str())
+    }
 }
 
-/// **`refused`, the finished world's own refusal, with the batch that made it
-/// named beside it** ([`batch_that_made`]): its code and its words first and
-/// unchanged, then the batch, or that no single batch was found. A refusal
-/// under a code no batch is named for is returned as it is.
+/// **What a refused build says of its world, and which batch it names**: the
+/// finished world's own refusal, its code and its words first and unchanged,
+/// then beside it the batch applied at build that made it
+/// ([`BuiltWorlds::batch_that_made`]), or that no single batch was found.
+///
+/// A refusal of the world a batch applied by an effect leaves is judged before
+/// the finished world is. Where the finished world is refused by the same
+/// proofs, its refusal is the one said; where they pass it, the refusal is
+/// that batch's, whose name it opens with. A refusal under a code no batch is
+/// named for is returned as it is.
 pub(crate) fn name_the_maker(
     refused: Failure,
     lay: &Plan,
@@ -1054,7 +1098,17 @@ pub(crate) fn name_the_maker(
     if !crate::compiler::emit::names_a_batch(refused.code) {
         return refused;
     }
-    let beside = match batch_that_made(refused.code, lay, judged, prefabs, structures, pristine) {
+    let built = BuiltWorlds::lay(lay, judged, prefabs, structures, pristine);
+    let refused = if refused.message.starts_with(AFTER_BATCH) {
+        match built.as_ref().and_then(BuiltWorlds::finished_refusal) {
+            Some(own) => own,
+            None => return refused,
+        }
+    } else {
+        refused
+    };
+    let made = built.as_ref().and_then(|b| b.batch_that_made(refused.code));
+    let beside = match made {
         Some(b) => format!(
             "World-edits batch `{b}` made this: the world it leaves is refused for it, and the \
              world before it is not"
