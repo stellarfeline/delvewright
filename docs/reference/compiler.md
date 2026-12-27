@@ -5870,6 +5870,9 @@ face (`collision-footprints-1.21.11.tsv`; the glass panes the same);
 `#walls` member, and to a sturdy face that is not a connection exception, so a
 hatch of bars set in a stone floor holds its arms out to every side — and a 2×2
 hatch still leaves 14 sixteenths between its posts, which a body drops through.
+Bars standing side by side in a wall, two courses high or more, are joined for a
+body moving into them, as the server joins them (`World::bar_arms`): it meets one
+wall and does not go between the posts.
 A cell in `Occupancy::tipping` (a big dripleaf's leaf) is solid — it stops a body
 walking into it and catches a fall — but `World::standable_fp` refuses it as a
 support, so no walk, landing, rest state of the reach graph or exported waypoint

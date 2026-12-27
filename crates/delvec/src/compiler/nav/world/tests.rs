@@ -1212,3 +1212,49 @@ fn the_predicates_of_the_rest_relation_are_private_to_the_world() {
     }
     eprintln!("rest predicates private to the world: {checked} declaration(s) checked");
 }
+
+/// Bars standing in a wall are joined, so no body goes between their posts,
+/// and bars laid flat still let one through the squares between their arms.
+#[test]
+fn a_wall_of_bars_stops_a_body_and_a_floor_of_them_drops_it() {
+    const BARS: &str = "minecraft:iron_bars[east=true,west=true]";
+    const STONE: &str = "minecraft:stone";
+    let hall = |filling: Option<&'static str>, top: i32| {
+        let mut b: Vec<([i32; 3], &str)> = Vec::new();
+        for x in 5..15 {
+            for z in 80..92 {
+                b.push(([x, 63, z], STONE));
+            }
+            for y in 64..70 {
+                let gap = (9..12).contains(&x) && y < top;
+                if let Some(block) = if gap { filling } else { Some(STONE) } {
+                    b.push(([x, y, 85], block));
+                }
+            }
+        }
+        // A rise behind the wall: the course a jump lands on.
+        b.push(([11, 64, 84], STONE));
+        let w = blocks_world(&b);
+        let reached = w.body_flood(&[[9, 64, 87]], &Confinement::none());
+        (
+            w.is_sieve([10, 65, 85]),
+            reached
+                .iter()
+                .any(|c| c[2] < 85 && (5..15).contains(&c[0]) && c[1] < 67),
+        )
+    };
+    for top in [66, 67] {
+        assert_eq!(
+            hall(Some(BARS), top),
+            (true, false),
+            "through a wall of bars"
+        );
+        assert!(hall(None, top).1, "through the same opening with none");
+    }
+    let bar = delvewright_dsl::blockshape::server_footprint("minecraft:iron_bars");
+    let cells: BTreeSet<[i32; 3]> =
+        crate::compiler::assembled::region_cells([3, 63, 3], [4, 63, 4]).collect();
+    let fps = cells.iter().map(|c| (*c, bar)).collect();
+    let floor = hatch_over_cellar(None).with_sealed_by(&cells, &fps, &BTreeSet::new());
+    assert!(floor.body_edge_cells([2, 64, 3]).contains(&[3, 60, 3]));
+}
