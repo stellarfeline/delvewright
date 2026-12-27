@@ -927,11 +927,12 @@ pub(in crate::compiler::nav) fn leg_fired(
 /// route crosses: each gate's anchor, its region, what the world puts in it, and —
 /// the part that turns a symptom into a repair — **what the campaign does to it**.
 ///
-/// Three answers, and they are three different bugs: nothing opens it anywhere
+/// Four answers, and they are four different bugs: nothing opens it anywhere
 /// (a missing `open-gate`), something opens it but only from a bundle the party is
 /// not forced to fire (a shop purchase, a sprung trap, a shortcut taken from the
 /// far side — [`crate::compiler::plan::collect_region_events`]'s rule is that an optional
-/// firing may seal a region and may never open one), or something opens it at a
+/// firing may seal a region and may never open one), or something opens it and
+/// the water beside it flows back in, or something opens it at a
 /// step that is not a causal ancestor of this leg (opened, but too late, or on a
 /// parallel branch).
 pub(in crate::compiler::nav) fn gate_blame(
@@ -939,6 +940,7 @@ pub(in crate::compiler::nav) fn gate_blame(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
     arrival: usize,
+    leg_world: &World,
 ) -> String {
     if gates.is_empty() {
         return "(none — the counterfactual route crosses no measured gate seal; this is a \
@@ -970,10 +972,26 @@ pub(in crate::compiler::nav) fn gate_blame(
                  long way)"
                     .to_string()
             } else if openers.iter().any(|&s| ancestor(s, arrival)) {
-                // Unreachable while this is the blamed gate — an opener that is a
-                // causal ancestor cancels the world-load fill — and stated anyway,
-                // because a silent third branch is how a blame list starts lying.
-                "an opener DOES precede this leg (compiler defect, escalate it)".to_string()
+                // The opener emptied the region before this leg, so what is in
+                // the way is what came back into it: the water a source left
+                // round the box lets in ([`World::settled_water`]). A region
+                // holding none is unreachable here, and stated anyway, because
+                // a silent third branch is how a blame list starts lying.
+                let (lo, hi) = g.region;
+                let wet = (lo[0]..=hi[0])
+                    .flat_map(|x| (lo[1]..=hi[1]).map(move |y| (x, y)))
+                    .flat_map(|(x, y)| (lo[2]..=hi[2]).map(move |z| [x, y, z]))
+                    .filter(|c| leg_world.flooded.contains(c))
+                    .count();
+                if wet > 0 {
+                    format!(
+                        "it is opened before this leg, and {wet} cell(s) of it hold water after \
+                         that: a source still standing beside or above the region flows back in \
+                         — clear that source in the same beat, or lay a block between"
+                    )
+                } else {
+                    "an opener DOES precede this leg (compiler defect, escalate it)".to_string()
+                }
             } else {
                 let steps: Vec<String> = openers.iter().map(|s| s.to_string()).collect();
                 format!(

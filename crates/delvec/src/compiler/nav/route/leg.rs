@@ -1866,6 +1866,7 @@ pub(in crate::compiler::nav) fn judge_leg(
                 region_events,
                 ancestor,
                 pair[1].src_step,
+                leg_world,
             );
             Some(Failure {
                 code: DW_GATE_NEVER_OPENED,
@@ -2198,6 +2199,7 @@ pub(in crate::compiler::nav) fn judge_leg(
                     region_events,
                     ancestor,
                     pair[1].src_step,
+                    leg_world,
                 );
                 return Err(Failure {
                     code: DW_GATE_NEVER_OPENED,

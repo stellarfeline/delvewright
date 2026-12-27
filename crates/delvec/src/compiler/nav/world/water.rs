@@ -310,6 +310,35 @@ mod tests {
         assert!(!w.standing.flowing.contains(&[3, 64, 1]));
     }
 
+    /// A region opened before the leg and still in its way is said to be what
+    /// it is: opened, and flowed into again.
+    #[test]
+    fn an_opened_region_that_fills_again_is_blamed_on_the_water() {
+        let events = RegionEvents::from(vec![clear(1, 6, 1)]);
+        let pool = trench([W; 7]);
+        let seal = crate::compiler::assembled::GateSeal {
+            area: "area/a".to_string(),
+            anchor: "anchor/pool".to_string(),
+            region: ([1, 64, 1], [6, 64, 1]),
+            cells: 6,
+            blocked: 6,
+            foreign: 0,
+            open_footprints: Vec::new(),
+            hiding: Vec::new(),
+            stand: None,
+        };
+        let said = |w: &World| {
+            crate::compiler::nav::route::region::gate_blame(&[&seal], &events, &linear, 9, w)
+        };
+        let refilled = said(&after(&pool, vec![clear(1, 6, 1)]));
+        assert!(
+            refilled.contains("6 cell(s) of it hold water"),
+            "{refilled}"
+        );
+        let dry = said(&after(&pool, vec![clear(0, 6, 1)]));
+        assert!(!dry.contains("hold water"), "{dry}");
+    }
+
     /// Water flows seven cells and no further along a level floor: past them
     /// the cleared pool is dry.
     #[test]
