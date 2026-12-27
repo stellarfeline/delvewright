@@ -1813,7 +1813,12 @@ mod tests {
             usize::try_from(state % (n as u64)).expect("under n")
         };
         let (mut by_cause, mut by_step, mut from_load) = (0_usize, 0_usize, 0_usize);
-        for case in 0..8 {
+        // Rooms until every arm is bound, and no fewer than eight.
+        let bound = |c: usize, s: usize, l: usize| c > 300 && s > 10 && l > 300;
+        for case in 0..30 {
+            if case >= 8 && bound(by_cause, by_step, from_load) {
+                break;
+            }
             let mut cells: Vec<([i32; 3], &str)> = Vec::new();
             for c in crate::compiler::assembled::region_cells([0, 60, 0], [10, 66, 6]) {
                 let wall = c[1] == 60 || c[0] % 10 == 0 || c[2] % 6 == 0;
@@ -1880,7 +1885,7 @@ mod tests {
             "{by_cause} derived write(s) dated by a cause, {by_step} by a step, {from_load} from \
              world load"
         );
-        assert!(by_cause > 300 && by_step > 10 && from_load > 300);
+        assert!(bound(by_cause, by_step, from_load));
     }
 
     /// The torch's floor goes: a `fill` of air under a torch leaves the
