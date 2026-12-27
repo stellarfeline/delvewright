@@ -4,7 +4,8 @@
 
 use crate::compiler::failure::Failure;
 use crate::compiler::nav::route::region::{
-    RegionState, frame_blame_over, gate_blame, held_blame_over, unforced_blame_over,
+    RegionState, doubtful_water_over, frame_blame_over, gate_blame, held_blame_over,
+    unforced_blame_over,
 };
 use crate::compiler::nav::route::{LegRoute, VisitedPos};
 use crate::compiler::nav::world::World;
@@ -1780,6 +1781,7 @@ pub(in crate::compiler::nav) fn judge_leg(
         // lifted. Built only for a leg that has one, so every campaign without
         // a frame routes over the identical single world.
         let framed_regions = st.framed_regions.clone();
+        let framed_fluid = st.framed_fluid.clone();
         let unframed_owned;
         let unframed: Option<&World> = if st.framed.is_empty() {
             None
@@ -2076,6 +2078,27 @@ pub(in crate::compiler::nav) fn judge_leg(
                 && let Some(cells) = free.find_route(s2, g2)
             {
                 let frames = frame_blame_over(&framed_regions, &cells).join("; ");
+                if frames.is_empty()
+                    && let Some((wet, source)) = doubtful_water_over(
+                        leg_world,
+                        free,
+                        &cells,
+                        &framed_fluid,
+                        &region_events.frames,
+                    )
+                {
+                    return Err(Failure {
+                        code: DW_CRITICAL_UNROUTABLE,
+                        message: format!(
+                            "critical path: the only route from {from:?} (floor {start:?}) to \
+                             {to:?} (floor {goal:?}) passes {wet:?}, which may be under water \
+                             again: {source} may leave a source that flows there, and a cell that \
+                             may hold water or not is neither floor nor water to swim. Clear that \
+                             block with the water, lay a dry one in its place before this leg, or \
+                             give it a support nothing takes away."
+                        ),
+                    });
+                }
                 return Err(Failure {
                     code: DW_CRITICAL_UNROUTABLE,
                     message: format!(

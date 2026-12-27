@@ -516,6 +516,55 @@ mod tests {
         assert_eq!(left(vec![maybe]), 0, "a write nothing forces takes nothing");
     }
 
+    /// A way closed only by water that may come back is refused by the block
+    /// that may let it in, off the way as that block stands; with a dry one laid
+    /// in its place the way is walked.
+    #[test]
+    fn a_way_that_may_flood_again_names_the_block_that_may_flood_it() {
+        const LOGGED: &str = "minecraft:sea_pickle[pickles=4,waterlogged=true]";
+        const DRY: &str = "minecraft:sea_pickle[pickles=4,waterlogged=false]";
+        let mut b: Vec<([i32; 3], &str)> = Vec::new();
+        for x in -2..9 {
+            let sunk = (0..7).contains(&x);
+            b.push(([x, 63, 1], "minecraft:stone"));
+            b.push(([x, 64, 1], if sunk { W } else { "minecraft:stone" }));
+            for (y, z) in (64..68).flat_map(|y| [(y, 0), (y, 2)]) {
+                let pickle = [x, y, z] == [3, 64, 0];
+                b.push(([x, y, z], if pickle { DRY } else { "minecraft:stone" }));
+            }
+        }
+        let world = blocks_world(&b);
+        let across = |then: Option<RegionEvent>| {
+            let mut writes = vec![clear(0, 6, 1)];
+            writes.extend(then);
+            let mut events = RegionEvents::from(writes);
+            events.frames.push(crate::compiler::plan::Frame {
+                region: ([3, 64, 0], [3, 64, 0]),
+                blocks: vec![LOGGED.to_string()],
+                label: "the pickle may break".to_string(),
+                origin: crate::compiler::plan::FrameOrigin::Derived(
+                    crate::compiler::mayhold::Behaviour::Breaks,
+                ),
+                causes: None,
+            });
+            crate::compiler::nav::route::leg::route_visited(
+                &world,
+                &[at_step([-2, 65, 1], 1), at_step([8, 65, 1], 9)],
+                &events,
+                &linear,
+            )
+        };
+        let said = across(None)
+            .expect_err("the pickle may be a source")
+            .message;
+        assert!(
+            said.contains("[3, 64, 0] (the pickle may break) may leave a source"),
+            "{said}"
+        );
+        let dry = RegionEvent::forced(([3, 64, 0], [3, 64, 0]), RegionWrite::Fill, 2).laying(DRY);
+        across(Some(dry)).expect("dry, the basin is walked");
+    }
+
     /// The sea outside every placed piece is water like any other: a clear
     /// that takes it too leaves no source behind, one that stops short of it
     /// is flowed into, and a wall laid over it holds none.

@@ -380,6 +380,40 @@ pub(in crate::compiler::nav) fn frame_blame_over(
     unforced_blame_over(regions, &with_heads)
 }
 
+/// Whether a write inside the frame may leave a fluid source.
+fn lays_fluid(f: &crate::compiler::plan::Frame) -> bool {
+    f.blocks
+        .iter()
+        .any(|b| crate::compiler::assembled::flood_role(b).source.is_some())
+}
+
+/// **The water that may stand on a route no frame lies over**: the first cell of
+/// the way `free` routes through — a body's feet or head — that `held` floods and
+/// `free` does not, with the frame nearest it that may leave a source there, in
+/// words. The flow runs from that frame's cell, so the frame itself is off the
+/// way and [`frame_blame_over`] names none.
+pub(in crate::compiler::nav) fn doubtful_water_over(
+    held: &World,
+    free: &World,
+    cells: &[[i32; 3]],
+    framed_fluid: &BTreeSet<[i32; 3]>,
+    frames: &[crate::compiler::plan::Frame],
+) -> Option<([i32; 3], String)> {
+    let wet = cells
+        .iter()
+        .flat_map(|c| [*c, [c[0], c[1] + 1, c[2]]])
+        .find(|c| held.flooded.contains(c) && !free.flooded.contains(c))?;
+    let far = |c: &[i32; 3]| -> u32 { (0..3).map(|i| c[i].abs_diff(wet[i])).sum() };
+    let source = framed_fluid
+        .iter()
+        .filter(|c| c[1] >= wet[1])
+        .min_by_key(|c| (far(c), **c))?;
+    let by = frames
+        .iter()
+        .find(|f| f.contains(*source) && lays_fluid(f))?;
+    Some((wet, format!("{source:?} ({})", by.label)))
+}
+
 /// The unforced boxes a route's `cells` stand in or on, each named with the beat that
 /// lays it — the cell itself and the cell **below** it, because footing is what this
 /// asks about, exactly as [`World::flood_regions_over`] does.
@@ -725,10 +759,7 @@ impl World {
                 st.flow_framed.extend(f.cells());
             } else {
                 walled.extend(f.cells());
-                if f.blocks
-                    .iter()
-                    .any(|b| crate::compiler::assembled::flood_role(b).source.is_some())
-                {
+                if lays_fluid(f) {
                     let gone = |c: &[i32; 3]| spills(f) && replaced.contains(c);
                     st.framed_fluid.extend(f.cells().filter(|c| !gone(c)));
                 }
