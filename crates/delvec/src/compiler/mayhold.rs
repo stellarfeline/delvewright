@@ -313,8 +313,11 @@ pub fn dated_causes(plan: &Plan) -> BTreeMap<Cause, usize> {
 /// writes of each step that, with the undated ones, derives it alone, where
 /// the dated writes of every other step together do not. The closure is
 /// monotone in its writes, so either way it is present on a path only once
-/// one of its causes has fired. A write only several steps derive together
-/// stands from world load.
+/// one of its causes has fired. A write no step derives alone needs several
+/// together — sand one beat lays, over ground another beat may flood — and is
+/// caused by the last step it cannot be derived without: the writes of that
+/// step are what it waits for, whatever else has fired. One every step can be
+/// spared from stands from world load.
 ///
 /// **The passes** (spec-0152 §5): three run over the whole world — the whole
 /// closure, the undated writes alone, and the most any choice of the writes
@@ -326,7 +329,8 @@ pub fn dated_causes(plan: &Plan) -> BTreeMap<Cause, usize> {
 /// batch of a hundred thousand blocks wait for its beat. The passes of a wave
 /// are independent of one another and run side by side ([`crate::par::map`]):
 /// each cause and each step of a zone; then each set of causes' complement a
-/// derived write asks for, and each set of steps'. The results are folded in
+/// derived write asks for, and each set of steps'; then, in a zone that still
+/// holds a write with no cause, each step's complement. The results are folded in
 /// the closure's order, so the closure is the one the sequential loop derives,
 /// at any thread count.
 pub(crate) fn close_dated(
@@ -459,6 +463,29 @@ pub(crate) fn close_dated(
             }
         }
     }
+    // The third: what is left is derived by several steps together, and waits
+    // for each it is not derived without.
+    let third: Vec<(usize, usize)> = zones
+        .iter()
+        .enumerate()
+        .filter(|(_, zone)| zone.asked.iter().any(|me| !caused.contains_key(me)))
+        .flat_map(|(z, zone)| zone.steps(&causes).into_iter().map(move |s| (z, s)))
+        .collect();
+    let got = crate::par::map(&third, |(z, s)| {
+        zones[*z].derives(&pass, &|k| causes[k].1 != *s)
+    });
+    let mut waits: BTreeMap<&Id, Vec<usize>> = BTreeMap::new();
+    for ((z, s), derived) in third.iter().zip(got) {
+        let zone = &zones[*z];
+        for (me, asked) in zone.asked.iter().enumerate() {
+            if !caused.contains_key(asked) && derived.binary_search(&me).is_err() {
+                // The steps come in order, so the last stands.
+                let of_step = zone.causes().into_iter().filter(|k| causes[*k].1 == *s);
+                waits.insert(asked, of_step.collect());
+            }
+        }
+    }
+    caused.extend(waits);
     crate::compiler::notes::mark(&format!(
         "closure: {} cause(s) in {} step(s); {} zone(s) of {} cell(s), the largest {}; {} pass(es)",
         causes.len(),
@@ -466,7 +493,7 @@ pub(crate) fn close_dated(
         zones.len(),
         zones.iter().map(|z| z.cells.len()).sum::<usize>(),
         zones.iter().map(|z| z.cells.len()).max().unwrap_or(0),
-        3 + first.len() + second.len()
+        3 + first.len() + second.len() + third.len()
     ));
 
     // The fold, in the closure's order.
@@ -1716,7 +1743,7 @@ mod tests {
 
     /// [`close_dated`] taken the plain way, every pass over the whole world:
     /// each derived write with the causes that derive it alone, or, where no
-    /// cause does, the steps.
+    /// cause does, the steps, or, where no step does, the last it needs.
     fn by_whole_passes(
         blocks: &BlockMap,
         writes: &[Write],
@@ -1773,6 +1800,13 @@ mod tests {
                 out.insert(me.clone(), (own, BTreeSet::new()));
             } else if steps_alone {
                 out.insert(me.clone(), (Vec::new(), by));
+            } else if let Some(last) = steps.iter().rev().find(|s| {
+                !no_step
+                    .entry(BTreeSet::from([**s]))
+                    .or_insert_with(|| ids(&|c| dated[c] != **s))
+                    .contains(me)
+            }) {
+                out.insert(me.clone(), (Vec::new(), BTreeSet::from([*last])));
             }
         }
         out
@@ -1886,6 +1920,132 @@ mod tests {
              world load"
         );
         assert!(bound(by_cause, by_step, from_load));
+    }
+
+    /// **Sand one beat lays over ground another may flood** falls once the
+    /// ground may be flooded, and not before; the lighter case, a clear and
+    /// the sand in one step, is that step's.
+    #[test]
+    fn what_two_beats_derive_together_waits_for_the_later() {
+        let ground = [0, 61, 0];
+        let over = [0, 62, 0];
+        let blocks = map(&[([0, 60, 0], "minecraft:stone"), (ground, "minecraft:stone")]);
+        let sand = wr(over, "minecraft:sand");
+        let sea = wr(ground, "minecraft:water");
+        let key = |w: &Write| (w.region, w.block.clone());
+        let writes = [sand.clone(), sea.clone()];
+        for (sand_at, sea_at, waits) in [(1, 2, &sea), (2, 1, &sand)] {
+            let dated = BTreeMap::from([(key(&sand), sand_at), (key(&sea), sea_at)]);
+            let c = close_dated(&blocks, &writes, &[], &dated);
+            let falls: Vec<&Derived> = c
+                .derived
+                .iter()
+                .filter(|d| d.behaviour == Behaviour::Falls)
+                .collect();
+            assert_eq!(
+                falls.len(),
+                2,
+                "gone from {over:?}, come to {ground:?}: {falls:?}"
+            );
+            for d in falls {
+                assert_eq!(d.causes, Some(vec![key(waits)]), "{d:?}");
+            }
+        }
+    }
+
+    /// **No derived write is dated later than it may come**: over generated
+    /// rooms, for every set of dated writes that may have fired, whatever the
+    /// closure of that set derives is from world load or has a cause in it.
+    #[test]
+    fn no_set_of_fired_writes_derives_what_waits_for_another() {
+        const LAID: [&str; 5] = [
+            "minecraft:air",
+            "minecraft:sand",
+            "minecraft:torch",
+            "minecraft:water",
+            "minecraft:stone",
+        ];
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut roll = |n: usize| -> usize {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state % (n as u64)).expect("under n")
+        };
+        let (mut asked, mut together, mut the_writes) = (0_usize, 0_usize, 0_usize);
+        for case in 0..12 {
+            let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+            for c in crate::compiler::assembled::region_cells([0, 60, 0], [4, 65, 4]) {
+                let wall = c[1] == 60 || c[0] % 4 == 0 || c[2] % 4 == 0;
+                if wall || roll(3) == 0 {
+                    cells.push((c, if wall { LAID[4] } else { LAID[1 + roll(4)] }));
+                }
+            }
+            let blocks = map(&cells);
+            let mut dated: BTreeMap<Cause, usize> = BTreeMap::new();
+            let mut writes: Vec<Write> = Vec::new();
+            while writes.len() < 6 {
+                let mut at = |n: usize| i32::try_from(roll(n)).expect("small");
+                let a = [1 + at(3), 60 + at(5), 1 + at(3)];
+                let w = Write {
+                    region: (a, [a[0] + at(2), a[1], a[2] + at(2)]),
+                    block: LAID[roll(5)].to_string(),
+                    label: "a write".to_string(),
+                };
+                if dated.contains_key(&(w.region, w.block.clone())) {
+                    continue;
+                }
+                dated.insert((w.region, w.block.clone()), 1 + writes.len() / 2);
+                writes.push(w);
+            }
+            let whole = close_dated(&blocks, &writes, &[], &dated);
+            let causes: BTreeMap<Id, Option<Vec<Cause>>> = whole
+                .derived
+                .iter()
+                .map(|d| (id(d), d.causes.clone()))
+                .collect();
+            for set in 0_u32..1 << writes.len() {
+                let fired: Vec<Write> = writes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| set >> i & 1 == 1)
+                    .map(|(_, w)| w.clone())
+                    .collect();
+                for d in close(&blocks, &fired, &[]).derived {
+                    if d.behaviour == Behaviour::Kept {
+                        continue;
+                    }
+                    asked += 1;
+                    let own = match causes.get(&id(&d)) {
+                        Some(Some(own)) => own,
+                        Some(None) => continue,
+                        // The closure leaves a flow into a cell some write lays
+                        // a fluid in to that write.
+                        None => {
+                            let c = d.write.region.0;
+                            assert!(
+                                d.behaviour == Behaviour::Flows
+                                    && writes.iter().any(|w| w.contains(c) && w.block == LAID[3]),
+                                "case {case}: {d:?}"
+                            );
+                            the_writes += 1;
+                            continue;
+                        }
+                    };
+                    together += usize::from(fired.len() > 1);
+                    assert!(
+                        fired
+                            .iter()
+                            .any(|w| own.contains(&(w.region, w.block.clone()))),
+                        "case {case}: {fired:?} derive {d:?}, which waits for {own:?}"
+                    );
+                }
+            }
+        }
+        eprintln!(
+            "{asked} derived write(s) asked, {together} dated under several writes, {the_writes} left to a write of the cell"
+        );
+        assert!(asked > 1000 && together > 1000);
     }
 
     /// The torch's floor goes: a `fill` of air under a torch leaves the
