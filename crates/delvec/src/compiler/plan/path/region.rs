@@ -768,7 +768,7 @@ pub struct EditFiring {
     pub forced: bool,
     /// Whether a trigger fires it.
     pub by_trigger: bool,
-    /// The beat it hangs off, in words, when it is unforced.
+    /// The beat it hangs off, in words, for when it is unforced.
     pub blame: String,
 }
 
@@ -1099,7 +1099,7 @@ pub(in crate::compiler::plan) fn collect_region_events(
                 fire_step,
                 forced,
                 by_trigger,
-                blame: if forced { String::new() } else { blame() },
+                blame: blame(),
             });
             return;
         }
