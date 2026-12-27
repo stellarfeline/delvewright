@@ -195,6 +195,11 @@ fn a_blow_waits_behind_the_state_that_needs_its_body_standing() {
     let (c, t) = guest(&["if score {{score:state/laps}} matches 3"]);
     let (step, _) = exported(&waiting("guest-unbound", c, t, |_| {}));
     assert_eq!(step["fights"][0]["after"], json!([]), "{step:#}");
+
+    // Read with none standing, the state is no reason to hold the blow.
+    let (c, t) = guest(&["if score {{score:state/up-guest}} matches 0"]);
+    let (step, _) = exported(&waiting("guest-fallen", c, t, |_| {}));
+    assert_eq!(step["fights"][0]["after"], json!([]), "{step:#}");
 }
 
 /// **A line a kill pays** is asked for by the wave whose bodies pay it, and the
