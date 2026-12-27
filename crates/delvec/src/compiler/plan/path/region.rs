@@ -1542,6 +1542,21 @@ pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool)
     }
 }
 
+/// The first step of the exported path whose bundle is sure to fire a
+/// `spawn-wave` of `wave` ([`firing_of`]), or `None` where nothing on the path is.
+pub(crate) fn spawn_step(plan: &Plan, wave: &str) -> Option<usize> {
+    let mut first: Option<usize> = None;
+    for_each_gate_effect(plan.campaign, &mut |site, e| {
+        if e.spawn_wave().is_some_and(|w| w.as_str() == wave) {
+            let (step, forced) = firing_of(site, &plan.path_firing);
+            if forced {
+                first = Some(first.map_or(step, |f| f.min(step)));
+            }
+        }
+    });
+    first
+}
+
 /// The critical-path step an effect root's bundle fires at on the default path,
 /// for a reader that orders writes along it (spec-0086 §4.6): an objective's
 /// step, a quest's completion step, and step `0` — preceding everything — for
