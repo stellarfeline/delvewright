@@ -48,6 +48,25 @@ pub(in crate::compiler::nav) fn route_walked_legs(
             &leg_world_owned
         };
         let sealed = st.solid.clone();
+        if pair[1].held {
+            out.push((
+                LegRoute {
+                    from: pair[0].pos,
+                    to: pair[1].pos,
+                    from_step: pair[0].src_step,
+                    to_step: pair[1].src_step,
+                    cells: vec![pair[1].pos],
+                    use_gates: Vec::new(),
+                    climbs: Vec::new(),
+                    water: Vec::new(),
+                    hops: Vec::new(),
+                    held: true,
+                    region_state: st,
+                },
+                sealed,
+            ));
+            continue;
+        }
         let start = LegStart::of(
             world,
             leg_world,
@@ -100,6 +119,7 @@ pub(in crate::compiler::nav) fn route_walked_legs(
                     climbs,
                     water,
                     hops,
+                    held: false,
                     // The leg carries the world it was PROVEN over, not just the
                     // route. Anything that re-judges these cells has to ask this
                     // value for the world to judge them in — see
@@ -321,6 +341,9 @@ pub struct RouteBinding {
     pub live: usize,
     /// Of those, links the path takes.
     pub taken: usize,
+    /// Of those, legs nobody walks: a press made again from where the path
+    /// left the party ([`crate::compiler::plan::LinkTakes::held`]).
+    pub held: usize,
     /// Gathers the campaign declares.
     pub gathers: usize,
 }
@@ -330,13 +353,14 @@ impl RouteBinding {
     pub fn line(&self) -> String {
         format!(
             "DW0311 binding: {} leg(s); {} walked, {} carried by a crossing, {} carried by a link, \
-             {} carried by a loop; {} link(s) declared, {} live on some leg, {} taken; {} gather(s) \
+             {} carried by a loop, {} pressed again from where the party lay; {} link(s) declared, {} live on some leg, {} taken; {} gather(s) \
              declared",
             self.legs,
             self.walked,
             self.crossings,
             self.carried,
             self.looped,
+            self.held,
             self.links,
             self.live,
             self.taken,
@@ -699,6 +723,7 @@ fn decompose(
             src_step: end.src_step,
             by_link: false,
             by_loop: false,
+            held: false,
         };
         if judge_leg(world, &[*from, stand_vp], region_events, ancestor).is_err() {
             misses.entry(li).or_insert(LinkMiss::Unreachable);
@@ -711,6 +736,7 @@ fn decompose(
             src_step: origin_step,
             by_link: true,
             by_loop: false,
+            held: false,
         };
         used.push((li, stand));
         if judge_leg(world, &[to_vp, *end], region_events, ancestor).is_ok() {
@@ -1075,6 +1101,43 @@ fn performed_link(
         return Ok(Some((li, stand)));
     }
     Ok(None)
+}
+
+/// **Whether trigger step `step`, a press the path made before, is made again
+/// from where the path left the party**: the one click question
+/// ([`crate::compiler::click::PressReach::makes`]) asked from `from` itself, in
+/// the world the leg would be walked in.
+fn held_press(
+    world: &World,
+    from: &VisitedPos,
+    step: usize,
+    region_events: &RegionEvents,
+    ancestor: &dyn Fn(usize, usize) -> bool,
+    carries: &Carries<'_>,
+) -> bool {
+    let Some(Step::Trigger {
+        trigger_id,
+        stand: None,
+        ..
+    }) = carries.steps.get(step)
+    else {
+        return false;
+    };
+    let again = carries.steps[..step]
+        .iter()
+        .any(|s| s.trigger() == Some(trigger_id.as_str()));
+    if !again {
+        return false;
+    }
+    let st = world.walked_leg_region_state(region_events, ancestor, from.src_step, step);
+    let owned;
+    let leg: &World = if st.is_empty() {
+        world
+    } else {
+        owned = world.with_region_state(&st);
+        &owned
+    };
+    carries.presses.reach(leg).makes(step, from.pos) == Some(true)
 }
 
 /// **Where the party stands to perform trigger step `step` without completing
@@ -1488,6 +1551,13 @@ pub(in crate::compiler::nav) fn route_with_links(
                 }
             }
         }
+        // A press made from where the path left the party, as this proof found
+        // on an earlier pass: nobody walks to it.
+        if next.held {
+            b.held += 1;
+            cur = *next;
+            continue;
+        }
         // A trigger the path performs that is a link the party can stand in:
         // the leg into it ends at the stand cell, and the party goes on from
         // `to` (spec-0083 §3.4, last sentence).
@@ -1521,6 +1591,7 @@ pub(in crate::compiler::nav) fn route_with_links(
                     src_step: next.src_step,
                     by_link: true,
                     by_loop: false,
+                    held: false,
                 };
                 continue;
             }
@@ -1629,6 +1700,18 @@ pub(in crate::compiler::nav) fn route_with_links(
             }
             takes.spliced.insert(next.src_step, used);
             cur = *next;
+            continue;
+        }
+        // A press made again that no walk leads to, and that the party reaches
+        // from where the path left it — lying where a floor opened round it.
+        if held_press(world, &cur, next.src_step, region_events, ancestor, carries) {
+            b.held += 1;
+            takes.stood.insert(next.src_step, cur.pos);
+            takes.held.insert(next.src_step);
+            cur = VisitedPos {
+                pos: cur.pos,
+                ..*next
+            };
             continue;
         }
         // The climb counterfactual, through the links (spec-0099): a leg whose

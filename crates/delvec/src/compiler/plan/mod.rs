@@ -723,6 +723,10 @@ pub struct LinkTakes {
     /// completion volume the step keeps out of (`DW0311`): its `stand`; or an
     /// `expire` step the party waits out aboard, where it sits: its `pos`.
     pub stood: BTreeMap<usize, [i32; 3]>,
+    /// The `trigger` steps of [`Self::stood`] that are pressed from where the
+    /// path left the party, with no walk: a repeatable press made again, which
+    /// no walk leads to and which the party reaches from there.
+    pub held: BTreeSet<usize>,
     /// Leg end (unlinked step index) → the ride that carries that leg
     /// (spec-0135 §4): a `ride` step spliced directly in front of the leg's
     /// end, after any link taken on it.

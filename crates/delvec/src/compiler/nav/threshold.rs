@@ -532,6 +532,7 @@ mod tests {
             src_step,
             by_link: false,
             by_loop: false,
+            held: false,
         }
     }
 

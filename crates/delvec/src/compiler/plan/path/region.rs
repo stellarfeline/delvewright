@@ -1100,7 +1100,7 @@ pub(in crate::compiler::plan) fn collect_region_events(
                     fire_step,
                     forced,
                     by_trigger,
-                    blame: if forced { String::new() } else { blame() },
+                    blame: blame(),
                 });
                 continue;
             }

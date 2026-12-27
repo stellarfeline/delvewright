@@ -393,6 +393,7 @@ fn vp(pos: [i32; 3], transport_before: bool) -> VisitedPos {
         src_step: 0,
         by_link: false,
         by_loop: false,
+        held: false,
     }
 }
 
@@ -727,6 +728,7 @@ fn verify_exported_routes_rejects_a_flooded_waypoint_dw0314() {
         climbs: Vec::new(),
         water: Vec::new(),
         hops: Vec::new(),
+        held: false,
         // No runtime write on this leg: the bare world is the world it was
         // proven over, so the flooded cell has nothing to explain it away.
         region_state: RegionState::default(),
@@ -749,6 +751,7 @@ fn verify_exported_routes_rejects_a_flooded_waypoint_dw0314() {
         climbs: Vec::new(),
         water: Vec::new(),
         hops: Vec::new(),
+        held: false,
         region_state: RegionState::default(),
     }];
     assert!(verify_exported_routes(&world, &dry).is_ok());
@@ -1263,6 +1266,7 @@ fn a_shot_steps_leg_ends_at_its_stance() {
         pos: [9, 80, 9],
         range: None,
         stand: None,
+        held: false,
         block: None,
         item: None,
     }];

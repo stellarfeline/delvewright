@@ -146,6 +146,7 @@ pub(in crate::compiler::nav) fn vp_at(pos: [i32; 3], src_step: usize) -> Visited
         src_step,
         by_link: false,
         by_loop: false,
+        held: false,
     }
 }
 
@@ -242,6 +243,7 @@ pub(in crate::compiler::nav) fn at_step(pos: [i32; 3], src_step: usize) -> Visit
         src_step,
         by_link: false,
         by_loop: false,
+        held: false,
     }
 }
 

@@ -531,7 +531,7 @@ export const methods = {
     // the whole step instead of hoping.
     await this.holdChunk(enc.pos, true);
     // The bodies of this wave are the step's own to strike, story or not.
-    this.fightTag = step.tag === "" ? undefined : step.tag;
+    this.fightTags = step.tag === "" ? [] : [step.tag];
     try {
       // The muster goes FIRST, before anything the harness does to this wave.
       // The cohort it must read is the one the DELVE seated: the die-retry stage
@@ -595,7 +595,7 @@ export const methods = {
       await this.clearWave(step, enc);
       this.encounterPhases.set(enc.wave, "cleared");
     } finally {
-      this.fightTag = undefined;
+      this.fightTags = [];
       await this.holdChunk(enc.pos, false);
     }
   },
@@ -754,14 +754,8 @@ export const methods = {
         );
         break;
       }
-      const refusal = await this.refusalOf(`/function ${enc.muster.strike}`);
+      await this.strikeBody(`kill ${step.wave}`, enc.muster.strike, standing);
       struck += 1;
-      if (refusal !== undefined) {
-        throw new Error(
-          `kill ${step.wave}: the staged blow was refused by the server — ${refusal} ` +
-            `(${enc.muster.strike}, ${standing} of the wave standing)`,
-        );
-      }
     }
     } finally {
       this.clearing = undefined;
@@ -801,6 +795,21 @@ export const methods = {
   },
 
   /**
+   * **One attributed blow on one standing body of a wave**: the compiler's own
+   * `wave_strike_*`, its answer read. The one blow every act that fells a wave
+   * strikes — the staged clear and a `when` step's fights.
+   */
+  async strikeBody(this: MineflayerExecutor, label: string, strike: string, standing: number): Promise<void> {
+    const refusal = await this.refusalOf(`/function ${strike}`);
+    if (refusal !== undefined) {
+      throw new Error(
+        `${label}: the staged blow was refused by the server — ${refusal} ` +
+          `(${strike}, ${standing} of the wave standing)`,
+      );
+    }
+  },
+
+  /**
    * Ask the server what is standing at this encounter — BY TAG.
    *
    * The old probe answered by silhouette: every entity the client tracked, no
@@ -820,7 +829,10 @@ export const methods = {
    * Returns `undefined` if no answer arrives — never a zero, which would read as
    * "the wave is gone".
    */
-  async census(this: MineflayerExecutor, enc: Encounter): Promise<WaveCensus | undefined> {
+  async census(
+    this: MineflayerExecutor,
+    enc: { readonly wave: string; readonly census: { readonly census: string } },
+  ): Promise<WaveCensus | undefined> {
     const bot = this.requireBot();
     const before = this.censusSeq;
     bot.chat(`/function ${enc.census.census}`);

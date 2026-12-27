@@ -266,6 +266,7 @@ export const methods = {
       waitFor: (pred, ms) => this.waitFor(pred, ms, SCORE_POLL_MS),
       gameTick: async () => (await this.readGameTime(`${label}: a reading of the outcome`)).tick,
       atStance: () => this.atStance(),
+      fight: (s, met) => this.fightWhile(s, label, met),
       afterInputs: () => this.ridersCensus(step),
       owed: this.owedArrivals,
       timing: {

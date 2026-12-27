@@ -68,6 +68,11 @@ export interface PerformHost {
   gameTick(): Promise<number>;
   /** What the step owes at its stance (its census), once. */
   atStance(): Promise<void>;
+  /**
+   * Fight what the step's condition asks to fall until `met` holds
+   * (`fights.ts`): `undefined` then, else why the wait was given up.
+   */
+  fight(step: PerformStep, met: () => boolean): Promise<string | undefined>;
   /** What the step owes after its last input (a census of riders). */
   afterInputs(): Promise<void>;
   /**
@@ -207,6 +212,11 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
         makings += 1;
       }
     }
+    // The waves its condition asks to fall, struck while it waits.
+    if (step.fights !== undefined) {
+      const why = await host.fight(step, () => oraclesHeldNow(host, step.passes, base, index));
+      if (why !== undefined) throw new Failed(finding("outcome", `the bodies ${performLabel(step)} waits for did not settle it: ${why}`));
+    }
     // 4. passes.
     const outcome = await awaitOracles(host, step, base, index, rows, yields);
     return record("performed", outcome);
@@ -244,7 +254,8 @@ async function awaitOracles(
   // An outcome is judged after the last input (§4), so its finding names that
   // step: the one the condition was awaited after (spec-0150 §9).
   const outcome = (cls: "outcome", says: string): never => {
-    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}`, rows.length === 0 ? undefined : rows.length - 1));
+    const never = step.unmet === undefined ? "" : ` — and the build found that waiting never meets it: ${step.unmet}`;
+    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}${never}`, rows.length === 0 ? undefined : rows.length - 1));
   };
   void index;
   let firstTrueTick: number | undefined;

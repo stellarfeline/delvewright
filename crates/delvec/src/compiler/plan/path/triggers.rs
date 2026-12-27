@@ -356,6 +356,7 @@ pub(super) fn path_triggers(
                         _ => None,
                     },
                     stand: None,
+                    held: false,
                     block: pressed_block(campaign, t.id.as_str()),
                     item: super::drive::use_item(t),
                 });

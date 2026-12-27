@@ -453,6 +453,7 @@ fn press_step(campaign: &Campaign, t: &EnvTrigger, pos: [i32; 3]) -> Step {
             _ => None,
         },
         stand: None,
+        held: false,
         block: pressed_block(campaign, t.id.as_str()),
         item: use_item(t),
     }
@@ -782,6 +783,17 @@ pub(super) fn drive_presses(
                 .into_iter()
                 .flatten()
                 .filter(|o| !flag_state_terms(campaign, t, &o.flag).is_empty())
+                // A repeatable trigger pressed again nearer the step that
+                // reads the flag pays it there; one whose reader is behind is
+                // paid already.
+                .filter(|o| {
+                    reader_at(&o.reader).is_none_or(|r| {
+                        r >= si
+                            && !due
+                                .range(si + 1..=r.max(si))
+                                .any(|(_, v)| v.iter().any(|s| s.trigger() == Some(t.id.as_str())))
+                    })
+                })
                 .collect();
             if gated.is_empty() {
                 for s in run {

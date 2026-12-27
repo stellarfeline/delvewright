@@ -5,6 +5,7 @@ use super::*;
 mod ancestors;
 mod drive;
 mod establish;
+pub mod fights;
 mod mock;
 pub mod perform;
 mod pursuers;
@@ -180,6 +181,9 @@ pub enum Step {
         /// `transport` marker is then the link's `to`. `None` for every trigger
         /// the path performs for its openings or its flags alone.
         stand: Option<[i32; 3]>,
+        /// The press is made from where the path left the party, `stand`, and
+        /// nobody walks to it ([`crate::compiler::plan::LinkTakes::held`]).
+        held: bool,
         /// **The vanilla block the act uses** (spec-0093 §6.5): the trigger's
         /// `prop` when it is a lever or a button, which the bot right-clicks
         /// instead of a hitbox. `None` = the hitbox.
@@ -913,9 +917,19 @@ fn choices_before(
 ///   ([`HARNESS_TAG`]), the players the datapack speaks the harness's lines to.
 ///   A format-23 bot would refuse the kind and hear no marker.
 ///
+/// * `25` — a `when` step carries `fights` ([`fights`]): each wave its
+///   condition asks to fall — `{wave, tag, census, strike, settles, after}` —
+///   whose bodies the harness strikes while the step waits, by the `kill`
+///   step's own blow, while no term of `settles` holds and every term of
+///   `after` does. A counted wave named there has no `census` row: its bodies
+///   are not placed. A step waiting never meets carries `unmet`, why, which
+///   the harness fails it with. And a repeatable trigger is a `trigger` step
+///   once for each step that needs it pressed in that step's state. A
+///   format-24 bot would refuse the keys.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 24;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 25;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -2765,7 +2779,12 @@ pub(super) fn build_critical_path(
     // outside every volume the step keeps out of (`DW0311`).
     for (&k, &cell) in &takes.stood {
         match steps.get_mut(k) {
-            Some(Step::Trigger { stand: at, .. }) if at.is_none() => *at = Some(cell),
+            Some(Step::Trigger {
+                stand: at, held, ..
+            }) if at.is_none() => {
+                *at = Some(cell);
+                *held = takes.held.contains(&k);
+            }
             // A lapse waited out aboard (spec-0135 §5): the wait is where the
             // party sits, as the route proof found it.
             Some(Step::Expire { pos, .. }) => *pos = cell,
@@ -2824,6 +2843,7 @@ pub(super) fn build_critical_path(
                     pos: l.body.first().copied().unwrap_or(stand),
                     range: l.range,
                     stand: Some(stand),
+                    held: false,
                     block: pressed_block(campaign, &l.trigger_id),
                     item: None,
                 });

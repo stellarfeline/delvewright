@@ -3744,7 +3744,7 @@ test("a story body of the wave the `kill` step under way fights is that step's t
   executor.useStoryBodies([GOAT_ROW]);
   const [goat] = bot.waveIds();
   bot.matches.set(goat!, new Set([GOAT_ROW.select, "tag=dw_wave_goat_admiral"]));
-  executor.fightTag = "dw_wave_goat_admiral";
+  executor.fightTags = ["dw_wave_goat_admiral"];
   bot.emit("entityHurt", bot.entity, bot.entities[goat!]);
   await within("settleStaging(executor)", settleStaging(executor));
   assert.deepEqual(bot.stagedBlows, [goat], "the path's own fight strikes it");

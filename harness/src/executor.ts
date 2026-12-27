@@ -63,6 +63,7 @@ import { methods as wipeMethods } from "./executor/wipe.ts";
 import { RespawnLatch, type WipeBody } from "./wipe.ts";
 import { methods as censusMethods } from "./executor/census.ts";
 import { DRIVE_HELD_BUDGET_MS, type Seat } from "./executor/aboard.ts";
+import { methods as fightMethods } from "./executor/fights.ts";
 import { methods as performStepMethods, type Aboard } from "./executor/perform-step.ts";
 import type { PerformerState } from "./input.ts";
 import type { PerformRecord } from "./performance.ts";
@@ -489,7 +490,7 @@ export class MineflayerExecutor implements StepExecutor {
   /**
    * The compiler's statement of the bodies whose death the story reads, off
    * `critical-path.json` (format 14). No act of the harness kills or harms one
-   * outside the path's own `kill` of its wave ({@link fightTag}); the
+   * outside the path's own `kill` of its wave ({@link fightTags}); the
    * entrypoint must hand it over, and {@link requireStoryBodies} refuses a run
    * that never did.
    */
@@ -499,7 +500,7 @@ export class MineflayerExecutor implements StepExecutor {
    * is the step's own to strike, story body or not, because that death is the
    * act the path performs there.
    */
-  fightTag: string | undefined;
+  fightTags: readonly string[] = [];
   /** Every story body a hit left standing, with what reads its death. */
   readonly storyBodiesSpared: { kind: string; id: number; of: readonly string[] }[] = [];
   /**
@@ -777,6 +778,7 @@ type Methods = typeof connectionMethods &
   typeof wipeMethods &
   typeof censusMethods &
   typeof performStepMethods &
+  typeof fightMethods &
   typeof sustainMethods &
   typeof deathMethods &
   typeof pulseMethods &
@@ -801,4 +803,4 @@ type Methods = typeof connectionMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, enrolmentMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, fightMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, enrolmentMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

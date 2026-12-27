@@ -450,6 +450,63 @@ pub struct Binding {
     pub inputs: BTreeMap<crate::compiler::check::statics::Name, usize>,
     /// Presses of a collapsed verb asked of the click question.
     pub presses: usize,
+    /// What the `when` steps give the bot to do.
+    pub whens: Whens,
+}
+
+/// **What the `when` steps of the paths give the bot to do** (spec-0145
+/// §5.2), each step counted once, by the first of these that it has.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Whens {
+    /// Every `when` step.
+    pub steps: usize,
+    /// Those the bot strikes a wave's bodies at.
+    pub fought: usize,
+    /// The waves they name.
+    pub waves: std::collections::BTreeSet<String>,
+    /// Those with an input of the bot's.
+    pub inputs: usize,
+    /// Those bodies are placed for.
+    pub placed: usize,
+    /// Those with none of the three, that the story may meet on its own.
+    pub waited: usize,
+    /// Those with none of the three that waiting never meets, each with its
+    /// path and why.
+    pub unmet: Vec<String>,
+}
+
+impl Whens {
+    fn add(&mut self, o: &Whens) {
+        self.steps += o.steps;
+        self.fought += o.fought;
+        self.waves.extend(o.waves.iter().cloned());
+        self.inputs += o.inputs;
+        self.placed += o.placed;
+        self.waited += o.waited;
+        self.unmet.extend(o.unmet.iter().cloned());
+    }
+
+    /// **The `when binding:` line** `delvec build` prints, zeroes included.
+    pub fn line(&self) -> String {
+        format!(
+            "when binding (spec-0145 §5.2): {} `when` step(s): {} fought ({} wave(s)), {} with an \
+             input, {} with bodies placed, {} waited on; {} of {} give the bot nothing to do and \
+             are never met by waiting{}",
+            self.steps,
+            self.fought,
+            self.waves.len(),
+            self.inputs,
+            self.placed,
+            self.waited,
+            self.unmet.len(),
+            self.steps,
+            if self.unmet.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", self.unmet.join("; "))
+            },
+        )
+    }
 }
 
 impl Binding {
@@ -471,6 +528,7 @@ impl Binding {
         self.paths += o.paths;
         self.plays += o.plays;
         self.presses += o.presses;
+        self.whens.add(&o.whens);
         for (k, v) in &o.forms {
             *self.forms.entry(k).or_default() += v;
         }
@@ -1292,6 +1350,8 @@ pub const KEPT: &[&str] = &[
     "keep_out",
     "transport",
     "pursuers",
+    "fights",
+    "unmet",
 ];
 
 /// A string member of a step's export.
@@ -1373,6 +1433,7 @@ pub fn restate(
             on,
             pos,
             item,
+            held,
             ..
         } => {
             let stand = cell_of(old, "stand").or_else(|| ctx.stance(i));
@@ -1431,7 +1492,11 @@ pub fn restate(
                         (_, "use-body") => "trigger:use-box",
                         _ => "trigger:strike",
                     });
-                    let mut s = go_to(press.stand.or(stand));
+                    let mut s = if *held {
+                        Vec::new()
+                    } else {
+                        go_to(press.stand.or(stand))
+                    };
                     s.push(press.act);
                     s
                 }

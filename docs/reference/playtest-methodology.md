@@ -82,6 +82,8 @@ A `kill` step does three things, in order, and only the first is a measurement.
    paying, the declared drops dropping, the health bar, the re-seat, and the walk
    to the anchor that proves the route.
 
+**A step that waits for bodies to fall is fought, and proves the path goes on.** A `when` step whose condition is met by a wave falling carries `fights`, and the bot strikes those bodies by the staged blow of (2) until the step's marker arrives. It writes neither the condition nor any datum it reads, so a green step says the campaign's own content brings its groups, counts them down and opens the way once they fall. It does not say the fight can be won, how long it lasts for a player, or that a player survives it. A wave the path also names in a `kill` step is read as (1) reads it before its first blow; any other is struck unread.
+
 spec-0023 §1's **die-retry** stage is the load-bearing bot proof: scripted deaths, respawn at the governing checkpoint (for a death taken after the encounter's objective completed, the seats `death-plan.json` puts in force after the encounter's step, which its own completion may have moved), a walkable route
 back, an encounter that re-engages, no progression lost. It runs between the
 reading and the clear. A die-retry stage that cannot finish reds on its own
