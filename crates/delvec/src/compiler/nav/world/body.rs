@@ -850,6 +850,14 @@ impl World {
         })
     }
 
+    /// The highest cell of the next column a body leaving `c` sideways with its
+    /// feet at `here` moves into: a body on a fence top is half a block into the
+    /// cell over the one its head is in.
+    fn leaving_top(c: [i32; 3], here: i64, fp: &Footprint) -> i32 {
+        let top_80 = crossing_top_80(here, here, fp.body().height);
+        ((top_80 - 1).div_euclid(80) as i32).max(c[1] + 1)
+    }
+
     /// Whether a body crosses from column `a` to the neighbouring column `b`
     /// sweeping feet `lo_16..=hi_16` — [`World::leaf_stopping`] answering none.
     pub(in crate::compiler::nav) fn crosses(
@@ -1098,8 +1106,13 @@ impl World {
     }
 
     /// The walkable top face of the block directly below cell `c`, in sixteenths
-    /// of a block above that block's own cell floor (16 = a full cube).
+    /// of a block above that block's own cell floor (16 = a full cube, 24 = a
+    /// fence, a wall or a shut gate: the walk relation stands no walker there,
+    /// and the reach graph asks it of a body already on one).
     fn floor_top_16(&self, support: [i32; 3]) -> i64 {
+        if self.tall.contains(&support) || self.use_gates.contains(&support) {
+            return (BARRIER_HEIGHT * FULL_16 as f64) as i64;
+        }
         self.partial
             .get(&support)
             .copied()
@@ -1294,7 +1307,8 @@ impl World {
             }
             if perched.is_some() {
                 let (x1, z1) = (c[0] + dx, c[2] + dz);
-                if (c[1]..=c[1] + 1).all(|y| !self.is_occupied([x1, y, z1]))
+                let top = Self::leaving_top(c, here, fp);
+                if (c[1]..=top).all(|y| !self.is_occupied([x1, y, z1]))
                     && self.crosses(c, [x1, c[1], z1], here, here, fp)
                     && let Some(n) = self.settle_fp(x1, z1, c[1] - 1, here, fp)
                 {
@@ -1429,7 +1443,7 @@ impl World {
                 out.push(s);
             }
             // Fall: step sideways into the next column and drop.
-            if clear(x1, c[1], c[1] + 1, z1)
+            if clear(x1, c[1], Self::leaving_top(c, here, fp), z1)
                 && let Some(n) = settle(x1, z1, c[1] - 1, here)
             {
                 out.push(n);

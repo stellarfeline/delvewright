@@ -6722,6 +6722,15 @@ past 3/16 of difference there is no room over a player's 1.8. The simulator
 (`metrics::body`) agrees over every pair of floor heights with a lid over either
 column, but for three rises of 2/16 and 3/16 it refuses.
 
+**A body on a fence, a wall or a shut gate is 24/16 over that block's floor**
+(`World::feet_16_fp`), and the room it needs to step or fall off it is counted
+from there: under a block, a lantern or a chain two cells over the next floor it
+does not leave that way. The reach graph and the simulator are asked the same
+generated corridors, every pair of floors with each hanging block over either
+(`a_step_under_a_hanging_block_is_the_simulators`). Both read a fence as its
+whole cell and never as its post, so a body that gets by a lantern only by
+leaning over the thin post is counted neither going in nor coming out.
+
 **Those three arms are one function, in one crate, and every walk in this engine
 asks it.** `delvewright_dsl::metrics::step_allowed` takes a rise in sixteenths and
 whether both columns are clear and returns the verdict above; `compiler::nav` asks it, and so

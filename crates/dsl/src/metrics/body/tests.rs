@@ -407,6 +407,66 @@ fn the_simulator_reproduces_the_live_spike() {
     }
 }
 
+/// A body that starts against a wall, its position rounded a hair into it or
+/// out of it, is stopped by the wall: at every wall face in sixteenths, on both
+/// sides, a few representable positions either way.
+#[test]
+fn a_body_against_a_wall_does_not_walk_through_it() {
+    let body = Attributes::PLAYER;
+    let half = body.width / 2.0;
+    let mut inside = 0;
+    for k in 0..256 {
+        let face = 80.0 + f64::from(k) / 16.0;
+        for (yaw, side) in [(-90.0, -1.0), (90.0, 1.0)] {
+            for ulp in -3..=3i64 {
+                let x = face + side * half;
+                let x = f64::from_bits(x.to_bits().wrapping_add_signed(ulp));
+                struct Wall(f64, f64);
+                impl CollisionWorld for Wall {
+                    fn shapes(&self, c: [i32; 3], out: &mut Vec<Aabb>) {
+                        let [cx, y, z] = c.map(f64::from);
+                        if c[1] == 0 {
+                            out.push(Aabb::new(cx, y, z, cx + 1.0, y + 1.0, z + 1.0));
+                        }
+                        // The wall fills the cells its extent lies in.
+                        let (a, b) = (self.0.max(cx), self.1.min(cx + 1.0));
+                        if (1..4).contains(&c[1]) && a < b {
+                            out.push(Aabb::new(a, y, z, b, y + 1.0, z + 1.0));
+                        }
+                    }
+                    fn material(&self, _: [i32; 3]) -> Material {
+                        Material::Plain
+                    }
+                    fn fluid(&self, _: [i32; 3]) -> Option<Fluid> {
+                        None
+                    }
+                }
+                let wall = if side < 0.0 {
+                    Wall(face, face + 0.25)
+                } else {
+                    Wall(face - 0.25, face)
+                };
+                let mut st = State::standing([x, 1.0, 0.5], &body);
+                let bb = st.aabb(&body);
+                inside += usize::from(if side < 0.0 {
+                    bb.max[0] > face
+                } else {
+                    bb.min[0] < face
+                });
+                for _ in 0..20 {
+                    tick(&wall, &body, Rules::Game, &mut st, &Input::forward(yaw));
+                }
+                assert!(
+                    (st.pos[0] - x).abs() < 1e-6,
+                    "from {x} against {face} to {}",
+                    st.pos[0]
+                );
+            }
+        }
+    }
+    assert!(inside > 0, "no start lay inside a wall");
+}
+
 /// Where [`simulated_step`] lays a lid two cells over a standing cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lid {

@@ -123,7 +123,13 @@ base `applyInput` for the player whose client this is.
 - The movement is resolved **one axis at a time, `y` first**, then the larger of
   the two horizontal components, then the other, each against the body's box as
   the previous axes left it. An interval that merely touches a shape (within
-  `1e-7`) does not collide with it.
+  `1e-7`) does not collide with it, and a box up to `1e-7` inside a shape along
+  the axis it moves on is still stopped by it (**cited**
+  `VoxelShape.collideX(AxisCycle, AABB, double)`: the box is read `1e-7` smaller
+  on every side, and a gap down to `-1e-7` still bounds the move; a move shorter
+  than `1e-7` is `0`). So a body whose position rounds a hair into the wall it
+  stands against does not pass it. prismarine has no such tolerance, and
+  `Rules::Bot` reproduces that.
 - **Step-up**: with `step_height` `0.6` (`Attributes.STEP_HEIGHT`), when the body is
   `onGround` or was stopped moving down, and a horizontal axis was blocked, every
   collider edge height up to `0.6` above the body's feet is tried as a lift; the
