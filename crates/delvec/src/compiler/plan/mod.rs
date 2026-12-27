@@ -1418,7 +1418,7 @@ impl<'a> Plan<'a> {
             collect_v06_effects(campaign, &anchors, &cp.firing.obj_step);
         let path_firing = cp.firing;
         let objective_steps = path_firing.obj_step.clone();
-        let trigger_steps = path_firing.trigger_step.clone();
+        let trigger_steps = path_firing.act_steps();
         let loop_spliced = cp.loops;
 
         // ---- v0.6 traps (spec-0011) ----

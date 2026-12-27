@@ -409,13 +409,14 @@ pub(crate) fn collect_clock_events(campaign: &Campaign, path: &PathFiring) -> Ve
         if time.is_none() && weather.is_none() {
             return;
         }
-        let (fire_step, forced) = firing_of(site, path);
-        out.push(ClockEvent {
-            fire_step,
-            forced,
-            time,
-            weather,
-        });
+        for (fire_step, forced) in firings_of(site, path) {
+            out.push(ClockEvent {
+                fire_step,
+                forced,
+                time,
+                weather,
+            });
+        }
     });
     out
 }
@@ -1084,53 +1085,54 @@ pub(in crate::compiler::plan) fn collect_region_events(
                 m.id, site.path
             ),
         };
-        let (fire_step, forced) = firing_of(site, path);
         // A trigger somebody strikes. A consequence the story dates is struck by
         // nobody: its bundle stands or falls with its step, as a quest's does.
         let by_trigger = matches!(site.root, EffectRoot::Trigger(t)
             if consequence_step(path, t.id.as_str()).is_none());
-        // spec-0134 §6: a world-edits batch that waits for its beat is resolved
-        // against the assembled world, which the plan does not hold; its firing
-        // is dated here, by the same rule as every write, and its cells are
-        // added when the replay has resolved them ([`edit_events`]).
-        if let Some(batch) = e.apply_edits() {
-            edit_firings.push(EditFiring {
-                batch: batch.as_str().to_string(),
+        for (fire_step, forced) in firings_of(site, path) {
+            // spec-0134 §6: a world-edits batch that waits for its beat is resolved
+            // against the assembled world, which the plan does not hold; its firing
+            // is dated here, by the same rule as every write, and its cells are
+            // added when the replay has resolved them ([`edit_events`]).
+            if let Some(batch) = e.apply_edits() {
+                edit_firings.push(EditFiring {
+                    batch: batch.as_str().to_string(),
+                    fire_step,
+                    forced,
+                    by_trigger,
+                    blame: if forced { String::new() } else { blame() },
+                });
+                continue;
+            }
+            // spec-0148 §4.2: a `run` is the sixth spelling of a write. What its
+            // function writes is read from the campaign's content at the build;
+            // its firing is dated here, by the same rule as every write, and its
+            // writes are added once the content is read ([`authored_events`]).
+            if let Verb::Run { function, .. } = &e.verb {
+                run_firings.push(RunFiring {
+                    at: site.path.clone(),
+                    function: function.clone(),
+                    fire_step,
+                    forced,
+                    by_trigger,
+                    certain: crate::compiler::authored::space::run_is_certain(e),
+                    blame: blame(),
+                });
+                continue;
+            }
+            // The one reading of what this effect writes ([`effect_writes`]).
+            let resolved = effect_writes(e, anchors, ways);
+            if resolved.is_empty() {
+                continue; // an unresolvable anchor is DW0142/DW0343/DW0360's finding
+            }
+            out.extend(dated_writes(
+                resolved,
                 fire_step,
                 forced,
                 by_trigger,
-                blame: if forced { String::new() } else { blame() },
-            });
-            return;
+                &|| blame(),
+            ));
         }
-        // spec-0148 §4.2: a `run` is the sixth spelling of a write. What its
-        // function writes is read from the campaign's content at the build;
-        // its firing is dated here, by the same rule as every write, and its
-        // writes are added once the content is read ([`authored_events`]).
-        if let Verb::Run { function, .. } = &e.verb {
-            run_firings.push(RunFiring {
-                at: site.path.clone(),
-                function: function.clone(),
-                fire_step,
-                forced,
-                by_trigger,
-                certain: crate::compiler::authored::space::run_is_certain(e),
-                blame: blame(),
-            });
-            return;
-        }
-        // The one reading of what this effect writes ([`effect_writes`]).
-        let resolved = effect_writes(e, anchors, ways);
-        if resolved.is_empty() {
-            return; // an unresolvable anchor is DW0142/DW0343/DW0360's finding
-        }
-        out.extend(dated_writes(
-            resolved,
-            fire_step,
-            forced,
-            by_trigger,
-            &|| blame(),
-        ));
     });
     // The props an objective places when it ACTIVATES (gap 13): a conjured
     // `collect` chest — the one activation write left; an `interact`'s block
@@ -1530,8 +1532,8 @@ pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool)
         // Performed by the path at its own `trigger` step, or not at all: a
         // trigger nobody on the path fires is as optional as a trap nobody
         // springs. A line of it is forced only where its gate holds at that step.
-        EffectRoot::Trigger(t) => match path.trigger_step.get(t.id.as_str()) {
-            Some(&s) => (s, fires),
+        EffectRoot::Trigger(t) => match path.press_step(t.id.as_str(), &site.path) {
+            Some(s) => (s, fires),
             // spec-0145 §5.3: a consequence is performed by nobody and fires
             // at the step whose completion opens its gate.
             None => match consequence_step(path, t.id.as_str()) {
@@ -1548,6 +1550,14 @@ pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool)
         | EffectRoot::AssemblyLand(_)
         | EffectRoot::LoopCross(_) => (0, false),
     }
+}
+
+/// **Every firing of a line on a path**: [`firing_of`]'s, then each later press
+/// of its trigger that is sure to fire it again ([`PathFiring::pressed_again`]).
+pub(crate) fn firings_of(site: &GateSite<'_>, path: &PathFiring) -> Vec<(usize, bool)> {
+    let first = firing_of(site, path);
+    let again = path.pressed_again(&site.path).iter().map(|&s| (s, first.1));
+    std::iter::once(first).chain(again).collect()
 }
 
 /// The first step of the exported path whose bundle is sure to fire a

@@ -91,8 +91,8 @@ fn dated(
             .iter()
             .filter_map(|o| firing.obj_step.get(o.id().as_str()).copied())
             .max(),
-        EffectRootOwner::Trigger(t) => match firing.trigger_step.get(t.id.as_str()) {
-            Some(s) => Some(*s),
+        EffectRootOwner::Trigger(t) => match firing.press_step(t.id.as_str(), pointer) {
+            Some(s) => Some(s),
             None => return Some(When::Undated),
         },
         EffectRootOwner::LoopCross(l) => match firing.trigger_step.get(l.id.as_str()) {

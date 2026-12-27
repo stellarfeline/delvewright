@@ -18,7 +18,10 @@ use super::*;
 ///   its target stands in; and
 /// * every trigger that pays a **flag debt** ([`crate::compiler::flow::Flow::act_debts`]),
 ///   at that same first point if it comes no later than the step that reads the
-///   flag, otherwise immediately in front of the reader; and
+///   flag and the press gives it there, otherwise at the first point where the
+///   press does, or immediately in front of the reader — and, for a repeatable
+///   trigger, **again** in front of each later reader of a flag no press before
+///   it gave: what a press does is judged at the state it is made in; and
 /// * every other act that pays a flag debt, by a `mock` step ([`acts_owed`]).
 ///
 /// A `clear-region` is a general region write (a lift's car, a collapsing floor),
@@ -107,11 +110,9 @@ pub(super) fn path_triggers(
             }
             continue;
         }
-        let reader = debts
-            .iter()
-            .find(|d| d.act == t.id.as_str())
-            .map(|d| d.step)
-            .or(deed);
+        let owed: Vec<&crate::compiler::flow::ActDebt> =
+            debts.iter().filter(|d| d.act == t.id.as_str()).collect();
+        let reader = owed.first().map(|d| d.step).or(deed);
         if reader.is_none() && !opens.contains(t.id.as_str()) {
             continue;
         }
@@ -270,30 +271,70 @@ pub(super) fn path_triggers(
         // §4.1): the latest step at or before it where the party shares the
         // target's area — never earlier, where a door the mainline opens later
         // may still stand between them.
-        let at = match deed {
+        let gives = |si: usize, flag: &str| flow.press_gives(t.id.as_str(), flag, &flags_at[si]);
+        let first = match deed {
             Some(_) => (0..=last).rev().find(|&si| in_area(si)),
             None => (0..=last).find(|&si| in_area(si)),
+        };
+        // A press made for a flag alone waits for the state it gives it in.
+        let first = match owed.first() {
+            Some(d) if deed.is_none() && !opens.contains(t.id.as_str()) => (0..=last)
+                .find(|&si| in_area(si) && gives(si, &d.flag))
+                .or(first),
+            _ => first,
+        };
+        let Some(first) = first.or_else(|| reader.filter(|&r| enabled(r))) else {
+            continue;
+        };
+        // What no press before it gave, a repeatable trigger's next press
+        // gives, in front of the step that reads it.
+        let mut presses: Vec<usize> = vec![first];
+        if !t.once {
+            for d in &owed {
+                let paid = presses.iter().any(|&p| p <= d.step && gives(p, &d.flag));
+                if !paid && !presses.contains(&d.step) && enabled(d.step) && gives(d.step, &d.flag)
+                {
+                    presses.push(d.step);
+                }
+            }
         }
-        .or_else(|| reader.filter(|&r| enabled(r)));
-        let Some(si) = at else { continue };
-        // spec-0145 §5.3: a `when` act is performed by the step a `when`
-        // objective exports — walk, hold and wait for the trigger's marker.
-        if let Some(condition) = t.on.when_condition() {
-            if !anywhere && target(si).is_none() {
+        for (k, si) in presses.into_iter().enumerate() {
+            // spec-0145 §5.3: a `when` act is performed by the step a `when`
+            // objective exports — walk, hold and wait for the trigger's marker.
+            if let Some(condition) = t.on.when_condition() {
+                if !anywhere && target(si).is_none() {
+                    continue;
+                }
+                // spec-0148 §7.2: the step the path performs is refused as a
+                // `when` objective's is — two plates for one body, two values
+                // that lapse — never skipped for a refusal nobody reads.
+                let step = super::when_step(
+                    campaign,
+                    areas,
+                    anchors,
+                    super::WhenOf::Trigger(t.id.as_str().to_string()),
+                    condition,
+                    short,
+                )?;
+                let times = if deed.is_some() || k > 0 {
+                    1
+                } else {
+                    fires_needed(campaign, t)
+                };
+                if reader.is_none() && times == 1 {
+                    for_the_way.insert(t.id.as_str().to_string());
+                }
+                for _ in 0..times {
+                    out.entry(si).or_default().push(step.clone());
+                }
                 continue;
             }
-            // spec-0148 §7.2: the step the path performs is refused as a
-            // `when` objective's is — two plates for one body, two values
-            // that lapse — never skipped for a refusal nobody reads.
-            let step = super::when_step(
-                campaign,
-                areas,
-                anchors,
-                super::WhenOf::Trigger(t.id.as_str().to_string()),
-                condition,
-                short,
-            )?;
-            let times = if deed.is_some() {
+            let Some((_, pos)) = target(si) else { continue };
+            // A count is N performances (spec-0082 §10): a repeatable trigger whose
+            // way-opening or flag-paying effect waits on a datum the trigger itself
+            // counts up is performed as often as the count needs. An entry deed is
+            // performed once: one firing is the path a story world walks.
+            let times = if deed.is_some() || k > 0 {
                 1
             } else {
                 fires_needed(campaign, t)
@@ -302,40 +343,23 @@ pub(super) fn path_triggers(
                 for_the_way.insert(t.id.as_str().to_string());
             }
             for _ in 0..times {
-                out.entry(si).or_default().push(step.clone());
+                out.entry(si).or_default().push(Step::Trigger {
+                    trigger_id: t.id.as_str().to_string(),
+                    on: t.on.kind(),
+                    anchor_id: t.at_anchor().map(str::to_string),
+                    npc_id: t.on.npc_target().map(|n| n.as_str().to_string()),
+                    assembly_id: t.on.assembly_target().map(|a| a.as_str().to_string()),
+                    pos,
+                    range: match t.on {
+                        delvewright_dsl::TriggerOn::Approach { range }
+                        | delvewright_dsl::TriggerOn::UseItem { range, .. } => Some(range),
+                        _ => None,
+                    },
+                    stand: None,
+                    block: pressed_block(campaign, t.id.as_str()),
+                    item: super::drive::use_item(t),
+                });
             }
-            continue;
-        }
-        let Some((_, pos)) = target(si) else { continue };
-        // A count is N performances (spec-0082 §10): a repeatable trigger whose
-        // way-opening or flag-paying effect waits on a datum the trigger itself
-        // counts up is performed as often as the count needs. An entry deed is
-        // performed once: one firing is the path a story world walks.
-        let times = if deed.is_some() {
-            1
-        } else {
-            fires_needed(campaign, t)
-        };
-        if reader.is_none() && times == 1 {
-            for_the_way.insert(t.id.as_str().to_string());
-        }
-        for _ in 0..times {
-            out.entry(si).or_default().push(Step::Trigger {
-                trigger_id: t.id.as_str().to_string(),
-                on: t.on.kind(),
-                anchor_id: t.at_anchor().map(str::to_string),
-                npc_id: t.on.npc_target().map(|n| n.as_str().to_string()),
-                assembly_id: t.on.assembly_target().map(|a| a.as_str().to_string()),
-                pos,
-                range: match t.on {
-                    delvewright_dsl::TriggerOn::Approach { range }
-                    | delvewright_dsl::TriggerOn::UseItem { range, .. } => Some(range),
-                    _ => None,
-                },
-                stand: None,
-                block: pressed_block(campaign, t.id.as_str()),
-                item: super::drive::use_item(t),
-            });
         }
     }
     let due = opening_performed(campaign, flow, path, out, &for_the_way);

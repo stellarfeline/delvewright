@@ -582,7 +582,16 @@ pub(crate) fn story_moves(
                 _ => None,
             };
             if let Some((body, at)) = row {
-                out.push((step, body, at));
+                let again = firing.pressed_again(&pointer);
+                let first = match &site.owner {
+                    EffectRootOwner::Trigger(t) => {
+                        firing.press_step(t.id.as_str(), &pointer).unwrap_or(step)
+                    }
+                    _ => step,
+                };
+                for s in std::iter::once(first).chain(again.iter().copied()) {
+                    out.push((s, body.clone(), at));
+                }
             }
         }
     });

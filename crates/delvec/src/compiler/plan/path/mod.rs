@@ -1031,7 +1031,7 @@ impl<'a> Plan<'a> {
         let ancestors = compute_strict_ancestor_steps(
             self.campaign,
             &cp.firing.obj_step,
-            &cp.firing.trigger_step,
+            &cp.firing.act_steps(),
             &ride_steps(&cp.steps),
             cp.steps.len(),
         );
@@ -1309,7 +1309,15 @@ pub(crate) struct PathFiring {
     /// (spec-0086 §5.2) is keyed here by its `loop/<id>` beside the triggers,
     /// because it is the same kind of step to the ancestry — a party act no DAG
     /// orders, which precedes every step after it on this path.
+    ///
+    /// A repeatable trigger the path presses in front of more than one of its
+    /// steps is keyed at its last press; what an earlier press fires is dated
+    /// by [`Self::line_step`].
     pub trigger_step: BTreeMap<String, usize>,
+    /// For a trigger the path presses in front of more than one of its steps:
+    /// each line a press is sure to fire → the `trigger` step of every press
+    /// that does, in path order, each judged at the state it is made in.
+    pub line_step: BTreeMap<String, Vec<usize>>,
     /// Consequence id (spec-0145 §5.3) → the objective whose completion on this
     /// path makes its condition hold, for each one that fires there and could
     /// not have fired before: nobody performs it, and the story dates it. The
@@ -1382,6 +1390,37 @@ impl PathFiring {
     /// reached it with its whole gate decided open.
     pub fn fires(&self, pointer: &str) -> bool {
         self.fired.contains(pointer) && !self.undecided.contains(pointer)
+    }
+
+    /// The `trigger` step whose press fires the line at `pointer` of trigger
+    /// `id`: the first press sure to, else the trigger's own
+    /// ([`Self::trigger_step`]). `None` for a trigger this path never performs.
+    pub fn press_step(&self, id: &str, pointer: &str) -> Option<usize> {
+        let last = self.trigger_step.get(id)?;
+        Some(
+            self.line_step
+                .get(pointer)
+                .and_then(|s| s.first().copied())
+                .unwrap_or(*last),
+        )
+    }
+
+    /// The steps at which later presses fire the line at `pointer` again.
+    pub fn pressed_again(&self, pointer: &str) -> &[usize] {
+        self.line_step
+            .get(pointer)
+            .and_then(|s| s.get(1..))
+            .unwrap_or_default()
+    }
+
+    /// Every step at which this path performs a trigger or another act of its
+    /// own ([`Self::trigger_step`], [`Self::line_step`]).
+    pub fn act_steps(&self) -> BTreeSet<usize> {
+        self.trigger_step
+            .values()
+            .chain(self.line_step.values().flatten())
+            .copied()
+            .collect()
     }
 }
 
@@ -1784,6 +1823,8 @@ pub(super) fn build_critical_path(
         })
         .collect();
     let mut trigger_step: BTreeMap<String, usize> = BTreeMap::new();
+    // (path step, trigger) → its press there, the last of a hit count's.
+    let mut press_at: BTreeMap<(usize, String), usize> = BTreeMap::new();
 
     for (si, st) in path.steps.iter().enumerate() {
         si_start.push((si, steps.len()));
@@ -1867,6 +1908,7 @@ pub(super) fn build_critical_path(
             }
             if let Some(trigger_id) = step.trigger() {
                 trigger_step.insert(trigger_id.to_string(), steps.len());
+                press_at.insert((si, trigger_id.to_string()), steps.len());
             }
             steps.push(step.clone());
             loops.record();
@@ -2818,7 +2860,7 @@ pub(super) fn build_critical_path(
         // Every trigger step moves with its step; a spliced link records the
         // first step that performs its trigger, which is what the region model
         // roots that trigger's openings at.
-        for idx in trigger_step.values_mut() {
+        for idx in trigger_step.values_mut().chain(press_at.values_mut()) {
             *idx = moved[*idx];
         }
         for (id, at) in spliced_at {
@@ -2958,6 +3000,16 @@ pub(super) fn build_critical_path(
     let mut firing = PathFiring {
         obj_step,
         trigger_step,
+        line_step: replay
+            .line_at
+            .iter()
+            .map(|(line, (id, at))| {
+                let steps = at
+                    .iter()
+                    .filter_map(|si| press_at.get(&(*si, id.clone())).copied());
+                (line.clone(), steps.collect())
+            })
+            .collect(),
         consequences: replay.consequences,
         trigger_debts,
         quests: path.quests.iter().cloned().collect(),
@@ -3013,6 +3065,15 @@ fn path_fired_lines(
             roots.insert(t.id.as_str(), (site.path.clone(), list));
         }
     });
+    // The triggers pressed in front of more than one step, whose lines are
+    // dated press by press.
+    let mut pressed_at: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+    for (si, steps) in due {
+        for id in steps.iter().filter_map(Step::trigger) {
+            pressed_at.entry(id).or_default().insert(*si);
+        }
+    }
+    let mut line_at: BTreeMap<String, (String, BTreeSet<usize>)> = BTreeMap::new();
     let mut walk = flow.walk_performing();
     let mut consequences: BTreeMap<String, String> = BTreeMap::new();
     let waiting: Vec<(&str, Vec<delvewright_dsl::FlagId>)> = campaign
@@ -3039,6 +3100,15 @@ fn path_fired_lines(
             };
             if let Some((base, effs)) = roots.get(trigger_id) {
                 let (f, u) = walk.probe(trigger_id, effs, base);
+                if pressed_at.get(trigger_id).is_some_and(|p| p.len() > 1) {
+                    for line in f.difference(&u) {
+                        line_at
+                            .entry(line.clone())
+                            .or_insert_with(|| (trigger_id.to_string(), BTreeSet::new()))
+                            .1
+                            .insert(si);
+                    }
+                }
                 fired.extend(f);
                 undecided.extend(u);
             }
@@ -3064,6 +3134,7 @@ fn path_fired_lines(
     PathReplay {
         fired,
         undecided,
+        line_at,
         consequences,
         data_before,
         data_end: data_now(&walk),
@@ -3074,6 +3145,10 @@ fn path_fired_lines(
 struct PathReplay {
     fired: BTreeSet<String>,
     undecided: BTreeSet<String>,
+    /// Each line a press of a trigger pressed in front of more than one step
+    /// is sure to fire → the trigger, and the path steps it is fired in front
+    /// of.
+    line_at: BTreeMap<String, (String, BTreeSet<usize>)>,
     /// Consequence id → the objective whose completion opens its gate.
     consequences: BTreeMap<String, String>,
     data_before: BTreeMap<String, BTreeMap<String, Option<i64>>>,
