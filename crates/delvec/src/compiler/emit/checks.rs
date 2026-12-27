@@ -209,7 +209,8 @@ check!(
     "build/blockout-battery",
     e_blockout,
     [
-        "DW0821", "DW0822", "DW0833", "DW0836", "DW0837", "DW0838", "DW0877", "DW0986", "DW1189"
+        "DW0821", "DW0822", "DW0833", "DW0836", "DW0837", "DW0838", "DW0877", "DW0986", "DW0990",
+        "DW1189"
     ]
 );
 check!(
