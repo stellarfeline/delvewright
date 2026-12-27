@@ -544,6 +544,12 @@ fn a_use_of_a_boxed_press_lands_on_its_own_box() {
         "{test}"
     );
     assert!(!test.contains("use block"), "{test}");
+    // The press hears a use from the client's packet, which a PackTest body
+    // sends none of: the trial grants what the packet would.
+    assert!(
+        test.contains("advancement grant @s only hello-world:press_the_bench"),
+        "{test}"
+    );
 
     let red = built(&bench("bench-lever", true));
     let (_, _, m) = the(&red, "DW1162");

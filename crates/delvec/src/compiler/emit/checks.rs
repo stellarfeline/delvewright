@@ -1907,8 +1907,16 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         .unwrap_or(u32::MAX)
         .saturating_add(pack::LOAD_MARGIN_TICKS);
     let meta = text::json_bytes(&player::datapack_meta(&plan.namespace));
+    let granted_by_use = |body: &str| -> Vec<String> {
+        plan.presses()
+            .iter()
+            .find(|p| plan::perform::engine_box_selector(&p.tag) == body)
+            .map(|p| advancement::granted_by_use(plan, p))
+            .unwrap_or_default()
+    };
     let written = pack::write(&pack::Inputs {
         plan,
+        granted_by_use: &granted_by_use,
         performances: plays,
         supplies: play_supplies,
         premises: hashes,

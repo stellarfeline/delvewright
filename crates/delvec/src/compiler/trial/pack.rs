@@ -141,6 +141,10 @@ pub fn key(premise: &str, trial_sha: &str, instrument: &Instrument) -> String {
 pub struct Inputs<'a> {
     /// The plan.
     pub plan: &'a Plan<'a>,
+    /// The advancements of the delve a use on an engine click box grants, by
+    /// the box's selector: the game grants them on the client's packet, which
+    /// a `dummy … use entity` does not send.
+    pub granted_by_use: &'a dyn Fn(&str) -> Vec<String>,
     /// Every performance the exported paths make, critical path first.
     pub performances: &'a [Performance],
     /// Per performance, by path slug, the supply of each item.
@@ -1381,6 +1385,17 @@ fn pack(
                 };
                 input(&mut t, format!("execute {pos}run dummy @s {verb} {sel}"));
                 inputs.push(j);
+                if *form == Form::UseEntity
+                    && let Some(Aimed::Body(body)) = &r.target
+                {
+                    for name in (inp.granted_by_use)(body) {
+                        t.guarded(&format!(
+                            "execute if score #in_{j} {SCORE} matches 1 run advancement grant @s \
+                             only {}:{name}",
+                            plan.namespace
+                        ));
+                    }
+                }
                 if *form == Form::Mount {
                     t.raw("await delay 1t".to_string());
                     let on = r
