@@ -820,8 +820,10 @@ pub fn collision_top_16(name: &str) -> u8 {
 /// through**: fire and a portal do something to the body that crosses them, a
 /// cobweb and powder snow hold it, a moving piston is a block on its way
 /// elsewhere, and a wall state with no post and no arm is one the game
-/// re-derives from its neighbours. Reading them shut over-blocks, on purpose;
-/// every other empty box in the pinned table is passed.
+/// re-derives from its neighbours. Reading them shut over-blocks, on purpose.
+/// A fence gate standing open is not judged by its box: a hand sets it
+/// ([`opens_by_hand`]), and its class answers. Every other empty box in the
+/// pinned table is passed.
 pub fn is_empty_and_shut(name: &str) -> bool {
     matches!(
         bare_id(name),
@@ -835,6 +837,7 @@ pub fn is_empty_and_shut(name: &str) -> bool {
             | "moving_piston"
     ) || is_tall_barrier(name)
         || tips_body(name)
+        || opens_by_hand(name)
 }
 
 /// The heights [`collision_top_16`]'s own rules name, ahead of the measured
@@ -3243,7 +3246,11 @@ mod tests {
                 let why = if e == 16 && is_fluid(&state) {
                     "a fluid, which its class answers first"
                 } else if e == 16 && extent.span.is_none() && is_empty_and_shut(&state) {
-                    "empty, kept shut"
+                    if opens_by_hand(&state) {
+                        "a gate standing open, which its class answers first"
+                    } else {
+                        "empty, kept shut"
+                    }
                 } else if e == 16 && top == 24 && is_tall_barrier(&state) {
                     "a fence or a wall, which its class answers first"
                 } else if e == 16 && hurts_body(&state) {

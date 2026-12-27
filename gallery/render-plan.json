@@ -179,6 +179,16 @@
     },
     {
       "area": "area/long-hall",
+      "id": "gate/long_hall/cistern_basin_step/a",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/cistern_basin_step/b",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
       "id": "gate/long_hall/cistern_pit/a",
       "kind": "gate"
     },
