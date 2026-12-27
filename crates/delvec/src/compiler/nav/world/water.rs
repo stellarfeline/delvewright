@@ -139,8 +139,8 @@ impl World {
         };
 
         // The cells whose water the clear decides: the cleared ones, and every
-        // cell joined to them that was wet or may be flowed into, up to the
-        // sources that stay.
+        // cell joined to them that was wet, may be flowed into or holds a wall
+        // that may go, up to the sources that stay.
         let mut asked: BTreeSet<Cell> = st
             .cleared
             .iter()
@@ -157,7 +157,9 @@ impl World {
                         seeds.insert(n);
                     }
                 } else if !may_stop(&n)
-                    && (self.flooded.contains(&n) || st.flow_framed.contains(&n))
+                    && (self.flooded.contains(&n)
+                        || st.flow_framed.contains(&n)
+                        || st.framed.contains(&n))
                     && asked.insert(n)
                 {
                     next.push(n);
@@ -563,6 +565,55 @@ mod tests {
         );
         let dry = RegionEvent::forced(([3, 64, 0], [3, 64, 0]), RegionWrite::Fill, 2).laying(DRY);
         across(Some(dry)).expect("dry, the basin is walked");
+    }
+
+    /// A basin let dry beside water a wall holds back: a frame that may take
+    /// the wall away floods the way again, and the refusal names that block.
+    #[test]
+    fn a_way_a_wall_keeps_dry_names_the_wall_that_may_go() {
+        let mut b: Vec<([i32; 3], &str)> = Vec::new();
+        for x in -2..9 {
+            let sunk = (0..7).contains(&x);
+            b.push(([x, 63, 1], "minecraft:stone"));
+            b.push(([x, 64, 1], if sunk { W } else { "minecraft:stone" }));
+            for (y, z) in (64..68).flat_map(|y| [(y, 0), (y, 2)]) {
+                b.push(([x, y, z], "minecraft:stone"));
+            }
+        }
+        b.push(([3, 63, -1], "minecraft:stone"));
+        b.push(([3, 64, -1], W));
+        for c in [[2, 64, -1], [4, 64, -1], [3, 64, -2]] {
+            b.push((c, "minecraft:stone"));
+        }
+        let world = blocks_world(&b);
+        let across = |framed: bool| {
+            let mut events = RegionEvents::from(vec![clear(0, 6, 1)]);
+            if framed {
+                events.frames.push(crate::compiler::plan::Frame {
+                    region: ([3, 64, 0], [3, 64, 0]),
+                    blocks: Vec::new(),
+                    label: "the wall may fall".to_string(),
+                    origin: crate::compiler::plan::FrameOrigin::Derived(
+                        crate::compiler::mayhold::Behaviour::Falls,
+                    ),
+                    causes: None,
+                });
+            }
+            crate::compiler::nav::route::leg::route_visited(
+                &world,
+                &[at_step([-2, 65, 1], 1), at_step([8, 65, 1], 9)],
+                &events,
+                &linear,
+            )
+        };
+        across(false).expect("behind its wall the water stays, and the basin is walked");
+        let said = across(true).expect_err("the wall may go").message;
+        assert!(
+            said.contains(
+                "the block at [3, 64, 0] holds water back, and it may go (the wall may fall)"
+            ),
+            "{said}"
+        );
     }
 
     /// The sea outside every placed piece is water like any other: a clear

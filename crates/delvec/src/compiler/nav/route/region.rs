@@ -389,15 +389,17 @@ fn lays_fluid(f: &crate::compiler::plan::Frame) -> bool {
 
 /// **The water that may stand on a route no frame lies over**: the first cell of
 /// the way `free` routes through — a body's feet or head — that `held` floods and
-/// `free` does not, with the frame nearest it that may leave a source there, in
-/// words. The flow runs from that frame's cell, so the frame itself is off the
-/// way and [`frame_blame_over`] names none.
+/// `free` does not, with what may let the water in, in words: the frame nearest
+/// it that may leave a source, or, with none, the frame over the nearest block
+/// that holds water back. The flow runs from that frame's cell, so the frame
+/// itself is off the way and [`frame_blame_over`] names none.
 pub(in crate::compiler::nav) fn doubtful_water_over(
     held: &World,
     free: &World,
     cells: &[[i32; 3]],
     framed_fluid: &BTreeSet<[i32; 3]>,
     frames: &[crate::compiler::plan::Frame],
+    standing: &[UnforcedBox],
 ) -> Option<([i32; 3], String)> {
     let wet = cells
         .iter()
@@ -407,11 +409,35 @@ pub(in crate::compiler::nav) fn doubtful_water_over(
     let source = framed_fluid
         .iter()
         .filter(|c| c[1] >= wet[1])
-        .min_by_key(|c| (far(c), **c))?;
-    let by = frames
-        .iter()
-        .find(|f| f.contains(*source) && lays_fluid(f))?;
-    Some((wet, format!("{source:?} ({})", by.label)))
+        .min_by_key(|c| (far(c), **c))
+        .and_then(|c| {
+            let by = frames.iter().find(|f| f.contains(*c) && lays_fluid(f))?;
+            Some(format!(
+                "{c:?} ({}) may leave a source that flows there",
+                by.label
+            ))
+        });
+    let dam = || {
+        let holds_back = |c: &[i32; 3]| {
+            c[1] >= wet[1]
+                && free.solid.contains(c)
+                && [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]
+                    .iter()
+                    .any(|d| {
+                        free.flooded
+                            .contains(&[c[0] + d[0], c[1] + d[1], c[2] + d[2]])
+                    })
+        };
+        standing
+            .iter()
+            .flat_map(|((lo, hi), why)| {
+                crate::compiler::assembled::region_cells(*lo, *hi).map(move |c| (c, why))
+            })
+            .filter(|(c, _)| holds_back(c))
+            .min_by_key(|(c, _)| (far(c), *c))
+            .map(|(c, why)| format!("the block at {c:?} holds water back, and it may go ({why})"))
+    };
+    Some((wet, source.or_else(dam)?))
 }
 
 /// The unforced boxes a route's `cells` stand in or on, each named with the beat that

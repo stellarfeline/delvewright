@@ -2085,6 +2085,7 @@ pub(in crate::compiler::nav) fn judge_leg(
                         &cells,
                         &framed_fluid,
                         &region_events.frames,
+                        &framed_regions,
                     )
                 {
                     return Err(Failure {
@@ -2092,10 +2093,10 @@ pub(in crate::compiler::nav) fn judge_leg(
                         message: format!(
                             "critical path: the only route from {from:?} (floor {start:?}) to \
                              {to:?} (floor {goal:?}) passes {wet:?}, which may be under water \
-                             again: {source} may leave a source that flows there, and a cell that \
-                             may hold water or not is neither floor nor water to swim. Clear that \
-                             block with the water, lay a dry one in its place before this leg, or \
-                             give it a support nothing takes away."
+                             again: {source}, and a cell that may hold water or not is neither \
+                             floor nor water to swim. Clear the water at that block too, lay a dry \
+                             block that stays there in its place before this leg, or give it a \
+                             support nothing takes away."
                         ),
                     });
                 }
