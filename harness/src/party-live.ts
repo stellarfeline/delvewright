@@ -26,6 +26,7 @@ import {
   inPlay,
   judgeArrival,
   judgeCarried,
+  carriedTo,
   judgeIdler,
   judgeOwed,
   judgeTellings,
@@ -36,6 +37,7 @@ import {
   playYieldItems,
   readingCommands,
   owedPlace,
+  partyLandings,
   type Crossing,
   type Heard,
   type MemberPlayReading,
@@ -340,7 +342,16 @@ export class PartyRun {
     } else {
       this.idlerReadings += 1;
       const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, at, this.crossing, false, this.standCp);
-      if (f !== undefined) {
+      const carried =
+        f !== undefined && (idler.deaths ?? 0) === this.standDeaths
+          ? carriedTo(idler, partyLandings(this.o.steps, this.o.transports, index))
+          : undefined;
+      if (carried !== undefined) {
+        // A teleport of the whole party moved it with the rest: that is where
+        // it stands from now on.
+        this.stand = idler.pos;
+        this.o.log(`[party] ok ${IDLER} carried by the party's teleport of step ${carried.step}, read ${at}: it stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ")}`);
+      } else if (f !== undefined) {
         this.failures.push(f);
         this.o.log(`[party] FAIL ${f}`);
       } else if (inPlay(idler) && (idler.deaths ?? 0) > this.standDeaths) {

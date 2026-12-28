@@ -450,6 +450,35 @@ test("an idler that died stands where it came back to, whatever checkpoint is ar
   assert.deepEqual((run as unknown as { failures: string[] }).failures, []);
 });
 
+test("an idler a teleport of the party carried stands on the landing the path states, and one moved elsewhere fails", async () => {
+  // The bot sits down (0); a scene ties the party to the table on a `when` step (1), which can run
+  // before the walk comes to it; then a step that moves nobody (2).
+  const verb = (v: string, id: string, transport?: [number, number, number]) =>
+    ({ action: "perform", of: { verb: v, id }, given: [], steps: [], passes: [{ complete: id }], tries: 1, ...(transport ? { transport } : {}) }) as unknown as Step;
+  const path = [verb("reach", "obj/start"), verb("reach", "obj/sit"), verb("when", "obj/wake", [118, 84, 240]), verb("reach", "obj/on")];
+  const home: [number, number, number] = [122.5, 64, 468.5];
+  const tied: [number, number, number] = [117.5, 83.5, 240.5];
+  const walk = async (said: MemberReading[], steps: Step[] = path): Promise<{ failures: string[]; log: string[] }> => {
+    const { run, log } = partyRun(steps, [], () => true);
+    (run as unknown as { readUntil: () => Promise<MemberReading> }).readUntil = async () => said.shift()!;
+    for (let i = 0; i < steps.length; i++) await run.boundary(i);
+    return { failures: (run as unknown as { failures: string[] }).failures, log };
+  };
+  const at = (pos: [number, number, number]) => reading({ pos });
+  // Read already moved at the boundary before the step that states it, and at the step itself.
+  const early = await walk([at(home), at(tied), at(tied), at(tied)]);
+  assert.deepEqual(early.failures, []);
+  assert.ok(early.log.some((l) => /carried by the party's teleport of step 2, read after step 1/.test(l)), early.log.join("\n"));
+  assert.deepEqual((await walk([at(home), at(home), at(tied), at(tied)])).failures, []);
+  // Moved off that landing, moved when no landing is owed yet, and moved again after it: each fails.
+  assert.equal((await walk([at(home), at([150.5, 84, 240.5]), at(tied), at(tied)])).failures.length, 1);
+  assert.match((await walk([at(home), at(home), at(home), at(tied)])).failures[0]!, /after step 3: the idler was moved/);
+  assert.match((await walk([at(home), at(tied), at(tied), at(home)])).failures[0]!, /after step 3: the idler was moved/);
+  // A step the bot acts for stands between: its landing is not owed before it.
+  const acted = [path[0]!, path[1]!, path[3]!, path[2]!];
+  assert.match((await walk([at(home), at(tied), at(tied), at(tied)], acted)).failures[0]!, /after step 1: the idler was moved/);
+});
+
 test("a play read on no member present is the party's reading binding nothing", async () => {
   const { run } = partyRun(twoSteps, [], () => true);
   for (let i = 0; i < twoSteps.length; i++) await run.boundary(i);

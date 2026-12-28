@@ -9,7 +9,8 @@
 // * **Who is moved.** A member is where their own body is. The idler, at every
 //   step boundary, stands where it stood — back in adventure, out of every
 //   cutscene's observation state — unless it died, when it stands where the
-//   party is. The member who left comes back where it left. A crossing into
+//   party is, or a teleport of the party put it on a seat of the landing the
+//   path states ({@link partyLandings}). The member who left comes back where it left. A crossing into
 //   another area carries the party: the idler is carried onto a seat around
 //   the step's landing, and a member who was away, died or joined late after
 //   it is put where the party is — on the checkpoint armed since the crossing,
@@ -324,6 +325,30 @@ export function crossingLandings(steps: readonly Step[]): (Vec3Tuple | undefined
     const target = steps.slice(i + 1).find(passesOn);
     return own(target);
   });
+}
+
+/**
+ * **Where a teleport of the whole party may have put a member by the boundary
+ * after step `index`**: the landing of that step, and of each `when` step
+ * straight after it. A `when` step waits on the world and asks nothing of the
+ * bot, so its effects can run before the walk comes to it. A teleport inside an
+ * area counts no crossing, so the landing the path states is what is read.
+ */
+export function partyLandings(steps: readonly Step[], landings: readonly (Vec3Tuple | undefined)[], index: number): { step: number; landing: Vec3Tuple }[] {
+  const out: { step: number; landing: Vec3Tuple }[] = [];
+  const waits = (s: Step | undefined): boolean => s?.action === "perform" && "verb" in s.of && s.of.verb === "when";
+  for (let i = index; i === index || waits(steps[i]); i += 1) {
+    const landing = landings[i];
+    if (landing !== undefined) out.push({ step: i, landing });
+  }
+  return out;
+}
+
+/** The landing a member stands on a seat of, if any: `landings` in path order, the last one first. */
+export function carriedTo(reading: MemberReading, landings: readonly { step: number; landing: Vec3Tuple }[]): { step: number; landing: Vec3Tuple } | undefined {
+  const pos = reading.pos;
+  if (pos === undefined || !inPlay(reading)) return undefined;
+  return [...landings].reverse().find((l) => distance(pos, landingPoint(l.landing)) <= CARRIED_TOLERANCE);
 }
 
 /** A carried member against a crossing's landing: on one of its seats, and level with the party's count. */
