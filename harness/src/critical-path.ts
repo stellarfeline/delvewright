@@ -1835,9 +1835,6 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
   rejectUnknownKeys(obj, PERFORM_KEYS, pointer);
   const of = parsePerformOf(obj["of"], `${pointer}/of`);
   const given = requireTerms(obj["given"], `${pointer}/given`);
-  if (!("play" in of) && given.length > 0) {
-    fail(`${pointer}/given`, "a verb is read with no premise, so it states no `given`");
-  }
   const raw = obj["steps"];
   if (!Array.isArray(raw)) fail(`${pointer}/steps`, `must be an array, got ${describe(raw)}`);
   const steps = raw.map((input, j) => {

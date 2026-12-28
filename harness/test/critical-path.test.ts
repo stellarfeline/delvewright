@@ -1318,10 +1318,18 @@ test("the path names the harness's tag, and `once` is a `when` step's alone", ()
   refused(waiting("when", false), "/steps/2/passes/0/once");
 });
 
-test("a perform step's keys are refused by name: a verb's `given`, a `sets` row, an oracle the bot does not read, a missing input key", () => {
+test("a verb's step carries the `given` a timeline still has to give it", () => {
+  const given = [{ objective: "dw.f_slipped", holder: "#party", min: 1, max: 1, negate: false }];
+  const path = parseCriticalPath(withStep({ ...performRaw("reach", "obj/exit", [8, 65, 24]), given }));
+  const step = path.steps[2];
+  assert.ok(step?.action === "perform");
+  assert.deepEqual(step.given, given);
+});
+
+test("a perform step's keys are refused by name: a `given` that is no term, a `sets` row, an oracle the bot does not read, a missing input key", () => {
   const verb = performRaw("reach", "obj/exit", [8, 65, 24]);
   for (const [step, pointer] of [
-    [{ ...verb, given: [{ objective: "dw.f", holder: "#party", min: 1, max: 1, negate: false }] }, "/steps/2/given"],
+    [{ ...verb, given: "dw.f" }, "/steps/2/given"],
     [{ ...verb, sets: [] }, "/steps/2/sets"],
     [{ ...verb, passes: [{ reached: "obj/exit" }] }, "/steps/2/passes/0"],
     [{ ...verb, steps: [{ do: "go", granted: false }] }, "/steps/2/steps/0/stand"],
