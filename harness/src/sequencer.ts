@@ -307,9 +307,15 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
   }
 }
 
+/** Whether a step is a condition waited for, with no input of the bot's. */
+function waitsOnly(step: Step): boolean {
+  return step.action === "perform" && "verb" in step.of && step.of.verb === "when" && step.steps.length === 0;
+}
+
 /**
- * The step during which the campaign's completion is due: the last step that
- * stands for an objective, or the carry whose landing completes it. Every
+ * The step from which the campaign's completion is due: the last step that
+ * stands for an objective, the carry whose landing completes it, or the last
+ * act before a closing run of conditions the bot only waits for. Every
  * boundary before it gets {@link StepExecutor.afterStep}; none after it does.
  */
 export function completionDue(steps: readonly Step[]): number {
@@ -339,7 +345,12 @@ export function completionDue(steps: readonly Step[]): number {
     if (last?.action === "perform" && "verb" in last.of && last.of.verb === "reach" && last.steps.length === 0) {
       return landingCarrier(steps, finalObjectiveIndex) ?? finalObjectiveIndex;
     }
-    return finalObjectiveIndex;
+    // …and a closing `when` with no input is met by the game itself, the moment
+    // its condition holds: the last act before it may be what makes it hold, so
+    // the campaign may complete during that act.
+    let due = finalObjectiveIndex;
+    while (due > 0 && waitsOnly(steps[due]!)) due -= 1;
+    return due;
   })();
   return completionDueIndex;
 }

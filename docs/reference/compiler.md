@@ -3656,7 +3656,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   harness rejects any other `format_version` outright rather than running a path it
   cannot verify. Endgame rule: campaign completion is due at the LAST objective step;
   the campaign marker arriving earlier fails the run on the spot, because every
-  remaining step is then provably hollow.
+  remaining step is then provably hollow. Where the path closes on `when` steps
+  with no input, it is due from the last act before them: that act may make their
+  condition hold, and each still has to hear its own objective's marker.
 
   **`sneak: true` marks a step walked crouched** (present only when true): an
   objective step whose objective declares `stealth`, and a `trigger` step
