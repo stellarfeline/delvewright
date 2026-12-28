@@ -102,6 +102,8 @@ export function rig(
     blocks?: Vec3Tuple[];
     bodies?: TrackedBody[] | ((at: Vec3Like, radius: number) => TrackedBody[]);
     walkStops?: string;
+    /** What putting the mounted bodies in their places changes in the client's world. */
+    onRiders?: () => void;
     uuidMatches?: Set<string>;
     /** What the scripted server does with a packet the performer writes (a use that yields). */
     onWrite?: (name: string, params: Record<string, unknown>, server: Server) => void;
@@ -192,6 +194,7 @@ export function rig(
   const shapes = (x: number, y: number, z: number): readonly Box[] | null =>
     solid.has(`${x},${y},${z}`) ? [{ min: { x, y, z }, max: { x: x + 1, y: y + 1, z: z + 1 } }] : [];
   const aboardCalls: string[] = [];
+  const riderAsks: { at: Vec3Like; radius: number }[] = [];
   const ctx: PerformContext<Stack | null> = {
     bot,
     channel: {
@@ -205,6 +208,10 @@ export function rig(
         waits.push(ticks);
         packets.push({ name: "server_ticks", params: { ticks } });
       },
+    },
+    async riders(at: Vec3Like, radius: number) {
+      riderAsks.push({ at, radius });
+      opts.onRiders?.();
     },
     world: () => ({
       shapes,
@@ -237,7 +244,7 @@ export function rig(
       },
     },
   };
-  return { server, packets, ctx, entity, waits, walked, aboardCalls };
+  return { server, packets, ctx, entity, waits, walked, aboardCalls, riderAsks };
 }
 
 export const written = (packets: readonly Packet[], name: string) => packets.filter((p) => p.name === name);

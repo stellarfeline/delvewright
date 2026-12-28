@@ -269,6 +269,7 @@ export const methods = {
         throw new Error(`${what}: the party holds no ${use.item}, so the act cannot be performed`);
       }
       await bot.equip(tool, "hand");
+      await this.placeRidersNear({ x: step.pos[0] + 0.5, y: step.pos[1], z: step.pos[2] + 0.5 }, INTERACTION_REACH + 5);
       const bodies = this.hitboxesNear(step.pos, INTERACTION_REACH + 5);
       const kind = bodies
         .filter((b) => b.name === bare(use.on))

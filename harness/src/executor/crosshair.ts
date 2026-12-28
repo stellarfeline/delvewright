@@ -12,6 +12,7 @@ import {
   type Hitbox,
   type Vec3Like,
 } from "../crosshair.ts";
+import { placeRiders, type RiddenEntity } from "../riders.ts";
 import { displayNameOf } from "./wave.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
@@ -38,6 +39,16 @@ const CROSSHAIR_SEARCH_MARGIN = 5;
 
 /** The executor's methods this file holds; `executor.ts` installs them on its prototype. */
 export const methods = {
+  /** Put the mounted bodies near `at` where the server holds them (`riders.ts`), in front of any pick. */
+  async placeRidersNear(this: MineflayerExecutor, at: Vec3Like, radius: number): Promise<void> {
+    const bot = this.requireBot();
+    await placeRiders(Object.values(bot.entities) as unknown as RiddenEntity[], bot.entity?.id, at, radius, {
+      bot: bot.username,
+      serial: ++this.riderAsks,
+      bracketed: (commands) => this.bracketed(commands),
+    });
+  },
+
   /**
    * Every ray-pickable body the client currently tracks near `pos`, as crosshair
    * geometry. Anything with a hitbox counts — a body occludes whether or not it
@@ -218,12 +229,13 @@ export const methods = {
    * been told", not "the player cannot click", and inventing a verdict from
    * missing data is the failure mode this whole change exists to end.
    */
-  requireCrosshair(
+  async requireCrosshair(
     this: MineflayerExecutor,
     pos: Vec3Tuple,
     what: string,
     range: number,
-  ): { target: Hitbox; aim: Vec3Like } | undefined {
+  ): Promise<{ target: Hitbox; aim: Vec3Like } | undefined> {
+    await this.placeRidersNear({ x: pos[0] + 0.5, y: pos[1], z: pos[2] + 0.5 }, INTERACTION_REACH + CROSSHAIR_SEARCH_MARGIN);
     const bodies = this.hitboxesNear(pos, INTERACTION_REACH + CROSSHAIR_SEARCH_MARGIN);
     const target = this.interactionTargetAt(pos, bodies);
     if (!target) {

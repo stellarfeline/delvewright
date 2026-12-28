@@ -144,6 +144,8 @@ export interface AboardSeam {
 export interface PerformContext<I = unknown> {
   readonly bot: PerformBot<I>;
   readonly channel: PerformChannel;
+  /** Put every mounted body near a point where the server holds it (`riders.ts`), before the world is read for a pick. */
+  riders(at: Vec3Like, radius: number): Promise<void>;
   world(): PerformWorld;
   readonly walker: Walker;
   readonly aboard: AboardSeam;
@@ -442,9 +444,10 @@ function eyeAndLook(ctx: PerformContext): { eye: Vec3Like; dir: Vec3Like } {
  * the block's own outline, which the library's collision shapes are not for a
  * block a body walks through, a button or a lever).
  */
-function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): string {
+async function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): Promise<string> {
   const world = outlined(ctx, input, outline === undefined ? [] : [{ cell, outline }]);
   const { eye, dir } = eyeAndLook(ctx);
+  await ctx.riders(eye, BLOCK_INTERACTION_REACH + 3);
   const bodies = world.bodiesNear(eye, BLOCK_INTERACTION_REACH + 3).map((b) => b.hitbox);
   const body = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
   if (body !== null && body.hit !== null) {
@@ -471,6 +474,7 @@ async function findBody(ctx: PerformContext, input: Input): Promise<TrackedBody>
   const t = input.target;
   if (t === undefined || !("body" in t)) return fail("target", "the step names no body");
   const at = { x: t.at[0], y: t.at[1], z: t.at[2] };
+  await ctx.riders(at, BODY_SEARCH_RADIUS);
   const kind = t.kind.replace(/^minecraft:/, "");
   const near = ctx
     .world()
@@ -542,9 +546,10 @@ export function pickGeometry(eye: Vec3Like, dir: Vec3Like, input: Input, target:
 }
 
 /** The client's pick at a body: the first thing met must be that body. */
-function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): string {
+async function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): Promise<string> {
   const world = outlined(ctx, input, []);
   const { eye, dir } = eyeAndLook(ctx);
+  await ctx.riders(eye, INTERACTION_REACH + 3);
   const bodies = world.bodiesNear(eye, INTERACTION_REACH + 3).map((b) => b.hitbox);
   const pick = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
   if (pick === null) {
@@ -730,7 +735,7 @@ async function mountInput(ctx: PerformContext, input: Input, state: PerformerSta
   }
   const body = await findBody(ctx, input);
   await turn(ctx, input.aim!);
-  const picked = pickBody(ctx, input, body);
+  const picked = await pickBody(ctx, input, body);
   writeUseBody(ctx.bot, body.hitbox.id, false);
   const seated = await ctx.aboard.mount(input, state);
   return seated.ends === "failed" ? seated : { ...seated, reading: `${picked}; ${seated.reading ?? ""}` };
@@ -805,7 +810,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
       const t = input.target!;
-      const picked = pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
+      const picked = await pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);
@@ -817,7 +822,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
       await turn(ctx, input.aim!, aboard);
-      const picked = pickBody(ctx, input, body);
+      const picked = await pickBody(ctx, input, body);
       if (input.do === "use-body") writeUseBody(bot, body.hitbox.id, state.sneaking);
       else writeStrikeBody(bot, body.hitbox.id, state.sneaking);
       return { do: input.do, ends: word, reading: `${picked}${from}`, ...(hand.by ? { by: hand.by } : {}) };

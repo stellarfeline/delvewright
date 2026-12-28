@@ -330,6 +330,8 @@ export class MineflayerExecutor implements StepExecutor {
   posReads = 0;
   /** Serial of the by-UUID questions this run has asked of one body ({@link askBody}). */
   bodyAsks = 0;
+  /** Serial of the questions of where the mounted bodies are (`riders.ts`). */
+  riderAsks = 0;
   /** One-shot callbacks armed by {@link raceDeath}, fired on death. */
   readonly deathWaiters = new Set<(err: BotDeathError) => void>();
   /** Ring buffer of recent chat lines, mined for the death-cause message. */

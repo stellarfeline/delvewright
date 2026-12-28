@@ -374,6 +374,26 @@ test("a carry's landing is stated by the export, never inferred from the input b
   assert.throws(() => parseInput({ do: "wait", granted: false, for: 1, landing: true }, "/p"), /takes no `landing`/);
 });
 
+test("a pick reads the mounted bodies where the server holds them, not where the client last heard of them", async () => {
+  // A sitter summoned between the eye and the pig, then carried away: the client
+  // still holds it at the mark until the riders are put in their places.
+  const ghost: TrackedBody = { hitbox: { id: 9, name: "mannequin", position: { x: 1.5, y: 64, z: 0.5 }, width: 0.6, height: 1.8 }, uuid: "u-sit", type: "mannequin" };
+  const at = { away: false };
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.05, 64.45, 0.5] };
+  const seen = rig({ bodies: () => (at.away ? [pig()] : [pig(), ghost]), onRiders: () => (at.away = true) });
+  const made = await run(seen, raw);
+  assert.equal(made.ends, "sent", JSON.stringify(made));
+  assert.deepEqual(seen.riderAsks.map((a) => a.radius), [4, 6], "asked before the target is looked for, and before the pick");
+  // One that truly sits there still takes the click.
+  const red = await run(rig({ bodies: [pig(), ghost] }), raw);
+  assert.equal(red.finding?.class, "pick");
+  assert.match(red.finding!.says, /mannequin/);
+  // A pick at a block asks too.
+  const block = rig({ blocks: [[2, 65, 0]] });
+  await run(block, { do: "use-block", granted: false, stand: [0, 64, 0], target: { cell: [2, 65, 0] }, aim: [2, 65.5, 0.5], face: "west" });
+  assert.equal(block.riderAsks.length, 1);
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);

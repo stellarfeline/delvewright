@@ -181,6 +181,7 @@ export const methods = {
         askBody: (uuid, selects) => this.askBody(uuid, selects),
         waitForGameTicks: (ticks, purpose) => this.waitForGameTicks(ticks, purpose),
       },
+      riders: (at, radius) => this.placeRidersNear(at, radius),
       world: () => {
         const { shapes, names } = this.blockShapes();
         return {

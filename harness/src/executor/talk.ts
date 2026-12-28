@@ -35,7 +35,7 @@ export const methods = {
     presses: readonly string[],
   ): Promise<void> {
     const bot = this.requireBot();
-    const acquired = this.requireCrosshair(pos, label, TALK_RANGE);
+    const acquired = await this.requireCrosshair(pos, label, TALK_RANGE);
     const body = acquired ? bot.entities[acquired.target.id] : undefined;
     if (!acquired || !body) {
       throw new Error(
