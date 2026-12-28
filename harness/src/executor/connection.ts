@@ -337,6 +337,7 @@ export const methods = {
     // late (see recoverFromDeath).
     bot.on("respawn", () => {
       this.respawnPackets += 1;
+      this.lastRespawnAt = Date.now();
     });
     bot.on("spawn", () => {
       this.spawnSeq += 1;

@@ -318,6 +318,8 @@ export class MineflayerExecutor implements StepExecutor {
   deathScene: DeathScene | undefined;
   /** `respawn` packets this run has received, and the count at the last death. */
   respawnPackets = 0;
+  /** When the last `respawn` packet arrived. mineflayer's `spawn` waits for the next health packet, a tick later and after whatever the campaign does on that tick. */
+  lastRespawnAt: number | undefined;
   respawnPacketsAtDeath = 0;
   /** How many load windows the wire tracker had opened at the last death. */
   windowsAtDeath = 0;

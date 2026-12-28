@@ -92,9 +92,9 @@ export const methods = {
       return;
     }
     const p = this.bot?.entity?.position;
-    if (p === undefined || this.lastSpawnAt === undefined) return;
+    if (p === undefined || this.lastRespawnAt === undefined) return;
     if (this.respawnPackets <= this.respawnPacketsAtDeath) return;
-    if (now - this.lastSpawnAt > DEATH_SCENE_ONSET_MS) return;
+    if (now - this.lastRespawnAt > DEATH_SCENE_ONSET_MS) return;
     this.deathScene = { takenAt: [p.x, p.y, p.z], life: this.respawnPackets, releasedAt: undefined };
   },
 

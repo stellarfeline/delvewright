@@ -2915,14 +2915,15 @@ class FallSceneBot extends CombatFakeBot {
   override emit(event: string | symbol, ...args: unknown[]): boolean {
     if (event === "spawn" && this.died) {
       super.emit("respawn");
-      const said = super.emit(event, ...args);
+      // The scene starts on the respawn's own tick, before the health packet
+      // that mineflayer's `spawn` waits for.
       this.mode("spectator", this.camera);
       setTimeout(() => {
         this.mode("adventure", this.putDown);
         this.mode("spectator", this.camera);
       }, 300);
       setTimeout(() => this.mode("adventure", this.putDown), 700);
-      return said;
+      return super.emit(event, ...args);
     }
     return super.emit(event, ...args);
   }
@@ -2972,12 +2973,12 @@ test("only a scene that takes the body straight after a death's respawn is that 
   bot.emit("death");
   bot.emit("respawn");
   bot.emit("spawn");
-  executor.lastSpawnAt = Date.now() - 10_000;
+  executor.lastRespawnAt = Date.now() - 10_000;
   take();
   assert.equal(executor.heldByDeath(), undefined, "ten seconds later is another scene");
   bot.game.gameMode = "adventure";
   executor.noteControl();
-  executor.lastSpawnAt = Date.now();
+  executor.lastRespawnAt = Date.now();
   take();
   assert.deepEqual(executor.heldByDeath()?.takenAt, [0, 64, 0]);
 });
