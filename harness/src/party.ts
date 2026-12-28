@@ -351,20 +351,41 @@ export function carriedTo(reading: MemberReading, landings: readonly { step: num
   return [...landings].reverse().find((l) => distance(pos, landingPoint(l.landing)) <= CARRIED_TOLERANCE);
 }
 
+/** One of the campaign's own teleports of the party, as the pack carries it out: the seats it puts bodies on. */
+export interface PartyTeleport {
+  readonly name: string;
+  readonly seats: readonly Vec3Tuple[];
+}
+
+/** One seat of a party teleport as the compiler writes it (`emit/teleport.rs`). A line this no longer matches yields no seat, which can only turn a run red. */
+const SEAT_LINE = /^tp @a\[tag=!dw_cutscene,scores=\{dw\.tpp=\d+(?:\.\.)?\}\] (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)(?: -?[\d.]+ -?[\d.]+)?$/;
+
+/** The seats one function of the pack puts the party on; none for a function that is no teleport of the party. */
+export function partySeats(source: string): Vec3Tuple[] {
+  return source.split(/\r?\n/).flatMap((line) => {
+    const m = SEAT_LINE.exec(line.trim());
+    return m === null ? [] : [[Number(m[1]), Number(m[2]), Number(m[3])] as Vec3Tuple];
+  });
+}
+
 /**
  * **A move of the whole party no landing states**: the campaign's own teleport
  * of the party, fired under a condition, which the path does not carry. It is
- * read off the server: the server put the walker down (`moves`, since the last
- * boundary) where the idler now stands, and every other member present, in play,
- * stands there with them. The place, or `undefined` when any of them does not.
+ * read off the server and held to the pack: the server put the walker down
+ * (`moves`, since the last boundary) on a seat of one of the pack's teleports of
+ * the party, and the idler and every other member present, in play, stand on
+ * seats of the same one. That teleport, or `undefined`.
  */
 export function movedTogether(
   idler: MemberReading,
   others: readonly MemberReading[],
   moves: readonly Vec3Tuple[],
-): Vec3Tuple | undefined {
-  const by = (r: MemberReading, m: Vec3Tuple) => inPlay(r) && r.pos !== undefined && distance(r.pos, m) <= CARRIED_TOLERANCE;
-  return [...moves].reverse().find((m) => by(idler, m) && others.every((o) => by(o, m)));
+  teleports: readonly PartyTeleport[],
+): PartyTeleport | undefined {
+  return teleports.find((t) => {
+    const seated = (p: Vec3Tuple | undefined) => p !== undefined && t.seats.some((s) => distance(p, s) <= STAND_TOLERANCE);
+    return moves.some(seated) && [idler, ...others].every((r) => inPlay(r) && seated(r.pos));
+  });
 }
 
 /** A carried member against a crossing's landing: on one of its seats, and level with the party's count. */

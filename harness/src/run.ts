@@ -33,7 +33,7 @@ import { parseCriticalPathJson, stepObjective, stepTrigger } from "./critical-pa
 import { performanceSections } from "./performance.ts";
 import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
 import { MEMBERS, crossingLandings, partyFromEnv, scheduleParty } from "./party.ts";
-import { PartyRun, type PartyResult } from "./party-live.ts";
+import { PartyRun, readPartyTeleports, type PartyResult } from "./party-live.ts";
 import { botConfigFromEnv, MineflayerExecutor } from "./executor.ts";
 import { BotDeathError } from "./death.ts";
 import { classifyNamedEntityDeaths } from "./teardown.ts";
@@ -581,6 +581,7 @@ async function main(): Promise<number> {
               seats: deathPlan?.seats ?? [],
               steps: criticalPath.steps,
               transports: crossingLandings(criticalPath.steps),
+              teleports: await readPartyTeleports(nodePath.join(nodePath.dirname(pathArg), "datapack")),
               ask: (commands) => executor.bracketed(commands),
               walker: executor.requireBot(),
               log: (line) => process.stderr.write(`${line}\n`),

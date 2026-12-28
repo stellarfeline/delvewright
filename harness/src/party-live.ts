@@ -12,6 +12,8 @@ import type { Bot } from "mineflayer";
 import { createHarnessBot } from "./client-loaded.ts";
 import type { BracketedReply } from "./command-reply.ts";
 import type { Seat } from "./death-loop.ts";
+import { readdir, readFile } from "node:fs/promises";
+import nodePath from "node:path";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
 import { enrolMember } from "./enrolment.ts";
@@ -30,6 +32,8 @@ import {
   carriedTo,
   judgeIdler,
   movedTogether,
+  partySeats,
+  type PartyTeleport,
   judgeOwed,
   judgeTellings,
   memberPlayCommands,
@@ -82,6 +86,8 @@ export interface PartyRunOptions {
   readonly steps: readonly Step[];
   /** Each critical-path step's landing (`transport`), by step index: where a crossing that step makes carries the party. */
   readonly transports: readonly (Vec3Tuple | undefined)[];
+  /** The pack's own teleports of the party ({@link movedTogether}). */
+  readonly teleports: readonly PartyTeleport[];
   /** The walking bot's bracketed command channel (it is opped; the members are not). */
   readonly ask: (commands: readonly string[]) => Promise<BracketedReply>;
   /** The walking bot, whose hearing every member's is judged against. */
@@ -100,8 +106,8 @@ export interface PartyResult {
   readonly plays: ReadonlyMap<number, readonly MemberPlayReading[]>;
   /** The plays whose condition the walker alone did not meet, and the members brought to it for each. */
   readonly needsEverybody: readonly { readonly play: string; readonly brought: readonly string[] }[];
-  /** The moves of the whole party that no landing on the path states: after which step, and where to. */
-  readonly movedTogether: readonly { readonly after: number; readonly at: Vec3Tuple }[];
+  /** The moves of the whole party that no landing on the path states: after which step, and by which of the pack's teleports. */
+  readonly movedTogether: readonly { readonly after: number; readonly teleport: string }[];
   readonly failures: readonly string[];
   readonly line: string;
 }
@@ -113,6 +119,21 @@ interface Member {
   readonly presence: { from: number; to?: number }[];
   /** Holds its respawn while a `wipe` step has the party down. */
   readonly latch: RespawnLatch;
+}
+
+/** Every teleport of the party in the pack at `datapack`; none where no pack is there to read. */
+export async function readPartyTeleports(datapack: string): Promise<PartyTeleport[]> {
+  const data = nodePath.join(datapack, "data");
+  const names = await readdir(data, { recursive: true }).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return [] as string[];
+    throw e;
+  });
+  const out: PartyTeleport[] = [];
+  for (const file of names.filter((n) => /(^|\/)teleport_[0-9a-f]+\.mcfunction$/.test(n)).sort()) {
+    const seats = partySeats(await readFile(nodePath.join(data, file), "utf8"));
+    if (seats.length > 0) out.push({ name: nodePath.basename(file, ".mcfunction"), seats });
+  }
+  return out;
 }
 
 export class PartyRun {
@@ -139,7 +160,7 @@ export class PartyRun {
   /** Where the server put the walker down since the last boundary, in order. */
   private walkerMoves: Vec3Tuple[] = [];
   /** Moves of the whole party that no landing on the path states. */
-  private readonly together: { after: number; at: Vec3Tuple }[] = [];
+  private readonly together: { after: number; teleport: string }[] = [];
   private lateJoined = false;
   private awayCameBack = false;
   private rawLogged = false;
@@ -298,11 +319,11 @@ export class PartyRun {
   }
 
   /** Where the whole party was put together since the last boundary, the idler with it ({@link movedTogether}). */
-  private async movedWithParty(idler: MemberReading): Promise<Vec3Tuple | undefined> {
+  private async movedWithParty(idler: MemberReading): Promise<PartyTeleport | undefined> {
     if (this.walkerMoves.length === 0) return undefined;
     const now = await this.read();
     const others = MEMBERS.filter((n) => n !== IDLER && this.member(n).bot !== undefined).map((n) => now.get(n)!);
-    return movedTogether(idler, others, this.walkerMoves);
+    return movedTogether(idler, others, this.walkerMoves, this.o.teleports);
   }
 
   /** Read until `done` holds of `name`'s reading, or the poll runs out; the last reading. */
@@ -321,7 +342,7 @@ export class PartyRun {
     this.o.log(
       `[party] schedule over ${s.boundaries} step boundary(ies): ${IDLER} and ${AWAY} from the start; ` +
         `${AWAY} leaves after step ${s.dropAfter} and returns after step ${s.rejoinAfter}; ` +
-        `${LATE} joins after step ${s.lateJoinAfter}; class ${s.classCommand ?? "none (the campaign has no class)"}`,
+        `${LATE} joins after step ${s.lateJoinAfter}; ${this.o.teleports.length} teleport(s) of the party in the pack; class ${s.classCommand ?? "none (the campaign has no class)"}`,
     );
     await this.join(IDLER);
     await this.join(AWAY);
@@ -415,8 +436,8 @@ export class PartyRun {
         this.o.log(`[party] ok ${IDLER} carried by the party's teleport of step ${carried.step}, read ${at}: it stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ")}`);
       } else if (together !== undefined) {
         this.stand = idler.pos;
-        this.together.push({ after: index, at: together });
-        this.o.log(`[party] ok the whole party was moved together, read ${at}: ${IDLER} stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ")}, beside where the walker was put`);
+        this.together.push({ after: index, teleport: together.name });
+        this.o.log(`[party] ok the whole party was moved together, read ${at}: ${IDLER} stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ")}; ${together.name} put the walker there too`);
       } else if (f !== undefined) {
         this.failures.push(f);
         this.o.log(`[party] FAIL ${f}`);
@@ -499,7 +520,7 @@ export class PartyRun {
         if (f !== undefined) {
           const together = (idler.deaths ?? 0) === this.standDeaths ? await this.movedWithParty(idler) : undefined;
           if (together === undefined) this.fail(f);
-          else this.together.push({ after: s.boundaries, at: together });
+          else this.together.push({ after: s.boundaries, teleport: together.name });
         }
       }
       // Settled before the final grant reading: the last beat's grant reaches a

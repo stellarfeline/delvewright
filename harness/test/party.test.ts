@@ -10,6 +10,8 @@ import type { PerformStep, Step } from "../src/critical-path.ts";
 import {
   IDLER,
   MEMBERS,
+  movedTogether,
+  partySeats,
   crossingLandings,
   judgeArrival,
   judgeCarried,
@@ -396,6 +398,7 @@ function partyRun(path: readonly Step[], present: readonly string[], holds: (nam
     seats: [],
     steps: path,
     transports: crossingLandings(path),
+    teleports: [{ name: "teleport_quay", seats: [[128.5, 64, 463.5], [127.5, 64, 463.5], [128.5, 64, 462.5]] }],
     ask,
     walker: walker as unknown as import("mineflayer").Bot,
     log: (l) => log.push(l),
@@ -502,10 +505,13 @@ test("a move of the whole party the path states no landing for passes only when 
     await run.boundary(2);
     return { result: await run.finish(false), log, failures: (run as unknown as { failures: string[] }).failures };
   };
-  const all = await walk([128.5, 64, 463.5], [126.5, 64, 464.5]);
+  const all = await walk([128.5, 64, 463.5], [128.5, 64, 462.5]);
   assert.deepEqual(all.failures, []);
   assert.match(all.result.line, /; 1 move\(s\) of the whole party the path states no landing for; /);
-  assert.deepEqual(all.result.movedTogether, [{ after: 1, at: [128.5, 64, 463.5] }]);
+  assert.deepEqual(all.result.movedTogether, [{ after: 1, teleport: "teleport_quay" }]);
+  // A place the pack puts nobody: everybody moved there together is still red.
+  const nowhere = movedTogether(reading({ pos: boat }), [], [boat], [{ name: "teleport_quay", seats: [quay] }]);
+  assert.equal(nowhere, undefined);
   // The walker was not moved; the walker was put somewhere else; another member was left behind.
   for (const [w, a] of [[undefined, quay], [boat, quay], [quay, boat]] as const) {
     const r = await walk(w as [number, number, number] | undefined, a as [number, number, number]);
@@ -546,4 +552,15 @@ test("the members present are brought to the walker by name and read back there;
   (off as unknown as { o: { walker: { entity?: unknown } } }).o.walker.entity = { position: { x: 90.5, y: 64, z: 0.5 } };
   (off as unknown as { readUntil: () => Promise<MemberReading> }).readUntil = async () => reading({ pos: [0.5, 64, 0.5] });
   await assert.rejects(() => off.bring("play/blade"), /not in play beside the walker/);
+});
+
+test("the pack's teleports of the party are read by the seats they put bodies on", () => {
+  const source = [
+    "scoreboard players reset @a dw.tpp",
+    "tp @a[tag=!dw_cutscene,scores={dw.tpp=1}] 128.5 64.0 463.5",
+    "tp @a[tag=!dw_cutscene,scores={dw.tpp=2..}] -127.5 64.0 463.5 90 0",
+    "tp @s 1 2 3",
+    "# tp @a[tag=!dw_cutscene,scores={dw.tpp=1}] 9 9 9",
+  ].join("\n");
+  assert.deepEqual(partySeats(source), [[128.5, 64, 463.5], [-127.5, 64, 463.5]]);
 });

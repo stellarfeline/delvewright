@@ -301,6 +301,9 @@ services:
       # metadata only (never in the shipped delve image); absent → single-goal
       # fallback, so the mount is harmless for a campaign that emits none.
       - ${DELVE_OUTPUT:-./delve-output}/validation:/delve/validation:ro
+      # The pack the server runs, read for one thing: where its own teleports of
+      # the party put bodies (harness/src/party-live.ts, `readPartyTeleports`).
+      - ${DELVE_OUTPUT:-./delve-output}/datapack:/delve/datapack:ro
       # spec-0023: the run report the bot writes (stage results, every combat-assist
       # window with its ticks, every scripted death of the die-retry stage, and the
       # inverted floor gate's findings). Writable, unlike the read-only build mounts
