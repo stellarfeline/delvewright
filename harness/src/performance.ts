@@ -124,7 +124,7 @@ const finding = (cls: FindingClass, says: string, step?: number): PerformFinding
 });
 
 /**
- * **Run one `perform` step** (§4): ask every `given` term, take the marker
+ * **Run one `perform` step** (§4): await every `given` term, take the marker
  * counts its oracles start from, make each input, and await `passes`. A failed
  * input ends the step there and the inputs after it are recorded as not made;
  * nothing is skipped, retried or replaced by a command, but a shot's `look`
@@ -149,16 +149,20 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   const within = step.passes.find((o): o is Extract<Oracle, { within: number }> => "within" in o)?.within;
   const noOutcome = { held: false, ...(within === undefined ? {} : { within }), yields };
   try {
-    // 1. the `given` terms: the build proved each holds here.
+    // 1. the `given` terms: the build proved each holds here, once what the
+    // steps before it started has run out. A scene may still be playing when
+    // its step is done, so they are asked until all hold in one reading.
+    const reads = await givenReads(host, step);
     for (const [k, t] of step.given.entries()) {
-      const read = await host.askTerm(t);
+      const read = reads.answers[k];
       if (read !== true) {
         throw new Failed(
           finding(
             "given",
             `the story is not in the state the build proved in front of this play: given ${k} ` +
               `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
-              (read === undefined ? "was never answered" : "does not hold"),
+              (read === undefined ? "was never answered" : "does not hold") +
+              ` after ${reads.ticks} game tick(s) of waiting`,
           ),
         );
       }
@@ -223,6 +227,35 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   } catch (e) {
     if (e instanceof Failed) return record("failed", noOutcome, e.finding);
     throw e;
+  }
+}
+
+/**
+ * How many game ticks a play's `given` is waited for: a minute, the length of a
+ * long scene. The build's trial of the play lets the same things run out.
+ */
+export const GIVEN_WAIT_TICKS = 1200;
+
+/** The step's `given` terms asked together until every one holds, or {@link GIVEN_WAIT_TICKS} pass; the last reading. */
+async function givenReads(host: PerformHost, step: PerformStep): Promise<{ answers: (boolean | undefined)[]; ticks: number }> {
+  if (step.given.length === 0) return { answers: [], ticks: 0 };
+  const ask = async (): Promise<(boolean | undefined)[]> => {
+    const out: (boolean | undefined)[] = [];
+    for (const t of step.given) out.push(await host.askTerm(t));
+    return out;
+  };
+  let answers = await ask();
+  if (answers.every((r) => r === true)) return { answers, ticks: 0 };
+  const t0 = await host.gameTick();
+  for (let ticks = 0; ; ) {
+    if (ticks > GIVEN_WAIT_TICKS) return { answers, ticks };
+    await host.waitFor(() => false, 250);
+    answers = await ask();
+    ticks = (await host.gameTick()) - t0;
+    if (answers.every((r) => r === true)) {
+      host.log(`[perform] ${performLabel(step)}: its \`given\` holds after ${ticks} game tick(s) of waiting`);
+      return { answers, ticks };
+    }
   }
 }
 

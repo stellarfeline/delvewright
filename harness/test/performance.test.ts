@@ -38,6 +38,8 @@ function itemsOf(steps: readonly Step[]): string[] {
 /** What a run of the scripted content plants: the given that does not hold, the yield that does not come, the marker never sent. */
 interface Plant {
   readonly given?: boolean;
+  /** The given comes true only once the server's clock has passed this tick. */
+  readonly givenFrom?: number;
   readonly noYield?: boolean;
   readonly noOutcome?: boolean;
   readonly walkStops?: string;
@@ -85,20 +87,18 @@ function scriptedRun(steps: readonly Step[], plant: Plant = {}) {
   r.server.selected = 8;
   const state = freshState();
   const markers = (o: Oracle): string => ("complete" in o ? o.complete : "expired" in o ? o.expired : "fired" in o ? o.fired : "holds");
+  let tick = 0;
   const host: PerformHost = {
     make: async (input: Input) => {
       target = input.target;
       return perform(r.ctx, input, state);
     },
-    askTerm: async (_t: GateTerm) => !(plant.given && current !== undefined && "play" in current.of && current.given.includes(_t)) && (plant.noOutcome ? !current?.passes.some((o) => "holds" in o && o.holds.includes(_t)) : true),
+    askTerm: async (_t: GateTerm) => !((plant.given || tick < (plant.givenFrom ?? 0)) && current !== undefined && "play" in current.of && current.given.includes(_t)) && (plant.noOutcome ? !current?.passes.some((o) => "holds" in o && o.holds.includes(_t)) : true),
     arrivals: (t) => arrivals.get(t) ?? 0,
     completedAt: (o) => (current?.passes.some((p) => "expired" in p && p.expired === o) ? undefined : answered.get(o)),
     expiredAt: (o) => answered.get(o),
     waitFor: async (pred) => pred(),
-    gameTick: (() => {
-      let tick = 0;
-      return async () => (tick += 30);
-    })(),
+    gameTick: async () => (tick += 30),
     atStance: async () => {},
     fight: async () => undefined,
     afterInputs: async () => {
@@ -172,6 +172,13 @@ test("a play fails by name: given, leg, yield and outcome, each red on its plant
   assert.equal(given.finding?.class, "given");
   assert.equal(given.finding?.judges, "the compiler's output");
   assert.ok(given.steps.every((s) => s.ends === "not-made"), "no input is made in front of a given that does not hold");
+  assert.match(given.finding!.says, /does not hold after 12\d\d game tick\(s\) of waiting/);
+
+  // A scene the step before started is still playing: the given is on its way.
+  const late = await playFailed({ givenFrom: 600 });
+  assert.equal(late.verdict, "performed", JSON.stringify(late.finding));
+  const never = await playFailed({ givenFrom: 5000 });
+  assert.equal(never.finding?.class, "given", "the wait has an end");
 
   const leg = await playFailed({ walkStops: "no path past [3,65,5]" });
   assert.equal(leg.finding?.class, "leg");

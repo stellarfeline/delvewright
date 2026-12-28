@@ -128,5 +128,6 @@ export async function runFights(host: FightHost, fights: readonly StepFight[]): 
     }
   } finally {
     host.due([]);
+    host.log(`[fights] ended after ${Math.round((host.now() - start) / 1000)}s, blow(s) on: ${[...blows].map(([w, n]) => `${w} x${n}`).join(", ") || "none"}; ${deaths} death(s) of the bot`);
   }
 }
