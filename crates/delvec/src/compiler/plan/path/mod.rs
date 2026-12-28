@@ -1020,9 +1020,17 @@ impl<'a> Plan<'a> {
             &self.ways,
             (&mut firings, &mut runs),
         );
-        // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
-        // `apply-edits` firings.
-        region_events.extend(edit_events(&firings, &self.edit_writes));
+        // Every kind of write joins in the order the plan of the main path
+        // takes it in ([`Plan::build`], [`Plan::with_authored`],
+        // [`Plan::with_edit_writes`]): two writes no turn orders are read
+        // alike on every path.
+        region_events.extend(self.shortcuts.iter().map(|sc| {
+            RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
+        }));
+        // The branch's own seals and exercise writes (spec-0086 §5.3), in the
+        // branch path's own step space.
+        region_events.extend(cp.loops.events.iter().cloned());
+        region_events.extend(self.load_prop_events());
         // spec-0148 §4.2: what the content writes, dated at this branch's own
         // `run` firings.
         let (authored, unleaned) = if self.authored.is_empty() {
@@ -1035,13 +1043,9 @@ impl<'a> Plan<'a> {
             )
         };
         region_events.extend(authored);
-        region_events.extend(self.shortcuts.iter().map(|sc| {
-            RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
-        }));
-        // The branch's own seals and exercise writes (spec-0086 §5.3), in the
-        // branch path's own step space.
-        region_events.extend(cp.loops.events.iter().cloned());
-        region_events.extend(self.load_prop_events());
+        // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
+        // `apply-edits` firings.
+        region_events.extend(edit_events(&firings, &self.edit_writes));
         let ancestors = compute_strict_ancestor_steps(
             self.campaign,
             &cp.firing.obj_step,

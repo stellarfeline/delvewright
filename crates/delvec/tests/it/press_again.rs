@@ -172,6 +172,27 @@ fn a_press_in_reach_from_where_the_party_was_left_needs_no_walk() {
     );
 }
 
+/// Night shuts the party in where it stands: a clear of its own cell, and six
+/// ticks later an iron trapdoor laid open there, a plate at the side of the
+/// cell the body stands beside. It is no block to stand on, so the second pull
+/// is made from the cell itself, with no walk over the top.
+#[test]
+fn a_press_beside_an_open_iron_trapdoor_is_made_from_the_cell_it_stands_in() {
+    let own = json!({"anchor": "anchor/door-knock", "extent": [0, 0, 0]});
+    let shut = json!([
+        {"type": "fill-region", "region": {"anchor": "anchor/fence", "extent": [0, 0, 2]},
+         "block": "minecraft:oak_fence[north=true,south=true]"},
+        {"type": "clear-region", "region": own},
+        {"type": "sequence", "steps": [{"at_ticks": 6, "effects": [
+            {"type": "fill-region", "region": own,
+             "block": "minecraft:iron_trapdoor[facing=east,half=bottom,open=true]"}]}]}
+    ]);
+    let s = steps("plate", shut, "flag/pulled").expect("builds");
+    let cord = at(&s, "trigger/cord");
+    assert_eq!(cord.len(), 2, "{s:#?}");
+    assert!(!inputs(&s[cord[1]]).contains(&"go"), "{:#}", s[cord[1]]);
+}
+
 /// The same with the cord walled off from the party's eye: a press nobody can
 /// make from there stays refused.
 #[test]

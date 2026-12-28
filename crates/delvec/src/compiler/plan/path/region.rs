@@ -120,6 +120,9 @@ impl RegionWrite {
             // state no signal takes back, stays open and is read as written —
             // a block a body passes through.
             Collision::OpensByHand if laid_open(block) => RegionWrite::Pass,
+            // An iron door or iron trapdoor laid open is the same plate at the
+            // side of its cell, and no hand shuts it.
+            _ if stands_open_for_good(block) => RegionWrite::Pass,
             Collision::PartialFloor(_)
             | Collision::FullCube
             | Collision::TallBarrier
@@ -166,6 +169,15 @@ fn laid_open(block: &str) -> bool {
     open && !crate::compiler::mayhold::kept_variants(block)
         .iter()
         .any(|v| v.contains("open=false"))
+}
+
+/// Whether `block` is a door or trapdoor no hand moves
+/// ([`delvewright_dsl::blockshape::Leaf::by_hand`]) laid open and dry, in a
+/// state it keeps.
+fn stands_open_for_good(block: &str) -> bool {
+    delvewright_dsl::blockshape::leaf(block).is_some_and(|l| l.open && !l.by_hand)
+        && laid_open(block)
+        && !crate::compiler::assembled::is_waterlogged(block)
 }
 
 /// One resolved region write: the inclusive world box, what the write leaves in

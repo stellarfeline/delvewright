@@ -6819,6 +6819,10 @@ clear and would then wrongly delete a `collapse`'s debris (`DW0445`). The
 world-load `Fill` supplies the other half, and an `Unseal` cancels it by ordinary
 latest-write-wins.
 
+**Two writes of one step have the order their lines run in** (`plan::effects::Turn`): a list runs its lines as declared, a `sequence` step runs at its `at_ticks`, a content function runs its lines in order, and a line inside another line's timeline stands where that line does and later by the ticks it waits — so what a beat's timeline lays at tick 6 is over what the same beat's batch cleared. Two lines with no order (two timelines at one tick, a cutscene's `then` against a later line) are read in the order the kinds of write join the model, which is one order for the main path and for every story world (`Plan::branch_gate_model`).
+
+**A write that lays a door, trapdoor or fence gate open is a block a body passes** (`RegionWrite::Pass`), an iron door or iron trapdoor laid dry included: the open leaf is a plate at the side of its cell, a body stands beside it, and nothing stands on it.
+
 Two things this deliberately does **not** decide, each of them a stated gap
 rather than a silent one:
 
