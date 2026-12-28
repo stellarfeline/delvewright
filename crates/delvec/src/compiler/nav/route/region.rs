@@ -5,8 +5,9 @@
 use crate::compiler::nav::world::{
     LethalRegion, Liveness, StagedVolume, World, liveness_of, loop_gate_words,
 };
-use crate::compiler::plan::{FrameOrigin, Plan, RegionEvent, RegionEvents, RegionWrite};
+use crate::compiler::plan::{FrameOrigin, Plan, RegionEvent, RegionEvents, RegionWrite, Turn};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// What every runtime-written region has become, as of one point in the quest DAG:
 /// the cells a write has made solid, and the cells a write has cleared.
@@ -218,7 +219,33 @@ type UnforcedBox = (([i32; 3], [i32; 3]), String);
 /// it leaves, whether the party is forced to cause it, and the beat to blame if they
 /// are not. Forcedness travels WITH the winner, so latest-write-wins needs no special
 /// case for a forced write landing on top of an unforced one.
-type LatestWrite = (usize, RegionWrite, bool, String, Option<String>, bool, bool);
+type LatestWrite = (Fired, RegionWrite, bool, String, Option<String>, bool, bool);
+
+/// **When a write lands**: the path step that fires it, and its place among
+/// the writes of that step ([`Turn`]). [`Fired::NEVER_PAST`] is a write the
+/// party, not the path, dates: nothing is sure to land after it.
+#[derive(Clone, Debug)]
+struct Fired {
+    step: usize,
+    turn: Option<Turn>,
+}
+
+impl Fired {
+    const NEVER_PAST: Fired = Fired {
+        step: usize::MAX,
+        turn: None,
+    };
+
+    /// Whether this write is sure to land after `other`.
+    fn is_after(&self, other: &Fired) -> bool {
+        self.step > other.step
+            || (self.step == other.step
+                && match (&self.turn, &other.turn) {
+                    (Some(a), Some(b)) => a.is_after(b),
+                    _ => false,
+                })
+    }
+}
 
 impl RegionState {
     /// Nothing has been written by this point — the caller routes the base world
@@ -645,8 +672,12 @@ impl World {
             let by_path = path_ordered.contains(&ev.region)
                 && performed.is_some_and(|last| ev.fire_step <= last);
             if by_path || ancestor(ev.fire_step, arrival) {
+                let at = Fired {
+                    step: ev.fire_step,
+                    turn: ev.turn().cloned(),
+                };
                 let key = (
-                    ev.fire_step,
+                    at,
                     ev.write,
                     ev.is_forced(),
                     ev.blame().to_string(),
@@ -655,32 +686,34 @@ impl World {
                     ev.is_quiet(),
                 );
                 let e = latest.entry(ev.region).or_insert_with(|| key.clone());
-                if ev.fire_step >= e.0 {
+                if !e.0.is_after(&key.0) {
                     *e = key;
                 }
             }
         }
         let mut st = RegionState::default();
         // What a forced clear takes back of a fluid laid before it: the last
-        // step a clear empties each cell at, and the last a fluid is laid at —
-        // past every step where the party, not the path, says when.
-        let mut emptied: Vec<(Bbox, usize)> = Vec::new();
-        let mut poured: Vec<(Bbox, usize)> = Vec::new();
+        // clear of each cell, and the last pour of a fluid — past every other
+        // write where the party, not the path, says when.
+        let mut emptied: Vec<(Bbox, Rc<Fired>)> = Vec::new();
+        let mut poured: Vec<(Bbox, Rc<Fired>)> = Vec::new();
         // The same for a dry block a forced fill lays over the fluid, and for
-        // the last step a waterlogged one is laid at.
-        let mut covered: Vec<(Bbox, usize)> = Vec::new();
-        let mut logged_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
-        // The step of the last forced fill of each cell, whose block it holds.
-        let mut filled_at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
-        for (region, (step, write, forced, blame, block, pressed, quiet)) in latest {
+        // the waterlogged ones laid.
+        let mut covered: Vec<(Bbox, Rc<Fired>)> = Vec::new();
+        let mut logged_at: BTreeMap<[i32; 3], Vec<Rc<Fired>>> = BTreeMap::new();
+        // The last forced fill of each cell, whose block it holds.
+        let mut filled_at: BTreeMap<[i32; 3], Rc<Fired>> = BTreeMap::new();
+        for (region, (at, write, forced, blame, block, pressed, quiet)) in latest {
+            let at = Rc::new(at);
+            let step = at.step;
             if quiet && matches!(write, RegionWrite::Clear | RegionWrite::Pass) {
                 st.quiet
                     .extend(crate::compiler::assembled::region_cells(region.0, region.1));
             }
             match write {
-                RegionWrite::Clear | RegionWrite::Pass => emptied.push((region, step)),
-                RegionWrite::Flood if forced && !pressed => poured.push((region, step)),
-                RegionWrite::Flood => poured.push((region, usize::MAX)),
+                RegionWrite::Clear | RegionWrite::Pass => emptied.push((region, at.clone())),
+                RegionWrite::Flood if forced && !pressed => poured.push((region, at.clone())),
+                RegionWrite::Flood => poured.push((region, Rc::new(Fired::NEVER_PAST))),
                 RegionWrite::Fill | RegionWrite::Unseal => {}
             }
             // The bytes this configuration holds: a forced write lays its block
@@ -726,8 +759,8 @@ impl World {
                             if delvewright_dsl::blockshape::hides(&s) {
                                 st.fill_hides.insert(c);
                             }
-                            if forced && filled_at.get(&c).is_none_or(|at| *at <= step) {
-                                filled_at.insert(c, step);
+                            if forced && filled_at.get(&c).is_none_or(|f| !f.is_after(&at)) {
+                                filled_at.insert(c, at.clone());
                                 match FillShape::of(&s) {
                                     Some(shape) => st.fill_shapes.insert(c, shape),
                                     None => st.fill_shapes.remove(&c),
@@ -735,14 +768,17 @@ impl World {
                             }
                             if crate::compiler::assembled::is_waterlogged(&s) {
                                 dry = false;
-                                let at = if forced && !pressed { step } else { usize::MAX };
-                                let e = logged_at.entry(c).or_insert(at);
-                                *e = (*e).max(at);
+                                let at = if forced && !pressed {
+                                    at.clone()
+                                } else {
+                                    Rc::new(Fired::NEVER_PAST)
+                                };
+                                logged_at.entry(c).or_default().push(at);
                                 st.logged.insert(c);
                             }
                         }
                         if dry && forced && !pressed {
-                            covered.push((region, step));
+                            covered.push((region, at.clone()));
                         }
                     }
                     None => {
@@ -1033,7 +1069,8 @@ impl World {
 
 /// Take out of `st`'s fluids every cell a clear empties
 /// ([`RegionState::undone`]) or a dry block is laid in after the last fluid
-/// laid there. Boxes meet cell by cell: a drained pool need not be drained by
+/// laid there ([`Fired::is_after`]: a later step, or a later turn of one
+/// step). Boxes meet cell by cell: a drained pool need not be drained by
 /// the box that filled it, nor a wet block replaced by the box that laid it.
 ///
 /// Answers the cells of `spilled` — where a waterlogged block may break and
@@ -1041,36 +1078,50 @@ impl World {
 /// lays it there again, so there is none to break.
 fn take_back(
     st: &mut RegionState,
-    emptied: &[(Bbox, usize)],
-    poured: &[(Bbox, usize)],
-    covered: &[(Bbox, usize)],
-    logged_at: &BTreeMap<[i32; 3], usize>,
+    emptied: &[(Bbox, Rc<Fired>)],
+    poured: &[(Bbox, Rc<Fired>)],
+    covered: &[(Bbox, Rc<Fired>)],
+    logged_at: &BTreeMap<[i32; 3], Vec<Rc<Fired>>>,
     spilled: &BTreeSet<[i32; 3]>,
 ) -> BTreeSet<[i32; 3]> {
     if st.flooded.is_empty() && st.logged.is_empty() && spilled.is_empty() {
         return BTreeSet::new();
     }
-    // The last step a box of `boxes` holds each cell of `of` at.
-    let last = |boxes: &[(Bbox, usize)], of: &dyn Fn(&[i32; 3]) -> bool| {
-        let mut out: BTreeMap<[i32; 3], usize> = BTreeMap::new();
-        for ((a, b), step) in boxes {
+    // The writes of `boxes` that hold each cell of `of`, but one another of
+    // them is sure to land after.
+    fn last<'f>(
+        boxes: &'f [(Bbox, Rc<Fired>)],
+        of: &dyn Fn(&[i32; 3]) -> bool,
+    ) -> BTreeMap<[i32; 3], Vec<&'f Fired>> {
+        let mut out: BTreeMap<[i32; 3], Vec<&'f Fired>> = BTreeMap::new();
+        for ((a, b), at) in boxes {
             for c in crate::compiler::assembled::region_cells(*a, *b) {
                 if of(&c) {
-                    let e = out.entry(c).or_insert(*step);
-                    *e = (*e).max(*step);
+                    let held = out.entry(c).or_default();
+                    if !held.iter().any(|h| h.is_after(at)) {
+                        held.retain(|h| !at.is_after(h));
+                        held.push(at);
+                    }
                 }
             }
         }
         out
-    };
+    }
     let wet = |c: &[i32; 3]| st.flooded.contains(c) || st.logged.contains(c) || spilled.contains(c);
     let (emptied, covered) = (last(emptied, &wet), last(covered, &wet));
     let poured = last(poured, &|c| {
         emptied.contains_key(c) || covered.contains_key(c)
     });
-    let over = |by: &BTreeMap<[i32; 3], usize>, c: &[i32; 3]| {
-        by.get(c).is_some_and(|s| {
-            poured.get(c).is_none_or(|p| s > p) && logged_at.get(c).is_none_or(|l| s > l)
+    let over = |by: &BTreeMap<[i32; 3], Vec<&Fired>>, c: &[i32; 3]| {
+        by.get(c).is_some_and(|w| {
+            w.iter().any(|s| {
+                poured
+                    .get(c)
+                    .is_none_or(|p| p.iter().all(|p| s.is_after(p)))
+                    && logged_at
+                        .get(c)
+                        .is_none_or(|l| l.iter().all(|l| s.is_after(l)))
+            })
         })
     };
     let undone: BTreeSet<[i32; 3]> = emptied

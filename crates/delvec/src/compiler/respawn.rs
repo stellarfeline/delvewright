@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{QuestEffect, TriggerOn, for_each_effect_root};
 
-use crate::compiler::plan::{EffectRoot, GateSite};
+use crate::compiler::plan::{EffectRoot, GateSite, Turn};
 
 use crate::compiler::nav::World;
 use crate::compiler::plan::{CheckpointPlan, Plan};
@@ -553,6 +553,7 @@ fn site_effects(plan: &Plan) -> Vec<Sited> {
                     stage: site.stage,
                     path: pointer.to_string(),
                     root: site.root,
+                    turn: Turn::in_list(site.stage, pointer, 0),
                 },
                 &plan.path_firing,
             );

@@ -118,8 +118,12 @@ and only the first is asked here.
 
 Because a fill carries no `replace` filter, it *replaces* what was in the box, so
 a fluid fill over floor takes the floor away. Where a fluid fill and a solid fill
-overlap the fluid wins: a flooded cell is everything a walled cell is and one thing
-more, which also makes the answer independent of declaration order (ADR-0006).
+overlap, the later write holds the cell: a clear or a dry block laid after the
+fluid takes it away. "Later" is a later path step, or a later turn of one step
+(`plan::Turn`): a line further down one effect list or one content function, or a
+`sequence` step at a later tick. Where neither is sure to come later (two effect
+lists of one step, two sequence steps at one tick, a write the party dates) the
+fluid wins, and no declaration order decides it (ADR-0006).
 
 `DW0544` is derived from a counterfactual, exactly like `DW0510`: the leg is
 re-routed over the identical world with every runtime fluid fill treated as solid,

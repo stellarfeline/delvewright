@@ -289,6 +289,9 @@ pub struct RegionEvent {
     /// quiet clear stays as it is until something else updates it, so what it
     /// leaves there is either.
     quiet: bool,
+    /// Its place among the writes fired with it, where the campaign declares
+    /// one: `None` for a prop, a gate or a load write.
+    turn: Option<Turn>,
 }
 
 impl RegionEvent {
@@ -304,6 +307,7 @@ impl RegionEvent {
             block: None,
             pressed: false,
             quiet: false,
+            turn: None,
         }
     }
 
@@ -324,7 +328,20 @@ impl RegionEvent {
             block: None,
             pressed: false,
             quiet: false,
+            turn: None,
         }
+    }
+
+    /// This write, fired by the line whose place is `turn`.
+    #[must_use]
+    pub fn at_turn(mut self, turn: &Turn) -> Self {
+        self.turn = Some(turn.clone());
+        self
+    }
+
+    /// Its place among the writes fired with it.
+    pub fn turn(&self) -> Option<&Turn> {
+        self.turn.as_ref()
     }
 
     /// This write, a trigger's fill: modelled as standing for the walk, laid in
@@ -771,6 +788,8 @@ pub struct EditFiring {
     pub by_trigger: bool,
     /// The beat it hangs off, in words, for when it is unforced.
     pub blame: String,
+    /// Its place among the lines fired with it.
+    pub turn: Turn,
 }
 
 /// **A by-effect batch's cells as dated runtime writes** (spec-0134 §6): for
@@ -796,13 +815,13 @@ pub fn edit_events(
             })
             .collect();
         let blame = f.blame.clone();
-        out.extend(dated_writes(
-            resolved,
-            f.fire_step,
-            f.forced,
-            f.by_trigger,
-            &|| blame.clone(),
-        ));
+        out.extend(
+            dated_writes(resolved, f.fire_step, f.forced, f.by_trigger, &|| {
+                blame.clone()
+            })
+            .into_iter()
+            .map(|ev| ev.at_turn(&f.turn)),
+        );
     }
     out
 }
@@ -827,6 +846,8 @@ pub struct RunFiring {
     pub certain: bool,
     /// The beat it hangs off, in words, for when it is unforced.
     pub blame: String,
+    /// Its place among the lines fired with it.
+    pub turn: Turn,
 }
 
 /// The remedy for a write of the campaign's own a proof would need and does
@@ -866,6 +887,7 @@ pub(crate) fn authored_events(
                    step: usize,
                    forced: bool,
                    by_trigger: bool,
+                   turn: Option<&Turn>,
                    why: String| {
         let writes = decompose(&w.writes, regions);
         if !forced {
@@ -882,7 +904,11 @@ pub(crate) fn authored_events(
         out.extend(
             dated_writes(writes, step, forced, by_trigger, &|| blame.clone())
                 .into_iter()
-                .map(|ev| if w.quiet { ev.quietly() } else { ev }),
+                .map(|ev| if w.quiet { ev.quietly() } else { ev })
+                .map(|ev| match turn {
+                    Some(t) => ev.at_turn(&t.in_content(&w.function, w.line)),
+                    None => ev,
+                }),
         );
     };
     for f in firings {
@@ -893,6 +919,7 @@ pub(crate) fn authored_events(
                     f.fire_step,
                     f.forced,
                     f.by_trigger,
+                    Some(&f.turn),
                     format!("reached from {}", f.blame),
                 ),
                 Dated::AtRoot => add(
@@ -900,6 +927,7 @@ pub(crate) fn authored_events(
                     f.fire_step,
                     false,
                     false,
+                    Some(&f.turn),
                     if f.certain && w.sure {
                         format!("reached from {}", f.blame)
                     } else if w.sure {
@@ -917,6 +945,7 @@ pub(crate) fn authored_events(
                     0,
                     false,
                     false,
+                    None,
                     format!(
                         "an uncertain line under the `run` at `{}`: {}",
                         f.at,
@@ -935,6 +964,7 @@ pub(crate) fn authored_events(
             0,
             false,
             false,
+            None,
             "in a function no `run` reaches, entered by an advancement or an enchantment"
                 .to_string(),
         );
@@ -1101,6 +1131,7 @@ pub(in crate::compiler::plan) fn collect_region_events(
                     forced,
                     by_trigger,
                     blame: blame(),
+                    turn: site.turn.clone(),
                 });
                 continue;
             }
@@ -1117,6 +1148,7 @@ pub(in crate::compiler::plan) fn collect_region_events(
                     by_trigger,
                     certain: crate::compiler::authored::space::run_is_certain(e),
                     blame: blame(),
+                    turn: site.turn.clone(),
                 });
                 continue;
             }
@@ -1125,13 +1157,11 @@ pub(in crate::compiler::plan) fn collect_region_events(
             if resolved.is_empty() {
                 continue; // an unresolvable anchor is DW0142/DW0343/DW0360's finding
             }
-            out.extend(dated_writes(
-                resolved,
-                fire_step,
-                forced,
-                by_trigger,
-                &|| blame(),
-            ));
+            out.extend(
+                dated_writes(resolved, fire_step, forced, by_trigger, &|| blame())
+                    .into_iter()
+                    .map(|ev| ev.at_turn(&site.turn)),
+            );
         }
     });
     // The props an objective places when it ACTIVATES (gap 13): a conjured
