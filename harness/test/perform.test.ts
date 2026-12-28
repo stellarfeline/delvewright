@@ -25,7 +25,7 @@ import {
   type PerformerState,
   type StepResult,
 } from "../src/input.ts";
-import { CENTRE_TOLERANCE, heldInput, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
+import { CENTRE_TOLERANCE, heldInput, perform, standsIn, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
 import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
 import type { TrackedBody } from "../src/executor/perform.ts";
 
@@ -465,6 +465,36 @@ test("a press the path walks nothing into is made from where the story holds the
   assert.equal(heldInput(step(verb, [go([0, 64, 0]), press]), 1), false, "a walk leads to it");
   assert.equal(heldInput(step(verb, [go([0, 64, 0])]), 0), false, "a `go` is the walk");
   assert.equal(heldInput(step(play, [press]), 0), false, "a play's stance is its author's");
+});
+
+test("a stance on a low block is the cell above it, as the build counts it", async () => {
+  const box = (cell: Vec3Tuple, lo: Vec3Tuple, hi: Vec3Tuple) => (x: number, y: number, z: number) =>
+    x === cell[0] && y === cell[1] && z === cell[2]
+      ? [{ min: { x: x + lo[0], y: y + lo[1], z: z + lo[2] }, max: { x: x + hi[0], y: y + hi[1], z: z + hi[2] } }]
+      : [];
+  // The town's lying chain: 6.5 to 9.5 sixteenths, the body read at 55.594.
+  const chain = box([122, 55, 487], [0, 6.5 / 16, 6.5 / 16], [1, 9.5 / 16, 9.5 / 16]);
+  assert.equal(standsIn([122.5, 55.59375, 487.41], [122, 56, 487], chain), true);
+  assert.equal(standsIn([122.5, 55.59375, 487.02], [122, 56, 487], chain), false, "the body is off the chain");
+  assert.equal(standsIn([122.5, 55.2, 487.41], [122, 56, 487], chain), false, "the feet are not on its top");
+  assert.equal(standsIn([122.5, 55, 487.41], [122, 56, 487], () => []), false, "nothing bears it: one lower");
+  assert.equal(standsIn([122.5, 54.59375, 487.41], [122, 56, 487], chain), false, "two lower");
+  assert.equal(standsIn([122.5, 55.59375, 487.41], [123, 56, 487], chain), false, "another column");
+  const slab = box([0, 63, 0], [0, 0, 0], [1, 0.5, 1]);
+  assert.equal(standsIn([1.2, 63.5, 0.5], [1, 64, 0], slab), true, "borne by the neighbour it overhangs");
+  assert.equal(standsIn([0.5, 64, 0.5], [0, 64, 0], () => []), true, "in the cell itself");
+
+  // Through the walk: the server's reading is what is judged.
+  const r = rig();
+  const world = r.ctx.world();
+  r.ctx.world = () => ({ ...world, shapes: box([5, 63, 0], [0, 0, 0], [1, 0.875, 1]) });
+  r.ctx.walker.walk = async () => {
+    r.server.pos = [5.5, 63.875, 0.5];
+    return undefined;
+  };
+  const made = await perform(r.ctx, go([5, 64, 0]), freshState());
+  assert.equal(made.ends, "performed", JSON.stringify(made));
+  assert.match(made.reading!, /on the block at \[5,63,0\], at y 63\.875, which is standing in \[5,64,0\]/);
 });
 
 test("refused: a jump aboard, a sneak in the saddle, a mount while sneaking, and a granted step's command the server refuses", async () => {

@@ -199,6 +199,36 @@ async function serverPos(ctx: PerformContext): Promise<number[]> {
   return pos;
 }
 
+/**
+ * **Whether feet at `pos` stand in the cell `stand`**, by the build's rule
+ * (`World::feet_16_fp`): the standing cell is the one above the block that bears
+ * the body, whatever height that block's top has. On a slab, a mud flat or a
+ * lying chain the feet are inside the block's own cell, one below the stance;
+ * they count only when a block of that course, under the body, tops out at them.
+ */
+export function standsIn(pos: readonly number[], stand: Vec3Tuple, shapes: BlockShapes): boolean {
+  const cell = cellOfPos(pos);
+  if (sameCell(cell, stand)) return true;
+  if (!sameCell([cell[0], cell[1] + 1, cell[2]], stand)) return false;
+  const [x, y, z] = [pos[0]!, pos[1]!, pos[2]!];
+  for (let cx = Math.floor(x - HALF_BODY); cx <= Math.floor(x + HALF_BODY); cx += 1) {
+    for (let cz = Math.floor(z - HALF_BODY); cz <= Math.floor(z + HALF_BODY); cz += 1) {
+      const bears = (shapes(cx, cell[1], cz) ?? []).some(
+        (b) =>
+          Math.abs(b.max.y - y) < STAND_SLACK &&
+          b.min.x < x + HALF_BODY && b.max.x > x - HALF_BODY && b.min.z < z + HALF_BODY && b.max.z > z - HALF_BODY,
+      );
+      if (bears) return true;
+    }
+  }
+  return false;
+}
+
+/** Half the width of a player's body. */
+const HALF_BODY = 0.3;
+/** How far the feet may read from the top that bears them: less than half a sixteenth. */
+const STAND_SLACK = 0.03;
+
 /** Walk to the stance, when the body is not in it, and read the server's cell of the body. */
 async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: PerformerState, walk = false): Promise<string> {
   const p = ctx.bot.entity.position;
@@ -206,7 +236,7 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
   // the leg the build exported into it as a walk of nothing, and the leg is
   // consumed in path order; an act's stance is walked only when the body is
   // not there yet.
-  if (walk || !sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
+  if (walk || !standsIn([p.x, p.y, p.z], stand, ctx.world().shapes)) {
     const stopped = await ctx.walker.walk(stand, state.sneaking);
     if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
@@ -218,13 +248,17 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
     await lookSent(ctx);
     await ctx.channel.waitForGameTicks(1, "the walk's last position on the server");
   }
-  const cell = cellOfPos(await serverPos(ctx));
-  if (!sameCell(cell, stand)) {
+  const pos = await serverPos(ctx);
+  const cell = cellOfPos(pos);
+  if (!standsIn(pos, stand, ctx.world().shapes)) {
     const c = ctx.bot.entity.position;
     fail(
       "leg",
       `the body could not get to ${JSON.stringify(stand)}: the server holds it in ${JSON.stringify(cell)}; the client stands at ${fmtPoint(c)}`,
     );
+  }
+  if (!sameCell(cell, stand)) {
+    return `the server holds the body on the block at ${JSON.stringify(cell)}, at y ${pos[1]}, which is standing in ${JSON.stringify(stand)}`;
   }
   return `the server holds the body in ${JSON.stringify(cell)}`;
 }
