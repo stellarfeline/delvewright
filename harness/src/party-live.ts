@@ -29,6 +29,7 @@ import {
   judgeCarried,
   carriedTo,
   judgeIdler,
+  movedTogether,
   judgeOwed,
   judgeTellings,
   memberPlayCommands,
@@ -99,6 +100,8 @@ export interface PartyResult {
   readonly plays: ReadonlyMap<number, readonly MemberPlayReading[]>;
   /** The plays whose condition the walker alone did not meet, and the members brought to it for each. */
   readonly needsEverybody: readonly { readonly play: string; readonly brought: readonly string[] }[];
+  /** The moves of the whole party that no landing on the path states: after which step, and where to. */
+  readonly movedTogether: readonly { readonly after: number; readonly at: Vec3Tuple }[];
   readonly failures: readonly string[];
   readonly line: string;
 }
@@ -133,6 +136,10 @@ export class PartyRun {
   private partyCrossed = 0;
   private crossing: Crossing | undefined;
   private crossingsRead = 0;
+  /** Where the server put the walker down since the last boundary, in order. */
+  private walkerMoves: Vec3Tuple[] = [];
+  /** Moves of the whole party that no landing on the path states. */
+  private readonly together: { after: number; at: Vec3Tuple }[] = [];
   private lateJoined = false;
   private awayCameBack = false;
   private rawLogged = false;
@@ -143,6 +150,10 @@ export class PartyRun {
     this.o = options;
     for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [], latch: new RespawnLatch() });
     options.walker.on("messagestr", (line: string) => this.hear(this.walkerHeard, line));
+    options.walker.on("forcedMove", () => {
+      const p = options.walker.entity?.position;
+      if (p) this.walkerMoves.push([p.x, p.y, p.z]);
+    });
   }
 
   private hear(into: Heard[], line: string): void {
@@ -286,6 +297,14 @@ export class PartyRun {
     return readings;
   }
 
+  /** Where the whole party was put together since the last boundary, the idler with it ({@link movedTogether}). */
+  private async movedWithParty(idler: MemberReading): Promise<Vec3Tuple | undefined> {
+    if (this.walkerMoves.length === 0) return undefined;
+    const now = await this.read();
+    const others = MEMBERS.filter((n) => n !== IDLER && this.member(n).bot !== undefined).map((n) => now.get(n)!);
+    return movedTogether(idler, others, this.walkerMoves);
+  }
+
   /** Read until `done` holds of `name`'s reading, or the poll runs out; the last reading. */
   private async readUntil(name: string, done: (r: MemberReading) => boolean): Promise<MemberReading> {
     const deadline = Date.now() + SETTLE_POLL_MS;
@@ -385,11 +404,19 @@ export class PartyRun {
         f !== undefined && (idler.deaths ?? 0) === this.standDeaths
           ? carriedTo(idler, partyLandings(this.o.steps, this.o.transports, index))
           : undefined;
+      const together =
+        f !== undefined && carried === undefined && (idler.deaths ?? 0) === this.standDeaths
+          ? await this.movedWithParty(idler)
+          : undefined;
       if (carried !== undefined) {
         // A teleport of the whole party moved it with the rest: that is where
         // it stands from now on.
         this.stand = idler.pos;
         this.o.log(`[party] ok ${IDLER} carried by the party's teleport of step ${carried.step}, read ${at}: it stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ")}`);
+      } else if (together !== undefined) {
+        this.stand = idler.pos;
+        this.together.push({ after: index, at: together });
+        this.o.log(`[party] ok the whole party was moved together, read ${at}: ${IDLER} stands at ${idler.pos?.map((v) => v.toFixed(2)).join(" ")}, beside where the walker was put`);
       } else if (f !== undefined) {
         this.failures.push(f);
         this.o.log(`[party] FAIL ${f}`);
@@ -401,6 +428,7 @@ export class PartyRun {
       }
     }
     this.standCp = idler.cp;
+    this.walkerMoves = [];
     const s = this.o.schedule;
     if (index === s.dropAfter) {
       const leaving = (await this.read()).get(AWAY);
@@ -468,7 +496,11 @@ export class PartyRun {
         const idler = await this.readUntil(IDLER, inPlay);
         this.idlerReadings += 1;
         const f = judgeIdler(this.stand, this.standDeaths, idler, this.o.seats, "after the path", this.crossing, true, this.standCp);
-        if (f !== undefined) this.fail(f);
+        if (f !== undefined) {
+          const together = (idler.deaths ?? 0) === this.standDeaths ? await this.movedWithParty(idler) : undefined;
+          if (together === undefined) this.fail(f);
+          else this.together.push({ after: s.boundaries, at: together });
+        }
       }
       // Settled before the final grant reading: the last beat's grant reaches a
       // member on the tick after it is issued.
@@ -513,6 +545,7 @@ export class PartyRun {
       `party binding (spec-0141): ${MEMBERS.length} member(s) beside the walker; ` +
       `${this.idlerReadings} idler reading(s) over ${s.boundaries} boundary(ies); ` +
       `${this.crossingsRead} crossing(s) the idler was carried by; ` +
+      `${this.together.length} move(s) of the whole party the path states no landing for; ` +
       `late arrival ${this.arrival === undefined ? "never read" : this.arrival.bound ? "judged" : "unbound"}; ` +
       `${boundOwed} of ${this.owed.length} grant reading(s) bound; ` +
       `${told} telling(s) owed to members, ${this.walkerHeard.length} heard by the walker; ` +
@@ -528,6 +561,7 @@ export class PartyRun {
       tellings,
       plays: new Map(this.playReadings),
       needsEverybody: [...this.gathered],
+      movedTogether: [...this.together],
       failures: [...this.failures],
       line,
     };

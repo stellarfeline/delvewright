@@ -351,6 +351,22 @@ export function carriedTo(reading: MemberReading, landings: readonly { step: num
   return [...landings].reverse().find((l) => distance(pos, landingPoint(l.landing)) <= CARRIED_TOLERANCE);
 }
 
+/**
+ * **A move of the whole party no landing states**: the campaign's own teleport
+ * of the party, fired under a condition, which the path does not carry. It is
+ * read off the server: the server put the walker down (`moves`, since the last
+ * boundary) where the idler now stands, and every other member present, in play,
+ * stands there with them. The place, or `undefined` when any of them does not.
+ */
+export function movedTogether(
+  idler: MemberReading,
+  others: readonly MemberReading[],
+  moves: readonly Vec3Tuple[],
+): Vec3Tuple | undefined {
+  const by = (r: MemberReading, m: Vec3Tuple) => inPlay(r) && r.pos !== undefined && distance(r.pos, m) <= CARRIED_TOLERANCE;
+  return [...moves].reverse().find((m) => by(idler, m) && others.every((o) => by(o, m)));
+}
+
 /** A carried member against a crossing's landing: on one of its seats, and level with the party's count. */
 export function judgeCarried(reading: MemberReading, crossing: Crossing, who: string): string | undefined {
   if (!reading.pos) return `${who} has no body to read after the crossing`;

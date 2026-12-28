@@ -951,6 +951,7 @@ async function main(): Promise<number> {
         },
         idler_readings: partyResult.idlerReadings,
         needs_everybody: partyResult.needsEverybody,
+        moved_together: partyResult.movedTogether,
         arrival: partyResult.arrival ?? null,
         owed: partyResult.owed,
         tellings: partyResult.tellings,

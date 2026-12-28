@@ -55,7 +55,7 @@ import { methods as walkMethods } from "./executor/walk.ts";
 import { methods as timedGateMethods } from "./executor/timed-gate.ts";
 import { methods as climbMethods } from "./executor/climb.ts";
 import { methods as jumpMethods } from "./executor/jump.ts";
-import { methods as cutsceneMethods } from "./executor/cutscene.ts";
+import { type DeathScene, methods as cutsceneMethods } from "./executor/cutscene.ts";
 import { methods as transportMethods } from "./executor/transport.ts";
 import { methods as loopMethods } from "./executor/loop.ts";
 import { methods as mockMethods } from "./executor/mock.ts";
@@ -314,6 +314,8 @@ export class MineflayerExecutor implements StepExecutor {
   /** {@link spawnSeq} at the moment of the last death — the respawn wait watches
    * for a spawn NEWER than this, so a respawn that beats the wait is never lost. */
   spawnSeqAtDeath = 0;
+  /** The scene a death started, while it holds the body or has just let go (`cutscene.ts`, `noteControl`). */
+  deathScene: DeathScene | undefined;
   /** `respawn` packets this run has received, and the count at the last death. */
   respawnPackets = 0;
   respawnPacketsAtDeath = 0;

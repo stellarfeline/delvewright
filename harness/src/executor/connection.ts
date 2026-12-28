@@ -168,6 +168,7 @@ export const methods = {
             `${bot.entity ? fmt(bot.entity.position) : "?"} during step ${this.currentStep}\n`,
         );
         seen = mode;
+        this.noteControl();
       });
     }
     // Installed in the turn the bot is created, before its `login` can arrive:

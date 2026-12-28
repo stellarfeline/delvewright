@@ -2346,7 +2346,7 @@ class CombatFakeBot extends InteractFakeBot {
   /** Bodies dead and still in the entity table (their death throes). A `/damage`
    * on one is refused in the server's own words: a dying body takes no damage. */
   private readonly corpses = new Set<number>();
-  private died = false;
+  protected died = false;
   private nextId = 100;
   /** Server-side census state: which mobs wear the brand, and how many censuses
    * have been answered (the sequence the harness tells fresh from stale by). */
@@ -2897,6 +2897,90 @@ function combatPlan(
 const SCRIPTED_DEATH = "chat(/damage @s 1000 minecraft:generic)";
 
 
+
+/**
+ * A campaign whose party's fall plays a scene: the body comes back at `respawnAt`,
+ * the scene takes it to its camera at once, lets go, takes it again for its second
+ * part, and puts it down at `putDown` — or, with `endless`, never lets go.
+ */
+class FallSceneBot extends CombatFakeBot {
+  onControl: () => void = () => {};
+  camera: [number, number, number] = [118, 85, 240];
+  putDown: [number, number, number] = [2, 64, 0];
+  private mode(m: "adventure" | "spectator", at: [number, number, number]): void {
+    this.game.gameMode = m;
+    this.onControl();
+    this.entity.position = new FakeVec3(...at);
+  }
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    if (event === "spawn" && this.died) {
+      super.emit("respawn");
+      const said = super.emit(event, ...args);
+      this.mode("spectator", this.camera);
+      setTimeout(() => {
+        this.mode("adventure", this.putDown);
+        this.mode("spectator", this.camera);
+      }, 300);
+      setTimeout(() => this.mode("adventure", this.putDown), 700);
+      return said;
+    }
+    return super.emit(event, ...args);
+  }
+}
+
+test("a death whose scene takes the body is read where the respawn put it, and the walk back starts where the scene lets go", async () => {
+  const run = async (respawnAt: [number, number, number]) => {
+    const bot = new FallSceneBot();
+    bot.respawnAt = respawnAt;
+    const executor = attach(bot);
+    bot.onControl = () => executor.noteControl();
+    bot.emit("spawn");
+    executor.useCampaign("the-drowned-bell");
+    executor.useCombatPlan(combatPlan(), true);
+    await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
+    return executor.deathCases();
+  };
+  const checkpoint = ENCOUNTER.checkpoint!;
+  const good = await run([...checkpoint]);
+  assert.equal(good.length, 2);
+  for (const c of good) {
+    assert.deepEqual(c.respawnPos, [...checkpoint], "where it came back, not the camera");
+    assert.equal(c.atCheckpoint, true);
+    assert.equal(c.respawnReading?.client.heldByScene, true);
+    assert.deepEqual(c.givenBackAt, [2, 64, 0], "after the scene's last part");
+  }
+  // A respawn that is wrong before the scene takes the body stays wrong.
+  const bad = await run([checkpoint[0] + 60, checkpoint[1], checkpoint[2]]);
+  assert.ok(bad.every((c) => !c.atCheckpoint), "the scene excuses no respawn");
+});
+
+test("only a scene that takes the body straight after a death's respawn is that death's scene", () => {
+  const bot = new FakeBot();
+  const executor = attach(bot);
+  const take = (): void => {
+    bot.game.gameMode = "spectator";
+    executor.noteControl();
+  };
+  // No death: a story scene.
+  bot.emit("spawn");
+  bot.emit("spawn");
+  take();
+  assert.equal(executor.heldByDeath(), undefined, "nobody died");
+  bot.game.gameMode = "adventure";
+  executor.noteControl();
+  // A death, and a scene long after the respawn.
+  bot.emit("death");
+  bot.emit("respawn");
+  bot.emit("spawn");
+  executor.lastSpawnAt = Date.now() - 10_000;
+  take();
+  assert.equal(executor.heldByDeath(), undefined, "ten seconds later is another scene");
+  bot.game.gameMode = "adventure";
+  executor.noteControl();
+  executor.lastSpawnAt = Date.now();
+  take();
+  assert.deepEqual(executor.heldByDeath()?.takenAt, [0, 64, 0]);
+});
 
 test("a cutscene's spectator window cannot eat a scripted death", async () => {
   // The gallery, measured: `complete_o_clear_the_muster` fires two cutscenes, and

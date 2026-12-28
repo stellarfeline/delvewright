@@ -319,13 +319,18 @@ export const methods = {
   }> {
     const bot = this.requireBot();
     await this.recoverFromDeath();
+    // A scene that took the body as it came back holds it at its camera: the
+    // respawn put it where it stood when it was taken.
+    const scene = this.heldByDeath();
     const p = bot.entity?.position;
+    const at: Vec3Tuple | undefined = scene?.takenAt ?? (p === undefined ? undefined : [p.x, p.y, p.z]);
     const pos: Vec3Tuple | undefined =
-      p === undefined ? undefined : [Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)];
+      at === undefined ? undefined : [Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])];
     const client = {
       pos,
       age: serverAge(bot),
       respawnPackets: this.respawnPackets - this.respawnPacketsAtDeath,
+      heldByScene: scene !== undefined,
     };
     const reading = this.readServerPos().then((server) => ({ client, server }));
     const kitKept = await this.rearmAfterRespawn();

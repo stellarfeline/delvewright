@@ -480,6 +480,40 @@ test("an idler a teleport of the party carried stands on the landing the path st
   assert.match((await walk([at(home), at(tied), at(tied), at(tied)], acted)).failures[0]!, /after step 1: the idler was moved/);
 });
 
+test("a move of the whole party the path states no landing for passes only when everybody made it", async () => {
+  const boat: [number, number, number] = [118.5, 63, 489.5];
+  const quay: [number, number, number] = [127.5, 64, 463.5];
+  const walk = async (walkerTo: [number, number, number] | undefined, away: [number, number, number], present: string[] = [IDLER, "party_away"]) => {
+    const { run, log } = partyRun(twoSteps, present, () => true);
+    const o = run as unknown as {
+      o: { walker: EventEmitter & { entity?: unknown } };
+      read: () => Promise<Map<string, MemberReading>>;
+      readUntil: () => Promise<MemberReading>;
+    };
+    const said = [reading({ pos: boat }), ...Array.from({ length: 9 }, () => reading({ pos: quay }))];
+    o.readUntil = async () => said.shift()!;
+    o.read = async () => new Map(MEMBERS.map((n) => [n, reading({ pos: n === IDLER ? quay : away })]));
+    await run.boundary(0);
+    if (walkerTo !== undefined) {
+      o.o.walker.entity = { position: { x: walkerTo[0], y: walkerTo[1], z: walkerTo[2] } };
+      o.o.walker.emit("forcedMove");
+    }
+    await run.boundary(1);
+    await run.boundary(2);
+    return { result: await run.finish(false), log, failures: (run as unknown as { failures: string[] }).failures };
+  };
+  const all = await walk([128.5, 64, 463.5], [126.5, 64, 464.5]);
+  assert.deepEqual(all.failures, []);
+  assert.match(all.result.line, /; 1 move\(s\) of the whole party the path states no landing for; /);
+  assert.deepEqual(all.result.movedTogether, [{ after: 1, at: [128.5, 64, 463.5] }]);
+  // The walker was not moved; the walker was put somewhere else; another member was left behind.
+  for (const [w, a] of [[undefined, quay], [boat, quay], [quay, boat]] as const) {
+    const r = await walk(w as [number, number, number] | undefined, a as [number, number, number]);
+    assert.match(r.failures[0]!, /after step 1: the idler was moved/);
+    assert.match(r.result.line, /; 0 move\(s\) of the whole party/);
+  }
+});
+
 test("a play read on no member present is the party's reading binding nothing", async () => {
   const { run } = partyRun(twoSteps, [], () => true);
   for (let i = 0; i < twoSteps.length; i++) await run.boundary(i);

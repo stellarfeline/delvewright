@@ -921,7 +921,9 @@ export class RunReport {
         // MEASURED, never planned: the bot's own position read the moment the
         // respawn settled, before anything else could move it.
         // `at_checkpoint` is derived from it and from nothing else.
+        // For a body a scene of the death took first: where it stood when taken.
         respawn_pos: t.respawnPos ?? null,
+        given_back_at: t.givenBackAt ?? null,
         at_checkpoint: t.atCheckpoint,
         kit_kept: t.kitKept,
         returned: t.returned,

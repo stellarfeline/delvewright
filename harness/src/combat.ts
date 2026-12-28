@@ -1036,6 +1036,9 @@ export interface DeathCase {
    * but the body: when they disagree, the reading is the defect, not the delve.
    */
   readonly respawnReading?: RespawnReading;
+  /** Where the scene of the death gave the body back, when one held it. Reported: the
+   * campaign's own scene puts the party there, and the walk back starts from it. */
+  readonly givenBackAt?: Vec3Tuple;
   /** Did it respawn at the governing checkpoint? Derived from {@link respawnPos}. */
   readonly atCheckpoint: boolean;
   /** Did the kit survive the death? The delve seals `gamerule keep_inventory true`,
@@ -1102,6 +1105,8 @@ export interface RespawnReading {
     readonly age: number | undefined;
     /** `respawn` packets received between the death and this reading. */
     readonly respawnPackets: number;
+    /** The scene of the death already held the body: `pos` is where it stood when it was taken, and the server's reading is the camera's. */
+    readonly heldByScene: boolean;
   };
   readonly server:
     | { readonly pos: Vec3Tuple; readonly tickFrom: number; readonly tickTo: number }
