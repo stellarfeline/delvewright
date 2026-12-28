@@ -468,16 +468,18 @@ fn given(step: &Value) -> Vec<&str> {
 
 /// **A step waits for what a timeline still has to give it** (spec-0150 §3):
 /// the flag the timeline sets later, and not the one it sets in the tick it
-/// starts — on the main path and on every story world's, for an objective and
-/// for a trigger alike.
+/// starts — on the main path and on every story world's, whether an objective
+/// starts the timeline or a trigger only some worlds spring.
 #[test]
 fn a_flag_a_timeline_gives_later_is_the_given_of_the_step_that_reads_it() {
     let (code, log, out) = build(&fixture("timed", |_, q| {
         slipping(q);
         let c = &mut q["content"];
         c["quests"][0]["objectives"][1]["requires_flags"] = json!(["flag/now", "flag/slipped"]);
-        c["quests"][1]["objectives"][0]["requires_flags"] = json!(["flag/key", "flag/slipped"]);
-        c["triggers"][0]["requires_flags"] = json!(["flag/trusted", "flag/slipped"]);
+        // The trigger gives the key two seconds after it fires.
+        c["triggers"][0]["effects"] = json!([{"type": "sequence",
+            "happening": {"text": "the latch gives", "verb": "learns"},
+            "steps": [{"at_ticks": 40, "effects": [{"type": "set-flag", "flag": "flag/key"}]}]}]);
     }));
     assert_eq!(code, 0, "{log}");
     let main: Value = serde_json::from_str(
@@ -491,32 +493,40 @@ fn a_flag_a_timeline_gives_later_is_the_given_of_the_step_that_reads_it() {
             paths.push(read(&out, p));
         }
     }
-    let (mut exits, mut keys, mut terms) = (0, 0, 0);
+    let (mut exits, mut keys, mut bought) = (0, 0, 0);
     for p in &paths {
-        for s in p["steps"].as_array().unwrap() {
-            if s["action"] != "perform" {
-                continue;
-            }
-            match s["of"]["id"].as_str() {
-                Some("obj/exit") => exits += 1,
-                Some("trigger/key") => keys += 1,
-                Some("obj/take") => {}
-                _ => {
-                    assert!(given(s).is_empty(), "{s:#}");
-                    continue;
+        let steps = p["steps"].as_array().unwrap();
+        let sprung = steps.iter().any(|s| s["of"]["id"] == "trigger/key");
+        for s in steps.iter().filter(|s| s["action"] == "perform") {
+            let want: &[&str] = match s["of"]["id"].as_str() {
+                Some("obj/exit") => {
+                    exits += 1;
+                    &["dw.f_slipped"]
                 }
+                Some("obj/take") if sprung => {
+                    keys += 1;
+                    &["dw.f_key"]
+                }
+                // Paid by the purchase, which gives the key at once.
+                Some("obj/take") => {
+                    bought += 1;
+                    &[]
+                }
+                _ => &[],
+            };
+            assert_eq!(given(s), want, "{s:#}");
+            for t in s["given"].as_array().unwrap() {
+                assert_eq!((&t["holder"], &t["min"]), (&json!("#party"), &json!(1)));
             }
-            assert_eq!(given(s), ["dw.f_slipped"], "{s:#}");
-            assert_eq!(s["given"][0]["holder"], "#party");
-            assert_eq!(s["given"][0]["min"], 1);
-            terms += 1;
         }
     }
-    // Binding: the main path, story worlds beside it, and a trigger in one.
+    // Binding: the main path and story worlds beside it, and the side task
+    // paid both ways.
     assert!(
-        paths.len() > 1 && exits == paths.len() && keys > 0,
-        "{exits} {keys}"
+        paths.len() > 1 && exits == paths.len() && keys > 0 && bought > 0,
+        "{exits} {keys} {bought}"
     );
+    let terms = exits + keys;
     assert!(
         log.contains(&format!(
             "given binding (spec-0150 §3): {terms} verb step(s) wait for {terms} term(s)"
@@ -534,10 +544,8 @@ fn a_talk_that_reads_a_late_flag_is_named_in_the_binding() {
         d["content"]["dialogues"][0]["nodes"][0]["options"]
             .as_array_mut()
             .unwrap()
-            .push(
-                json!({"label": "It gave way.", "requires_flags": ["flag/slipped"],
-                "effects": [{"objective": "obj/again", "type": "complete-objective"}]}),
-            );
+            .push(json!({"label": "It gave way.",
+                "effects": [{"objective": "obj/again", "type": "complete-objective"}]}));
         let o = q["content"]["quests"][0]["objectives"]
             .as_array_mut()
             .unwrap();
@@ -545,6 +553,7 @@ fn a_talk_that_reads_a_late_flag_is_named_in_the_binding() {
         let mut again = o[0].clone();
         again["id"] = json!("obj/again");
         again["after"] = json!(["obj/talk"]);
+        again["requires_flags"] = json!(["flag/slipped"]);
         again["happening"]["text"] = json!("the party completes obj/again");
         o.insert(1, again);
     }));
