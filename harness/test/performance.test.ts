@@ -244,6 +244,37 @@ test("a shot's look and held use are made again until its oracle passes, up to i
   assert.equal(made.filter((d) => d === "use-item").length, 20);
 });
 
+test("a verb's step waits for its given, and a trigger that fires as the last of it comes is its own", async () => {
+  const term: GateTerm = { objective: "dw.f_slipped", holder: "#party", min: 1, max: null, negate: false } as unknown as GateTerm;
+  const when: PerformStep = { action: "perform", of: { verb: "when", id: "trigger/bell" }, given: [term], steps: [], passes: [{ fired: "trigger/bell" }], tries: 1 };
+  const press: PerformStep = { ...when, of: { verb: "interact", id: "obj/shoulder" }, steps: [{ do: "wait", granted: false, for: 2 }], passes: [{ complete: "obj/shoulder" }] };
+  let tick = 0;
+  let pressedAt: number | undefined;
+  const slipped = (): boolean => tick >= 122;
+  const host = {
+    make: async (input: Input) => {
+      pressedAt ??= tick;
+      return { do: input.do, ends: "performed" as const };
+    },
+    askTerm: async () => slipped(),
+    arrivals: () => (slipped() ? 5 : 4),
+    completedAt: () => (pressedAt !== undefined && pressedAt >= 122 ? 1 : undefined),
+    expiredAt: () => undefined,
+    waitFor: async (pred: () => boolean) => pred(),
+    gameTick: async () => (tick += 5),
+    atStance: async () => {},
+    fight: async () => undefined,
+    afterInputs: async () => {},
+    owed: new Map<string, number>(),
+    timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
+    log: () => {},
+  } satisfies PerformHost;
+  assert.equal((await runPerform(host, press, 1)).verdict, "performed", "the press waits for the slip");
+  assert.ok(pressedAt !== undefined && pressedAt >= 122);
+  tick = 0;
+  assert.equal((await runPerform(host, when, 2)).verdict, "performed", "the firing during the wait is the step's own");
+});
+
 test("a fired oracle is owed the arrivals the play in front of it brought, and an expired one fails when the objective completes", async () => {
   const play: PerformStep = {
     action: "perform",

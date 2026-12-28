@@ -467,6 +467,9 @@ pub(super) fn critical_path_json(
     let ending_tail = quests_ending_tail(plan.campaign, &path_quests, moves, actor_moves);
     let keep_out = &firing.keep_out;
     let waits = plan::fights::Reader::of(plan.campaign);
+    // spec-0150 §3: what the timelines this path starts give after the step
+    // that starts them.
+    let late = plan::given::Late::of(plan.campaign, firing);
     // spec-0132 §5.3: the `outrun` bodies loose while each step is walked.
     let pursuers = plan::pursuers_by_step(plan.campaign, &plan.namespace, walked, firing);
     // The latest a `kill` step's wave is seated after the step opens, when an
@@ -954,7 +957,14 @@ pub(super) fn critical_path_json(
             // Format 23 (spec-0150 §5): a kind whose acts are inputs of the
             // alphabet is written as them, keeping the keys every positioned
             // step carries where they apply.
-            if let Some(p) = plan::perform::restate(&ctx, i, s, &step, sneak[i], &mut binding)? {
+            let given = late.given(plan.campaign, firing, i, s);
+            if let Some(mut p) = plan::perform::restate(&ctx, i, s, &step, sneak[i], &mut binding)?
+            {
+                if !given.is_empty() {
+                    binding.given.steps += 1;
+                    binding.given.terms += given.len();
+                    p.given = given.iter().map(plan::perform::term_json).collect();
+                }
                 if let Step::When { of: waited, .. } = s {
                     let w = &mut binding.whens;
                     w.steps += 1;
@@ -997,6 +1007,15 @@ pub(super) fn critical_path_json(
                     }
                 }
                 return Ok(v);
+            }
+            if !given.is_empty() {
+                let scores: Vec<&str> = given.iter().map(|t| t.objective.as_str()).collect();
+                binding.given.unstated.push(format!(
+                    "`{}` of {} reads {}",
+                    s.objective().or(s.trigger()).unwrap_or_default(),
+                    of.slug,
+                    scores.join(", ")
+                ));
             }
             Ok(step)
         })

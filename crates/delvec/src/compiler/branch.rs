@@ -637,7 +637,7 @@ impl<'c> Chronicler<'c> {
 /// against a campaign-wide enumeration returns an honest answer about a
 /// different speaker's option: the same defect [`entry_choices`] avoids by
 /// taking the tree first.
-fn option_at<'a>(
+pub(crate) fn option_at<'a>(
     c: &'a Campaign,
     npc: &str,
     n: usize,

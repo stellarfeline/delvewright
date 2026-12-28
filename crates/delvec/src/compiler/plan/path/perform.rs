@@ -264,7 +264,9 @@ pub enum Of {
 pub struct Perform {
     /// What it performs.
     pub of: Of,
-    /// The terms that hold in front of it: empty for a verb.
+    /// The terms that hold in front of it: a play's own `given`, and for a
+    /// verb what a timeline an earlier step starts still has to give
+    /// ([`super::given::Late::given`]).
     pub given: Vec<Value>,
     /// Its inputs, in order.
     pub steps: Vec<Input>,
@@ -275,7 +277,7 @@ pub struct Perform {
 }
 
 impl Perform {
-    /// A verb's step: no `given`, one making.
+    /// A verb's step: no `given` yet, one making.
     pub fn verb(verb: &'static str, id: &str, steps: Vec<Input>, passes: Vec<Value>) -> Self {
         let mut p = Perform {
             of: Of::Verb {
@@ -452,6 +454,8 @@ pub struct Binding {
     pub presses: usize,
     /// What the `when` steps give the bot to do.
     pub whens: Whens,
+    /// What the steps wait for of a timeline's writes.
+    pub given: super::given::Binding,
 }
 
 /// **What the `when` steps of the paths give the bot to do** (spec-0145
@@ -529,6 +533,7 @@ impl Binding {
         self.plays += o.plays;
         self.presses += o.presses;
         self.whens.add(&o.whens);
+        self.given.add(&o.given);
         for (k, v) in &o.forms {
             *self.forms.entry(k).or_default() += v;
         }

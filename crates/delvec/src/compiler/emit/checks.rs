@@ -1839,6 +1839,7 @@ fn e_play_record(r: &Reads, s: &mut Sink) -> Verdict {
     }
     s.line(perform_binding.line());
     s.line(perform_binding.whens.line());
+    s.line(perform_binding.given.line());
     s.keep(PREMISES, hashes);
     Ok(())
 }

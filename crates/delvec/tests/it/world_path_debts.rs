@@ -440,3 +440,119 @@ fn a_trigger_that_only_presents_is_walked_past_where_one_that_writes_is_refused(
     }
     assert!(walked > 0, "{plan:#}");
 }
+
+/// The keeper's talk starts a timeline that sets `flag/now` in its own tick
+/// and `flag/slipped` six seconds on.
+fn slipping(q: &mut Value) {
+    let c = &mut q["content"];
+    c["quests"][0]["on_objective_complete"]["obj/talk"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "sequence",
+        "happening": {"text": "the bar slips", "verb": "learns"},
+        "steps": [
+            {"at_ticks": 0, "effects": [{"type": "set-flag", "flag": "flag/now"}]},
+            {"at_ticks": 122, "effects": [{"type": "set-flag", "flag": "flag/slipped"}]}
+        ]}));
+}
+
+/// The scores a step's `given` names.
+fn given(step: &Value) -> Vec<&str> {
+    step["given"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a `perform` step has a given: {step:#}"))
+        .iter()
+        .map(|t| t["objective"].as_str().unwrap())
+        .collect()
+}
+
+/// **A step waits for what a timeline still has to give it** (spec-0150 §3):
+/// the flag the timeline sets later, and not the one it sets in the tick it
+/// starts — on the main path and on every story world's, for an objective and
+/// for a trigger alike.
+#[test]
+fn a_flag_a_timeline_gives_later_is_the_given_of_the_step_that_reads_it() {
+    let (code, log, out) = build(&fixture("timed", |_, q| {
+        slipping(q);
+        let c = &mut q["content"];
+        c["quests"][0]["objectives"][1]["requires_flags"] = json!(["flag/now", "flag/slipped"]);
+        c["triggers"][0]["requires_flags"] = json!(["flag/trusted", "flag/slipped"]);
+    }));
+    assert_eq!(code, 0, "{log}");
+    let main: Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("critical-path.json")).expect("the main path"),
+    )
+    .unwrap();
+    let plan = read(&out, "branch-plan.json");
+    let mut paths = vec![main];
+    for row in plan["branches"].as_array().unwrap() {
+        if let Some(p) = row["path"].as_str() {
+            paths.push(read(&out, p));
+        }
+    }
+    let (mut exits, mut keys, mut terms) = (0, 0, 0);
+    for p in &paths {
+        for s in p["steps"].as_array().unwrap() {
+            if s["action"] != "perform" {
+                continue;
+            }
+            match s["of"]["id"].as_str() {
+                Some("obj/exit") => exits += 1,
+                Some("trigger/key") => keys += 1,
+                _ => {
+                    assert!(given(s).is_empty(), "{s:#}");
+                    continue;
+                }
+            }
+            assert_eq!(given(s), ["dw.f_slipped"], "{s:#}");
+            assert_eq!(s["given"][0]["holder"], "#party");
+            assert_eq!(s["given"][0]["min"], 1);
+            terms += 1;
+        }
+    }
+    // Binding: the main path, story worlds beside it, and a trigger in one.
+    assert!(
+        paths.len() > 1 && exits == paths.len() && keys > 0,
+        "{exits} {keys}"
+    );
+    assert!(
+        log.contains(&format!(
+            "given binding (spec-0150 §3): {terms} verb step(s) wait for {terms} term(s)"
+        )) && log.contains("0 talk, fight or other step(s) with no `given` need one"),
+        "{log}"
+    );
+}
+
+/// **A step of a kind with no `given` that needs one is counted by name**: a
+/// second talk that waits on the flag the timeline sets later.
+#[test]
+fn a_talk_that_reads_a_late_flag_is_named_in_the_binding() {
+    let (code, log, _) = build(&fixture("timed-talk", |d, q| {
+        slipping(q);
+        d["content"]["dialogues"][0]["nodes"][0]["options"]
+            .as_array_mut()
+            .unwrap()
+            .push(
+                json!({"label": "It gave way.", "requires_flags": ["flag/slipped"],
+                "effects": [{"objective": "obj/again", "type": "complete-objective"}]}),
+            );
+        let o = q["content"]["quests"][0]["objectives"]
+            .as_array_mut()
+            .unwrap();
+        o[1]["after"] = json!(["obj/again"]);
+        let mut again = o[0].clone();
+        again["id"] = json!("obj/again");
+        again["after"] = json!(["obj/talk"]);
+        again["happening"]["text"] = json!("the party completes obj/again");
+        o.insert(1, again);
+    }));
+    assert_eq!(code, 0, "{log}");
+    let line = log
+        .lines()
+        .find(|l| l.contains("given binding (spec-0150 §3)"))
+        .unwrap_or_else(|| panic!("no binding line: {log}"));
+    assert!(
+        line.contains("`obj/again` of ") && line.contains("reads dw.f_slipped"),
+        "{line}"
+    );
+}

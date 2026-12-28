@@ -229,6 +229,13 @@ impl Turn {
         (chain.iter().map(|t| t.ticks).sum(), exact)
     }
 
+    /// Whether this line runs, or may run, after the tick its root's bundle
+    /// starts in.
+    pub(crate) fn waits(&self) -> bool {
+        let (ticks, exact) = Self::ticks_down(&self.chain());
+        ticks > 0 || !exact
+    }
+
     /// Whether this line is sure to run after `other`, fired with it.
     pub(crate) fn is_after(&self, other: &Turn) -> bool {
         let (mine, theirs) = (self.chain(), other.chain());

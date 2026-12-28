@@ -156,26 +156,8 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   });
   const within = step.passes.find((o): o is Extract<Oracle, { within: number }> => "within" in o)?.within;
   const noOutcome = { held: false, ...(within === undefined ? {} : { within }), yields };
-  try {
-    // 1. the `given` terms: the build proved each holds here, once what the
-    // steps before it started has run out. A scene may still be playing when
-    // its step is done, so they are asked until all hold in one reading.
-    const reads = await givenReads(host, step);
-    for (const [k, t] of step.given.entries()) {
-      const read = reads.answers[k];
-      if (read !== true) {
-        throw new Failed(
-          finding(
-            "given",
-            `the story is not in the state the build proved in front of this play: given ${k} ` +
-              `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
-              (read === undefined ? "was never answered" : "does not hold") +
-              ` after ${reads.ticks} game tick(s) of waiting`,
-          ),
-        );
-      }
-    }
-    // 2. the counts the oracles start from; a play's, handed to the step it is for.
+  // The counts the oracles start from; a play's, handed to the step it is for.
+  const count = (): void => {
     if (isPlay && "trigger" in (step.of as { for: object }).for) {
       const t = (step.of as { for: { trigger: string } }).for.trigger;
       if (!host.owed.has(t)) host.owed.set(t, host.arrivals(t));
@@ -188,6 +170,33 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
         host.owed.delete(o.fired);
       }
     }
+  };
+  try {
+    // A verb's oracles count from the step's own start: a trigger that waits
+    // on nothing but its `given` fires as the last of it comes, during the
+    // wait. A play is performed in the state its `given` states, and counts
+    // from there.
+    if (!isPlay) count();
+    // 1. the `given` terms: the build proved each holds here, once what the
+    // steps before it started has run out. A scene may still be playing when
+    // its step is done, so they are asked until all hold in one reading.
+    const reads = await givenReads(host, step);
+    for (const [k, t] of step.given.entries()) {
+      const read = reads.answers[k];
+      if (read !== true) {
+        throw new Failed(
+          finding(
+            "given",
+            `the story is not in the state the build proved in front of this step: given ${k} ` +
+              `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
+              (read === undefined ? "was never answered" : "does not hold") +
+              ` after ${reads.ticks} game tick(s) of waiting`,
+          ),
+        );
+      }
+    }
+    // 2. a play's counts.
+    if (isPlay) count();
     // 3. each input.
     const at = censusPoint(step.steps);
     const makeOne = async (j: number): Promise<void> => {
@@ -259,7 +268,7 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
 }
 
 /**
- * How many game ticks a play's `given` is waited for: a minute, the length of a
+ * How many game ticks a step's `given` is waited for: a minute, the length of a
  * long scene. The build's trial of the play lets the same things run out.
  */
 export const GIVEN_WAIT_TICKS = 1200;
