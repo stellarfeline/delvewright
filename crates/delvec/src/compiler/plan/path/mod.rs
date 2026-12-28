@@ -1343,6 +1343,10 @@ pub(crate) struct PathFiring {
     /// region model dates its whole bundle there ([`firing_of`]); one absent
     /// here is read as a trigger the path never performs.
     pub consequences: BTreeMap<String, String>,
+    /// The lines that fire by themselves as the world loads
+    /// ([`crate::compiler::condition::lines_at_load`]): forced on every path,
+    /// before its first step.
+    pub at_load: BTreeSet<String>,
     /// Act id → the objective whose `requires_flags` (or taken option's
     /// `requires`) first reads a flag only that act pays on this path
     /// ([`crate::compiler::flow::Flow::act_debts`]) — the step that needs
@@ -3036,6 +3040,7 @@ pub(super) fn build_critical_path(
             })
             .collect(),
         consequences: replay.consequences,
+        at_load: crate::compiler::condition::lines_at_load(campaign),
         trigger_debts,
         quests: path.quests.iter().cloned().collect(),
         fired: replay.fired,

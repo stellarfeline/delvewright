@@ -5324,7 +5324,16 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   campaign-start quest is armed by the party's first class pick, never at world
   load); `shortcut_open_<shortcut>` (unforced); `complete_<obj>` and `complete_q_<quest>`
   (at the objective's, or the quest's last objective's, step);
-  `trig_<trigger>` (at the trigger's step); `spawn_npc_`, `despawn_npc_`,
+  `trig_<trigger>` (at the trigger's step; at setup for a `when` trigger that
+  fires by itself as the world loads, `condition::fires_at_load`: its gate
+  requires nothing, and every test of its party condition is
+  `if entity {{body:<npc>}}` over an NPC that is not `deferred`. A line of it
+  in the tick it fires, no enclosing or own gate requiring anything, is dated
+  at setup wherever a line is dated — a body it brings, a block, a region
+  write on every path — so the load world holds it, as the server does with
+  nobody playing. A trigger whose condition holds at load for any other reason
+  is not credited there: `check-written-world.py` reds `DW1040` or `DW0955`,
+  naming what it brought); `spawn_npc_`, `despawn_npc_`,
   `spawn_actor_`, `despawn_actor_`, `asm_summon_`, `asm_despawn_` (at every step
   an effect running it fires, `plan::firing_of`); `vehicle_seat_<v>` (at setup
   for a vehicle seated `at-load`; for one seated `by-story`, at every step a

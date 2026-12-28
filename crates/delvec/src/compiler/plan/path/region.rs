@@ -1541,6 +1541,9 @@ pub(in crate::compiler::plan) fn with_loop_exercises(
 /// the delve is proven completable with no shortcut ever taken, which is exactly
 /// "the party may never fire this bundle".
 pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool) {
+    if path.at_load.contains(&site.path) {
+        return (0, true);
+    }
     let fires = path.fires(&site.path);
     match &site.root {
         // Fired at the objective's own step on a path that performs it, and
