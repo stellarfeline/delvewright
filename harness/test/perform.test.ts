@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import type { Vec3Tuple } from "../src/critical-path.ts";
+import type { PerformStep, Vec3Tuple } from "../src/critical-path.ts";
 import {
   INPUT_KINDS,
   InputParseError,
@@ -25,7 +25,7 @@ import {
   type PerformerState,
   type StepResult,
 } from "../src/input.ts";
-import { CENTRE_TOLERANCE, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
+import { CENTRE_TOLERANCE, heldInput, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
 import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
 import type { TrackedBody } from "../src/executor/perform.ts";
 
@@ -410,6 +410,41 @@ test("leg: a walk that stops short, and a stance the server does not hold the bo
   const stuck = await perform(r.ctx, go([5, 64, 0]), freshState());
   assert.equal(stuck.finding?.class, "leg");
   assert.match(stuck.finding!.says, /the server holds it in \[0,64,0\]/);
+});
+
+test("a press the path walks nothing into is made from where the story holds the body, and the pick judges it there", async () => {
+  // The scene lowered the floor under the body by half a block and walled it in.
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.05, 64.45, 0.5] };
+  const sunk = (blocks: Vec3Tuple[] = [], z = 0.5) => {
+    const r = rig({ bodies: [pig()], blocks, walkStops: "no path" });
+    r.entity.position = { x: 0.5, y: 63.5, z };
+    r.server.pos = [0.5, 63.5, z];
+    return r;
+  };
+  const held = (r: ReturnType<typeof rig>) => perform(r.ctx, parseInput(raw, "/steps/0"), freshState(), true);
+  const r = sunk();
+  const made = await held(r);
+  assert.equal(made.ends, "sent", JSON.stringify(made));
+  assert.match(made.reading!, /made with no walk, from where the server holds the body, \[0\.5, 63\.5, 0\.5\]/);
+  assert.equal(r.walked.length, 0);
+  assert.equal(written(r.packets, "use_entity").length, 1);
+  // Nothing is forgiven: a block between, and a body too far away, still fail the press.
+  for (const bad of [sunk([[1, 64, 0], [1, 65, 0]]), sunk([], -3.5)]) {
+    const red = await held(bad);
+    assert.equal(red.finding?.class, "pick", JSON.stringify(red));
+    assert.equal(written(bad.packets, "use_entity").length, 0);
+  }
+  // The same press with a walk into it owes its stance.
+  assert.equal((await run(sunk(), raw)).finding?.class, "leg");
+
+  const step = (of: PerformStep["of"], steps: Input[]): PerformStep => ({ action: "perform", of, given: [], steps, passes: [], tries: 1 });
+  const press = parseInput(raw, "/steps/0");
+  const verb = { verb: "trigger", id: "trigger/cord" } as PerformStep["of"];
+  const play = { play: "play/ring", premise: "a".repeat(64), for: { trigger: "trigger/bell" } } as PerformStep["of"];
+  assert.equal(heldInput(step(verb, [press]), 0), true);
+  assert.equal(heldInput(step(verb, [go([0, 64, 0]), press]), 1), false, "a walk leads to it");
+  assert.equal(heldInput(step(verb, [go([0, 64, 0])]), 0), false, "a `go` is the walk");
+  assert.equal(heldInput(step(play, [press]), 0), false, "a play's stance is its author's");
 });
 
 test("refused: a jump aboard, a sneak in the saddle, a mount while sneaking, and a granted step's command the server refuses", async () => {

@@ -18,7 +18,7 @@ import { aboardSeam, holdLooksForced, vehicleTag, DRIVE_HELD_BUDGET_MS, type Abo
 import { CENSUS_SETTLE_MS } from "./census.ts";
 import { delay } from "./connection.ts";
 import { EFFECT_SETTLE_MS, expireWindowMs, objectiveWait } from "./objective.ts";
-import { perform, type AboardSeam, type PerformContext, type TrackedBody } from "./perform.ts";
+import { heldInput, perform, type AboardSeam, type PerformContext, type TrackedBody } from "./perform.ts";
 import { LEDGER_POLL_MS, SCORE_POLL_MS, SCORE_TRACK_TIMEOUT_MS } from "./score.ts";
 import { SceneSettledError } from "./walk.ts";
 
@@ -250,7 +250,7 @@ export const methods = {
         plan.swims = prev?.do === "dismount" && this.seatKindLeft === "boat";
         plan.body = input.do === "go" && after?.do === "mount" ? (after.body ?? []) : [];
         if (input.do === "dismount") this.seatKindLeft = this.seat?.kind;
-        const r = await perform(ctx, input, state);
+        const r = await perform(ctx, input, state, heldInput(step, j));
         this.syncSeat(state);
         process.stderr.write(
           `[perform] ${label}: steps/${j} ${input.do} — ${r.ends}` +

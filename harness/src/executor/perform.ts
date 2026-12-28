@@ -19,7 +19,7 @@
 // `use_entity` for a use (`sneaking: false`, which stands a sneaking body up), and
 // `block_dig` for a drop and for a release (no call writes either).
 
-import type { Vec3Tuple } from "../critical-path.ts";
+import type { PerformStep, Vec3Tuple } from "../critical-path.ts";
 import type { BracketedReply } from "../command-reply.ts";
 import { isRejection } from "../rejection.ts";
 import { BotDeathError } from "../death.ts";
@@ -651,13 +651,30 @@ async function readSneak(ctx: PerformContext, held: boolean): Promise<boolean> {
 }
 
 /**
+ * **Whether input `j` of a step is made where the story holds the body**: a
+ * verb's press with a stance and no `go` before it. The export gives every
+ * press a walk leads to its `go`, and leaves it out only where no walk does
+ * (`compiler.md`, the press made again). A play's act without a `go` is the
+ * author's, and keeps its stance.
+ */
+export function heldInput(step: PerformStep, j: number): boolean {
+  const input = step.steps[j];
+  if (input === undefined || "play" in step.of || input.stand === undefined) return false;
+  if (input.do !== "use-block" && input.do !== "use-body" && input.do !== "strike-body") return false;
+  return !step.steps.slice(0, j).some((s) => s.do === "go");
+}
+
+/**
  * **Make one input** (§2). Refused cases (§2.2) end `failed` as *refused* before
  * any packet. A step's reading that does not hold ends it `failed` with the
  * finding's class; a reading that holds ends it in the word §2 gives the kind.
  * A stated `yields` is read as the count of its item on the body, before the step
  * and after it, and must rise.
+ *
+ * `held` states that the path walks nothing into this input ({@link heldInput}):
+ * its stance is where the story holds the body, read and never walked to.
  */
-export async function perform(ctx: PerformContext, input: Input, state: PerformerState): Promise<StepResult> {
+export async function perform(ctx: PerformContext, input: Input, state: PerformerState, held = false): Promise<StepResult> {
   const refused = refusalOf(input, state);
   if (refused !== undefined) {
     return { do: input.do, ends: "failed", finding: { class: "refused", says: refused } };
@@ -670,7 +687,7 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
     if (input.do === "go" && aboard) return await ctx.aboard.go(input, state);
     const yieldMatch = input.yields === undefined ? undefined : input.yields.item;
     const before = yieldMatch === undefined ? undefined : await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
-    const result = await made(ctx, input, state, aboard);
+    const result = await made(ctx, input, state, aboard, held);
     if (yieldMatch !== undefined && before !== undefined) {
       // Read in the window after the input (§3.1), not once: a use on a body
       // has no acknowledgement to wait on, and the server answers a command
@@ -730,7 +747,7 @@ async function granted(ctx: PerformContext, input: Input, state: PerformerState)
 }
 
 /** An input made on foot, or from a seat for a kind that makes no leg of its own. */
-async function made(ctx: PerformContext, input: Input, state: PerformerState, aboard: boolean): Promise<StepResult> {
+async function made(ctx: PerformContext, input: Input, state: PerformerState, aboard: boolean, held: boolean): Promise<StepResult> {
   const word = wordOf(input);
   const bot = ctx.bot;
   // A step made from a seat makes no leg of its own (§2).
@@ -738,9 +755,18 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     input.stand !== undefined && !aboard ? reachStance(ctx, input.stand, state) : undefined;
   // An act aimed from its stance is made from the stance's centre, where the
   // build's eye stands (`click::Eye::Foot`).
-  const aimedStance = async (): Promise<void> => {
+  const aimedStance = async (): Promise<string> => {
+    // Held by the story: the scene may lower the floor under the body or wall
+    // it in, so the cell the build named is not asked for and no move is made.
+    // The pick below judges the act from where the body is.
+    if (held && !aboard) {
+      await settle(ctx);
+      const pos = await serverPos(ctx);
+      return `; made with no walk, from where the server holds the body, ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}`;
+    }
     await stance();
     if (!aboard && input.stand !== undefined) await centreOn(ctx, input.stand);
+    return "";
   };
   switch (input.do) {
     case "go": {
@@ -774,7 +800,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       };
     }
     case "use-block": {
-      await aimedStance();
+      const from = await aimedStance();
       const hand = await setHand(ctx, input.match);
       await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
@@ -783,18 +809,18 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);
-      return { do: "use-block", ends: word, reading: `${picked}; sequence ${sequence} acknowledged`, ...(hand.by ? { by: hand.by } : {}) };
+      return { do: "use-block", ends: word, reading: `${picked}; sequence ${sequence} acknowledged${from}`, ...(hand.by ? { by: hand.by } : {}) };
     }
     case "use-body":
     case "strike-body": {
-      await aimedStance();
+      const from = await aimedStance();
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
       await turn(ctx, input.aim!, aboard);
       const picked = pickBody(ctx, input, body);
       if (input.do === "use-body") writeUseBody(bot, body.hitbox.id, state.sneaking);
       else writeStrikeBody(bot, body.hitbox.id, state.sneaking);
-      return { do: input.do, ends: word, reading: picked, ...(hand.by ? { by: hand.by } : {}) };
+      return { do: input.do, ends: word, reading: `${picked}${from}`, ...(hand.by ? { by: hand.by } : {}) };
     }
     case "sneak": {
       const held = input.held!;
