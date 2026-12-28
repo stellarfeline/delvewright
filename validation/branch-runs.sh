@@ -25,6 +25,9 @@
 # report (`run-out/branch-runs.json`) says so branch by branch. A branch the tier
 # skipped is in that report too, with its reason — spec-0025's rule that a skipped
 # branch is NAMED, never silent, is what makes the artifact readable as coverage.
+# Beside each unwalked world stand the endings it would reach and the walked
+# worlds that reach them; an ending no walked world reaches is red, unless a
+# world this tier left out can walk to it.
 #
 # The selection itself comes from `harness/src/branch-select.ts`, i.e. from the
 # same code the run uses, so a tier can never select a branch the run then refuses.
@@ -394,7 +397,8 @@ echo "==> merging per-branch reports into $MERGED"
 DW_INFRA="$(printf '%s\n' ${infra[@]+"${infra[@]}"})" \
 DW_HOST="$(printf '%s\n' ${host[@]+"${host[@]}"})" \
 DW_EXITED="$(printf '%s\n' ${exited[@]+"${exited[@]}"})" \
-python3 - "$MERGED" "$PLAN" ${reports[@]+"${reports[@]}"} <<'PY'
+DW_SELECTED="$selected" \
+python3 - "$MERGED" "$PLAN" ${reports[@]+"${reports[@]}"} <<'PY' || status=1
 import json, os, sys
 sys.stdout.reconfigure(newline="\n")  # CRLF-proof: tools/ci/check-python-shell-newlines.py
 
@@ -492,8 +496,24 @@ for branch, rc in exited.items():
             reason=f"the run exited {rc} after its walk: a run-level check failed (see its log)",
         )
 order = [b["id"] for b in plan["branches"]] + list(plan.get("branches_unrealized", []))
+# Every ending a world of the plan reaches, and who proves it: a world walked to
+# a pass. One no such world reaches is `unreached`, and the ladder is red; one
+# only a world this tier left out reaches is `left-to-tier`, that tier's to walk.
+selected = set(os.environ.get("DW_SELECTED", "").split())
+endings = {}
+for b in plan["branches"]:
+    for e in b["endings"]:
+        rec = endings.setdefault(e, {"ending": e, "walked_by": [], "not_walked": [], "left_out": []})
+        if rows[b["id"]]["passed"]:
+            rec["walked_by"].append(b["id"])
+        elif b.get("path") is not None and b["id"] not in selected:
+            rec["left_out"].append(b["id"])
+        else:
+            rec["not_walked"].append(b["id"])
+for rec in endings.values():
+    rec["state"] = "walked" if rec["walked_by"] else "left-to-tier" if rec["left_out"] else "unreached"
 merged = {"version": 1, "campaign_id": plan["campaign_id"], "tier": tier,
-          "branches": [rows[i] for i in order]}
+          "branches": [rows[i] for i in order], "endings": list(endings.values())}
 with open(merged_path, "w") as fh:
     json.dump(merged, fh, indent=2)
     fh.write("\n")
@@ -513,6 +533,25 @@ for row in merged["branches"]:
     mocked = row.get("mocked") or []
     mock_note = f" — {len(mocked)} mocked: {', '.join(mocked)}" if mocked else ""
     print(f"  {row['branch']}: {state}{mock_note}" + ("" if row["ran"] else f" — {row['reason']}"))
+    if not row["ran"]:
+        told = [
+            f"{e} ({'walked by ' + ', '.join(endings[e]['walked_by']) if endings[e]['walked_by'] else 'no walked world reaches it'})"
+            for e in row.get("endings") or []
+            if e in endings
+        ]
+        print(f"    would reach: {'; '.join(told) or 'no ending'}")
+count = lambda s: sum(r["state"] == s for r in endings.values())
+print(
+    f"  endings: {count('walked')} of {len(endings)} reached by a walked world; "
+    f"{count('left-to-tier')} left to another tier; {count('unreached')} unreached"
+)
+bad = [r for r in endings.values() if r["state"] == "unreached"]
+for r in bad:
+    print(
+        f"::error:: {r['ending']}: no walked world reaches it — only {', '.join(r['not_walked'])}, "
+        "not walked to a pass"
+    )
+sys.exit(1 if bad else 0)
 PY
 
 exit "$status"
