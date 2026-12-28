@@ -476,6 +476,7 @@ fn a_flag_a_timeline_gives_later_is_the_given_of_the_step_that_reads_it() {
         slipping(q);
         let c = &mut q["content"];
         c["quests"][0]["objectives"][1]["requires_flags"] = json!(["flag/now", "flag/slipped"]);
+        c["quests"][1]["objectives"][0]["requires_flags"] = json!(["flag/key", "flag/slipped"]);
         c["triggers"][0]["requires_flags"] = json!(["flag/trusted", "flag/slipped"]);
     }));
     assert_eq!(code, 0, "{log}");
@@ -499,6 +500,7 @@ fn a_flag_a_timeline_gives_later_is_the_given_of_the_step_that_reads_it() {
             match s["of"]["id"].as_str() {
                 Some("obj/exit") => exits += 1,
                 Some("trigger/key") => keys += 1,
+                Some("obj/take") => {}
                 _ => {
                     assert!(given(s).is_empty(), "{s:#}");
                     continue;
