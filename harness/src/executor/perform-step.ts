@@ -269,6 +269,7 @@ export const methods = {
       atStance: () => this.atStance(),
       fight: (s, met) => this.fightWhile(s, label, met),
       afterInputs: () => this.ridersCensus(step),
+      ...(this.bringParty === undefined ? {} : { bringParty: this.bringParty }),
       owed: this.owedArrivals,
       timing: {
         oracleMs: objectiveWait(this.stepRaceWaitMs),

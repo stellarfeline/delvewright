@@ -15,6 +15,7 @@ import type { Seat } from "./death-loop.ts";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
 import { enrolMember } from "./enrolment.ts";
+import { isRejection } from "./rejection.ts";
 import { DEATH_SCREEN_HOLD_MS } from "./executor/death.ts";
 import { RespawnLatch, pressRespawn, watchBody, type WatchedBot, type WipeBody } from "./wipe.ts";
 import {
@@ -57,6 +58,8 @@ const CLASS_SETTLE_MS = 3_000;
 /** How long a reading waits for a member to come back into play, or level its grants. */
 const SETTLE_POLL_MS = 15_000;
 const POLL_STEP_MS = 500;
+/** How far a member brought to the walker may be read from it, in blocks. */
+const BROUGHT_REACH = 1.5;
 /** How long a joining member may take to hear the line spoken to the harness's tag. */
 const ENROL_TIMEOUT_MS = 15_000;
 
@@ -94,6 +97,8 @@ export interface PartyResult {
   readonly tellings: Readonly<Record<string, TellingVerdict>>;
   /** Per play step index, what every member present read after it (spec-0150 §7): reported, never judged. */
   readonly plays: ReadonlyMap<number, readonly MemberPlayReading[]>;
+  /** The plays whose condition the walker alone did not meet, and the members brought to it for each. */
+  readonly needsEverybody: readonly { readonly play: string; readonly brought: readonly string[] }[];
   readonly failures: readonly string[];
   readonly line: string;
 }
@@ -131,6 +136,7 @@ export class PartyRun {
   private lateJoined = false;
   private awayCameBack = false;
   private rawLogged = false;
+  private readonly gathered: { play: string; brought: readonly string[] }[] = [];
   private readonly playReadings = new Map<number, MemberPlayReading[]>();
 
   constructor(options: PartyRunOptions) {
@@ -228,6 +234,39 @@ export class PartyRun {
         ? []
         : [watchBody(m.name, m.bot as unknown as WatchedBot, this.o.campaignId, trigger, m.latch)],
     );
+  }
+
+  /**
+   * **Bring every member present to the walker's place** — a party standing
+   * together, for a play whose condition asks for everybody. Each is put on the
+   * walker's own standing point, which a body stands in, and read back there on
+   * the server, in play. A member who has left is not brought. Throws when one
+   * is not held there; the names brought otherwise.
+   */
+  async bring(play: string): Promise<readonly string[]> {
+    const readings = await this.read();
+    const present = MEMBERS.filter((n) => this.member(n).bot !== undefined && readings.get(n)!.online);
+    if (present.length === 0) return [];
+    this.o.log(`[party] ${play} did not come true for the walker alone: bringing ${present.join(", ")} to its place`);
+    const put = await this.o.ask(present.map((n) => `/execute at @s run tp ${n} ~ ~ ~`));
+    if (!put.answered) throw new Error("the command that brings the members was never answered");
+    const refused = put.lines.find((l) => isRejection(l));
+    if (refused !== undefined) throw new Error(`the server refused to bring a member: ${refused}`);
+    const w = this.o.walker.entity.position;
+    const here: Vec3Tuple = [w.x, w.y, w.z];
+    for (const n of present) {
+      const r = await this.readUntil(n, (m) => inPlay(m) && m.pos !== undefined && distance(m.pos, here) <= BROUGHT_REACH);
+      if (!inPlay(r) || r.pos === undefined || distance(r.pos, here) > BROUGHT_REACH) {
+        throw new Error(`${n} is read at ${r.pos?.map((v) => v.toFixed(2)).join(" ") ?? "nowhere"} (game mode ${r.mode ?? "unread"}), not in play beside the walker`);
+      }
+      // From here on the idler stands where it was brought.
+      if (n === IDLER) {
+        this.stand = r.pos;
+        this.standDeaths = r.deaths ?? 0;
+      }
+    }
+    this.gathered.push({ play, brought: present });
+    return present;
   }
 
   /** Ask the server about every member. */
@@ -478,6 +517,8 @@ export class PartyRun {
       `${boundOwed} of ${this.owed.length} grant reading(s) bound; ` +
       `${told} telling(s) owed to members, ${this.walkerHeard.length} heard by the walker; ` +
       `${this.playReadings.size} play(s) of ${playsDue.length} on the path read on ${memberPlayRows} member reading(s), reported; ` +
+      `needs everybody: ${this.gathered.length} of ${playsDue.length}` +
+      `${this.gathered.length === 0 ? "" : ` (${this.gathered.map((g) => g.play).join(", ")})`}; ` +
       `${this.failures.length} failure(s)`;
     return {
       schedule: s,
@@ -486,6 +527,7 @@ export class PartyRun {
       owed: [...this.owed],
       tellings,
       plays: new Map(this.playReadings),
+      needsEverybody: [...this.gathered],
       failures: [...this.failures],
       line,
     };

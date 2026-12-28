@@ -379,6 +379,7 @@ function scripted(holds: (name: string, k: number) => boolean) {
       const lines = MEMBERS.map((n) => `[dw:party ${serial} ${n}|[0.5d,64.0d,0.5d]|2|0|0|0|-1|||]`);
       return { lines, answered: true };
     }
+    if (commands[0]?.startsWith("/execute at @s run tp ")) return { lines: [], answered: true };
     return { lines: answer(commands, holds, () => 1), answered: true };
   };
   return { walker, ask, asked };
@@ -489,4 +490,26 @@ test("a play read on no member present is the party's reading binding nothing", 
   for (let i = 0; i < twoSteps.length; i++) await bound.run.boundary(i);
   const ok = await bound.run.finish(true);
   assert.ok(!ok.failures.some((f) => f.includes("read on no member")), ok.failures.join("; "));
+});
+
+test("the members present are brought to the walker by name and read back there; one who left is not", async () => {
+  const { run, asked } = partyRun(twoSteps, [IDLER, "party_away"], () => true);
+  const o = (run as unknown as { o: { walker: { entity?: unknown }; ask: unknown } }).o;
+  o.walker.entity = { position: { x: 0.5, y: 64, z: 0.5 } };
+  assert.deepEqual(await run.bring("play/blade"), [IDLER, "party_away"]);
+  assert.ok(
+    asked.some((c) => c.length === 2 && c[0] === `/execute at @s run tp ${IDLER} ~ ~ ~` && c[1] === "/execute at @s run tp party_away ~ ~ ~"),
+    JSON.stringify(asked),
+  );
+  assert.deepEqual((run as unknown as { stand: unknown }).stand, [0.5, 64, 0.5], "the idler stands where it was brought");
+  const result = await run.finish(false);
+  assert.deepEqual(result.needsEverybody, [{ play: "play/blade", brought: [IDLER, "party_away"] }]);
+  assert.match(result.line, /needs everybody: 1 of 1 \(play\/blade\);/);
+  // Nobody brought is said as well.
+  assert.match((await partyRun(twoSteps, [IDLER], () => true).run.finish(false)).line, /needs everybody: 0 of 1;/);
+  // A member the server does not hold beside the walker is an error, never a pass.
+  const off = partyRun(twoSteps, [IDLER], () => true).run;
+  (off as unknown as { o: { walker: { entity?: unknown } } }).o.walker.entity = { position: { x: 90.5, y: 64, z: 0.5 } };
+  (off as unknown as { readUntil: () => Promise<MemberReading> }).readUntil = async () => reading({ pos: [0.5, 64, 0.5] });
+  await assert.rejects(() => off.bring("play/blade"), /not in play beside the walker/);
 });

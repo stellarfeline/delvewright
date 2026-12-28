@@ -590,6 +590,7 @@ async function main(): Promise<number> {
             const run = party;
             executor.boundaryHook = (index) => run.boundary(index);
             executor.partyBodies = (trigger) => run.bodies(trigger);
+            executor.bringParty = (play) => run.bring(play);
           }
           // From here the executor is the authority on which stage a crash is in.
           crashStage = "critical-path";
@@ -949,6 +950,7 @@ async function main(): Promise<number> {
           boundaries: partyResult.schedule.boundaries,
         },
         idler_readings: partyResult.idlerReadings,
+        needs_everybody: partyResult.needsEverybody,
         arrival: partyResult.arrival ?? null,
         owed: partyResult.owed,
         tellings: partyResult.tellings,

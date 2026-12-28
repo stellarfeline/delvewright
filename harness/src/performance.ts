@@ -47,6 +47,8 @@ export interface PerformRecord {
     readonly yields: readonly { readonly item: string; readonly count: number; readonly reading: string }[];
   };
   readonly finding?: PerformFinding;
+  /** The members brought to the walker because the play's condition did not come true for it alone. */
+  readonly brought?: readonly string[];
   /** How many times the shot's `look` and `use-item` were made (1 but for a shot). */
   readonly makings: number;
 }
@@ -75,6 +77,12 @@ export interface PerformHost {
   fight(step: PerformStep, met: () => boolean): Promise<string | undefined>;
   /** What the step owes after its last input (a census of riders). */
   afterInputs(): Promise<void>;
+  /**
+   * Bring every member present to the walker's place (a party run): the names
+   * brought. Absent on a run walked alone. Asked once, for a play whose
+   * condition the walker alone did not meet, and for nothing else.
+   */
+  bringParty?(play: string): Promise<readonly string[]>;
   /**
    * The marker count a play in front of this step took of the trigger it is
    * for (§4.2), handed to the step that waits on that trigger and forgotten.
@@ -222,8 +230,28 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
       if (why !== undefined) throw new Failed(finding("outcome", `the bodies ${performLabel(step)} waits for did not settle it: ${why}`));
     }
     // 4. passes.
-    const outcome = await awaitOracles(host, step, base, index, rows, yields);
-    return record("performed", outcome);
+    let brought: readonly string[] = [];
+    let outcome: PerformRecord["outcome"];
+    try {
+      outcome = await awaitOracles(host, step, base, index, rows, yields);
+    } catch (e) {
+      // A play's condition may ask for everybody. The walker had its whole
+      // time alone; the members come once, and the content counts again.
+      if (!(e instanceof Failed) || !("play" in step.of) || host.bringParty === undefined) throw e;
+      try {
+        brought = await host.bringParty(step.of.play);
+      } catch (why) {
+        throw new Failed({ ...e.finding, says: `${e.finding.says}; and the party could not be brought to the walker: ${why instanceof Error ? why.message : String(why)}` });
+      }
+      if (brought.length === 0) throw e;
+      try {
+        outcome = await awaitOracles(host, step, base, index, rows, yields);
+      } catch (again) {
+        if (!(again instanceof Failed)) throw again;
+        throw new Failed({ ...again.finding, says: `${again.finding.says}, with ${brought.join(", ")} brought to the walker's place` });
+      }
+    }
+    return { ...record("performed", outcome), ...(brought.length === 0 ? {} : { brought }) };
   } catch (e) {
     if (e instanceof Failed) return record("failed", noOutcome, e.finding);
     throw e;
@@ -419,6 +447,7 @@ export function performanceSections(
         ...(r.outcome.within === undefined ? {} : { within: r.outcome.within }),
         yields: r.outcome.yields,
       },
+      ...(r.brought === undefined ? {} : { needs_everybody: r.brought }),
       ...(r.finding === undefined ? {} : { finding: r.finding }),
       ...(members?.has(r.index) ? { members: members.get(r.index) } : {}),
     };

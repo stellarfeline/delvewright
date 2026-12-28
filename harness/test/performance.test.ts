@@ -316,3 +316,73 @@ test("the report's records are counted from the path's own steps; a step the run
   assert.equal(none.plays.performed + none.plays.failed, 0);
   assert.equal(none.plays.on_path, 1);
 });
+
+/** A step whose condition the content counts: true once `met` says so. The clock moves 10 ticks a reading. */
+function countedHost(met: (brought: number) => boolean, members: readonly string[] | undefined) {
+  let tick = 0;
+  let brought = 0;
+  const asked: string[] = [];
+  const host: PerformHost = {
+    make: async (input: Input) => ({ do: input.do, ends: "performed" as const }),
+    askTerm: async () => met(brought),
+    arrivals: () => 0,
+    completedAt: () => undefined,
+    expiredAt: () => undefined,
+    waitFor: async (pred) => pred(),
+    gameTick: async () => (tick += 10),
+    atStance: async () => {},
+    fight: async () => undefined,
+    afterInputs: async () => {},
+    ...(members === undefined
+      ? {}
+      : {
+          bringParty: async (play: string) => {
+            asked.push(`${play}@${tick}`);
+            brought += members.length;
+            return members;
+          },
+        }),
+    owed: new Map(),
+    timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
+    log: () => {},
+  };
+  return { host, asked };
+}
+
+test("a play that needs everybody brings the members once, after the walker's whole time alone, and is named", async () => {
+  const term = { objective: "dw.c_aboard", holder: "#party", min: 1, max: 1, negate: false };
+  const aboard: PerformStep = {
+    action: "perform",
+    of: { play: "play/aboard", premise: "a".repeat(64), for: { trigger: "trigger/cast-off" } },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [1, 64, 1] }],
+    passes: [{ holds: [term], within: 120 }],
+    tries: 1,
+  };
+  const three = ["party_idle", "party_late", "party_away"];
+  const every = countedHost((n) => n === 3, three);
+  const rec = await runPerform(every.host, aboard, 0);
+  assert.equal(rec.verdict, "performed");
+  assert.deepEqual(rec.brought, three);
+  assert.equal(every.asked.length, 1);
+  assert.ok(Number(every.asked[0]!.split("@")[1]) > 120, `the walker had its whole time first: ${every.asked[0]}`);
+  assert.deepEqual(performanceSections([aboard], [rec]).plays.rows[0]!["needs_everybody"], three);
+  // False for everybody: red, and the members were brought once.
+  const never = countedHost(() => false, three);
+  const red = await runPerform(never.host, aboard, 0);
+  assert.equal(red.finding?.class, "outcome");
+  assert.match(red.finding!.says, /with party_idle, party_late, party_away brought to the walker's place/);
+  assert.equal(never.asked.length, 1);
+  // Met by the walker alone: nobody is brought and nothing is named.
+  const alone = countedHost(() => true, three);
+  const own = await runPerform(alone.host, aboard, 0);
+  assert.equal(own.verdict, "performed");
+  assert.deepEqual(alone.asked, []);
+  assert.equal(performanceSections([aboard], [own]).plays.rows[0]!["needs_everybody"], undefined);
+  // A run walked alone, a party with nobody present, and a verb's step stay red as they are.
+  assert.equal((await runPerform(countedHost(() => false, undefined).host, aboard, 0)).verdict, "failed");
+  assert.equal((await runPerform(countedHost(() => false, []).host, aboard, 0)).verdict, "failed");
+  const verb = countedHost((n) => n === 3, three);
+  assert.equal((await runPerform(verb.host, { ...aboard, of: { verb: "reach", id: "obj/deck" } }, 0)).verdict, "failed");
+  assert.deepEqual(verb.asked, [], "no walk brings a member");
+});

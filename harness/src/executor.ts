@@ -146,6 +146,9 @@ export class MineflayerExecutor implements StepExecutor {
   /** The members present, as a `wipe` step takes them down beside the walker
    * (spec-0153 §2). Absent on a run walked alone. */
   partyBodies: ((trigger: string) => readonly WipeBody[]) | undefined;
+  /** Bring every member present to the walker, for a play that needs everybody.
+   * Absent on a run walked alone. */
+  bringParty: ((play: string) => Promise<readonly string[]>) | undefined;
   /** Holds the bot's respawn while a `wipe` step has the party down. */
   readonly respawnLatch = new RespawnLatch();
   /**
