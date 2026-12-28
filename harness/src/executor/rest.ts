@@ -66,7 +66,7 @@ export const methods = {
     // where the ray went, and only then does it click. Selecting the nearest
     // affordance to a coordinate — what this used to do — cannot tell a fire from
     // whatever is standing in front of it.
-    const acquired = this.requireCrosshair(step.pos, `bonfire ${step.anchor}`, REST_RANGE);
+    const acquired = await this.requireCrosshair(step.pos, `bonfire ${step.anchor}`, REST_RANGE);
     const fire = acquired ? bot.entities[acquired.target.id] : undefined;
     if (!acquired || !fire) {
       throw new Error(

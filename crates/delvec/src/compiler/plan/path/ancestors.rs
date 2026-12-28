@@ -38,7 +38,7 @@ fn transitive_closure<'a>(
 /// Pure DAG structure, so it is deterministic and independent of the lineariser's
 /// choice among valid orders. `steps` is the critical path's length.
 ///
-/// A `trigger` step (`trigger_step`) is a path act rather than a DAG node: it
+/// A `trigger` step (`act_steps`) is a path act rather than a DAG node: it
 /// takes what precedes the objective it is performed in front of, and it
 /// precedes every later step on the path — the arrivals past the last objective
 /// included. A `ride` step (`ride_steps`, spec-0135 §4) is a path act too, and
@@ -48,7 +48,7 @@ fn transitive_closure<'a>(
 pub(in crate::compiler::plan) fn compute_strict_ancestor_steps(
     campaign: &Campaign,
     obj_step: &BTreeMap<String, usize>,
-    trigger_step: &BTreeMap<String, usize>,
+    act_steps: &BTreeSet<usize>,
     ride_steps: &[usize],
     steps: usize,
 ) -> BTreeMap<usize, BTreeSet<usize>> {
@@ -124,7 +124,7 @@ pub(in crate::compiler::plan) fn compute_strict_ancestor_steps(
     // precedes the objective it is performed in front of, since the party
     // arrives at it on the way to that objective.
     let mut trigger_anc: Vec<(usize, BTreeSet<usize>)> = Vec::new();
-    for &t in trigger_step.values().chain(ride_steps) {
+    for &t in act_steps.iter().chain(ride_steps) {
         let next = obj_step.values().copied().filter(|&o| o > t).min();
         let mut anc = next.and_then(|n| out.get(&n)).cloned().unwrap_or_default();
         anc.retain(|&a| a < t);
@@ -175,7 +175,7 @@ pub(in crate::compiler::plan) fn compute_strict_ancestor_steps(
 
     // Every step after a trigger step has it as an ancestor.
     for (&s, anc) in out.iter_mut() {
-        anc.extend(trigger_step.values().copied().filter(|&t| t < s));
+        anc.extend(act_steps.iter().copied().filter(|&t| t < s));
     }
     out
 }

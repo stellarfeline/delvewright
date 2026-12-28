@@ -231,6 +231,90 @@ fn an_outcome_not_held_names_the_step_its_window_follows() {
     }
 }
 
+/// A play that uses the block `prop` on the latch three times, the block laid
+/// by the keeper's talk in front of it.
+fn thrice(name: &str, prop: &str) -> Built {
+    let mut p = the_play();
+    p["steps"] = json!([
+        {"do": "use-block", "at": "anchor/latch"},
+        {"do": "wait", "ticks": 5},
+        {"do": "use-block", "at": "anchor/latch"},
+        {"do": "wait", "ticks": 5},
+        {"do": "use-block", "at": "anchor/latch"},
+    ]);
+    let prop = prop.to_string();
+    green(name, p, move |q| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "type": "set-block", "anchor": "anchor/latch", "block": prop,
+                "happening": {"text": "a leaf is hung", "verb": "arrives"},
+            }));
+    })
+}
+
+/// **A block is found in full until the play uses it, and then by what a use
+/// leaves alone**: the bind and the first use assert the whole state, so a
+/// door that already stands open before the play is red; every later use
+/// asserts the id and each property a use does not set, so a door shut or
+/// open is found, and no door, another block and a door turned are not.
+#[test]
+fn a_block_used_again_is_asserted_by_what_a_use_leaves_alone() {
+    for (name, prop, full, kept) in [
+        (
+            "door-thrice",
+            "minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]",
+            "minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]",
+            "minecraft:oak_door[facing=north,half=lower,hinge=left,powered=false]",
+        ),
+        (
+            "lever-thrice",
+            "minecraft:lever[face=floor,facing=north,powered=false]",
+            "minecraft:lever[face=floor,facing=north,powered=false]",
+            "minecraft:lever[face=floor,facing=north]",
+        ),
+    ] {
+        let b = thrice(name, prop);
+        let test = String::from_utf8(
+            b.pack("run-the-laps")["trials/run-the-laps/data/dw_trial/test/run-the-laps.mcfunction"]
+                .clone(),
+        )
+        .unwrap();
+        let lines: Vec<&str> = test.lines().collect();
+        let row = b.row();
+        let found = |arm: &str| -> Vec<(Value, String)> {
+            row["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|l| l["arm"] == arm)
+                .map(|l| {
+                    assert_eq!(l["code"], "DW1177", "{l}");
+                    let text = lines[l["line"].as_u64().unwrap() as usize - 1];
+                    let block = text.split_whitespace().last().unwrap();
+                    (l["step"].clone(), block.to_string())
+                })
+                .collect()
+        };
+        assert_eq!(
+            found("an act's target is not present"),
+            [
+                (json!(0), full.to_string()),
+                (json!(2), kept.to_string()),
+                (json!(4), kept.to_string()),
+            ],
+            "{name}"
+        );
+        assert!(
+            found("a stands cell is not the block the build hashed")
+                .iter()
+                .any(|(_, b)| b == full),
+            "{name}: the bind does not hold the whole state"
+        );
+    }
+}
+
 /// **Determinism**: two builds write the same packs and the same plan.
 #[test]
 fn two_builds_write_one_pack() {

@@ -55,7 +55,7 @@ import { methods as walkMethods } from "./executor/walk.ts";
 import { methods as timedGateMethods } from "./executor/timed-gate.ts";
 import { methods as climbMethods } from "./executor/climb.ts";
 import { methods as jumpMethods } from "./executor/jump.ts";
-import { methods as cutsceneMethods } from "./executor/cutscene.ts";
+import { type DeathScene, methods as cutsceneMethods } from "./executor/cutscene.ts";
 import { methods as transportMethods } from "./executor/transport.ts";
 import { methods as loopMethods } from "./executor/loop.ts";
 import { methods as mockMethods } from "./executor/mock.ts";
@@ -63,6 +63,7 @@ import { methods as wipeMethods } from "./executor/wipe.ts";
 import { RespawnLatch, type WipeBody } from "./wipe.ts";
 import { methods as censusMethods } from "./executor/census.ts";
 import { DRIVE_HELD_BUDGET_MS, type Seat } from "./executor/aboard.ts";
+import { methods as fightMethods } from "./executor/fights.ts";
 import { methods as performStepMethods, type Aboard } from "./executor/perform-step.ts";
 import type { PerformerState } from "./input.ts";
 import type { PerformRecord } from "./performance.ts";
@@ -145,6 +146,9 @@ export class MineflayerExecutor implements StepExecutor {
   /** The members present, as a `wipe` step takes them down beside the walker
    * (spec-0153 §2). Absent on a run walked alone. */
   partyBodies: ((trigger: string) => readonly WipeBody[]) | undefined;
+  /** Bring every member present to the walker, for a play that needs everybody.
+   * Absent on a run walked alone. */
+  bringParty: ((play: string) => Promise<readonly string[]>) | undefined;
   /** Holds the bot's respawn while a `wipe` step has the party down. */
   readonly respawnLatch = new RespawnLatch();
   /**
@@ -310,8 +314,12 @@ export class MineflayerExecutor implements StepExecutor {
   /** {@link spawnSeq} at the moment of the last death — the respawn wait watches
    * for a spawn NEWER than this, so a respawn that beats the wait is never lost. */
   spawnSeqAtDeath = 0;
+  /** The scene a death started, while it holds the body or has just let go (`cutscene.ts`, `noteControl`). */
+  deathScene: DeathScene | undefined;
   /** `respawn` packets this run has received, and the count at the last death. */
   respawnPackets = 0;
+  /** When the last `respawn` packet arrived. mineflayer's `spawn` waits for the next health packet, a tick later and after whatever the campaign does on that tick. */
+  lastRespawnAt: number | undefined;
   respawnPacketsAtDeath = 0;
   /** How many load windows the wire tracker had opened at the last death. */
   windowsAtDeath = 0;
@@ -329,6 +337,8 @@ export class MineflayerExecutor implements StepExecutor {
   posReads = 0;
   /** Serial of the by-UUID questions this run has asked of one body ({@link askBody}). */
   bodyAsks = 0;
+  /** Serial of the questions of where the mounted bodies are (`riders.ts`). */
+  riderAsks = 0;
   /** One-shot callbacks armed by {@link raceDeath}, fired on death. */
   readonly deathWaiters = new Set<(err: BotDeathError) => void>();
   /** Ring buffer of recent chat lines, mined for the death-cause message. */
@@ -489,7 +499,7 @@ export class MineflayerExecutor implements StepExecutor {
   /**
    * The compiler's statement of the bodies whose death the story reads, off
    * `critical-path.json` (format 14). No act of the harness kills or harms one
-   * outside the path's own `kill` of its wave ({@link fightTag}); the
+   * outside the path's own `kill` of its wave ({@link fightTags}); the
    * entrypoint must hand it over, and {@link requireStoryBodies} refuses a run
    * that never did.
    */
@@ -499,7 +509,7 @@ export class MineflayerExecutor implements StepExecutor {
    * is the step's own to strike, story body or not, because that death is the
    * act the path performs there.
    */
-  fightTag: string | undefined;
+  fightTags: readonly string[] = [];
   /** Every story body a hit left standing, with what reads its death. */
   readonly storyBodiesSpared: { kind: string; id: number; of: readonly string[] }[] = [];
   /**
@@ -777,6 +787,7 @@ type Methods = typeof connectionMethods &
   typeof wipeMethods &
   typeof censusMethods &
   typeof performStepMethods &
+  typeof fightMethods &
   typeof sustainMethods &
   typeof deathMethods &
   typeof pulseMethods &
@@ -801,4 +812,4 @@ type Methods = typeof connectionMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, enrolmentMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, wipeMethods, censusMethods, performStepMethods, fightMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, enrolmentMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

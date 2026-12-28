@@ -509,6 +509,7 @@ mod tests {
             climbs: Vec::new(),
             water: Vec::new(),
             hops: Vec::new(),
+            held: false,
             region_state: RegionState::default(),
         }
     }

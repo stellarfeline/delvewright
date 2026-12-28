@@ -466,6 +466,7 @@ pub(super) fn critical_path_json(
     };
     let ending_tail = quests_ending_tail(plan.campaign, &path_quests, moves, actor_moves);
     let keep_out = &firing.keep_out;
+    let waits = plan::fights::Reader::of(plan.campaign);
     // spec-0132 §5.3: the `outrun` bodies loose while each step is walked.
     let pursuers = plan::pursuers_by_step(plan.campaign, &plan.namespace, walked, firing);
     // The latest a `kill` step's wave is seated after the step opens, when an
@@ -609,7 +610,7 @@ pub(super) fn critical_path_json(
                 // own fired marker (`[dw:complete <campaign> trigger/<id>]`,
                 // broadcast from its bundle), never on the click landing. `anchor`
                 // / `npc` / `range` are present exactly when the kind has one.
-                Step::Trigger { trigger_id, on, anchor_id, npc_id, assembly_id, pos, range, stand, block, item } => {
+                Step::Trigger { trigger_id, on, anchor_id, npc_id, assembly_id, pos, range, stand, block, item, held: _ } => {
                     let mut v = json!({
                         "action": "trigger", "trigger": trigger_id, "on": on, "pos": pos
                     });
@@ -865,6 +866,30 @@ pub(super) fn critical_path_json(
             // the census the harness stands in for the mob's own walk —
             // present only when the step's gate reads one.
             let mut census = step_census(plan, s);
+            // Format 25: the waves a `when` step's condition asks to fall. A
+            // datum that counts one of them down is met by the fall, so no
+            // body is placed for it.
+            let fights = match s {
+                Step::When { of, .. } => waits.of_step(of),
+                _ => Vec::new(),
+            };
+            if !fights.is_empty() {
+                let settled: BTreeSet<&str> = fights
+                    .iter()
+                    .flat_map(|f| &f.settles)
+                    .map(|t| t.objective.as_str())
+                    .collect();
+                census.retain(|r| {
+                    r["count"] != 0
+                        || r["objective"].as_str().is_none_or(|o| !settled.contains(o))
+                });
+                if let Some(obj) = step.as_object_mut() {
+                    obj.insert(
+                        "fights".to_string(),
+                        Value::Array(fights.iter().map(|f| fight_json(plan, f)).collect()),
+                    );
+                }
+            }
             // spec-0135 §5: a ride whose objective waits for its own rider
             // carries that census — the bot, aboard at the ride's end, is the
             // body it counts.
@@ -930,6 +955,41 @@ pub(super) fn critical_path_json(
             // alphabet is written as them, keeping the keys every positioned
             // step carries where they apply.
             if let Some(p) = plan::perform::restate(&ctx, i, s, &step, sneak[i], &mut binding)? {
+                if let Step::When { of: waited, .. } = s {
+                    let w = &mut binding.whens;
+                    w.steps += 1;
+                    if !fights.is_empty() {
+                        w.fought += 1;
+                        w.waves.extend(fights.iter().map(|f| f.wave.clone()));
+                    } else if !p.steps.is_empty() {
+                        w.inputs += 1;
+                    } else if step.get("census").is_some() {
+                        w.placed += 1;
+                    } else {
+                        let made: BTreeSet<&str> = walked[..=i]
+                            .iter()
+                            .flat_map(|s| [s.objective(), s.trigger()])
+                            .flatten()
+                            .filter(|id| *id != waited.id())
+                            .chain(
+                                firing
+                                    .trigger_step
+                                    .iter()
+                                    .filter(|(_, at)| **at <= i)
+                                    .map(|(t, _)| t.as_str()),
+                            )
+                            .collect();
+                        match waits.never_met(waited, &made) {
+                            Some(why) => {
+                                w.unmet.push(format!("`{}` of {} — {why}", waited.id(), of.slug));
+                                if let Some(obj) = step.as_object_mut() {
+                                    obj.insert("unmet".to_string(), json!(why));
+                                }
+                            }
+                            None => w.waited += 1,
+                        }
+                    }
+                }
                 let mut v = p.to_json();
                 for k in plan::perform::KEPT {
                     if let (Some(x), Some(obj)) = (step.get(*k), v.as_object_mut()) {
@@ -1217,6 +1277,23 @@ fn census_needs<'a>(
         }
     }
     need
+}
+
+/// One wave a `when` step's condition asks to fall, as the export writes it
+/// (format 25): the wave's own tag, census and blow — the ones a `kill` step
+/// uses — beside the terms the blow is struck under.
+fn fight_json(plan: &Plan, f: &plan::fights::StepFight) -> Value {
+    let ns = &plan.namespace;
+    let terms =
+        |ts: &[plan::GateTerm]| -> Vec<Value> { ts.iter().map(plan::perform::term_json).collect() };
+    json!({
+        "wave": f.wave,
+        "tag": plan::wave_tag(&f.wave),
+        "census": format!("{ns}:wave_census_{}", plan::safe_local(&f.wave)),
+        "strike": format!("{ns}:{}", crate::compiler::muster::strike_fn(&f.wave)),
+        "settles": terms(&f.settles),
+        "after": terms(&f.after),
+    })
 }
 
 pub(super) fn step_census(plan: &Plan, s: &plan::Step) -> Vec<Value> {

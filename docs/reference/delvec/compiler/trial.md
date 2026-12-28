@@ -34,7 +34,7 @@ A trial (spec-0149) is one run of one play on the pinned game, by one PackTest t
 
 | Code | Meaning |
 |------|---------|
-| `DW1177` | **The state the build proved was not established on the server** (spec-0149 §3, phases 5, 7 and 8), not a verdict on the play: the body dead, not in adventure or in a cutscene, a `given` term, an item a step names, a `stands` cell, an act's target, or a watched cell that changed over the control interval with no input. The engine's or the machine's; the premise is left as it was. Asserted by `crates/delvec/tests/it/trial_pack.rs`. |
+| `DW1177` | **The state the build proved was not established on the server** (spec-0149 §3, phases 5, 7 and 8), not a verdict on the play: the body dead, not in adventure or in a cutscene, a `given` term, an item a step names, a `stands` cell, an act's target (whole until an earlier step of the play made an input on it, then by its id and what that input does not set; a target an effect of the play laid otherwise is this arm too, since the act was proven on the block in front of the play), or a watched cell that changed over the control interval with no input. The engine's or the machine's; the premise is left as it was. Asserted by `crates/delvec/tests/it/trial_pack.rs`. |
 
 ### DW1178 — the trial did not run as planned (`compiler::trial`; error; exit 3)
 

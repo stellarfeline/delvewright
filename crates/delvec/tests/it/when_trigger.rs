@@ -509,8 +509,9 @@ fn a_condition_reading_two_items_in_the_main_hand_is_dw0847() {
 /// (spec-0145 §5.3): its fill and its clear are forced writes at the step
 /// whose completion sets the flag it waits on, and neither is in the world
 /// before it. Where an act nobody orders may set that flag as well, the
-/// consequence may fire at any time: its fill stands from load and its clear
-/// is credited nowhere, as any trigger's the path does not perform.
+/// consequence may fire at any time: its fill walls from load and floors
+/// nothing, and its clear is credited nowhere, as any trigger's the path does
+/// not perform.
 #[test]
 fn a_consequences_writes_are_dated_where_the_story_opens_its_gate() {
     let writes = |t: &mut Value| {
@@ -552,7 +553,7 @@ fn a_consequences_writes_are_dated_where_the_story_opens_its_gate() {
     let (_, of) = events(&early);
     assert_eq!(
         of,
-        [(true, 0, true)],
+        [(true, 0, false)],
         "a flag an approach may set dates nothing"
     );
 }

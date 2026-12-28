@@ -2,6 +2,7 @@
 
 import { CONTROLLED_GAMEMODE } from "../combat.ts";
 import { delay, fmt } from "./connection.ts";
+import type { Vec3Tuple } from "../critical-path.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /**
@@ -16,6 +17,29 @@ const CUTSCENE_SETTLE_MS = 500;
 const CUTSCENE_STEADY_EPS = 0.05;
 
 export const CUTSCENE_POLL_MS = 250;
+
+/**
+ * How soon after a respawn (ms) a scene must take the body to be the scene of
+ * that death, and how soon after it lets go another counts as its next part.
+ */
+const DEATH_SCENE_ONSET_MS = 2_000;
+
+/**
+ * The longest (ms) the scene of a death may hold the body. No step declares it:
+ * a death falls at any step, and the path states a scene only for the step whose
+ * completion plays it. A body still held after this is a failure, not a walk.
+ */
+const DEATH_SCENE_LIMIT_MS = 60_000;
+
+/** The scene that took a respawned body: a trigger on the party's fall plays one. */
+export interface DeathScene {
+  /** Where the respawned body stood when the scene took it: the place the respawn put it. */
+  readonly takenAt: Vec3Tuple;
+  /** Which life it is: the `respawn` packets seen when it was taken. */
+  readonly life: number;
+  /** When the body was last given back; `undefined` while it is held. */
+  releasedAt: number | undefined;
+}
 
 /** A walk abandoned because a cutscene took the bot's body (gamemode left adventure). */
 export class ControlTakenError extends Error {
@@ -47,6 +71,68 @@ export const methods = {
   controlTaken(this: MineflayerExecutor): boolean {
     const mode = this.gameModeNow();
     return mode !== undefined && mode !== CONTROLLED_GAMEMODE;
+  },
+
+  /**
+   * The gamemode changed: a body taken straight after the respawn of a death is
+   * held by that death's own scene, and stood, until then, where the respawn put
+   * it. A scene in several parts gives the body back between them; the first
+   * part's place is kept.
+   */
+  noteControl(this: MineflayerExecutor): void {
+    const now = Date.now();
+    const scene = this.deathScene?.life === this.respawnPackets ? this.deathScene : undefined;
+    if (!this.controlTaken()) {
+      if (scene !== undefined && scene.releasedAt === undefined) scene.releasedAt = now;
+      return;
+    }
+    if (scene !== undefined) {
+      if (scene.releasedAt === undefined) return;
+      if (now - scene.releasedAt <= DEATH_SCENE_ONSET_MS) scene.releasedAt = undefined;
+      return;
+    }
+    const p = this.bot?.entity?.position;
+    if (p === undefined || this.lastRespawnAt === undefined) return;
+    if (this.respawnPackets <= this.respawnPacketsAtDeath) return;
+    if (now - this.lastRespawnAt > DEATH_SCENE_ONSET_MS) return;
+    this.deathScene = { takenAt: [p.x, p.y, p.z], life: this.respawnPackets, releasedAt: undefined };
+  },
+
+  /** The scene of the last death, while it holds the body. */
+  heldByDeath(this: MineflayerExecutor): DeathScene | undefined {
+    const s = this.deathScene;
+    return s !== undefined && s.life === this.respawnPackets && s.releasedAt === undefined && this.controlTaken()
+      ? s
+      : undefined;
+  },
+
+  /**
+   * Hold until the scene of a death gives the body back for good. Throws when it
+   * never does: a party left out of play by its own fall is stranded.
+   */
+  async awaitDeathScene(this: MineflayerExecutor, label: string): Promise<void> {
+    if (this.heldByDeath() === undefined) return;
+    const bot = this.requireBot();
+    const started = Date.now();
+    process.stderr.write(`[cutscene] ${label}: the scene of the death holds the body; waiting for it to end\n`);
+    while (Date.now() - started < DEATH_SCENE_LIMIT_MS) {
+      if (this.death) throw this.death;
+      if (this.heldByDeath() === undefined) {
+        await delay(CUTSCENE_SETTLE_MS);
+        // The next part of the scene may have taken it again.
+        if (this.heldByDeath() !== undefined) continue;
+        process.stderr.write(
+          `[cutscene] ${label}: the scene of the death gave the body back after ` +
+            `${Date.now() - started}ms at ${fmt(bot.entity.position)}\n`,
+        );
+        return;
+      }
+      await delay(CUTSCENE_POLL_MS);
+    }
+    throw new Error(
+      `${label}: the scene of the death still holds the body (gamemode \`${this.gameModeNow() ?? "?"}\`) ` +
+        `after ${DEATH_SCENE_LIMIT_MS / 1000}s`,
+    );
   },
 
   /**
@@ -84,6 +170,7 @@ export const methods = {
    * finding.
    */
   async awaitControlEnRoute(this: MineflayerExecutor, label: string): Promise<void> {
+    if (this.heldByDeath() !== undefined) return this.awaitDeathScene(label);
     const bot = this.requireBot();
     const mode = this.gameModeNow();
     const declared = this.stepCutsceneAllowanceS;
@@ -128,6 +215,7 @@ export const methods = {
    * made as before.
    */
   async awaitHeldAtStart(this: MineflayerExecutor, label: string): Promise<void> {
+    if (this.heldByDeath() !== undefined) return this.awaitDeathScene(label);
     const declared = this.stepCutsceneAllowanceS;
     const mode = this.gameModeNow();
     if (declared === undefined) {

@@ -10,6 +10,8 @@ import type { PerformStep, Step } from "../src/critical-path.ts";
 import {
   IDLER,
   MEMBERS,
+  movedTogether,
+  partySeats,
   crossingLandings,
   judgeArrival,
   judgeCarried,
@@ -379,6 +381,7 @@ function scripted(holds: (name: string, k: number) => boolean) {
       const lines = MEMBERS.map((n) => `[dw:party ${serial} ${n}|[0.5d,64.0d,0.5d]|2|0|0|0|-1|||]`);
       return { lines, answered: true };
     }
+    if (commands[0]?.startsWith("/execute at @s run tp ")) return { lines: [], answered: true };
     return { lines: answer(commands, holds, () => 1), answered: true };
   };
   return { walker, ask, asked };
@@ -395,6 +398,7 @@ function partyRun(path: readonly Step[], present: readonly string[], holds: (nam
     seats: [],
     steps: path,
     transports: crossingLandings(path),
+    teleports: [{ name: "teleport_quay", seats: [[128.5, 64, 463.5], [127.5, 64, 463.5], [128.5, 64, 462.5]] }],
     ask,
     walker: walker as unknown as import("mineflayer").Bot,
     log: (l) => log.push(l),
@@ -450,6 +454,72 @@ test("an idler that died stands where it came back to, whatever checkpoint is ar
   assert.deepEqual((run as unknown as { failures: string[] }).failures, []);
 });
 
+test("an idler a teleport of the party carried stands on the landing the path states, and one moved elsewhere fails", async () => {
+  // The bot sits down (0); a scene ties the party to the table on a `when` step (1), which can run
+  // before the walk comes to it; then a step that moves nobody (2).
+  const verb = (v: string, id: string, transport?: [number, number, number]) =>
+    ({ action: "perform", of: { verb: v, id }, given: [], steps: [], passes: [{ complete: id }], tries: 1, ...(transport ? { transport } : {}) }) as unknown as Step;
+  const path = [verb("reach", "obj/start"), verb("reach", "obj/sit"), verb("when", "obj/wake", [118, 84, 240]), verb("reach", "obj/on")];
+  const home: [number, number, number] = [122.5, 64, 468.5];
+  const tied: [number, number, number] = [117.5, 83.5, 240.5];
+  const walk = async (said: MemberReading[], steps: Step[] = path): Promise<{ failures: string[]; log: string[] }> => {
+    const { run, log } = partyRun(steps, [], () => true);
+    (run as unknown as { readUntil: () => Promise<MemberReading> }).readUntil = async () => said.shift()!;
+    for (let i = 0; i < steps.length; i++) await run.boundary(i);
+    return { failures: (run as unknown as { failures: string[] }).failures, log };
+  };
+  const at = (pos: [number, number, number]) => reading({ pos });
+  // Read already moved at the boundary before the step that states it, and at the step itself.
+  const early = await walk([at(home), at(tied), at(tied), at(tied)]);
+  assert.deepEqual(early.failures, []);
+  assert.ok(early.log.some((l) => /carried by the party's teleport of step 2, read after step 1/.test(l)), early.log.join("\n"));
+  assert.deepEqual((await walk([at(home), at(home), at(tied), at(tied)])).failures, []);
+  // Moved off that landing, moved when no landing is owed yet, and moved again after it: each fails.
+  assert.equal((await walk([at(home), at([150.5, 84, 240.5]), at(tied), at(tied)])).failures.length, 1);
+  assert.match((await walk([at(home), at(home), at(home), at(tied)])).failures[0]!, /after step 3: the idler was moved/);
+  assert.match((await walk([at(home), at(tied), at(tied), at(home)])).failures[0]!, /after step 3: the idler was moved/);
+  // A step the bot acts for stands between: its landing is not owed before it.
+  const acted = [path[0]!, path[1]!, path[3]!, path[2]!];
+  assert.match((await walk([at(home), at(tied), at(tied), at(tied)], acted)).failures[0]!, /after step 1: the idler was moved/);
+});
+
+test("a move of the whole party the path states no landing for passes only when everybody made it", async () => {
+  const boat: [number, number, number] = [118.5, 63, 489.5];
+  const quay: [number, number, number] = [127.5, 64, 463.5];
+  const walk = async (walkerTo: [number, number, number] | undefined, away: [number, number, number], present: string[] = [IDLER, "party_away"]) => {
+    const { run, log } = partyRun(twoSteps, present, () => true);
+    const o = run as unknown as {
+      o: { walker: EventEmitter & { entity?: unknown } };
+      read: () => Promise<Map<string, MemberReading>>;
+      readUntil: () => Promise<MemberReading>;
+    };
+    const said = [reading({ pos: boat }), ...Array.from({ length: 9 }, () => reading({ pos: quay }))];
+    o.readUntil = async () => said.shift()!;
+    o.read = async () => new Map(MEMBERS.map((n) => [n, reading({ pos: n === IDLER ? quay : away })]));
+    await run.boundary(0);
+    if (walkerTo !== undefined) {
+      o.o.walker.entity = { position: { x: walkerTo[0], y: walkerTo[1], z: walkerTo[2] } };
+      o.o.walker.emit("forcedMove");
+    }
+    await run.boundary(1);
+    await run.boundary(2);
+    return { result: await run.finish(false), log, failures: (run as unknown as { failures: string[] }).failures };
+  };
+  const all = await walk([128.5, 64, 463.5], [128.5, 64, 462.5]);
+  assert.deepEqual(all.failures, []);
+  assert.match(all.result.line, /; 1 move\(s\) of the whole party the path states no landing for; /);
+  assert.deepEqual(all.result.movedTogether, [{ after: 1, teleport: "teleport_quay" }]);
+  // A place the pack puts nobody: everybody moved there together is still red.
+  const nowhere = movedTogether(reading({ pos: boat }), [], [boat], [{ name: "teleport_quay", seats: [quay] }]);
+  assert.equal(nowhere, undefined);
+  // The walker was not moved; the walker was put somewhere else; another member was left behind.
+  for (const [w, a] of [[undefined, quay], [boat, quay], [quay, boat]] as const) {
+    const r = await walk(w as [number, number, number] | undefined, a as [number, number, number]);
+    assert.match(r.failures[0]!, /after step 1: the idler was moved/);
+    assert.match(r.result.line, /; 0 move\(s\) of the whole party/);
+  }
+});
+
 test("a play read on no member present is the party's reading binding nothing", async () => {
   const { run } = partyRun(twoSteps, [], () => true);
   for (let i = 0; i < twoSteps.length; i++) await run.boundary(i);
@@ -460,4 +530,37 @@ test("a play read on no member present is the party's reading binding nothing", 
   for (let i = 0; i < twoSteps.length; i++) await bound.run.boundary(i);
   const ok = await bound.run.finish(true);
   assert.ok(!ok.failures.some((f) => f.includes("read on no member")), ok.failures.join("; "));
+});
+
+test("the members present are brought to the walker by name and read back there; one who left is not", async () => {
+  const { run, asked } = partyRun(twoSteps, [IDLER, "party_away"], () => true);
+  const o = (run as unknown as { o: { walker: { entity?: unknown }; ask: unknown } }).o;
+  o.walker.entity = { position: { x: 0.5, y: 64, z: 0.5 } };
+  assert.deepEqual(await run.bring("play/blade"), [IDLER, "party_away"]);
+  assert.ok(
+    asked.some((c) => c.length === 2 && c[0] === `/execute at @s run tp ${IDLER} ~ ~ ~` && c[1] === "/execute at @s run tp party_away ~ ~ ~"),
+    JSON.stringify(asked),
+  );
+  assert.deepEqual((run as unknown as { stand: unknown }).stand, [0.5, 64, 0.5], "the idler stands where it was brought");
+  const result = await run.finish(false);
+  assert.deepEqual(result.needsEverybody, [{ play: "play/blade", brought: [IDLER, "party_away"] }]);
+  assert.match(result.line, /needs everybody: 1 of 1 \(play\/blade\);/);
+  // Nobody brought is said as well.
+  assert.match((await partyRun(twoSteps, [IDLER], () => true).run.finish(false)).line, /needs everybody: 0 of 1;/);
+  // A member the server does not hold beside the walker is an error, never a pass.
+  const off = partyRun(twoSteps, [IDLER], () => true).run;
+  (off as unknown as { o: { walker: { entity?: unknown } } }).o.walker.entity = { position: { x: 90.5, y: 64, z: 0.5 } };
+  (off as unknown as { readUntil: () => Promise<MemberReading> }).readUntil = async () => reading({ pos: [0.5, 64, 0.5] });
+  await assert.rejects(() => off.bring("play/blade"), /not in play beside the walker/);
+});
+
+test("the pack's teleports of the party are read by the seats they put bodies on", () => {
+  const source = [
+    "scoreboard players reset @a dw.tpp",
+    "tp @a[tag=!dw_cutscene,scores={dw.tpp=1}] 128.5 64.0 463.5",
+    "tp @a[tag=!dw_cutscene,scores={dw.tpp=2..}] -127.5 64.0 463.5 90 0",
+    "tp @s 1 2 3",
+    "# tp @a[tag=!dw_cutscene,scores={dw.tpp=1}] 9 9 9",
+  ].join("\n");
+  assert.deepEqual(partySeats(source), [[128.5, 64, 463.5], [-127.5, 64, 463.5]]);
 });

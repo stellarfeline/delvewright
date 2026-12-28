@@ -289,6 +289,9 @@ pub struct RegionEvent {
     /// quiet clear stays as it is until something else updates it, so what it
     /// leaves there is either.
     quiet: bool,
+    /// Its place among the writes fired with it, where the campaign declares
+    /// one: `None` for a prop, a gate or a load write.
+    turn: Option<Turn>,
 }
 
 impl RegionEvent {
@@ -304,6 +307,7 @@ impl RegionEvent {
             block: None,
             pressed: false,
             quiet: false,
+            turn: None,
         }
     }
 
@@ -324,7 +328,20 @@ impl RegionEvent {
             block: None,
             pressed: false,
             quiet: false,
+            turn: None,
         }
+    }
+
+    /// This write, fired by the line whose place is `turn`.
+    #[must_use]
+    pub fn at_turn(mut self, turn: &Turn) -> Self {
+        self.turn = Some(turn.clone());
+        self
+    }
+
+    /// Its place among the writes fired with it.
+    pub fn turn(&self) -> Option<&Turn> {
+        self.turn.as_ref()
     }
 
     /// This write, a trigger's fill: modelled as standing for the walk, laid in
@@ -409,13 +426,14 @@ pub(crate) fn collect_clock_events(campaign: &Campaign, path: &PathFiring) -> Ve
         if time.is_none() && weather.is_none() {
             return;
         }
-        let (fire_step, forced) = firing_of(site, path);
-        out.push(ClockEvent {
-            fire_step,
-            forced,
-            time,
-            weather,
-        });
+        for (fire_step, forced) in firings_of(site, path) {
+            out.push(ClockEvent {
+                fire_step,
+                forced,
+                time,
+                weather,
+            });
+        }
     });
     out
 }
@@ -681,9 +699,9 @@ impl std::ops::DerefMut for RegionEvents {
 ///   that never plays them they are unforced ([`firing_of`]);
 /// - an environment trigger's **openings** fire at the `trigger` step the path
 ///   performs it in (`trigger_step`), and a trigger the path never performs opens
-///   nothing; its **fills** are rooted at step 0, forced, which seals every leg
-///   against them — a wall is assumed up from the start and never assumed down
-///   before somebody strikes it. A consequence the story dates is struck by
+///   nothing; its **fills** seal every leg from step 0 — a wall is assumed up
+///   from the start and never assumed down before somebody strikes it — and
+///   are floor only from the step the path performs it in. A consequence the story dates is struck by
 ///   nobody: both its directions fire at the step whose completion opens its
 ///   gate, as a quest bundle's do;
 /// - a trap payload and a dialogue-hosted `on_respawn` bundle have no step of
@@ -711,10 +729,11 @@ impl std::ops::DerefMut for RegionEvents {
 /// never floor, which is already the pointwise-worst of "the water is there" and "it
 /// is not", so an unforced flood is exactly as conservative as a forced one.
 /// **One firing's writes, dated** — the one rule every runtime write of the
-/// region model is registered by. A trigger's FILL keeps the treatment it has
-/// always had — fired at step 0 and forced, which seals every leg against it;
-/// only its openings are dated by the step that performs it: a wall is assumed
-/// up from the start, never assumed down before somebody strikes it
+/// region model is registered by. A trigger's closing write stands from load as
+/// a wall and as no floor (unforced at step 0): a wall is never assumed down
+/// before somebody strikes it, and nobody stands on a block that is not laid
+/// yet. From the step a path is sure to perform the trigger at, the block is
+/// there, wall and floor. Its openings are dated by that step alone
 /// (`by_trigger` is false of a consequence the story dates). An
 /// optional firing may make a region impassable, never passable.
 fn dated_writes(
@@ -727,11 +746,16 @@ fn dated_writes(
     let mut out = Vec::new();
     for (region, write, laid) in resolved {
         let pressed = write.closes() && by_trigger;
-        let (fire_step, forced) = if pressed {
-            (0, true)
-        } else {
-            (fire_step, forced)
-        };
+        if pressed {
+            let ev = RegionEvent::unforced(region, write, 0, blame()).pressed();
+            out.push(match &laid {
+                Some(b) => ev.laying(b),
+                None => ev,
+            });
+            if !forced {
+                continue;
+            }
+        }
         if !write.closes() && !forced {
             continue;
         }
@@ -762,8 +786,10 @@ pub struct EditFiring {
     pub forced: bool,
     /// Whether a trigger fires it.
     pub by_trigger: bool,
-    /// The beat it hangs off, in words, when it is unforced.
+    /// The beat it hangs off, in words, for when it is unforced.
     pub blame: String,
+    /// Its place among the lines fired with it.
+    pub turn: Turn,
 }
 
 /// **A by-effect batch's cells as dated runtime writes** (spec-0134 §6): for
@@ -789,13 +815,13 @@ pub fn edit_events(
             })
             .collect();
         let blame = f.blame.clone();
-        out.extend(dated_writes(
-            resolved,
-            f.fire_step,
-            f.forced,
-            f.by_trigger,
-            &|| blame.clone(),
-        ));
+        out.extend(
+            dated_writes(resolved, f.fire_step, f.forced, f.by_trigger, &|| {
+                blame.clone()
+            })
+            .into_iter()
+            .map(|ev| ev.at_turn(&f.turn)),
+        );
     }
     out
 }
@@ -820,6 +846,8 @@ pub struct RunFiring {
     pub certain: bool,
     /// The beat it hangs off, in words, for when it is unforced.
     pub blame: String,
+    /// Its place among the lines fired with it.
+    pub turn: Turn,
 }
 
 /// The remedy for a write of the campaign's own a proof would need and does
@@ -859,6 +887,7 @@ pub(crate) fn authored_events(
                    step: usize,
                    forced: bool,
                    by_trigger: bool,
+                   turn: Option<&Turn>,
                    why: String| {
         let writes = decompose(&w.writes, regions);
         if !forced {
@@ -875,7 +904,11 @@ pub(crate) fn authored_events(
         out.extend(
             dated_writes(writes, step, forced, by_trigger, &|| blame.clone())
                 .into_iter()
-                .map(|ev| if w.quiet { ev.quietly() } else { ev }),
+                .map(|ev| if w.quiet { ev.quietly() } else { ev })
+                .map(|ev| match turn {
+                    Some(t) => ev.at_turn(&t.in_content(&w.function, w.line)),
+                    None => ev,
+                }),
         );
     };
     for f in firings {
@@ -886,6 +919,7 @@ pub(crate) fn authored_events(
                     f.fire_step,
                     f.forced,
                     f.by_trigger,
+                    Some(&f.turn),
                     format!("reached from {}", f.blame),
                 ),
                 Dated::AtRoot => add(
@@ -893,6 +927,7 @@ pub(crate) fn authored_events(
                     f.fire_step,
                     false,
                     false,
+                    Some(&f.turn),
                     if f.certain && w.sure {
                         format!("reached from {}", f.blame)
                     } else if w.sure {
@@ -910,6 +945,7 @@ pub(crate) fn authored_events(
                     0,
                     false,
                     false,
+                    None,
                     format!(
                         "an uncertain line under the `run` at `{}`: {}",
                         f.at,
@@ -928,6 +964,7 @@ pub(crate) fn authored_events(
             0,
             false,
             false,
+            None,
             "in a function no `run` reaches, entered by an advancement or an enchantment"
                 .to_string(),
         );
@@ -1063,9 +1100,11 @@ pub(in crate::compiler::plan) fn collect_region_events(
                  this path plays it",
                 site.path, q.id
             ),
-            // A trigger this path never performs. Only its openings are unforced,
-            // and an unforced opening is dropped before it is blamed; worded
-            // rather than `unreachable!()` so a later change cannot panic here.
+            // A trigger the path performs, before the step it performs it at.
+            EffectRoot::Trigger(t) if path.trigger_step.contains_key(t.id.as_str()) => format!(
+                "the effects of trigger `{}`, which are in the world only once it is performed",
+                t.id
+            ),
             EffectRoot::Trigger(t) => format!(
                 "the effects of trigger `{}`, which the critical path never performs",
                 t.id
@@ -1076,53 +1115,54 @@ pub(in crate::compiler::plan) fn collect_region_events(
                 m.id, site.path
             ),
         };
-        let (fire_step, forced) = firing_of(site, path);
         // A trigger somebody strikes. A consequence the story dates is struck by
         // nobody: its bundle stands or falls with its step, as a quest's does.
         let by_trigger = matches!(site.root, EffectRoot::Trigger(t)
             if consequence_step(path, t.id.as_str()).is_none());
-        // spec-0134 §6: a world-edits batch that waits for its beat is resolved
-        // against the assembled world, which the plan does not hold; its firing
-        // is dated here, by the same rule as every write, and its cells are
-        // added when the replay has resolved them ([`edit_events`]).
-        if let Some(batch) = e.apply_edits() {
-            edit_firings.push(EditFiring {
-                batch: batch.as_str().to_string(),
-                fire_step,
-                forced,
-                by_trigger,
-                blame: if forced { String::new() } else { blame() },
-            });
-            return;
+        for (fire_step, forced) in firings_of(site, path) {
+            // spec-0134 §6: a world-edits batch that waits for its beat is resolved
+            // against the assembled world, which the plan does not hold; its firing
+            // is dated here, by the same rule as every write, and its cells are
+            // added when the replay has resolved them ([`edit_events`]).
+            if let Some(batch) = e.apply_edits() {
+                edit_firings.push(EditFiring {
+                    batch: batch.as_str().to_string(),
+                    fire_step,
+                    forced,
+                    by_trigger,
+                    blame: blame(),
+                    turn: site.turn.clone(),
+                });
+                continue;
+            }
+            // spec-0148 §4.2: a `run` is the sixth spelling of a write. What its
+            // function writes is read from the campaign's content at the build;
+            // its firing is dated here, by the same rule as every write, and its
+            // writes are added once the content is read ([`authored_events`]).
+            if let Verb::Run { function, .. } = &e.verb {
+                run_firings.push(RunFiring {
+                    at: site.path.clone(),
+                    function: function.clone(),
+                    fire_step,
+                    forced,
+                    by_trigger,
+                    certain: crate::compiler::authored::space::run_is_certain(e),
+                    blame: blame(),
+                    turn: site.turn.clone(),
+                });
+                continue;
+            }
+            // The one reading of what this effect writes ([`effect_writes`]).
+            let resolved = effect_writes(e, anchors, ways);
+            if resolved.is_empty() {
+                continue; // an unresolvable anchor is DW0142/DW0343/DW0360's finding
+            }
+            out.extend(
+                dated_writes(resolved, fire_step, forced, by_trigger, &|| blame())
+                    .into_iter()
+                    .map(|ev| ev.at_turn(&site.turn)),
+            );
         }
-        // spec-0148 §4.2: a `run` is the sixth spelling of a write. What its
-        // function writes is read from the campaign's content at the build;
-        // its firing is dated here, by the same rule as every write, and its
-        // writes are added once the content is read ([`authored_events`]).
-        if let Verb::Run { function, .. } = &e.verb {
-            run_firings.push(RunFiring {
-                at: site.path.clone(),
-                function: function.clone(),
-                fire_step,
-                forced,
-                by_trigger,
-                certain: crate::compiler::authored::space::run_is_certain(e),
-                blame: blame(),
-            });
-            return;
-        }
-        // The one reading of what this effect writes ([`effect_writes`]).
-        let resolved = effect_writes(e, anchors, ways);
-        if resolved.is_empty() {
-            return; // an unresolvable anchor is DW0142/DW0343/DW0360's finding
-        }
-        out.extend(dated_writes(
-            resolved,
-            fire_step,
-            forced,
-            by_trigger,
-            &|| blame(),
-        ));
     });
     // The props an objective places when it ACTIVATES (gap 13): a conjured
     // `collect` chest — the one activation write left; an `interact`'s block
@@ -1522,8 +1562,8 @@ pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool)
         // Performed by the path at its own `trigger` step, or not at all: a
         // trigger nobody on the path fires is as optional as a trap nobody
         // springs. A line of it is forced only where its gate holds at that step.
-        EffectRoot::Trigger(t) => match path.trigger_step.get(t.id.as_str()) {
-            Some(&s) => (s, fires),
+        EffectRoot::Trigger(t) => match path.press_step(t.id.as_str(), &site.path) {
+            Some(s) => (s, fires),
             // spec-0145 §5.3: a consequence is performed by nobody and fires
             // at the step whose completion opens its gate.
             None => match consequence_step(path, t.id.as_str()) {
@@ -1540,6 +1580,14 @@ pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool)
         | EffectRoot::AssemblyLand(_)
         | EffectRoot::LoopCross(_) => (0, false),
     }
+}
+
+/// **Every firing of a line on a path**: [`firing_of`]'s, then each later press
+/// of its trigger that is sure to fire it again ([`PathFiring::pressed_again`]).
+pub(crate) fn firings_of(site: &GateSite<'_>, path: &PathFiring) -> Vec<(usize, bool)> {
+    let first = firing_of(site, path);
+    let again = path.pressed_again(&site.path).iter().map(|&s| (s, first.1));
+    std::iter::once(first).chain(again).collect()
 }
 
 /// The first step of the exported path whose bundle is sure to fire a

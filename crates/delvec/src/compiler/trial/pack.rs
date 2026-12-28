@@ -13,7 +13,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use delvewright_dsl::blockshape::{PlayerInput, block_set_by};
+use delvewright_dsl::blockshape::{
+    PlayerInput, base_id, block_set_by, state_kept_under, state_value,
+};
 use delvewright_dsl::{Campaign, Play, PlayStep, StateScope, StepKind};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -25,7 +27,7 @@ use super::{
 use crate::compiler::commands::CommandTree;
 use crate::compiler::flow::{ItemSupply, Owed, PlaySupply};
 use crate::compiler::plan::{self, Granted, Plan, Step};
-use crate::compiler::play::{Aimed, Performance, YieldStanding, yield_standing};
+use crate::compiler::play::{Aimed, Performance, Resolved, YieldStanding, yield_standing};
 
 /// Where the plan is written.
 pub const PLAN: &str = "validation/trial-plan.json";
@@ -539,6 +541,65 @@ impl Watch {
     }
 }
 
+/// The block the trial's model holds at `c`: the one the premise hashed there,
+/// and elsewhere the assembled world's.
+fn model(inp: &Inputs<'_>, perf: &Performance, c: [i32; 3]) -> String {
+    perf.steps
+        .iter()
+        .find_map(|r| r.cells.get(&c).cloned())
+        .or_else(|| (inp.block_at)(c))
+        .unwrap_or_else(|| "minecraft:air".to_string())
+}
+
+/// **The inputs one step makes on blocks**, each with its cell: a performed
+/// `use-block` a use of its target, a performed `go` on foot a touch of the
+/// cells it stands in and on. A granted step makes none.
+fn inputs_on(s: &PlayStep, r: &Resolved, mounted: bool) -> Vec<([i32; 3], PlayerInput)> {
+    match s.kind {
+        _ if s.granted => Vec::new(),
+        StepKind::UseBlock => r
+            .target
+            .as_ref()
+            .and_then(aimed_cell)
+            .map(|c| (c, PlayerInput::Use))
+            .into_iter()
+            .collect(),
+        StepKind::Go if !mounted => r
+            .stand
+            .into_iter()
+            .flat_map(|st| [-1, 0, 1].map(|dy| ([st[0], st[1] + dy, st[2]], PlayerInput::Touch)))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `a` and `b` are the two halves of one two-high block.
+fn halves_of_one((ca, a): ([i32; 3], &str), (cb, b): ([i32; 3], &str)) -> bool {
+    let half = |s: &str| state_value(s, "half").map(str::to_string);
+    let (lo, hi) = if ca[1] < cb[1] { (a, b) } else { (b, a) };
+    ca[0] == cb[0]
+        && ca[2] == cb[2]
+        && (ca[1] - cb[1]).abs() == 1
+        && base_id(a) == base_id(b)
+        && half(lo).as_deref() == Some("lower")
+        && half(hi).as_deref() == Some("upper")
+}
+
+/// **What a step finds at its target**, the premise holding `target` there
+/// and the earlier steps of the play having made the inputs `made`, each on
+/// its cell and the block the premise holds in it: the premise's state whole
+/// until one of them was made on the target or on its other half, and from
+/// then on what those inputs leave alone ([`state_kept_under`]) — the id, and
+/// every property none of them sets.
+fn found_after(made: &[([i32; 3], String, PlayerInput)], target: ([i32; 3], &str)) -> String {
+    state_kept_under(
+        target.1,
+        made.iter()
+            .filter(|(c, b, _)| *c == target.0 || halves_of_one((*c, b), target))
+            .map(|(_, _, i)| *i),
+    )
+}
+
 /// **The watch of one performance** (spec-0149 §5).
 pub fn watch(inp: &Inputs<'_>, play: &Play, perf: &Performance) -> Watch {
     let plan = inp.plan;
@@ -565,13 +626,7 @@ pub fn watch(inp: &Inputs<'_>, play: &Play, perf: &Performance) -> Watch {
         let hi = [0, 1, 2].map(|i| pts.iter().map(|p| p[i]).max().unwrap_or(0) + WATCH_GROW);
         boxes.push((lo, hi));
     }
-    let model = |c: [i32; 3]| -> String {
-        perf.steps
-            .iter()
-            .find_map(|r| r.cells.get(&c).cloned())
-            .or_else(|| (inp.block_at)(c))
-            .unwrap_or_else(|| "minecraft:air".to_string())
-    };
+    let model = |c: [i32; 3]| model(inp, perf, c);
     // An entry's own: the target of a performed use-block, and the cells a
     // performed go stands in or on, where the input sets the block there,
     // with any face neighbour holding the same block id.
@@ -589,24 +644,9 @@ pub fn watch(inp: &Inputs<'_>, play: &Play, perf: &Performance) -> Watch {
             }
         }
     };
-    for (j, (s, r)) in play.steps.iter().zip(&perf.steps).enumerate() {
-        if s.granted {
-            continue;
-        }
-        match s.kind {
-            StepKind::UseBlock => {
-                if let Some(c) = r.target.as_ref().and_then(aimed_cell) {
-                    add_entry(c, PlayerInput::Use, &mut entry);
-                }
-            }
-            StepKind::Go if !mounted[j] => {
-                if let Some(st) = r.stand {
-                    for dy in [-1, 0, 1] {
-                        add_entry([st[0], st[1] + dy, st[2]], PlayerInput::Touch, &mut entry);
-                    }
-                }
-            }
-            _ => {}
+    for ((s, r), m) in play.steps.iter().zip(&perf.steps).zip(&mounted) {
+        for (c, input) in inputs_on(s, r, *m) {
+            add_entry(c, input, &mut entry);
         }
     }
     // The engine's own: every cell a write of the bundle that answers the
@@ -1274,6 +1314,14 @@ fn pack(
                     if let Some(cell) = aimed_cell(a)
                         && let Some(block) = r.cells.get(&cell)
                     {
+                        let made: Vec<_> = play.steps[..j]
+                            .iter()
+                            .zip(&perf.steps)
+                            .zip(&mounted)
+                            .flat_map(|((s, r), m)| inputs_on(s, r, *m))
+                            .map(|(c, i)| (c, model(inp, perf, c), i))
+                            .collect();
+                        let block = found_after(&made, (cell, block));
                         let pos = format!("{} {} {}", cell[0], cell[1], cell[2]);
                         t.check(
                             &format!("unless block {pos} {block}"),
@@ -1933,6 +1981,40 @@ mod tests {
         );
     }
 
+    /// A used door is found by its id and what a use leaves alone, whichever
+    /// half was used and whichever is found; a door nobody used, the door
+    /// standing on it and a use of another cell leave the state whole.
+    #[test]
+    fn a_used_block_is_found_by_what_its_use_leaves_alone() {
+        let door = |half: &str| {
+            format!(
+                "minecraft:oak_door[facing=north,half={half},hinge=left,open=false,powered=false]"
+            )
+        };
+        let kept = |half: &str| {
+            format!("minecraft:oak_door[facing=north,half={half},hinge=left,powered=false]")
+        };
+        let used = |y: i32, half: &str| vec![([0, y, 0], door(half), PlayerInput::Use)];
+        let (lo, hi) = (door("lower"), door("upper"));
+        assert_eq!(found_after(&[], ([0, 1, 0], &lo)), lo);
+        assert_eq!(
+            found_after(&used(1, "lower"), ([0, 1, 0], &lo)),
+            kept("lower")
+        );
+        assert_eq!(
+            found_after(&used(1, "lower"), ([0, 2, 0], &hi)),
+            kept("upper")
+        );
+        assert_eq!(
+            found_after(&used(2, "upper"), ([0, 1, 0], &lo)),
+            kept("lower")
+        );
+        // The lower half of the door on top of the used one, and one beside it.
+        assert_eq!(found_after(&used(2, "upper"), ([0, 3, 0], &lo)), lo);
+        assert_eq!(found_after(&used(1, "lower"), ([1, 1, 0], &lo)), lo);
+        assert_eq!(found_after(&used(1, "lower"), ([1, 2, 0], &hi)), hi);
+    }
+
     /// Both binding lines count a kind once, with how many of its steps
     /// were made mounted.
     #[test]
@@ -2019,5 +2101,22 @@ mod tests {
         };
         assert_ne!(k, key("a", "b", &moved));
         assert_eq!(k, key("a", "b", &INSTRUMENT));
+    }
+
+    /// A use on one half of a door moves both, so the other half is found by
+    /// what a use leaves alone too; a block one over is another block's own.
+    #[test]
+    fn a_use_on_one_half_of_a_door_is_a_use_of_the_other() {
+        let door = |half: &str| format!("minecraft:oak_door[facing=north,half={half},open=false]");
+        let used = [([4, 65, 4], door("lower"), PlayerInput::Use)];
+        let found = |c: [i32; 3], b: &str| found_after(&used, (c, b));
+        assert_eq!(
+            found([4, 66, 4], &door("upper")),
+            "minecraft:oak_door[facing=north,half=upper]"
+        );
+        // The upper half of the door stacked under it, and the door beside it.
+        for (c, half) in [([4, 64, 4], "upper"), ([5, 66, 4], "upper")] {
+            assert_eq!(found(c, &door(half)), door(half));
+        }
     }
 }

@@ -287,6 +287,13 @@ export const methods = {
                 `${at.healthReadable > 0 ? `, ${at.damaged}/${at.healthReadable} damaged` : ""}\n`,
             );
           }
+          // The scene of the death ends first, and where it puts the party is where
+          // the walk back starts.
+          if (this.heldByDeath() !== undefined) {
+            await this.awaitDeathScene(`die-retry ${step.wave} death ${attempt}`);
+            const b = bot.entity.position;
+            deathCase.givenBackAt = [Math.floor(b.x), Math.floor(b.y), Math.floor(b.z)];
+          }
           // The walk back ends inside the re-seated wave; whether the ROUTE is walkable
           // is the measurement, and anything that hits the bot on it is staged away.
           try {
@@ -372,7 +379,8 @@ export const methods = {
             `[die-retry] ${step.wave} death ${attempt}: respawn readings — client ` +
               `${JSON.stringify(reading.client.pos)} at world age ` +
               `${reading.client.age ?? "unknown"} after ` +
-              `${reading.client.respawnPackets} respawn packet(s); server ` +
+              `${reading.client.respawnPackets} respawn packet(s)` +
+              `${reading.client.heldByScene ? ", taken by the scene of the death there" : ""}; server ` +
               ("pos" in reading.server
                 ? `${JSON.stringify(reading.server.pos)} between ticks ` +
                   `${reading.server.tickFrom} and ${reading.server.tickTo}`

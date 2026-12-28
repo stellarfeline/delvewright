@@ -132,6 +132,7 @@ pub fn prove_plays(
                 src_step: 0,
                 by_link: false,
                 by_loop: false,
+                held: false,
             });
         // Where the party goes on to from the play: the step it is for, or,
         // where that step stands nowhere (a `when` with no place), the next
@@ -241,6 +242,7 @@ impl Prover<'_> {
             src_step: from.from_step,
             by_link: false,
             by_loop: false,
+            held: false,
         };
         LegStart::of(
             self.world,
@@ -293,6 +295,7 @@ impl Prover<'_> {
             src_step: from.from_step,
             by_link: false,
             by_loop: false,
+            held: false,
         };
         let b = VisitedPos {
             pos: to,
@@ -324,6 +327,7 @@ impl Prover<'_> {
             src_step: from.from_step,
             by_link: false,
             by_loop: false,
+            held: false,
         };
         let b = VisitedPos {
             pos: to,

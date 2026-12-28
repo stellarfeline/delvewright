@@ -9,7 +9,8 @@
 // * **Who is moved.** A member is where their own body is. The idler, at every
 //   step boundary, stands where it stood — back in adventure, out of every
 //   cutscene's observation state — unless it died, when it stands where the
-//   party is. The member who left comes back where it left. A crossing into
+//   party is, or a teleport of the party put it on a seat of the landing the
+//   path states ({@link partyLandings}). The member who left comes back where it left. A crossing into
 //   another area carries the party: the idler is carried onto a seat around
 //   the step's landing, and a member who was away, died or joined late after
 //   it is put where the party is — on the checkpoint armed since the crossing,
@@ -323,6 +324,67 @@ export function crossingLandings(steps: readonly Step[]): (Vec3Tuple | undefined
         : stepObjective(s) === token;
     const target = steps.slice(i + 1).find(passesOn);
     return own(target);
+  });
+}
+
+/**
+ * **Where a teleport of the whole party may have put a member by the boundary
+ * after step `index`**: the landing of that step, and of each `when` step
+ * straight after it. A `when` step waits on the world and asks nothing of the
+ * bot, so its effects can run before the walk comes to it. A teleport inside an
+ * area counts no crossing, so the landing the path states is what is read.
+ */
+export function partyLandings(steps: readonly Step[], landings: readonly (Vec3Tuple | undefined)[], index: number): { step: number; landing: Vec3Tuple }[] {
+  const out: { step: number; landing: Vec3Tuple }[] = [];
+  const waits = (s: Step | undefined): boolean => s?.action === "perform" && "verb" in s.of && s.of.verb === "when";
+  for (let i = index; i === index || waits(steps[i]); i += 1) {
+    const landing = landings[i];
+    if (landing !== undefined) out.push({ step: i, landing });
+  }
+  return out;
+}
+
+/** The landing a member stands on a seat of, if any: `landings` in path order, the last one first. */
+export function carriedTo(reading: MemberReading, landings: readonly { step: number; landing: Vec3Tuple }[]): { step: number; landing: Vec3Tuple } | undefined {
+  const pos = reading.pos;
+  if (pos === undefined || !inPlay(reading)) return undefined;
+  return [...landings].reverse().find((l) => distance(pos, landingPoint(l.landing)) <= CARRIED_TOLERANCE);
+}
+
+/** One of the campaign's own teleports of the party, as the pack carries it out: the seats it puts bodies on. */
+export interface PartyTeleport {
+  readonly name: string;
+  readonly seats: readonly Vec3Tuple[];
+}
+
+/** One seat of a party teleport as the compiler writes it (`emit/teleport.rs`). A line this no longer matches yields no seat, which can only turn a run red. */
+const SEAT_LINE = /^tp @a\[tag=!dw_cutscene,scores=\{dw\.tpp=\d+(?:\.\.)?\}\] (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)(?: -?[\d.]+ -?[\d.]+)?$/;
+
+/** The seats one function of the pack puts the party on; none for a function that is no teleport of the party. */
+export function partySeats(source: string): Vec3Tuple[] {
+  return source.split(/\r?\n/).flatMap((line) => {
+    const m = SEAT_LINE.exec(line.trim());
+    return m === null ? [] : [[Number(m[1]), Number(m[2]), Number(m[3])] as Vec3Tuple];
+  });
+}
+
+/**
+ * **A move of the whole party no landing states**: the campaign's own teleport
+ * of the party, fired under a condition, which the path does not carry. It is
+ * read off the server and held to the pack: the server put the walker down
+ * (`moves`, since the last boundary) on a seat of one of the pack's teleports of
+ * the party, and the idler and every other member present, in play, stand on
+ * seats of the same one. That teleport, or `undefined`.
+ */
+export function movedTogether(
+  idler: MemberReading,
+  others: readonly MemberReading[],
+  moves: readonly Vec3Tuple[],
+  teleports: readonly PartyTeleport[],
+): PartyTeleport | undefined {
+  return teleports.find((t) => {
+    const seated = (p: Vec3Tuple | undefined) => p !== undefined && t.seats.some((s) => distance(p, s) <= STAND_TOLERANCE);
+    return moves.some(seated) && [idler, ...others].every((r) => inPlay(r) && seated(r.pos));
   });
 }
 

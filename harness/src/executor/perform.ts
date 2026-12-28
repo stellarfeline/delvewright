@@ -19,7 +19,7 @@
 // `use_entity` for a use (`sneaking: false`, which stands a sneaking body up), and
 // `block_dig` for a drop and for a release (no call writes either).
 
-import type { Vec3Tuple } from "../critical-path.ts";
+import type { PerformStep, Vec3Tuple } from "../critical-path.ts";
 import type { BracketedReply } from "../command-reply.ts";
 import { isRejection } from "../rejection.ts";
 import { BotDeathError } from "../death.ts";
@@ -144,6 +144,8 @@ export interface AboardSeam {
 export interface PerformContext<I = unknown> {
   readonly bot: PerformBot<I>;
   readonly channel: PerformChannel;
+  /** Put every mounted body near a point where the server holds it (`riders.ts`), before the world is read for a pick. */
+  riders(at: Vec3Like, radius: number): Promise<void>;
   world(): PerformWorld;
   readonly walker: Walker;
   readonly aboard: AboardSeam;
@@ -197,6 +199,36 @@ async function serverPos(ctx: PerformContext): Promise<number[]> {
   return pos;
 }
 
+/**
+ * **Whether feet at `pos` stand in the cell `stand`**, by the build's rule
+ * (`World::feet_16_fp`): the standing cell is the one above the block that bears
+ * the body, whatever height that block's top has. On a slab, a mud flat or a
+ * lying chain the feet are inside the block's own cell, one below the stance;
+ * they count only when a block of that course, under the body, tops out at them.
+ */
+export function standsIn(pos: readonly number[], stand: Vec3Tuple, shapes: BlockShapes): boolean {
+  const cell = cellOfPos(pos);
+  if (sameCell(cell, stand)) return true;
+  if (!sameCell([cell[0], cell[1] + 1, cell[2]], stand)) return false;
+  const [x, y, z] = [pos[0]!, pos[1]!, pos[2]!];
+  for (let cx = Math.floor(x - HALF_BODY); cx <= Math.floor(x + HALF_BODY); cx += 1) {
+    for (let cz = Math.floor(z - HALF_BODY); cz <= Math.floor(z + HALF_BODY); cz += 1) {
+      const bears = (shapes(cx, cell[1], cz) ?? []).some(
+        (b) =>
+          Math.abs(b.max.y - y) < STAND_SLACK &&
+          b.min.x < x + HALF_BODY && b.max.x > x - HALF_BODY && b.min.z < z + HALF_BODY && b.max.z > z - HALF_BODY,
+      );
+      if (bears) return true;
+    }
+  }
+  return false;
+}
+
+/** Half the width of a player's body. */
+const HALF_BODY = 0.3;
+/** How far the feet may read from the top that bears them: less than half a sixteenth. */
+const STAND_SLACK = 0.03;
+
 /** Walk to the stance, when the body is not in it, and read the server's cell of the body. */
 async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: PerformerState, walk = false): Promise<string> {
   const p = ctx.bot.entity.position;
@@ -204,7 +236,7 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
   // the leg the build exported into it as a walk of nothing, and the leg is
   // consumed in path order; an act's stance is walked only when the body is
   // not there yet.
-  if (walk || !sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
+  if (walk || !standsIn([p.x, p.y, p.z], stand, ctx.world().shapes)) {
     const stopped = await ctx.walker.walk(stand, state.sneaking);
     if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
@@ -216,13 +248,17 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
     await lookSent(ctx);
     await ctx.channel.waitForGameTicks(1, "the walk's last position on the server");
   }
-  const cell = cellOfPos(await serverPos(ctx));
-  if (!sameCell(cell, stand)) {
+  const pos = await serverPos(ctx);
+  const cell = cellOfPos(pos);
+  if (!standsIn(pos, stand, ctx.world().shapes)) {
     const c = ctx.bot.entity.position;
     fail(
       "leg",
       `the body could not get to ${JSON.stringify(stand)}: the server holds it in ${JSON.stringify(cell)}; the client stands at ${fmtPoint(c)}`,
     );
+  }
+  if (!sameCell(cell, stand)) {
+    return `the server holds the body on the block at ${JSON.stringify(cell)}, at y ${pos[1]}, which is standing in ${JSON.stringify(stand)}`;
   }
   return `the server holds the body in ${JSON.stringify(cell)}`;
 }
@@ -442,9 +478,10 @@ function eyeAndLook(ctx: PerformContext): { eye: Vec3Like; dir: Vec3Like } {
  * the block's own outline, which the library's collision shapes are not for a
  * block a body walks through, a button or a lever).
  */
-function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): string {
+async function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): Promise<string> {
   const world = outlined(ctx, input, outline === undefined ? [] : [{ cell, outline }]);
   const { eye, dir } = eyeAndLook(ctx);
+  await ctx.riders(eye, BLOCK_INTERACTION_REACH + 3);
   const bodies = world.bodiesNear(eye, BLOCK_INTERACTION_REACH + 3).map((b) => b.hitbox);
   const body = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
   if (body !== null && body.hit !== null) {
@@ -471,6 +508,7 @@ async function findBody(ctx: PerformContext, input: Input): Promise<TrackedBody>
   const t = input.target;
   if (t === undefined || !("body" in t)) return fail("target", "the step names no body");
   const at = { x: t.at[0], y: t.at[1], z: t.at[2] };
+  await ctx.riders(at, BODY_SEARCH_RADIUS);
   const kind = t.kind.replace(/^minecraft:/, "");
   const near = ctx
     .world()
@@ -542,9 +580,10 @@ export function pickGeometry(eye: Vec3Like, dir: Vec3Like, input: Input, target:
 }
 
 /** The client's pick at a body: the first thing met must be that body. */
-function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): string {
+async function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): Promise<string> {
   const world = outlined(ctx, input, []);
   const { eye, dir } = eyeAndLook(ctx);
+  await ctx.riders(eye, INTERACTION_REACH + 3);
   const bodies = world.bodiesNear(eye, INTERACTION_REACH + 3).map((b) => b.hitbox);
   const pick = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
   if (pick === null) {
@@ -651,13 +690,30 @@ async function readSneak(ctx: PerformContext, held: boolean): Promise<boolean> {
 }
 
 /**
+ * **Whether input `j` of a step is made where the story holds the body**: a
+ * verb's press with a stance and no `go` before it. The export gives every
+ * press a walk leads to its `go`, and leaves it out only where no walk does
+ * (`compiler.md`, the press made again). A play's act without a `go` is the
+ * author's, and keeps its stance.
+ */
+export function heldInput(step: PerformStep, j: number): boolean {
+  const input = step.steps[j];
+  if (input === undefined || "play" in step.of || input.stand === undefined) return false;
+  if (input.do !== "use-block" && input.do !== "use-body" && input.do !== "strike-body") return false;
+  return !step.steps.slice(0, j).some((s) => s.do === "go");
+}
+
+/**
  * **Make one input** (§2). Refused cases (§2.2) end `failed` as *refused* before
  * any packet. A step's reading that does not hold ends it `failed` with the
  * finding's class; a reading that holds ends it in the word §2 gives the kind.
  * A stated `yields` is read as the count of its item on the body, before the step
  * and after it, and must rise.
+ *
+ * `held` states that the path walks nothing into this input ({@link heldInput}):
+ * its stance is where the story holds the body, read and never walked to.
  */
-export async function perform(ctx: PerformContext, input: Input, state: PerformerState): Promise<StepResult> {
+export async function perform(ctx: PerformContext, input: Input, state: PerformerState, held = false): Promise<StepResult> {
   const refused = refusalOf(input, state);
   if (refused !== undefined) {
     return { do: input.do, ends: "failed", finding: { class: "refused", says: refused } };
@@ -670,7 +726,7 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
     if (input.do === "go" && aboard) return await ctx.aboard.go(input, state);
     const yieldMatch = input.yields === undefined ? undefined : input.yields.item;
     const before = yieldMatch === undefined ? undefined : await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
-    const result = await made(ctx, input, state, aboard);
+    const result = await made(ctx, input, state, aboard, held);
     if (yieldMatch !== undefined && before !== undefined) {
       // Read in the window after the input (§3.1), not once: a use on a body
       // has no acknowledgement to wait on, and the server answers a command
@@ -713,7 +769,7 @@ async function mountInput(ctx: PerformContext, input: Input, state: PerformerSta
   }
   const body = await findBody(ctx, input);
   await turn(ctx, input.aim!);
-  const picked = pickBody(ctx, input, body);
+  const picked = await pickBody(ctx, input, body);
   writeUseBody(ctx.bot, body.hitbox.id, false);
   const seated = await ctx.aboard.mount(input, state);
   return seated.ends === "failed" ? seated : { ...seated, reading: `${picked}; ${seated.reading ?? ""}` };
@@ -730,7 +786,7 @@ async function granted(ctx: PerformContext, input: Input, state: PerformerState)
 }
 
 /** An input made on foot, or from a seat for a kind that makes no leg of its own. */
-async function made(ctx: PerformContext, input: Input, state: PerformerState, aboard: boolean): Promise<StepResult> {
+async function made(ctx: PerformContext, input: Input, state: PerformerState, aboard: boolean, held: boolean): Promise<StepResult> {
   const word = wordOf(input);
   const bot = ctx.bot;
   // A step made from a seat makes no leg of its own (§2).
@@ -738,9 +794,18 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     input.stand !== undefined && !aboard ? reachStance(ctx, input.stand, state) : undefined;
   // An act aimed from its stance is made from the stance's centre, where the
   // build's eye stands (`click::Eye::Foot`).
-  const aimedStance = async (): Promise<void> => {
+  const aimedStance = async (): Promise<string> => {
+    // Held by the story: the scene may lower the floor under the body or wall
+    // it in, so the cell the build named is not asked for and no move is made.
+    // The pick below judges the act from where the body is.
+    if (held && !aboard) {
+      await settle(ctx);
+      const pos = await serverPos(ctx);
+      return `; made with no walk, from where the server holds the body, ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}`;
+    }
     await stance();
     if (!aboard && input.stand !== undefined) await centreOn(ctx, input.stand);
+    return "";
   };
   switch (input.do) {
     case "go": {
@@ -774,27 +839,27 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       };
     }
     case "use-block": {
-      await aimedStance();
+      const from = await aimedStance();
       const hand = await setHand(ctx, input.match);
       await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
       const t = input.target!;
-      const picked = pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
+      const picked = await pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);
-      return { do: "use-block", ends: word, reading: `${picked}; sequence ${sequence} acknowledged`, ...(hand.by ? { by: hand.by } : {}) };
+      return { do: "use-block", ends: word, reading: `${picked}; sequence ${sequence} acknowledged${from}`, ...(hand.by ? { by: hand.by } : {}) };
     }
     case "use-body":
     case "strike-body": {
-      await aimedStance();
+      const from = await aimedStance();
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
       await turn(ctx, input.aim!, aboard);
-      const picked = pickBody(ctx, input, body);
+      const picked = await pickBody(ctx, input, body);
       if (input.do === "use-body") writeUseBody(bot, body.hitbox.id, state.sneaking);
       else writeStrikeBody(bot, body.hitbox.id, state.sneaking);
-      return { do: input.do, ends: word, reading: picked, ...(hand.by ? { by: hand.by } : {}) };
+      return { do: input.do, ends: word, reading: `${picked}${from}`, ...(hand.by ? { by: hand.by } : {}) };
     }
     case "sneak": {
       const held = input.held!;

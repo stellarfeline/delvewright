@@ -539,6 +539,9 @@ pub(in crate::compiler::nav) struct VisitedPos {
     /// `transport_before` is then also set, and the carry is counted as a
     /// loop's.
     pub(in crate::compiler::nav) by_loop: bool,
+    /// A press the party makes from where the path left it
+    /// ([`crate::compiler::plan::LinkTakes::held`]): no walk leads here.
+    pub(in crate::compiler::nav) held: bool,
 }
 
 /// How many critical-path **legs** the completability proof routes — consecutive
@@ -660,6 +663,7 @@ pub(in crate::compiler::nav) fn positions_of(
             src_step: 0,
             by_link: false,
             by_loop: false,
+            held: false,
         });
     }
     let mut transport_pending = false;
@@ -678,6 +682,7 @@ pub(in crate::compiler::nav) fn positions_of(
                     src_step: i,
                     by_link: false,
                     by_loop: true,
+                    held: false,
                 });
             }
             transport_pending = true;
@@ -700,6 +705,7 @@ pub(in crate::compiler::nav) fn positions_of(
                 src_step: i,
                 by_link: false,
                 by_loop: true,
+                held: false,
             });
             continue;
         }
@@ -714,6 +720,7 @@ pub(in crate::compiler::nav) fn positions_of(
                     src_step: i,
                     by_link: false,
                     by_loop: true,
+                    held: false,
                 });
             }
             seated = false;
@@ -753,6 +760,7 @@ pub(in crate::compiler::nav) fn positions_of(
                 // crossing between areas, whose landing every reader of a
                 // crossing would take for a new place the party is put down.
                 by_loop: aboard,
+                held: matches!(step, Step::Trigger { held: true, .. }),
             });
             transport_pending = false;
             if let Some(to) = to {
@@ -763,6 +771,7 @@ pub(in crate::compiler::nav) fn positions_of(
                     src_step: i,
                     by_link,
                     by_loop,
+                    held: false,
                 });
             }
             continue;
@@ -800,6 +809,7 @@ pub(in crate::compiler::nav) fn positions_of(
                 src_step: i,
                 by_link: false,
                 by_loop: false,
+                held: false,
             });
             transport_pending = false;
         }
@@ -820,6 +830,7 @@ pub(in crate::compiler::nav) fn positions_of(
                 src_step: i,
                 by_link: false,
                 by_loop: false,
+                held: false,
             });
         }
     }
@@ -916,7 +927,11 @@ pub fn with_links_taken<'a>(
     prefabs: &crate::compiler::registry::PrefabRegistry,
     world: &World,
 ) -> Result<Option<Plan<'a>>, Failure> {
-    if plan.links.is_empty() && !plan.region_events.has_keep_out() && plan.vehicles.is_empty() {
+    if plan.links.is_empty()
+        && !plan.region_events.has_keep_out()
+        && plan.vehicles.is_empty()
+        && !presses_again(&plan.critical_path)
+    {
         return Ok(None);
     }
     let takes = take_links(plan, world).unwrap_or_default();
@@ -942,6 +957,17 @@ pub fn with_links_taken<'a>(
         });
     }
     Ok(Some(relinked))
+}
+
+/// Whether the path performs one trigger at more than one of its steps: a
+/// repeatable press made again, which the route proof may find is made from
+/// where the party is held ([`crate::compiler::plan::LinkTakes::held`]).
+pub fn presses_again(steps: &[Step]) -> bool {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    steps
+        .iter()
+        .filter_map(Step::trigger)
+        .any(|t| !seen.insert(t))
 }
 
 /// [`take_links`] over one branch's path (spec-0083 §6): the same proof over
@@ -1326,6 +1352,10 @@ pub struct LegRoute {
     /// harness drives each as it drives a declared one; empty for every leg
     /// the walk carries.
     pub hops: Vec<([i32; 3], [i32; 3], bool, u32)>,
+    /// A press made from where the path left the party
+    /// ([`crate::compiler::plan::LinkTakes::held`]): `cells` is that one cell,
+    /// nobody walks, and the waypoint export holds no leg for it.
+    pub held: bool,
     /// The runtime-region state in force while the player walks this leg — the
     /// world the A* above actually ran in ([`World::walked_leg_region_state`]).
     ///
@@ -1500,6 +1530,7 @@ pub fn exported_legs(
     let crouch = |step: usize| sneak_by_step.get(step).copied().unwrap_or(false);
     let mut legs: Vec<(LegRoute, bool)> = routes
         .iter()
+        .filter(|l| !l.held)
         .map(|l| (l.clone(), crouch(l.to_step)))
         .collect();
     for pl in plays {
@@ -1531,6 +1562,7 @@ pub fn exported_legs(
         src_step,
         by_link: false,
         by_loop: false,
+        held: false,
     };
     for (i, stance) in moved {
         let Some(k) = legs.iter().rposition(|(l, _)| l.to_step == *i) else {
@@ -1631,7 +1663,7 @@ pub fn exported_legs(
 /// enforceable: a waypoint in a flooded (or newly-walled) cell fails the build
 /// loudly instead of stranding the bot at runtime.
 pub fn verify_exported_routes(world: &World, routes: &[LegRoute]) -> Result<(), Failure> {
-    for leg in routes {
+    for leg in routes.iter().filter(|l| !l.held) {
         // The world this leg was PROVEN over, obtained from the leg rather than
         // decided here. `world` is the final assembled model (settled + flooded +
         // fixtures); the leg's own runtime region writes are laid over it, which is

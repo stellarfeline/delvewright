@@ -575,6 +575,26 @@ test("a final reach a landing completes moves the campaign marker's due step to 
   assert.deepEqual(seen, [[0, 3], [1, 3], [2, 3]]);
 });
 
+test("closing conditions the bot only waits for move the campaign marker's due step to the last act before them", async () => {
+  // The last act makes the last condition hold, so the server completes the
+  // campaign during that act, before the harness opens the `when` step.
+  const night: PerformStep = performOf("when", "obj/night", undefined);
+  const dawn: PerformStep = performOf("when", "obj/dawn", undefined);
+  const seen: Array<[number, number]> = [];
+  const executor = new (class extends RecordingExecutor {
+    assertEndgameNotReached(i: number, dueIndex: number): void {
+      seen.push([i, dueIndex]);
+    }
+  })();
+  await runSequence(path([selectClass, talkTo, kill, night, dawn, assertComplete]), executor);
+  assert.deepEqual(seen, [[0, 2], [1, 2]], "due at the kill, and nowhere before it");
+  assert.equal(executor.calls.length, 6, "the waits are still performed");
+  // A condition with an act of its own is no wait: the act before it is checked.
+  seen.length = 0;
+  await runSequence(path([selectClass, talkTo, kill, performOf("when", "obj/night", [1, 64, 1]), assertComplete]), executor);
+  assert.deepEqual(seen, [[0, 3], [1, 3], [2, 3]]);
+});
+
 test("runSequence runs the executor's beforeStep ahead of each step's own action", async () => {
   const executor = new (class extends RecordingExecutor {
     beforeStep(step: Step): Promise<void> {

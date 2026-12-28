@@ -47,6 +47,8 @@ export interface PerformRecord {
     readonly yields: readonly { readonly item: string; readonly count: number; readonly reading: string }[];
   };
   readonly finding?: PerformFinding;
+  /** The members brought to the walker because the play's condition did not come true for it alone. */
+  readonly brought?: readonly string[];
   /** How many times the shot's `look` and `use-item` were made (1 but for a shot). */
   readonly makings: number;
 }
@@ -68,8 +70,19 @@ export interface PerformHost {
   gameTick(): Promise<number>;
   /** What the step owes at its stance (its census), once. */
   atStance(): Promise<void>;
+  /**
+   * Fight what the step's condition asks to fall until `met` holds
+   * (`fights.ts`): `undefined` then, else why the wait was given up.
+   */
+  fight(step: PerformStep, met: () => boolean): Promise<string | undefined>;
   /** What the step owes after its last input (a census of riders). */
   afterInputs(): Promise<void>;
+  /**
+   * Bring every member present to the walker's place (a party run): the names
+   * brought. Absent on a run walked alone. Asked once, for a play whose
+   * condition the walker alone did not meet, and for nothing else.
+   */
+  bringParty?(play: string): Promise<readonly string[]>;
   /**
    * The marker count a play in front of this step took of the trigger it is
    * for (§4.2), handed to the step that waits on that trigger and forgotten.
@@ -119,7 +132,7 @@ const finding = (cls: FindingClass, says: string, step?: number): PerformFinding
 });
 
 /**
- * **Run one `perform` step** (§4): ask every `given` term, take the marker
+ * **Run one `perform` step** (§4): await every `given` term, take the marker
  * counts its oracles start from, make each input, and await `passes`. A failed
  * input ends the step there and the inputs after it are recorded as not made;
  * nothing is skipped, retried or replaced by a command, but a shot's `look`
@@ -144,16 +157,20 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   const within = step.passes.find((o): o is Extract<Oracle, { within: number }> => "within" in o)?.within;
   const noOutcome = { held: false, ...(within === undefined ? {} : { within }), yields };
   try {
-    // 1. the `given` terms: the build proved each holds here.
+    // 1. the `given` terms: the build proved each holds here, once what the
+    // steps before it started has run out. A scene may still be playing when
+    // its step is done, so they are asked until all hold in one reading.
+    const reads = await givenReads(host, step);
     for (const [k, t] of step.given.entries()) {
-      const read = await host.askTerm(t);
+      const read = reads.answers[k];
       if (read !== true) {
         throw new Failed(
           finding(
             "given",
             `the story is not in the state the build proved in front of this play: given ${k} ` +
               `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
-              (read === undefined ? "was never answered" : "does not hold"),
+              (read === undefined ? "was never answered" : "does not hold") +
+              ` after ${reads.ticks} game tick(s) of waiting`,
           ),
         );
       }
@@ -207,12 +224,66 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
         makings += 1;
       }
     }
+    // The waves its condition asks to fall, struck while it waits.
+    if (step.fights !== undefined) {
+      const why = await host.fight(step, () => oraclesHeldNow(host, step.passes, base, index));
+      if (why !== undefined) throw new Failed(finding("outcome", `the bodies ${performLabel(step)} waits for did not settle it: ${why}`));
+    }
     // 4. passes.
-    const outcome = await awaitOracles(host, step, base, index, rows, yields);
-    return record("performed", outcome);
+    let brought: readonly string[] = [];
+    let outcome: PerformRecord["outcome"];
+    try {
+      outcome = await awaitOracles(host, step, base, index, rows, yields);
+    } catch (e) {
+      // A play's condition may ask for everybody. The walker had its whole
+      // time alone; the members come once, and the content counts again.
+      if (!(e instanceof Failed) || !("play" in step.of) || host.bringParty === undefined) throw e;
+      try {
+        brought = await host.bringParty(step.of.play);
+      } catch (why) {
+        throw new Failed({ ...e.finding, says: `${e.finding.says}; and the party could not be brought to the walker: ${why instanceof Error ? why.message : String(why)}` });
+      }
+      if (brought.length === 0) throw e;
+      try {
+        outcome = await awaitOracles(host, step, base, index, rows, yields);
+      } catch (again) {
+        if (!(again instanceof Failed)) throw again;
+        throw new Failed({ ...again.finding, says: `${again.finding.says}, with ${brought.join(", ")} brought to the walker's place` });
+      }
+    }
+    return { ...record("performed", outcome), ...(brought.length === 0 ? {} : { brought }) };
   } catch (e) {
     if (e instanceof Failed) return record("failed", noOutcome, e.finding);
     throw e;
+  }
+}
+
+/**
+ * How many game ticks a play's `given` is waited for: a minute, the length of a
+ * long scene. The build's trial of the play lets the same things run out.
+ */
+export const GIVEN_WAIT_TICKS = 1200;
+
+/** The step's `given` terms asked together until every one holds, or {@link GIVEN_WAIT_TICKS} pass; the last reading. */
+async function givenReads(host: PerformHost, step: PerformStep): Promise<{ answers: (boolean | undefined)[]; ticks: number }> {
+  if (step.given.length === 0) return { answers: [], ticks: 0 };
+  const ask = async (): Promise<(boolean | undefined)[]> => {
+    const out: (boolean | undefined)[] = [];
+    for (const t of step.given) out.push(await host.askTerm(t));
+    return out;
+  };
+  let answers = await ask();
+  if (answers.every((r) => r === true)) return { answers, ticks: 0 };
+  const t0 = await host.gameTick();
+  for (let ticks = 0; ; ) {
+    if (ticks > GIVEN_WAIT_TICKS) return { answers, ticks };
+    await host.waitFor(() => false, 250);
+    answers = await ask();
+    ticks = (await host.gameTick()) - t0;
+    if (answers.every((r) => r === true)) {
+      host.log(`[perform] ${performLabel(step)}: its \`given\` holds after ${ticks} game tick(s) of waiting`);
+      return { answers, ticks };
+    }
   }
 }
 
@@ -244,7 +315,8 @@ async function awaitOracles(
   // An outcome is judged after the last input (§4), so its finding names that
   // step: the one the condition was awaited after (spec-0150 §9).
   const outcome = (cls: "outcome", says: string): never => {
-    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}`, rows.length === 0 ? undefined : rows.length - 1));
+    const never = step.unmet === undefined ? "" : ` — and the build found that waiting never meets it: ${step.unmet}`;
+    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}${never}`, rows.length === 0 ? undefined : rows.length - 1));
   };
   void index;
   let firstTrueTick: number | undefined;
@@ -375,6 +447,7 @@ export function performanceSections(
         ...(r.outcome.within === undefined ? {} : { within: r.outcome.within }),
         yields: r.outcome.yields,
       },
+      ...(r.brought === undefined ? {} : { needs_everybody: r.brought }),
       ...(r.finding === undefined ? {} : { finding: r.finding }),
       ...(members?.has(r.index) ? { members: members.get(r.index) } : {}),
     };

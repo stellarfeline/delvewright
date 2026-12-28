@@ -293,7 +293,7 @@ fn the_trials_position_is_the_exported_paths_at_format_23() {
     let b = built("format", "obj/talk", "mark", CLEAR_DOOR);
     let path = b.json("critical-path.json");
     eprintln!("format {}", path["format_version"]);
-    assert_eq!(path["format_version"], 24);
+    assert_eq!(path["format_version"], 25);
     let steps = path["steps"].as_array().unwrap();
     for (i, s) in steps.iter().enumerate() {
         eprintln!("{i}: {}", s["action"]);

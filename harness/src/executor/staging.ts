@@ -229,20 +229,21 @@ export const methods = {
   /**
    * **Which story-body rows match this body, and whether it is of the `kill`
    * step under way**, asked of the server by UUID ({@link askBody}): one row of
-   * the compiler's `story_bodies` per question, and one for {@link fightTag}. An
+   * the compiler's `story_bodies` per question, and one for {@link fightTags}. An
    * unread answer is read as a story body — the direction that harms nothing.
    */
   async storyVerdict(this: MineflayerExecutor, uuid: string): Promise<StoryVerdict> {
     const rows = this.requireStoryBodies();
     if (rows.length === 0) return { of: [], ofFight: false };
     const selects = rows.map((r) => r.select);
-    if (this.fightTag !== undefined) selects.push(`tag=${this.fightTag}`);
+    const tags = this.fightTags;
+    selects.push(...tags.map((t) => `tag=${t}`));
     const answer = await this.askBody(uuid, selects);
     if (typeof answer === "string") {
       return { of: [`unread (${answer}), so treated as story`], ofFight: false };
     }
     const of = rows.filter((_, i) => answer[i]).map((r) => `${r.of}: ${r.reads.join(", ")}`);
-    return { of, ofFight: this.fightTag !== undefined && answer[rows.length] === true };
+    return { of, ofFight: tags.some((_, i) => answer[rows.length + i] === true) };
   },
 
   /**

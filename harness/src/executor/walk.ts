@@ -440,6 +440,9 @@ export const methods = {
       await this.holdFullHealth("its start");
       await this.holdFed("its start", true);
       await this.refreshStagedExclusion();
+      // The scene of a death ends before the walk is planned: its camera is no
+      // place to walk from.
+      await this.awaitDeathScene(label);
       const watch = !this.controlTaken();
       try {
         await this.walkLeg(pos, r, label, sneak, completion, explicitWaypoints, legTo);

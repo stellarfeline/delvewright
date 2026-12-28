@@ -1962,23 +1962,26 @@ fn prove_branch_world(
     // The branch's own links (spec-0083 §6): taken over its own steps and gate
     // model, then spliced into its path.
     let (unlinked_events, unlinked_ancestors) = plan.branch_gate_model(&unlinked);
-    let takes =
-        if plan.links.is_empty() && !unlinked_events.has_keep_out() && plan.vehicles.is_empty() {
-            plan::LinkTakes::default()
-        } else {
-            let (region_events, ancestors) = (unlinked_events, unlinked_ancestors);
-            let ancestor =
-                |g: usize, s: usize| g == 0 || ancestors.get(&s).is_some_and(|a| a.contains(&g));
-            crate::compiler::nav::take_branch_links(
-                plan,
-                world,
-                campaign_spawn(plan),
-                &unlinked,
-                &region_events,
-                &ancestor,
-            )
-            .map_err(label)?
-        };
+    let takes = if plan.links.is_empty()
+        && !unlinked_events.has_keep_out()
+        && plan.vehicles.is_empty()
+        && !crate::compiler::nav::presses_again(&unlinked.steps)
+    {
+        plan::LinkTakes::default()
+    } else {
+        let (region_events, ancestors) = (unlinked_events, unlinked_ancestors);
+        let ancestor =
+            |g: usize, s: usize| g == 0 || ancestors.get(&s).is_some_and(|a| a.contains(&g));
+        crate::compiler::nav::take_branch_links(
+            plan,
+            world,
+            campaign_spawn(plan),
+            &unlinked,
+            &region_events,
+            &ancestor,
+        )
+        .map_err(label)?
+    };
     let cp = if takes.is_empty() {
         unlinked
     } else {

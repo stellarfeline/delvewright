@@ -337,3 +337,56 @@ fn water_the_story_raises_carries_the_party_up_to_a_ledge() {
     route_visited(&w, &[at_step(near, 2), at_step(far, 3)], &ev, &linear)
         .expect("once the water rises, the party swims across to the far ledge");
 }
+
+/// **Two writes of one step stand in the order their timeline fires them**
+/// (`plan::Turn`): a story raises water in a walled shaft and, eight ticks on
+/// in the same `sequence`, lays a hull of planks across it. The planks hold
+/// the cells they were laid in, so no body swims through them and the far
+/// ledge stays out of reach. The perturbation is the order alone: with the
+/// water laid eight ticks after the planks, it stands where they stood and the
+/// party swims across.
+#[test]
+fn a_hull_laid_over_the_water_of_its_own_step_is_not_swum_through() {
+    use crate::compiler::plan::Turn;
+    let mut cells = Vec::new();
+    for x in -1..=11 {
+        for z in -1..=3 {
+            cells.push(([x, 64, z], "minecraft:stone"));
+            let wall = x == -1 || x == 11 || z == -1 || z == 3;
+            if wall || x <= 1 || x >= 8 {
+                for y in 65..=69 {
+                    cells.push(([x, y, z], "minecraft:stone"));
+                }
+            }
+            if wall || x == 4 || x == 5 {
+                for y in 70..=74 {
+                    cells.push(([x, y, z], "minecraft:stone"));
+                }
+            }
+        }
+    }
+    let b = blocks(&cells);
+    let w = world(&b);
+    let shaft = ([2, 65, 0], [7, 69, 2]);
+    let hull = ([4, 65, 0], [5, 69, 2]);
+    let seq = |step: usize| Turn::in_sequence("quests", "/a/sequence", (step, 8 * step as u32), 0);
+    let at = |water: usize, planks: usize| {
+        let closure = crate::compiler::mayhold::close_dated(&b, &[], &[], &Default::default());
+        events(
+            &closure,
+            vec![
+                RegionEvent::forced(shaft, RegionWrite::Flood, 2)
+                    .laying("minecraft:water")
+                    .at_turn(&seq(water)),
+                RegionEvent::forced(hull, RegionWrite::Fill, 2)
+                    .laying("minecraft:spruce_planks")
+                    .at_turn(&seq(planks)),
+            ],
+        )
+    };
+    let legs = [at_step([0, 70, 1], 2), at_step([10, 70, 1], 3)];
+    route_visited(&w, &legs, &at(0, 1), &linear)
+        .expect_err("the planks laid after the water stop a swimmer");
+    route_visited(&w, &legs, &at(1, 0), &linear)
+        .expect("water laid after the planks stands where they stood");
+}

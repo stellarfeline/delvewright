@@ -795,18 +795,29 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// The path performs trigger `id` here: from now on its producers are
-    /// credited (to fixpoint, under their own gates). A no-op on a walk that
+    /// The path performs trigger `id` here: its producers are credited (to
+    /// fixpoint, under their own gates), a `once` trigger's from now on and a
+    /// repeatable one's here ([`Self::spend`]). A no-op on a walk that
     /// already credits every producer.
     pub fn perform(&mut self, id: &str) {
         let Some(done) = self.performed.as_mut() else {
             return;
         };
         done.insert(id.to_string());
-        let mut flags = std::mem::take(&mut self.st.flags);
-        self.flow
-            .saturate_ambient_with(&mut flags, &|g: &GatedFlag| self.credits(g));
-        self.st.flags = flags;
+        self.saturate();
+        self.spend(id);
+    }
+
+    /// **What a press did is judged where it was made**: a repeatable
+    /// trigger's producers are credited at the press and at no later state —
+    /// what a press gives only later is given by another press
+    /// ([`Flow::act_debts`]).
+    fn spend(&mut self, id: &str) {
+        if self.flow.pressed_again(id)
+            && let Some(done) = self.performed.as_mut()
+        {
+            done.remove(id);
+        }
     }
 
     /// The dialogue options the path takes in front of `step`
@@ -1214,6 +1225,7 @@ impl Walk<'_, '_> {
         let mut ahead = self.clone();
         if ahead.perform_deed(act).is_some() {
             ahead.saturate();
+            ahead.spend(act);
         }
         ahead
     }
@@ -1720,7 +1732,10 @@ impl<'a> Flow<'a> {
     /// any other act (a trigger is performed as a player's input makes it; the
     /// others by their own function), each in declaration order; else the first
     /// whose gate's missing flags are themselves paid first. From then on that
-    /// act's producers are credited. A debt no act can pay is not reported here:
+    /// act's producers are credited — a repeatable trigger's only at the press
+    /// ([`Self::pressed_again`]), so a flag it gives in a later state is a debt
+    /// of its own, paid by pressing it again there, and a flag the first press
+    /// gave is none. A debt no act can pay is not reported here:
     /// the unwithheld replay (`DW0204`) owns every flag nothing produces.
     ///
     /// Returned in path order, a chain's innermost payment first; `step`
@@ -1774,6 +1789,27 @@ impl<'a> Flow<'a> {
             Some(t) => (!self.consequences.contains(t)).then_some(t.as_str()),
             None => g.act.as_deref(),
         }
+    }
+
+    /// Whether act `id` is a trigger a player may perform again: what it does
+    /// is judged at each press, never once for all.
+    pub(crate) fn pressed_again(&self, id: &str) -> bool {
+        self.c
+            .quests
+            .content
+            .triggers
+            .iter()
+            .any(|t| t.id.as_str() == id && !t.once && !self.consequences.contains(id))
+    }
+
+    /// Whether a press of trigger `id` with `flags` held gives `flag`: some
+    /// line of its bundle sets it, behind gates `flags` holds.
+    pub(crate) fn press_gives(&self, id: &str, flag: &str, flags: &BTreeSet<String>) -> bool {
+        self.ambient.iter().any(|g| {
+            g.flag == flag
+                && g.trigger.as_deref() == Some(id)
+                && g.requires.iter().all(|f| flags.contains(f))
+        })
     }
 
     /// Whether [`Self::act_debts`]' walk credits producer `g` once the acts in
@@ -1848,6 +1884,9 @@ impl<'a> Flow<'a> {
                     continue;
                 }
                 pays.push((act.to_string(), flag.to_string()));
+                if self.pressed_again(act) {
+                    p.remove(act);
+                }
                 *flags = f;
                 *performed = p;
                 return Some(pays);

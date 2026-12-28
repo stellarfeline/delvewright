@@ -19,9 +19,9 @@ import { performanceSections, runPerform, type PerformHost, type PerformRecord }
 import { rig, type Server } from "./perform-rig.ts";
 
 const FIXTURES = [
-  "critical-path-format-24-built.json",
-  "world-path-1-format-24-built.json",
-  "critical-path-format-24-play.json",
+  "critical-path-format-25-built.json",
+  "world-path-1-format-25-built.json",
+  "critical-path-format-25-play.json",
 ] as const;
 
 function load(name: string): readonly Step[] {
@@ -38,6 +38,8 @@ function itemsOf(steps: readonly Step[]): string[] {
 /** What a run of the scripted content plants: the given that does not hold, the yield that does not come, the marker never sent. */
 interface Plant {
   readonly given?: boolean;
+  /** The given comes true only once the server's clock has passed this tick. */
+  readonly givenFrom?: number;
   readonly noYield?: boolean;
   readonly noOutcome?: boolean;
   readonly walkStops?: string;
@@ -85,21 +87,20 @@ function scriptedRun(steps: readonly Step[], plant: Plant = {}) {
   r.server.selected = 8;
   const state = freshState();
   const markers = (o: Oracle): string => ("complete" in o ? o.complete : "expired" in o ? o.expired : "fired" in o ? o.fired : "holds");
+  let tick = 0;
   const host: PerformHost = {
     make: async (input: Input) => {
       target = input.target;
       return perform(r.ctx, input, state);
     },
-    askTerm: async (_t: GateTerm) => !(plant.given && current !== undefined && "play" in current.of && current.given.includes(_t)) && (plant.noOutcome ? !current?.passes.some((o) => "holds" in o && o.holds.includes(_t)) : true),
+    askTerm: async (_t: GateTerm) => !((plant.given || tick < (plant.givenFrom ?? 0)) && current !== undefined && "play" in current.of && current.given.includes(_t)) && (plant.noOutcome ? !current?.passes.some((o) => "holds" in o && o.holds.includes(_t)) : true),
     arrivals: (t) => arrivals.get(t) ?? 0,
     completedAt: (o) => (current?.passes.some((p) => "expired" in p && p.expired === o) ? undefined : answered.get(o)),
     expiredAt: (o) => answered.get(o),
     waitFor: async (pred) => pred(),
-    gameTick: (() => {
-      let tick = 0;
-      return async () => (tick += 30);
-    })(),
+    gameTick: async () => (tick += 30),
     atStance: async () => {},
+    fight: async () => undefined,
     afterInputs: async () => {
       if (plant.noOutcome || current === undefined) return;
       for (const o of current.passes) {
@@ -154,7 +155,7 @@ test("round 3's built paths, walked over a scripted server: every perform step p
 
 /** The play fixture's own play, failed by a plant. */
 async function playFailed(plant: Plant): Promise<PerformRecord> {
-  const steps = load("critical-path-format-24-play.json");
+  const steps = load("critical-path-format-25-play.json");
   const records = await scriptedRun(steps, plant).walk();
   const play = records.find((r) => "play" in r.of)!;
   return play;
@@ -171,6 +172,13 @@ test("a play fails by name: given, leg, yield and outcome, each red on its plant
   assert.equal(given.finding?.class, "given");
   assert.equal(given.finding?.judges, "the compiler's output");
   assert.ok(given.steps.every((s) => s.ends === "not-made"), "no input is made in front of a given that does not hold");
+  assert.match(given.finding!.says, /does not hold after 12\d\d game tick\(s\) of waiting/);
+
+  // A scene the step before started is still playing: the given is on its way.
+  const late = await playFailed({ givenFrom: 600 });
+  assert.equal(late.verdict, "performed", JSON.stringify(late.finding));
+  const never = await playFailed({ givenFrom: 5000 });
+  assert.equal(never.finding?.class, "given", "the wait has an end");
 
   const leg = await playFailed({ walkStops: "no path past [3,65,5]" });
   assert.equal(leg.finding?.class, "leg");
@@ -189,7 +197,7 @@ test("a play fails by name: given, leg, yield and outcome, each red on its plant
 });
 
 test("a use whose yield the server never hands fails as yield, naming the step", async () => {
-  const steps = load("critical-path-format-24-built.json");
+  const steps = load("critical-path-format-25-built.json");
   const records = await scriptedRun(steps, { noYield: true }).walk();
   const scoop = records.find((r) => "verb" in r.of && r.of.verb === "collect")!;
   assert.equal(scoop.verdict, "failed");
@@ -200,7 +208,7 @@ test("a use whose yield the server never hands fails as yield, naming the step",
 });
 
 test("a shot's look and held use are made again until its oracle passes, up to its tries", async () => {
-  const steps = load("critical-path-format-24-built.json");
+  const steps = load("critical-path-format-25-built.json");
   const shot = steps.find((s): s is PerformStep => s.action === "perform" && s.tries > 1)!;
   assert.equal(shot.tries, 20);
   const made: string[] = [];
@@ -218,6 +226,7 @@ test("a shot's look and held use are made again until its oracle passes, up to i
     waitFor: async (pred: () => boolean) => pred(),
     gameTick: async () => 0,
     atStance: async () => {},
+    fight: async () => undefined,
     afterInputs: async () => {},
     owed: new Map(),
     timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
@@ -259,6 +268,7 @@ test("a fired oracle is owed the arrivals the play in front of it brought, and a
     waitFor: async (pred: () => boolean) => pred(),
     gameTick: async () => 0,
     atStance: async () => {},
+    fight: async () => undefined,
     afterInputs: async () => {},
     owed,
     timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
@@ -283,7 +293,7 @@ test("a fired oracle is owed the arrivals the play in front of it brought, and a
 });
 
 test("the report's records are counted from the path's own steps; a step the run never reached counts its inputs not made", async () => {
-  const steps = load("critical-path-format-24-play.json");
+  const steps = load("critical-path-format-25-play.json");
   const records = await scriptedRun(steps).walk();
   const all = performanceSections(steps, records);
   assert.equal(all.plays.on_path, 1);
@@ -305,4 +315,74 @@ test("the report's records are counted from the path's own steps; a step the run
   assert.equal(none.inputs.not_made, 5);
   assert.equal(none.plays.performed + none.plays.failed, 0);
   assert.equal(none.plays.on_path, 1);
+});
+
+/** A step whose condition the content counts: true once `met` says so. The clock moves 10 ticks a reading. */
+function countedHost(met: (brought: number) => boolean, members: readonly string[] | undefined) {
+  let tick = 0;
+  let brought = 0;
+  const asked: string[] = [];
+  const host: PerformHost = {
+    make: async (input: Input) => ({ do: input.do, ends: "performed" as const }),
+    askTerm: async () => met(brought),
+    arrivals: () => 0,
+    completedAt: () => undefined,
+    expiredAt: () => undefined,
+    waitFor: async (pred) => pred(),
+    gameTick: async () => (tick += 10),
+    atStance: async () => {},
+    fight: async () => undefined,
+    afterInputs: async () => {},
+    ...(members === undefined
+      ? {}
+      : {
+          bringParty: async (play: string) => {
+            asked.push(`${play}@${tick}`);
+            brought += members.length;
+            return members;
+          },
+        }),
+    owed: new Map(),
+    timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
+    log: () => {},
+  };
+  return { host, asked };
+}
+
+test("a play that needs everybody brings the members once, after the walker's whole time alone, and is named", async () => {
+  const term = { objective: "dw.c_aboard", holder: "#party", min: 1, max: 1, negate: false };
+  const aboard: PerformStep = {
+    action: "perform",
+    of: { play: "play/aboard", premise: "a".repeat(64), for: { trigger: "trigger/cast-off" } },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [1, 64, 1] }],
+    passes: [{ holds: [term], within: 120 }],
+    tries: 1,
+  };
+  const three = ["party_idle", "party_late", "party_away"];
+  const every = countedHost((n) => n === 3, three);
+  const rec = await runPerform(every.host, aboard, 0);
+  assert.equal(rec.verdict, "performed");
+  assert.deepEqual(rec.brought, three);
+  assert.equal(every.asked.length, 1);
+  assert.ok(Number(every.asked[0]!.split("@")[1]) > 120, `the walker had its whole time first: ${every.asked[0]}`);
+  assert.deepEqual(performanceSections([aboard], [rec]).plays.rows[0]!["needs_everybody"], three);
+  // False for everybody: red, and the members were brought once.
+  const never = countedHost(() => false, three);
+  const red = await runPerform(never.host, aboard, 0);
+  assert.equal(red.finding?.class, "outcome");
+  assert.match(red.finding!.says, /with party_idle, party_late, party_away brought to the walker's place/);
+  assert.equal(never.asked.length, 1);
+  // Met by the walker alone: nobody is brought and nothing is named.
+  const alone = countedHost(() => true, three);
+  const own = await runPerform(alone.host, aboard, 0);
+  assert.equal(own.verdict, "performed");
+  assert.deepEqual(alone.asked, []);
+  assert.equal(performanceSections([aboard], [own]).plays.rows[0]!["needs_everybody"], undefined);
+  // A run walked alone, a party with nobody present, and a verb's step stay red as they are.
+  assert.equal((await runPerform(countedHost(() => false, undefined).host, aboard, 0)).verdict, "failed");
+  assert.equal((await runPerform(countedHost(() => false, []).host, aboard, 0)).verdict, "failed");
+  const verb = countedHost((n) => n === 3, three);
+  assert.equal((await runPerform(verb.host, { ...aboard, of: { verb: "reach", id: "obj/deck" } }, 0)).verdict, "failed");
+  assert.deepEqual(verb.asked, [], "no walk brings a member");
 });

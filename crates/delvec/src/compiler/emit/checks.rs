@@ -1838,6 +1838,7 @@ fn e_play_record(r: &Reads, s: &mut Sink) -> Verdict {
         s.put_json(&file, &path);
     }
     s.line(perform_binding.line());
+    s.line(perform_binding.whens.line());
     s.keep(PREMISES, hashes);
     Ok(())
 }

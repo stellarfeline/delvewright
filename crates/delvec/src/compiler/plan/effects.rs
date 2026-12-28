@@ -128,6 +128,84 @@ pub(crate) struct GateSite<'a> {
     pub path: String,
     /// The effect root this firing hangs off.
     pub root: EffectRoot<'a>,
+    /// Its place among the lines its own list or timeline fires.
+    pub turn: Turn,
+}
+
+/// **Where a line stands among the lines fired with it**: what orders two
+/// writes of one path step. A list of effects runs its lines in the order
+/// declared, and a `sequence` runs each of its steps at the step's exact
+/// `at_ticks` (`emit::sequence::sequence_fns`). A content function runs its
+/// lines in order. Two lines of different lists, of different steps at one tick
+/// or of different content functions one line runs have no order here.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Turn {
+    /// The list, or the `sequence` whose steps' lists are one timeline: its
+    /// stage and pointer.
+    of: String,
+    /// The tick it runs at, from the start of the list or timeline.
+    ticks: u32,
+    /// The `sequence` step it belongs to; `0` in a plain list.
+    step: usize,
+    /// Its place in its own list.
+    line: usize,
+    /// For a write a `run` line's content makes: the function and the line of
+    /// it that writes.
+    content: Option<(String, usize)>,
+}
+
+impl Turn {
+    /// The `line`-th line of the plain list at `pointer`.
+    pub(crate) fn in_list(stage: &str, pointer: &str, line: usize) -> Turn {
+        Turn {
+            of: format!("{stage}:{pointer}"),
+            ticks: 0,
+            step: 0,
+            line,
+            content: None,
+        }
+    }
+
+    /// The write line `line` of content function `function` makes, where this
+    /// line runs it.
+    pub(crate) fn in_content(&self, function: &str, line: usize) -> Turn {
+        Turn {
+            content: Some((function.to_string(), line)),
+            ..self.clone()
+        }
+    }
+
+    /// The `line`-th line of step `step`, at `ticks`, of the `sequence` at
+    /// `pointer`.
+    pub(crate) fn in_sequence(
+        stage: &str,
+        pointer: &str,
+        (step, ticks): (usize, u32),
+        line: usize,
+    ) -> Turn {
+        Turn {
+            ticks,
+            step,
+            ..Turn::in_list(stage, pointer, line)
+        }
+    }
+
+    /// Whether this line is sure to run after `other`, fired with it.
+    pub(crate) fn is_after(&self, other: &Turn) -> bool {
+        if self.of != other.of {
+            return false;
+        }
+        if self.ticks != other.ticks {
+            return self.ticks > other.ticks;
+        }
+        if (self.step, self.line) != (other.step, other.line) {
+            return self.step == other.step && self.line > other.line;
+        }
+        match (&self.content, &other.content) {
+            (Some((f, a)), Some((g, b))) => f == g && a > b,
+            _ => false,
+        }
+    }
 }
 
 /// Where a top-level effect **list** was declared: which stage document, the JSON
@@ -226,6 +304,7 @@ pub(crate) fn for_each_gate_effect<'a>(
         stage: &'static str,
         path: &str,
         root: EffectRoot<'a>,
+        turn: Turn,
         f: &mut dyn FnMut(&GateSite<'a>, &'a QuestEffect),
     ) {
         f(
@@ -233,18 +312,67 @@ pub(crate) fn for_each_gate_effect<'a>(
                 stage,
                 path: path.to_string(),
                 root,
+                turn,
             },
             eff,
         );
-        for (pseg, _kseg, list) in eff.nested_effect_lists_labeled() {
+        for (s, (pseg, _kseg, list)) in eff.nested_effect_lists_labeled().into_iter().enumerate() {
             for (j, inner) in list.iter().enumerate() {
-                deep(inner, stage, &format!("{path}/{pseg}/{j}"), root, f);
+                let turn = match &eff.verb {
+                    Verb::Sequence { steps } => {
+                        Turn::in_sequence(stage, path, (s, steps[s].at_ticks), j)
+                    }
+                    _ => Turn::in_list(stage, &format!("{path}/{pseg}"), j),
+                };
+                deep(inner, stage, &format!("{path}/{pseg}/{j}"), root, turn, f);
             }
         }
     }
     for_each_effect_root(campaign, &mut |site, effs| {
         for (i, eff) in effs.iter().enumerate() {
-            deep(eff, site.stage, &format!("{}/{i}", site.path), site.root, f);
+            let turn = Turn::in_list(site.stage, &site.path, i);
+            deep(
+                eff,
+                site.stage,
+                &format!("{}/{i}", site.path),
+                site.root,
+                turn,
+                f,
+            );
         }
     });
+}
+
+#[cfg(test)]
+mod turn_tests {
+    use super::Turn;
+
+    /// What a turn orders, and what it leaves with no order.
+    #[test]
+    fn a_turn_orders_one_list_one_timeline_and_one_function() {
+        let seq = |step, ticks, line| Turn::in_sequence("quests", "/s", (step, ticks), line);
+        let line = |i| Turn::in_list("quests", "/l", i);
+        // The later tick is later, whichever step is declared first.
+        assert!(seq(0, 16, 0).is_after(&seq(1, 8, 3)));
+        assert!(!seq(1, 8, 3).is_after(&seq(0, 16, 0)));
+        // One list, one step and one function run in order.
+        assert!(line(2).is_after(&line(1)));
+        assert!(seq(1, 8, 1).is_after(&seq(1, 8, 0)));
+        assert!(
+            line(0)
+                .in_content("f", 9)
+                .is_after(&line(0).in_content("f", 4))
+        );
+        // Two steps at one tick, two functions of one line, two lists and a
+        // line beside itself have no order, either way round.
+        for (a, b) in [
+            (seq(0, 8, 0), seq(1, 8, 1)),
+            (line(0).in_content("f", 1), line(0).in_content("g", 2)),
+            (line(1), seq(0, 8, 0)),
+            (line(1), Turn::in_list("dialogue", "/l", 0)),
+            (line(1), line(1)),
+        ] {
+            assert!(!a.is_after(&b) && !b.is_after(&a), "{a:?} {b:?}");
+        }
+    }
 }

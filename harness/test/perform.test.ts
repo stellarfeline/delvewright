@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import type { Vec3Tuple } from "../src/critical-path.ts";
+import type { PerformStep, Vec3Tuple } from "../src/critical-path.ts";
 import {
   INPUT_KINDS,
   InputParseError,
@@ -25,7 +25,7 @@ import {
   type PerformerState,
   type StepResult,
 } from "../src/input.ts";
-import { CENTRE_TOLERANCE, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
+import { CENTRE_TOLERANCE, heldInput, perform, standsIn, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
 import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
 import type { TrackedBody } from "../src/executor/perform.ts";
 
@@ -374,6 +374,26 @@ test("a carry's landing is stated by the export, never inferred from the input b
   assert.throws(() => parseInput({ do: "wait", granted: false, for: 1, landing: true }, "/p"), /takes no `landing`/);
 });
 
+test("a pick reads the mounted bodies where the server holds them, not where the client last heard of them", async () => {
+  // A sitter summoned between the eye and the pig, then carried away: the client
+  // still holds it at the mark until the riders are put in their places.
+  const ghost: TrackedBody = { hitbox: { id: 9, name: "mannequin", position: { x: 1.5, y: 64, z: 0.5 }, width: 0.6, height: 1.8 }, uuid: "u-sit", type: "mannequin" };
+  const at = { away: false };
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.05, 64.45, 0.5] };
+  const seen = rig({ bodies: () => (at.away ? [pig()] : [pig(), ghost]), onRiders: () => (at.away = true) });
+  const made = await run(seen, raw);
+  assert.equal(made.ends, "sent", JSON.stringify(made));
+  assert.deepEqual(seen.riderAsks.map((a) => a.radius), [4, 6], "asked before the target is looked for, and before the pick");
+  // One that truly sits there still takes the click.
+  const red = await run(rig({ bodies: [pig(), ghost] }), raw);
+  assert.equal(red.finding?.class, "pick");
+  assert.match(red.finding!.says, /mannequin/);
+  // A pick at a block asks too.
+  const block = rig({ blocks: [[2, 65, 0]] });
+  await run(block, { do: "use-block", granted: false, stand: [0, 64, 0], target: { cell: [2, 65, 0] }, aim: [2, 65.5, 0.5], face: "west" });
+  assert.equal(block.riderAsks.length, 1);
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);
@@ -410,6 +430,71 @@ test("leg: a walk that stops short, and a stance the server does not hold the bo
   const stuck = await perform(r.ctx, go([5, 64, 0]), freshState());
   assert.equal(stuck.finding?.class, "leg");
   assert.match(stuck.finding!.says, /the server holds it in \[0,64,0\]/);
+});
+
+test("a press the path walks nothing into is made from where the story holds the body, and the pick judges it there", async () => {
+  // The scene lowered the floor under the body by half a block and walled it in.
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.05, 64.45, 0.5] };
+  const sunk = (blocks: Vec3Tuple[] = [], z = 0.5) => {
+    const r = rig({ bodies: [pig()], blocks, walkStops: "no path" });
+    r.entity.position = { x: 0.5, y: 63.5, z };
+    r.server.pos = [0.5, 63.5, z];
+    return r;
+  };
+  const held = (r: ReturnType<typeof rig>) => perform(r.ctx, parseInput(raw, "/steps/0"), freshState(), true);
+  const r = sunk();
+  const made = await held(r);
+  assert.equal(made.ends, "sent", JSON.stringify(made));
+  assert.match(made.reading!, /made with no walk, from where the server holds the body, \[0\.5, 63\.5, 0\.5\]/);
+  assert.equal(r.walked.length, 0);
+  assert.equal(written(r.packets, "use_entity").length, 1);
+  // Nothing is forgiven: a block between, and a body too far away, still fail the press.
+  for (const bad of [sunk([[1, 64, 0], [1, 65, 0]]), sunk([], -3.5)]) {
+    const red = await held(bad);
+    assert.equal(red.finding?.class, "pick", JSON.stringify(red));
+    assert.equal(written(bad.packets, "use_entity").length, 0);
+  }
+  // The same press with a walk into it owes its stance.
+  assert.equal((await run(sunk(), raw)).finding?.class, "leg");
+
+  const step = (of: PerformStep["of"], steps: Input[]): PerformStep => ({ action: "perform", of, given: [], steps, passes: [], tries: 1 });
+  const press = parseInput(raw, "/steps/0");
+  const verb = { verb: "trigger", id: "trigger/cord" } as PerformStep["of"];
+  const play = { play: "play/ring", premise: "a".repeat(64), for: { trigger: "trigger/bell" } } as PerformStep["of"];
+  assert.equal(heldInput(step(verb, [press]), 0), true);
+  assert.equal(heldInput(step(verb, [go([0, 64, 0]), press]), 1), false, "a walk leads to it");
+  assert.equal(heldInput(step(verb, [go([0, 64, 0])]), 0), false, "a `go` is the walk");
+  assert.equal(heldInput(step(play, [press]), 0), false, "a play's stance is its author's");
+});
+
+test("a stance on a low block is the cell above it, as the build counts it", async () => {
+  const box = (cell: Vec3Tuple, lo: Vec3Tuple, hi: Vec3Tuple) => (x: number, y: number, z: number) =>
+    x === cell[0] && y === cell[1] && z === cell[2]
+      ? [{ min: { x: x + lo[0], y: y + lo[1], z: z + lo[2] }, max: { x: x + hi[0], y: y + hi[1], z: z + hi[2] } }]
+      : [];
+  // The town's lying chain: 6.5 to 9.5 sixteenths, the body read at 55.594.
+  const chain = box([122, 55, 487], [0, 6.5 / 16, 6.5 / 16], [1, 9.5 / 16, 9.5 / 16]);
+  assert.equal(standsIn([122.5, 55.59375, 487.41], [122, 56, 487], chain), true);
+  assert.equal(standsIn([122.5, 55.59375, 487.02], [122, 56, 487], chain), false, "the body is off the chain");
+  assert.equal(standsIn([122.5, 55.2, 487.41], [122, 56, 487], chain), false, "the feet are not on its top");
+  assert.equal(standsIn([122.5, 55, 487.41], [122, 56, 487], () => []), false, "nothing bears it: one lower");
+  assert.equal(standsIn([122.5, 54.59375, 487.41], [122, 56, 487], chain), false, "two lower");
+  assert.equal(standsIn([122.5, 55.59375, 487.41], [123, 56, 487], chain), false, "another column");
+  const slab = box([0, 63, 0], [0, 0, 0], [1, 0.5, 1]);
+  assert.equal(standsIn([1.2, 63.5, 0.5], [1, 64, 0], slab), true, "borne by the neighbour it overhangs");
+  assert.equal(standsIn([0.5, 64, 0.5], [0, 64, 0], () => []), true, "in the cell itself");
+
+  // Through the walk: the server's reading is what is judged.
+  const r = rig();
+  const world = r.ctx.world();
+  r.ctx.world = () => ({ ...world, shapes: box([5, 63, 0], [0, 0, 0], [1, 0.875, 1]) });
+  r.ctx.walker.walk = async () => {
+    r.server.pos = [5.5, 63.875, 0.5];
+    return undefined;
+  };
+  const made = await perform(r.ctx, go([5, 64, 0]), freshState());
+  assert.equal(made.ends, "performed", JSON.stringify(made));
+  assert.match(made.reading!, /on the block at \[5,63,0\], at y 63\.875, which is standing in \[5,64,0\]/);
 });
 
 test("refused: a jump aboard, a sneak in the saddle, a mount while sneaking, and a granted step's command the server refuses", async () => {

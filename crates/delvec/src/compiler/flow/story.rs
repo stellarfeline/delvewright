@@ -909,6 +909,13 @@ impl<'a> Flow<'a> {
             Payer::Choice(c) => o.st.flags.extend(c.sets.iter().cloned()),
         }
         self.debt_saturate(o);
+        // A repeatable trigger's press is judged where it is made
+        // ([`Self::pressed_again`]).
+        if let Payer::Trigger(id) = p
+            && self.pressed_again(id)
+        {
+            o.paid.remove(id);
+        }
     }
 
     /// Pay `flag` at `o`, in front of path step `at`: the first payer whose
@@ -1045,6 +1052,13 @@ impl<'a> Flow<'a> {
                 }
             }
             self.debt_saturate(&mut o);
+            // A repeatable trigger's press is judged where it is made
+            // ([`Self::pressed_again`]).
+            for (_, act) in deeds.iter().filter(|(j, _)| *j == i) {
+                if self.pressed_again(act) {
+                    o.paid.remove(act);
+                }
+            }
             let mut still: Vec<PathChoice> = Vec::new();
             for c in owed {
                 let p = Payer::Choice(c.clone());

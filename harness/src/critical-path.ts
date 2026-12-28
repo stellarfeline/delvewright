@@ -182,9 +182,18 @@ import { InputParseError, parseInput, type Input } from "./input.ts";
  *   the harness to the players wearing it, and to nobody else. A format-23 bot
  *   would refuse the kind and hear no marker.
  *
+ * * `25` — a `when` step may carry `fights`: each wave its condition asks to
+ *   fall, `{wave, tag, census, strike, settles, after}`. The harness strikes
+ *   its bodies while the step waits, by the `kill` step's own blow, while no
+ *   term of `settles` holds and every term of `after` does (`fights.ts`); it
+ *   writes nothing the condition reads. A step waiting never meets carries
+ *   `unmet`, why, which the step fails with. And one repeatable trigger may be
+ *   more than one `trigger` step, each made in its own step's state. A
+ *   format-24 bot would refuse the keys.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 24;
+export const CRITICAL_PATH_FORMAT_VERSION = 25;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -679,6 +688,25 @@ export type Oracle =
   | { readonly holds: readonly GateTerm[]; readonly within: number };
 
 /**
+ * Format 25: one wave a `when` step's condition asks to fall. The names are the
+ * compiler's own: the harness re-derives none of them.
+ */
+export interface StepFight {
+  /** `wave/<id>`. */
+  readonly wave: string;
+  /** The tag its bodies wear. */
+  readonly tag: string;
+  /** The function that counts them. */
+  readonly census: string;
+  /** The function that strikes one of them, credited to the bot. */
+  readonly strike: string;
+  /** The terms the fall is for: a body is struck only while none holds. */
+  readonly settles: readonly GateTerm[];
+  /** The terms that hold before a body may be struck. */
+  readonly after: readonly GateTerm[];
+}
+
+/**
  * spec-0150 §3: a play's step, or a verb's, as the inputs a player's client
  * makes. The harness asks every `given` term, makes each input with the one
  * performer, and passes on every oracle of `passes`. `tries` is 1 but where
@@ -694,6 +722,10 @@ export interface PerformStep extends PresentationMarkers, Pursued {
   readonly tries: number;
   /** Where the step's act carries the party (a carry's landing), if it does (gap 8). */
   readonly transport?: Transport;
+  /** Format 25: the waves a `when` step's condition asks to fall. */
+  readonly fights?: readonly StepFight[];
+  /** Format 25: why waiting never meets a `when` step's condition. */
+  readonly unmet?: string;
 }
 
 export type Step =
@@ -1679,7 +1711,42 @@ const PERFORM_KEYS = [
   "cutscene_seconds",
   "en_route_cutscene_seconds",
   "race_wait_ticks",
+  "fights",
+  "unmet",
 ] as const;
+
+/** Format 25: the fights of a `when` step, and of no other. */
+function parseFights(obj: Record<string, unknown>, pointer: string, waits: boolean): Pick<PerformStep, "fights" | "unmet"> {
+  const raw = obj["fights"];
+  const unmet = obj["unmet"];
+  if ((raw !== undefined || unmet !== undefined) && !waits) {
+    fail(`${pointer}/${raw !== undefined ? "fights" : "unmet"}`, "is a `when` step's alone — no other step waits on a condition");
+  }
+  if (unmet !== undefined && (typeof unmet !== "string" || unmet === "")) {
+    fail(`${pointer}/unmet`, `must be a non-empty string, got ${describe(unmet)}`);
+  }
+  if (raw === undefined) return unmet === undefined ? {} : { unmet: unmet as string };
+  if (!Array.isArray(raw) || raw.length === 0) {
+    fail(`${pointer}/fights`, `must be a non-empty array, got ${describe(raw)}`);
+  }
+  if (unmet !== undefined) fail(`${pointer}/unmet`, "stands beside `fights` — a step the bot fights at has something to do");
+  const fights = raw.map((v, k): StepFight => {
+    const p = `${pointer}/fights/${k}`;
+    const o = requireObject(v, p);
+    rejectUnknownKeys(o, ["wave", "tag", "census", "strike", "settles", "after"], p);
+    const settles = requireTerms(o["settles"], `${p}/settles`);
+    if (settles.length === 0) fail(`${p}/settles`, "a fight that settles nothing never ends");
+    return {
+      wave: requireString(o, "wave", p),
+      tag: requireString(o, "tag", p),
+      census: requireString(o, "census", p),
+      strike: requireString(o, "strike", p),
+      settles,
+      after: requireTerms(o["after"], `${p}/after`),
+    };
+  });
+  return { fights };
+}
 
 function requireTerms(v: unknown, pointer: string): GateTerm[] {
   if (!Array.isArray(v)) fail(pointer, `must be an array, got ${describe(v)}`);
@@ -1829,6 +1896,7 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
     steps,
     passes,
     tries,
+    ...parseFights(obj, pointer, waits),
     ...carried,
     ...presentationFields(obj, pointer),
   };

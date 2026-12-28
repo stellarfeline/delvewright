@@ -1,6 +1,6 @@
 {
   "campaign_id": "hello-world",
-  "format_version": 24,
+  "format_version": 25,
   "harness_tag": "dw_harness",
   "non_combatants": {
     "ambiguous": [],
@@ -335,44 +335,18 @@
       "action": "perform",
       "given": [],
       "of": {
-        "id": "vehicle/gull",
-        "verb": "ride"
+        "id": "obj/crate-two",
+        "verb": "expire"
       },
-      "passes": [],
-      "pursuers": [],
-      "steps": [
+      "passes": [
         {
-          "aboard": "vehicle/gull",
-          "do": "go",
-          "granted": false,
-          "medium": [
-            [
-              7,
-              67,
-              3
-            ]
-          ],
-          "rate": 5.0,
-          "stand": [
-            7,
-            67,
-            3
-          ]
+          "expired": "obj/crate-two",
+          "within": 2400
         }
       ],
+      "pursuers": [],
+      "steps": [],
       "tries": 1
-    },
-    {
-      "action": "collect",
-      "count": 1,
-      "item": "minecraft:salmon",
-      "objective": "obj/crate-two",
-      "pos": [
-        11,
-        68,
-        6
-      ],
-      "pursuers": []
     },
     {
       "action": "perform",
