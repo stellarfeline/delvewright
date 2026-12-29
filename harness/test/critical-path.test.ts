@@ -991,12 +991,19 @@ const candle = {
 test("a mock step parses its act, its function and the terms it changes", () => {
   const step = parseCriticalPath(withStep(candle)).steps[2];
   assert.deepEqual(step, candle);
+  // `before` may also name what its gate waits for and the act leaves alone.
+  const gated = {
+    ...candle,
+    before: [...candle.before, { objective: "dw.f_scene", holder: "#party", min: 1, max: 1, negate: false }],
+  };
+  assert.deepEqual(parseCriticalPath(withStep(gated)).steps[2], gated);
 });
 
-test("a mock that asserts nothing, or asserts a different set before and after, is refused", () => {
+test("a mock that asserts nothing, or a score it never read before, is refused", () => {
   for (const [bad, pointer] of [
     [{ ...candle, after: [] }, "/steps/2/after"],
     [{ ...candle, before: [] }, "/steps/2/before"],
+    [{ ...candle, before: [{ ...candle.before[0], objective: "dw.f_other" }] }, "/steps/2/before"],
     [{ ...candle, function: "shop_pick_0_0" }, "/steps/2/function"],
     [{ ...candle, after: [{ objective: "dw.f_candle", holder: "#party", min: null, max: null, negate: false }] }, "/steps/2/after/0"],
     [{ ...candle, pos: [0, 64, 0] }, "/steps/2/pos"],

@@ -3775,8 +3775,10 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   invariant a mock naming a function the datapack does not ship. `before`/`after`
   are the `GateTerm` rows (the death plan's shape) of every flag and datum the act
   changes, read off the world without the act walked up to it, against that state
-  once the act's own bundle has fired (`Walk::performed_alone`). Once every
-  `before` term holds, the bot runs `execute as @s at @s run function <function>`
+  once the act's own bundle has fired (`Walk::performed_alone`). `before` also
+  names what a deed performed in front of the act gives its gate, so it reads
+  every score `after` asserts and may read more; the harness refuses a step whose
+  `after` asserts a score `before` does not read. Once every `before` term holds, the bot runs `execute as @s at @s run function <function>`
   in a reply bracket judged by the shared rejection rule. A function whose gate is
   shut answers `return fail` and does nothing, as it does to a player: a timeline
   an earlier step started may still have it to open, so the act is made again until

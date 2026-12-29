@@ -1624,8 +1624,13 @@ function parseStepBody(value: unknown, pointer: string): Step {
           "a mock that changes nothing asserts nothing — the compiler exports no mock for such an act",
         );
       }
-      if (before.length !== after.length) {
-        fail(`${pointer}/before`, `must name the same ${after.length} term(s) as \`after\`, got ${before.length}`);
+      // Every score the act moves is read on both sides of it. `before` may name
+      // more: what a deed in front of the act gives its gate, which the act waits
+      // for and does not change.
+      const read = new Set(before.map((t) => `${t.holder} ${t.objective}`));
+      const unread = after.map((t) => `${t.holder} ${t.objective}`).filter((t) => !read.has(t));
+      if (unread.length > 0) {
+        fail(`${pointer}/before`, `must read every score \`after\` asserts, and names none of: ${unread.join(", ")}`);
       }
       return {
         action: "mock",
