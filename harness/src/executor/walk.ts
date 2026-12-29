@@ -14,7 +14,9 @@ import {
   describeStuckNeighbours,
   installSwimMoves,
   isDoorByHand,
+  pathNodeY,
   swimFor,
+  type BlockReader,
   type SwimMovements,
 } from "../movement.ts";
 import {
@@ -1186,6 +1188,16 @@ export const methods = {
     throw new SceneSettledError(`${label}: settled during a cutscene (${settledBy})`);
   },
 
+  /**
+   * The y of the goal for a walk that must end in `cell` itself: where the
+   * library's paths end when a body stands there ({@link pathNodeY}). Arrival is
+   * judged by the body's own cell, as for every walk.
+   */
+  exactNodeY(this: MineflayerExecutor, cell: Vec3Tuple): number {
+    const movements = this.requireBot().pathfinder.movements as unknown as BlockReader | undefined;
+    return pathNodeY(movements, { x: cell[0], y: cell[1], z: cell[2] });
+  },
+
   async runGoto(this: MineflayerExecutor, spec: GoalSpec, label: string): Promise<void> {
     const bot = this.requireBot();
     const { x, y, z, range } = spec;
@@ -1213,14 +1225,15 @@ export const methods = {
           this.endIfSettledByScene(label);
         }
         const watch = !this.controlTaken();
+        const nodeY = range === 0 ? this.exactNodeY([x, y, z]) : y;
         // Through the navigation owner, never `bot.pathfinder.goto` directly: this
         // wait is abandoned on a death and on the timeout, and an abandoned trip's
         // later rejection has to land on a handler that already exists.
         await this.raceDeath(() =>
           withTimeout(
             watch
-              ? this.raceControl(this.nav.goto(new goals.GoalNear(x, y, z, range)))
-              : this.nav.goto(new goals.GoalNear(x, y, z, range)),
+              ? this.raceControl(this.nav.goto(new goals.GoalNear(x, nodeY, z, range)))
+              : this.nav.goto(new goals.GoalNear(x, nodeY, z, range)),
             REACH_TIMEOUT_MS,
             `reaching ${label}`,
           ),
