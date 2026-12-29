@@ -52,6 +52,7 @@ import {
   type LegStart,
   type Vibration,
 } from "../sculk.ts";
+import { FloodedLeg } from "../flooded-leg.ts";
 import { GameClockWatch } from "../game-time.ts";
 import { watchStops } from "../watch.ts";
 import { ControlTakenError } from "./cutscene.ts";
@@ -578,6 +579,8 @@ export const methods = {
       // as walked; a non-matching walk (a sub-walk, or a post-transport step) does
       // not consume and falls back to the single destination goal.
       let legWaypoints: readonly Vec3Tuple[] | undefined;
+      // A leg the build proved over dry ground, walked from where it was proven.
+      let provenDry = false;
       let legClimbs: readonly Climb[] = [];
       let legJumps: readonly Jump[] = [];
       let legStandUps: readonly StandUp[] = [];
@@ -629,6 +632,7 @@ export const methods = {
             `[swim] ${label}: the proven leg swims ${match.water.length} water cell(s); liquid admitted\n`,
           );
         }
+        provenDry = match.matched && match.startsOnLeg && match.water.length === 0 && !landing;
         legClimbs = match.climbs;
         legJumps = match.jumps;
         legStandUps = match.standUps;
@@ -802,6 +806,25 @@ export const methods = {
             `as a climb hop\n`,
         );
       }
+      // Water that stands on it now is met as a player meets it, and is a finding.
+      const flooded = provenDry
+        ? new FloodedLeg(
+            {
+              water: (c) => {
+                const p = bot.entity.position;
+                return bot.blockAt(p.offset(c[0] - p.x, c[1] - p.y, c[2] - p.z), false)?.name === "water";
+              },
+              feet: () => this.feetCell(),
+              admit: () => void swimFor(movements, true),
+              now: () => performance.now(),
+              log: (line) => process.stderr.write(`${line}\n`),
+            },
+            goalsList,
+            legWaypoints ?? [],
+            label,
+            this.currentStep,
+          )
+        : undefined;
       const visited: Vec3Tuple[] = [];
       // The column and the course the feet are in: a body on a path block or
       // a slab stands a sixteenth or a half under its cell, so the course is
@@ -826,12 +849,16 @@ export const methods = {
         // spec-0101 §5.4: each hop reached is a waypoint at which every
         // watching body in reach must face the bot. The judgement records,
         // never throws, so the walk's recovery never reads it as a stall.
-        async (spec, glabel) => {
+        async (goal, glabel) => {
+          const met = flooded === undefined ? goal : flooded.before(goal);
+          if (flooded?.row !== undefined && !this.floodedLegs.includes(flooded.row)) this.floodedLegs.push(flooded.row);
+          if (met === undefined) return;
+          const spec = met;
           const door = handDoors.find(
             (d) => d[0] === Math.floor(spec.x) && d[1] === Math.floor(spec.y) && d[2] === Math.floor(spec.z),
           );
           if (door !== undefined && !spec.climb) {
-            await this.openDoorBefore(door, spec, glabel, sneak, cellAfter(goalsList, spec, door));
+            await this.openDoorBefore(door, spec, glabel, sneak, cellAfter(goalsList, goal, door));
           }
           bot.pathfinder.setMovements(movements);
           // A move of a sneak leg a crouched body cannot make is made standing
@@ -866,6 +893,7 @@ export const methods = {
           : undefined,
         completion ? () => this.stepSettled(completion) : undefined,
       );
+      flooded?.end();
       } finally {
         if (legDoors.length > 0) bot.removeListener("move", onMove);
       }

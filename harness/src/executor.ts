@@ -11,6 +11,7 @@
 // NPC first (realism + reach mechanics that some dialogs gate on).
 
 import type { Bot } from "mineflayer";
+import type { FloodedLegRow } from "./flooded-leg.ts";
 import type { KeepOut, Vec3Tuple } from "./critical-path.ts";
 import type { ServerMove } from "./loop-cross.ts";
 import type { StepExecutor } from "./sequencer.ts";
@@ -705,6 +706,8 @@ export class MineflayerExecutor implements StepExecutor {
    * — e.g. the cave entry the player returns to — never grabs the wrong leg's route.
    */
   legCursor = 0;
+  /** Every leg proven dry that water stood on when it was walked. */
+  readonly floodedLegs: FloodedLegRow[] = [];
   /**
    * A run-back already walked part of the leg at `leg` (the index into the
    * waypoint legs) and fought beside waypoint `from`: the step's own walk of
