@@ -680,7 +680,8 @@ fn a_trigger_the_game_has_fired_is_not_fired_again() {
         {"id": "trigger/press", "at": "anchor/latch", "once": false, "on": {"on": "use"},
          "effects": [{"type": "narrate", "text": "A click."}]},
     ]);
-    let c = crate::content_space::parse_hw(&q.to_string());
+    let mut c = crate::content_space::parse_hw(&q.to_string());
+    delvec::compiler::condition::install(&mut c);
     let prefabs = PrefabRegistry::load_dir(&crate::common::prefabs_dir()).unwrap();
     let plan = Plan::build(&c, &prefabs).unwrap();
     let step = |id: &str| Step::When {
