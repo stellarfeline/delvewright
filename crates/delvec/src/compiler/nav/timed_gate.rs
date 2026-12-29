@@ -510,7 +510,7 @@ mod tests {
             water: Vec::new(),
             hops: Vec::new(),
             held: false,
-            region_state: RegionState::default(),
+            region_state: std::sync::Arc::default(),
         }
     }
 

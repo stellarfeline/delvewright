@@ -870,7 +870,7 @@ fn e_pulses_unheard(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0109 §5.1: what every biome a camera can stand in plays, what each
 /// cutscene hears, what each `stop-sound` cuts.
 fn e_music(r: &Reads, s: &mut Sink) -> Verdict {
-    let empty = Vec::new();
+    let empty = crate::compiler::nav::ProvenPaths::default();
     let path_legs = if r.has_kept(PATH_LEGS) {
         r.kept(PATH_LEGS)
     } else {
@@ -1022,7 +1022,7 @@ fn e_packtest(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0147 §5.3: what a click meets first, asked of every press a walked
 /// path performs. A measurement; it refuses nothing.
 fn e_click_agreement(r: &Reads, s: &mut Sink) -> Verdict {
-    let empty = Vec::new();
+    let empty = crate::compiler::nav::ProvenPaths::default();
     let path_legs = if r.has_kept(PATH_LEGS) {
         r.kept(PATH_LEGS)
     } else {
@@ -1037,7 +1037,7 @@ fn e_click_agreement(r: &Reads, s: &mut Sink) -> Verdict {
 fn e_critical_path(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, world, assembled) = (r.plan_erased(), r.get(WORLD), r.get(ASSEMBLED));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
-    let empty = Vec::new();
+    let empty = crate::compiler::nav::ProvenPaths::default();
     let path_legs = if r.has_kept(PATH_LEGS) {
         r.kept(PATH_LEGS)
     } else {
@@ -1462,7 +1462,7 @@ fn e_branch_artifacts(r: &Reads, s: &mut Sink) -> Verdict {
 fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, world, assembled) = (r.plan_erased(), r.get(WORLD), r.get(ASSEMBLED));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
-    let empty = Vec::new();
+    let empty = crate::compiler::nav::ProvenPaths::default();
     let path_legs = if r.has_kept(PATH_LEGS) {
         r.kept(PATH_LEGS)
     } else {
@@ -1881,7 +1881,7 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
     } else {
         &no_supplies
     };
-    let empty = Vec::new();
+    let empty = crate::compiler::nav::ProvenPaths::default();
     let path_legs = if r.has_kept(PATH_LEGS) {
         r.kept(PATH_LEGS)
     } else {

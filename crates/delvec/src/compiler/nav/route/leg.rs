@@ -17,6 +17,16 @@ use crate::compiler::nav::{
 };
 use crate::compiler::plan::{Plan, RegionEvents, Step};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// `st` as the leg after `legs` carries it: the last leg's own where the two
+/// are equal, since a path's state changes at few of its steps.
+fn held_state(legs: &[(LegRoute, BTreeSet<[i32; 3]>)], st: RegionState) -> Arc<RegionState> {
+    legs.last()
+        .map(|(l, _)| &l.region_state)
+        .filter(|was| ***was == st)
+        .map_or_else(|| Arc::new(st), Arc::clone)
+}
 
 /// Route every walked leg between consecutive visited positions over its
 /// causally-sealed world ([`World::walked_leg_region_state`]), returning the proven cell routes. The
@@ -61,7 +71,7 @@ pub(in crate::compiler::nav) fn route_walked_legs(
                     water: Vec::new(),
                     hops: Vec::new(),
                     held: true,
-                    region_state: st,
+                    region_state: held_state(&out, st),
                 },
                 sealed,
             ));
@@ -124,7 +134,7 @@ pub(in crate::compiler::nav) fn route_walked_legs(
                     // route. Anything that re-judges these cells has to ask this
                     // value for the world to judge them in — see
                     // [`LegRoute::proven_world`].
-                    region_state: st,
+                    region_state: held_state(&out, st),
                 },
                 sealed,
             ));

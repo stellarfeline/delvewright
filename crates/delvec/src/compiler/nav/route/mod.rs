@@ -8,6 +8,7 @@
 //! [`start`].
 
 pub(in crate::compiler::nav) mod leg;
+pub(in crate::compiler::nav) mod paths;
 pub(in crate::compiler::nav) mod region;
 pub(in crate::compiler::nav) mod start;
 pub use leg::*;
@@ -15,6 +16,7 @@ pub(crate) use region::{LaidWrite, lay_writes};
 
 /// A laid write with the step it fires at ([`Configuration::laid_writes`]).
 pub type FiredWrite = (([i32; 3], [i32; 3]), Option<String>, usize);
+pub use paths::{ProvenPath, ProvenPaths};
 pub use region::*;
 
 use crate::compiler::failure::Failure;
@@ -1366,7 +1368,7 @@ pub struct LegRoute {
     /// the state was computed, used for the route, and dropped — so the
     /// standability self-check re-judged the cells against the base world and
     /// refused every route that crossed floor the campaign lays at runtime.
-    pub(in crate::compiler::nav) region_state: RegionState,
+    pub(in crate::compiler::nav) region_state: std::sync::Arc<RegionState>,
 }
 
 impl LegRoute {

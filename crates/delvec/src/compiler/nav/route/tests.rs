@@ -731,7 +731,7 @@ fn verify_exported_routes_rejects_a_flooded_waypoint_dw0314() {
         held: false,
         // No runtime write on this leg: the bare world is the world it was
         // proven over, so the flooded cell has nothing to explain it away.
-        region_state: RegionState::default(),
+        region_state: std::sync::Arc::default(),
     }];
     let err = verify_exported_routes(&world, &routes).unwrap_err();
     assert_eq!(err.code, DW_WAYPOINT_NOT_STANDABLE);
@@ -752,7 +752,7 @@ fn verify_exported_routes_rejects_a_flooded_waypoint_dw0314() {
         water: Vec::new(),
         hops: Vec::new(),
         held: false,
-        region_state: RegionState::default(),
+        region_state: std::sync::Arc::default(),
     }];
     assert!(verify_exported_routes(&world, &dry).is_ok());
 }
