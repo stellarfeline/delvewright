@@ -138,6 +138,37 @@ def test_untagged_union_still_binds():
     assert "Placement.doing" in b.bound
 
 
+def test_a_list_against_an_optional_one_or_list_union_binds():
+    """An optional field that is one place OR a list of them (`where`).
+
+    `Option<Where>` wraps the union in a second one, so the array branch is not
+    among the field's own branches: a list written there bound nothing, and the
+    key only the list form uses read as unbound on a gallery that writes it.
+    """
+    schema = _schema({"where": {"anyOf": [{"$ref": "#/$defs/Where"}, {"type": "null"}]}})
+    schema["world"]["$defs"]["Where"] = {
+        "anyOf": [
+            {"$ref": "#/$defs/Place"},
+            {"type": "array", "items": {"$ref": "#/$defs/Place"}},
+        ]
+    }
+    schema["world"]["$defs"]["Place"] = {
+        "type": "object",
+        "properties": {"anchor": {"type": "string"}, "gate": {"type": "string"}},
+        "required": ["anchor"],
+    }
+    e = Enumerator(schema)
+    units = e.run()
+    for written, bound in [
+        ({"anchor": "a"}, {"Place.anchor"}),
+        ([{"anchor": "a", "gate": "g"}, {"anchor": "b"}], {"Place.anchor", "Place.gate"}),
+    ]:
+        b = Binder(e)
+        b.walk(schema["world"], _doc({"where": written}), "t")
+        assert {u for u in b.bound if u.startswith("Place.")} == bound
+        assert not (set(b.bound) - set(units)), "every recorded id must be a real unit"
+
+
 def test_untagged_record_union_picks_the_branch_that_fits():
     """`MobDrop` is `SlotDrop{slot}` or `ItemDrop{item, name}` — two records.
 
