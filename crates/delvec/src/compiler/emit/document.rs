@@ -241,6 +241,20 @@ check!(D_PRESENCE, "document/presence", d_presence, ["DW1026"]);
 check!(D_DESIGN, "document/design", d_design, ["DW0890", "DW0900"]);
 check!(D_CENSUS, "document/census", d_census, []);
 
+/// The document checks that walk the story worlds, by id: each asks which
+/// participations the story admits, which has no answer while an objective
+/// waits on a condition nothing can derive.
+pub(super) const WALKS_THE_STORY: [&str; 8] = [
+    D_BRANCHES.id,
+    D_ENDINGS.id,
+    D_RECORDING.id,
+    D_LOSS.id,
+    D_STATE_PATH.id,
+    D_NAMES_TOLD.id,
+    D_SECRETS.id,
+    D_PRESENCE.id,
+];
+
 /// The parsed l10n sidecars (a malformed one is `document/l10n`'s finding and
 /// is dropped here).
 pub(super) fn sidecars(r: &Reads<'_, '_>) -> BTreeMap<String, delvewright_dsl::L10nDoc> {
@@ -712,6 +726,7 @@ fn d_branches(r: &Reads, s: &mut Sink) -> Verdict {
     let (findings, binding) = crate::compiler::branch::check_branches_bound(campaign(r));
     s.examined(binding.line());
     s.examined(binding.search.line());
+    s.examined(binding.deed_gates.line());
     s.warn_all(findings);
     Ok(())
 }

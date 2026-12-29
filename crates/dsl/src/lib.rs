@@ -110,6 +110,7 @@ pub mod variant;
 pub mod vehicle;
 pub mod viewdistance;
 pub mod wave;
+pub mod whereabouts;
 pub mod world;
 pub mod world_edits;
 
@@ -175,5 +176,6 @@ pub use validate::*;
 pub use variant::*;
 pub use vehicle::*;
 pub use wave::*;
+pub use whereabouts::*;
 pub use world::*;
 pub use world_edits::*;

@@ -86,6 +86,9 @@ pub struct Input {
     pub stand: Option<[i32; 3]>,
     /// What it acts on, as the export writes it.
     pub target: Option<Value>,
+    /// The leaves the play presses that the walk to this step opens on its
+    /// way, one cell each ([`crate::compiler::play::Resolved::opens`]).
+    pub opens: Vec<[i32; 3]>,
     /// The item it names.
     pub item: Option<String>,
     /// The predicate that picks the stack.
@@ -179,6 +182,7 @@ impl Input {
         };
         put("stand", self.stand.map(|c| json!(c)));
         put("target", self.target.clone());
+        put("opens", (!self.opens.is_empty()).then(|| json!(self.opens)));
         put("item", self.item.as_ref().map(|i| json!(i)));
         put("match", self.matches.as_ref().map(|i| json!(i)));
         put("for", self.ticks.map(|t| json!(t)));
@@ -1160,7 +1164,13 @@ pub fn press_of(
             }
             act.kind = "use-block";
             act.target = Some(match &target.pressed {
-                Some(p) => json!({ "cell": cell, "outline": outline_json(&p.boxes) }),
+                Some(p) => {
+                    let mut v = json!({ "cell": cell, "outline": outline_json(&p.boxes) });
+                    if let Some(open) = delvewright_dsl::blockshape::hand_leaf_open(&p.state) {
+                        v["open"] = json!(open);
+                    }
+                    v
+                }
                 None => json!({ "cell": cell }),
             });
             act.face = Some(face);

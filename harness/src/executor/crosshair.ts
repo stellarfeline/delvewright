@@ -12,6 +12,7 @@ import {
   type Hitbox,
   type Vec3Like,
 } from "../crosshair.ts";
+import { leafStandsOpen } from "../movement.ts";
 import { placeRiders, type RiddenEntity } from "../riders.ts";
 import { displayNameOf } from "./wave.ts";
 import type { MineflayerExecutor } from "../executor.ts";
@@ -157,10 +158,10 @@ export const methods = {
    * flower — is taken as its whole cell, the conservative direction: its outline
    * is inside that cell, so it can only occlude more here than in the client.
    */
-  blockShapes(this: MineflayerExecutor): { shapes: BlockShapes; names: (x: number, y: number, z: number) => string } {
+  blockShapes(this: MineflayerExecutor): { shapes: BlockShapes; names: (x: number, y: number, z: number) => string; leafOpen: (x: number, y: number, z: number) => boolean | undefined } {
     const bot = this.requireBot();
     const p = bot.entity.position;
-    const cache = new Map<string, { boxes: readonly Box[] | null; name: string }>();
+    const cache = new Map<string, { boxes: readonly Box[] | null; name: string; open: boolean | undefined }>();
     const read = (x: number, y: number, z: number) => {
       const key = `${x},${y},${z}`;
       const hit = cache.get(key);
@@ -168,6 +169,7 @@ export const methods = {
       const b = bot.blockAt(p.offset(x - p.x, y - p.y, z - p.z)) as {
         name?: string;
         shapes?: number[][];
+        getProperties?(): Record<string, unknown>;
       } | null;
       let boxes: readonly Box[] | null;
       if (!b) boxes = null;
@@ -178,13 +180,14 @@ export const methods = {
           max: { x: x + s[3]!, y: y + s[4]!, z: z + s[5]! },
         }));
       } else boxes = [{ min: { x, y, z }, max: { x: x + 1, y: y + 1, z: z + 1 } }];
-      const out = { boxes, name: b?.name ?? "unloaded" };
+      const out = { boxes, name: b?.name ?? "unloaded", open: b ? leafStandsOpen(b) : undefined };
       cache.set(key, out);
       return out;
     };
     return {
       shapes: (x, y, z) => read(x, y, z).boxes,
       names: (x, y, z) => read(x, y, z).name,
+      leafOpen: (x, y, z) => read(x, y, z).open,
     };
   },
 

@@ -424,7 +424,8 @@ fn settle_of(b: &Built) -> u32 {
 /// directly and inside a `sequence`, so the timeline's offset counts too.
 #[test]
 fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
-    let base = settle_of(&green("settle-base", the_play(), |_| {}));
+    let plain = green("settle-base", the_play(), |_| {});
+    let base = settle_of(&plain);
     let cutscene = json!({
         "type": "cutscene", "subject": "landscape", "seconds": 3,
         "path": [{"anchor": "anchor/exit", "offset": [-2, 2, 0]},
@@ -442,12 +443,14 @@ fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
                 .push(effect);
         }
     };
-    let direct = settle_of(&green("settle-direct", the_play(), with(cutscene.clone())));
-    let later = settle_of(&green(
+    let shown = green("settle-direct", the_play(), with(cutscene.clone()));
+    let direct = settle_of(&shown);
+    let delayed = green(
         "settle-sequence",
         the_play(),
         with(json!({"type": "sequence", "steps": [{"at_ticks": 40, "effects": [cutscene]}]})),
-    ));
+    );
+    let later = settle_of(&delayed);
     println!(
         "settle: {base} with nothing scheduled; {direct} after a cutscene ending at tick {end}; \
          {later} after the same at tick 40 of a sequence"
@@ -455,6 +458,32 @@ fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
     assert_eq!(base, pack::SETTLE_MARGIN_TICKS);
     assert_eq!(direct, end + pack::SETTLE_MARGIN_TICKS);
     assert_eq!(later, 40 + end + pack::SETTLE_MARGIN_TICKS);
+    // The bot, which walks the steps in front of the play, is told the same
+    // ticks, counted from the step that starts them; nothing where nothing
+    // runs on.
+    assert_eq!(runs_out_of(&plain), None);
+    for (b, settle) in [(&shown, direct), (&delayed, later)] {
+        let (play, rows) = runs_out_of(b).expect("the play's step states what runs on");
+        let talk = b.json("critical-path.json")["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|s| s["objective"] == "obj/talk")
+            .expect("the path talks");
+        assert!(talk < play);
+        assert_eq!(rows, json!([{ "step": talk, "ticks": settle }]));
+    }
+}
+
+/// The index of the exported path's one play step, and its `runs_out`.
+fn runs_out_of(b: &Built) -> Option<(usize, Value)> {
+    let path = b.json("critical-path.json");
+    let steps = path["steps"].as_array().unwrap();
+    let at = steps
+        .iter()
+        .position(|s| s["of"]["play"].is_string())
+        .expect("the path performs the play");
+    Some((at, steps[at].get("runs_out")?.clone()))
 }
 
 /// **No play, no pack**: the plan states zero and holds no row; no file

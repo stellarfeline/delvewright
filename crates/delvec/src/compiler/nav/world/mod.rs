@@ -1790,7 +1790,7 @@ impl World {
     /// the world does NOT already floor can lend the path footing it might not have.
     /// So the rule binds precisely to laying NEW floor, which is the defect, and not
     /// to re-surfacing existing floor, which is decoration.
-    fn with_unforced(&self, extra: &BTreeSet<[i32; 3]>) -> World {
+    pub(in crate::compiler::nav) fn with_unforced(&self, extra: &BTreeSet<[i32; 3]>) -> World {
         let mut w = World {
             piece: self.piece,
             solid: self.solid.clone(),
@@ -1844,6 +1844,11 @@ impl World {
         }
         w.drop_unheld_climbs(extra);
         w.resieve()
+    }
+
+    /// Whether `c` is a cell this world's proof holds fixed (`World::pinned`).
+    pub(in crate::compiler::nav) fn pins(&self, c: [i32; 3]) -> bool {
+        self.pinned.contains(&c)
     }
 
     /// This world as of one point in the quest DAG: every region a runtime write

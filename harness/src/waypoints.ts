@@ -681,7 +681,8 @@ export const LEG_START_REACH = 6;
  * Lockstep leg matcher (pure). If the leg at `cursor` targets `pos` — by its
  * `to`, the anchor a step with a `pos` names; or, `by: "end"`, by its last
  * waypoint, the stance a `perform` step's `go` names (spec-0150 §3), which
- * carries no `pos` — return its
+ * carries no `pos` (a play's `go` to a place names the place, the leg's own
+ * `to`) — return its
  * waypoints and `cursor + 1` (consume it); otherwise return `undefined` waypoints
  * and the UNCHANGED cursor (the caller falls back to single-goal navigation, and a
  * later walked step can still match this leg).
@@ -702,7 +703,7 @@ export function nextLegWaypoints(
 ): LegMatch {
   const leg = legs[cursor];
   const last = leg?.waypoints[leg.waypoints.length - 1];
-  if (leg && (by === "end" ? last !== undefined && samePos(last, pos) : samePos(leg.to, pos))) {
+  if (leg && (samePos(leg.to, pos) || (by === "end" && last !== undefined && samePos(last, pos)))) {
     const startOffset = start === undefined ? undefined : distance(start, leg.from);
     return {
       matched: true,
@@ -733,6 +734,39 @@ export function nextLegWaypoints(
     startsOnLeg: true,
     startOffset: undefined,
   };
+}
+
+/**
+ * The run's one line on its proven legs (pure): how many of them a walk took, in
+ * path order, and the first that none did. A leg no walk takes holds the cursor,
+ * so every leg after it goes unread and the walks it was proven for are the
+ * pathfinder's own.
+ */
+export function legBindingLine(legs: readonly WaypointLeg[], cursor: number): string {
+  const next = legs[cursor];
+  return (
+    `leg binding: ${Math.min(cursor, legs.length)} of ${legs.length} proven leg(s) taken by a walk, in path order` +
+    (next === undefined
+      ? ""
+      : `; none took leg ${cursor}, [${next.from.join(", ")}] to [${next.to.join(", ")}], nor any after it`)
+  );
+}
+
+/**
+ * What a path walked to its end owes of its proven legs: every one taken. A run
+ * that stopped on the way leaves the legs ahead of it, and owes nothing here.
+ */
+export function legBindingFailures(
+  legs: readonly WaypointLeg[],
+  cursor: number,
+  walkedToTheEnd: boolean,
+): readonly string[] {
+  if (!walkedToTheEnd || cursor >= legs.length) return [];
+  return [
+    `${legBindingLine(legs, cursor)}. The path was walked to its end with ${legs.length - cursor} leg(s) ` +
+      `unread, so the routes the build proved are not the routes this run walked: the path's stances and ` +
+      `its waypoint legs disagree on the order`,
+  ];
 }
 
 function distance(a: Vec3Tuple, b: Vec3Tuple): number {

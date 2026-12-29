@@ -92,6 +92,16 @@ export function isDoorByHand(name: string): boolean {
   return name.endsWith("_door") && name !== "iron_door";
 }
 
+/**
+ * Whether the door, trapdoor or fence gate a hand opens in a cell stands open;
+ * `undefined` for any other block, the iron door and trapdoor included.
+ */
+export function leafStandsOpen(block: { readonly name?: string; getProperties?(): Record<string, unknown> }): boolean | undefined {
+  const name = block.name ?? "";
+  if (!/_(door|trapdoor|fence_gate)$/.test(name) || name === "iron_door" || name === "iron_trapdoor") return undefined;
+  return String(block.getProperties?.()["open"]) === "true";
+}
+
 /** One body near a stuck bot, as the stuck report needs to describe it. */
 export interface Neighbour {
   /** The mineflayer `entity.name` (no `minecraft:` prefix), or `?` if unknown. */

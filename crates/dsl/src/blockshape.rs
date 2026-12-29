@@ -354,6 +354,32 @@ pub fn opens_by_hand(name: &str) -> bool {
             .is_ok()
 }
 
+/// **Whether the leaf `name` holds stands open**, for a block a hand opens
+/// ([`opens_by_hand`]): its `open` property, `false` where the state states
+/// none (the property's default). `None` for any other block.
+pub fn hand_leaf_open(name: &str) -> Option<bool> {
+    opens_by_hand(name).then(|| state_value(name, "open") == Some("true"))
+}
+
+/// **`name` with its `open` property set to `open`**, every other property as
+/// written. What a hand's use leaves of a leaf: a use sets `open` alone, but
+/// for a fence gate opened towards the player, whose turned `facing` keeps the
+/// outline it had.
+pub fn with_open(name: &str, open: bool) -> String {
+    let (id, props) = name
+        .split_once('[')
+        .map_or((name, ""), |(id, p)| (id, p.trim_end_matches(']')));
+    let mut kept: Vec<String> = props
+        .split(',')
+        .map(str::trim)
+        .filter(|kv| !kv.is_empty() && kv.split_once('=').is_none_or(|(k, _)| k.trim() != "open"))
+        .map(str::to_string)
+        .collect();
+    kept.push(format!("open={open}"));
+    kept.sort();
+    format!("{id}[{}]", kept.join(","))
+}
+
 /// **A leaf: a door's or a trapdoor's collision shape, per state**
 /// (`docs/reference/doors-by-hand.md`, *A leaf's shape*): measured from the
 /// pinned jar, where every door id takes the same box for the same `facing`,

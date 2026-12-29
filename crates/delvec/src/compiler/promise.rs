@@ -147,7 +147,8 @@ delvewright_dsl::dw_code! {
 delvewright_dsl::dw_code! {
     /// `DW1016`: a `highlight` on an act with **nothing to light** (spec-0104
     /// §7.5) — a `collect` whose items fall from a wave (`dropped_by`, so no
-    /// container stands), or an `approach`, `step`, `strike-assembly` or
+    /// container stands), a `when` whose `where` names no one body (spec-0154),
+    /// or an `approach`, `step`, `strike-assembly` or
     /// `when` trigger (a place, a plate's cell, an assembly the engine lights
     /// as no one body, or a condition). An inert declaration is refused, never
     /// ignored.
@@ -1170,6 +1171,50 @@ pub(crate) fn objective_place(
     }
 }
 
+/// Where guidance sends the party for an objective in every state of the story:
+/// the one place a `when`'s own `where` names (spec-0154), else
+/// [`objective_place`]. `None` for a `where` whose place turns on a gate, which
+/// has no one answer. Read by the compass, the highlight and their templates
+/// alone.
+pub(crate) fn guided_place(
+    plan: &crate::compiler::plan::Plan,
+    quest: &delvewright_dsl::Quest,
+    o: &Objective,
+) -> Option<[i32; 3]> {
+    match o.whereabouts() {
+        Some(at) => at.always().and_then(|w| whereabouts_place(plan, quest, w)),
+        None => objective_place(plan, quest, o),
+    }
+}
+
+/// The cell one place of a `where` stands at: an anchor, an NPC's mark, or
+/// where a wave's needle rests — the anchor stated, else the wave's own.
+pub(crate) fn whereabouts_place(
+    plan: &crate::compiler::plan::Plan,
+    quest: &delvewright_dsl::Quest,
+    w: &delvewright_dsl::Whereabouts,
+) -> Option<[i32; 3]> {
+    if let Some(a) = w.anchor() {
+        return plan
+            .quest_area(quest.id.as_str())
+            .and_then(|area| plan.point(area, a.as_str()))
+            .or_else(|| plan.point_any(a.as_str()));
+    }
+    if let Some(n) = w.npc() {
+        return plan
+            .campaign
+            .npcs
+            .content
+            .npcs
+            .iter()
+            .find(|x| x.id == *n)
+            .and_then(|x| plan.body_point(delvewright_dsl::BodyRef::Npc(x)));
+    }
+    w.waves()
+        .first()
+        .and_then(|(_, w)| wave_place(plan, w.as_str()))
+}
+
 /// A wave's spawn anchor, resolved in the area that spawns it.
 fn wave_place(plan: &crate::compiler::plan::Plan, wave_id: &str) -> Option<[i32; 3]> {
     let c = plan.campaign;
@@ -1533,6 +1578,45 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                     ));
                 }
                 Objective::TalkTo { .. } | Objective::Kill { .. } => b.on_body += 1,
+                Objective::When { whereabouts, .. } => {
+                    use delvewright_dsl::{Where, Whereabouts};
+                    let what = match whereabouts {
+                        None => "it states no `where`, so it is about no body",
+                        Some(Where::List(_)) => {
+                            "its `where` is a list of places, and a highlight lights the one \
+                             body an objective is about"
+                        }
+                        Some(Where::One(p)) if p.when.is_some() => {
+                            "its `where` is under a gate, and a highlight lights the one body \
+                             an objective is about in every state of the story"
+                        }
+                        Some(Where::One(p)) => match p.place {
+                            Whereabouts::Npc(_) | Whereabouts::Wave(..) => {
+                                b.on_body += 1;
+                                continue;
+                            }
+                            Whereabouts::Waves(..) => {
+                                "its `where` names several waves, and a highlight lights one"
+                            }
+                            Whereabouts::Anchor(_) => {
+                                "its `where` names a place, where nothing of the objective's stands"
+                            }
+                        },
+                    };
+                    b.refused += 1;
+                    d.push(Diagnostic::new(
+                        DW_HIGHLIGHT_INERT,
+                        "quests",
+                        format!("/content/quests/{qi}/objectives/{oi}/highlight"),
+                        format!(
+                            "`when` objective `{}` declares `highlight`, and {what}: there is no \
+                             body for the glow to light. Remove `highlight`, name the `npc` or \
+                             the one `wave` in `where`, or put the highlight on the trigger or \
+                             the press the player acts on.",
+                            o.id().as_str()
+                        ),
+                    ));
+                }
                 _ => b.on_block += 1,
             }
         }

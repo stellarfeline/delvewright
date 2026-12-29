@@ -54,32 +54,36 @@ pub const BODY_TAG: &str = "dw_trial_body";
 /// spec-0149 U7).
 pub const LOAD_MARGIN_TICKS: u32 = 100;
 
+/// The ticks a trial gives a leaf it opens before the step it opens it for:
+/// the one a poll of the leaf reads it in, and the one its write is answered
+/// in.
+const OPENED_TICKS: u32 = 2;
+
 /// Ticks of the control interval (spec-0149 §5).
 pub const CONTROL_TICKS: u32 = 20;
 
 /// The margin a test's timeout carries over the sum its phases declare.
 pub const MARGIN_TICKS: u32 = 100;
 
-/// The margin the settle carries over the longest scheduled chain in front
-/// of the play — the one the campaign mechanism test's ending rule uses.
+/// The settle where nothing in front of the play starts anything that runs on.
 pub const SETTLE_MARGIN_TICKS: u32 = 20;
 
 /// **The settle** (spec-0149 §3, phase 3): the establishment runs every
 /// drive in one tick, so the body is free of everything it started once the
-/// latest of the bundles it fires (`plan::bundles_of_path`, over the steps in
-/// front of the play) has run out, by `settled`; plus the margin.
+/// longest of what the steps in front of the play start has run out
+/// ([`plan::run_out`], which the exported path states to the bot as
+/// `runs_out`).
 pub fn settle_ticks(
     c: &Campaign,
     steps: &[Step],
     at: usize,
     settled: &dyn Fn(&[delvewright_dsl::QuestEffect]) -> u32,
 ) -> u32 {
-    plan::bundles_of_path(c, steps, at)
+    plan::run_out(c, steps, at, settled)
         .into_iter()
-        .map(settled)
+        .map(|(_, ticks)| ticks)
         .max()
-        .unwrap_or(0)
-        + SETTLE_MARGIN_TICKS
+        .unwrap_or(SETTLE_MARGIN_TICKS)
 }
 
 /// **Whether the body rides `on`**, read into `#ride_<j>`: 1 when its
@@ -454,15 +458,6 @@ fn as_self(sel: &str) -> String {
     }
 }
 
-/// The cell an aimed target is acted on at.
-fn aimed_cell(a: &Aimed) -> Option<[i32; 3]> {
-    match a {
-        Aimed::Cell(c) => Some(*c),
-        Aimed::Area { tile, .. } => Some(*tile),
-        Aimed::Body(_) => None,
-    }
-}
-
 /// The give argument of a stack, every component included: the one writer
 /// a trial's hand-over and the exported `yields.give` (spec-0150 §3) share.
 pub(crate) fn give_arg(s: &delvewright_dsl::Stack) -> String {
@@ -553,14 +548,16 @@ fn model(inp: &Inputs<'_>, perf: &Performance, c: [i32; 3]) -> String {
 
 /// **The inputs one step makes on blocks**, each with its cell: a performed
 /// `use-block` a use of its target, a performed `go` on foot a touch of the
-/// cells it stands in and on. A granted step makes none.
+/// cells it stands in and on, and any step a use of each leaf the walk to it
+/// opens ([`Resolved::opens`]). A granted step makes none.
 fn inputs_on(s: &PlayStep, r: &Resolved, mounted: bool) -> Vec<([i32; 3], PlayerInput)> {
-    match s.kind {
+    let opened = r.opens.iter().map(|c| (*c, PlayerInput::Use));
+    let made: Vec<([i32; 3], PlayerInput)> = match s.kind {
         _ if s.granted => Vec::new(),
         StepKind::UseBlock => r
             .target
             .as_ref()
-            .and_then(aimed_cell)
+            .and_then(Aimed::cell)
             .map(|c| (c, PlayerInput::Use))
             .into_iter()
             .collect(),
@@ -570,7 +567,8 @@ fn inputs_on(s: &PlayStep, r: &Resolved, mounted: bool) -> Vec<([i32; 3], Player
             .flat_map(|st| [-1, 0, 1].map(|dy| ([st[0], st[1] + dy, st[2]], PlayerInput::Touch)))
             .collect(),
         _ => Vec::new(),
-    }
+    };
+    opened.chain(made).collect()
 }
 
 /// Whether `a` and `b` are the two halves of one two-high block.
@@ -616,7 +614,7 @@ pub fn watch(inp: &Inputs<'_>, play: &Play, perf: &Performance) -> Watch {
             pts.push([b[0], b[1] + 1, b[2]]);
         }
         pts.extend(r.target_cells.iter().copied());
-        if let Some(c) = r.target.as_ref().and_then(aimed_cell) {
+        if let Some(c) = r.target.as_ref().and_then(Aimed::cell) {
             pts.push(c);
         }
         if pts.is_empty() {
@@ -1070,10 +1068,13 @@ fn pack(
         .filter(|s| s.kind == StepKind::Wait)
         .filter_map(|s| s.ticks)
         .sum();
+    let opened = u32::try_from(perf.steps.iter().filter(|r| !r.opens.is_empty()).count())
+        .unwrap_or(u32::MAX);
     let timeout = inp.load_ticks
         + settle
         + CONTROL_TICKS
         + waits
+        + OPENED_TICKS * opened
         + 3 * u32::try_from(play.steps.len()).unwrap_or(u32::MAX)
         + (play.within + 1) * (1 + u32::try_from(stated.len()).unwrap_or(0))
         + MARGIN_TICKS;
@@ -1280,6 +1281,16 @@ fn pack(
     }
     for (j, ((s, r), form)) in play.steps.iter().zip(&perf.steps).zip(&forms).enumerate() {
         t.raw("await delay 1t".to_string());
+        // The walk to the step goes through these leaves the play presses:
+        // the body finds them open, as the walk leaves them. A door's other
+        // half follows the half set.
+        for c in &r.opens {
+            let open = delvewright_dsl::blockshape::with_open(&model(inp, perf, *c), true);
+            t.guarded(&format!("setblock {} {} {} {open}", c[0], c[1], c[2]));
+        }
+        if !r.opens.is_empty() {
+            t.raw(format!("await delay {OPENED_TICKS}t"));
+        }
         let stance = r.stand;
         let tgt_sel = match &r.target {
             Some(Aimed::Body(sel)) => Some(nearest(sel)),
@@ -1311,16 +1322,21 @@ fn pack(
                     );
                 }
                 (Some(a), _) => {
-                    if let Some(cell) = aimed_cell(a)
+                    if let Some(cell) = a.cell()
                         && let Some(block) = r.cells.get(&cell)
                     {
-                        let made: Vec<_> = play.steps[..j]
+                        let mut made: Vec<_> = play.steps[..j]
                             .iter()
                             .zip(&perf.steps)
                             .zip(&mounted)
                             .flat_map(|((s, r), m)| inputs_on(s, r, *m))
                             .map(|(c, i)| (c, model(inp, perf, c), i))
                             .collect();
+                        made.extend(
+                            r.opens
+                                .iter()
+                                .map(|c| (*c, model(inp, perf, *c), PlayerInput::Use)),
+                        );
                         let block = found_after(&made, (cell, block));
                         let pos = format!("{} {} {}", cell[0], cell[1], cell[2]);
                         t.check(
@@ -1402,7 +1418,7 @@ fn pack(
                     ));
                 }
                 (Some(a), _) => {
-                    if let Some(cell) = aimed_cell(a) {
+                    if let Some(cell) = a.cell() {
                         t.guarded(&format!("rotate @s facing {}", centre(cell)));
                     }
                 }
@@ -1414,7 +1430,7 @@ fn pack(
                 inputs.push(j);
             }
             Form::UseBlock => {
-                let cell = r.target.as_ref().and_then(aimed_cell).unwrap_or_default();
+                let cell = r.target.as_ref().and_then(Aimed::cell).unwrap_or_default();
                 let (point, face) = use_block_at(cell, stance.map(eye_of), r.aim);
                 t.guarded(&format!("rotate @s facing {point}"));
                 input(&mut t, format!("dummy @s use block {point} {face}"));

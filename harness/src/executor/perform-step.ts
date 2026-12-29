@@ -7,8 +7,8 @@
 // world its client holds, and the three inputs made aboard (`executor/aboard.ts`)
 // on a seat held between performs. Nothing here says what an input is for.
 
-import type { PerformStep, Step, Vec3Tuple } from "../critical-path.ts";
-import { censusOf, stepObjective } from "../critical-path.ts";
+import type { Oracle, PerformStep, Step, Vec3Tuple } from "../critical-path.ts";
+import { censusOf, stepLabelOf, stepObjective } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import { freshState, type Input, type PerformerState } from "../input.ts";
 import { performLabel, runPerform, type PerformHost, type PerformRecord } from "../performance.ts";
@@ -21,6 +21,7 @@ import { EFFECT_SETTLE_MS, expireWindowMs, objectiveWait } from "./objective.ts"
 import { heldInput, perform, type AboardSeam, type PerformContext, type TrackedBody } from "./perform.ts";
 import { LEDGER_POLL_MS, SCORE_POLL_MS, SCORE_TRACK_TIMEOUT_MS } from "./score.ts";
 import { SceneSettledError } from "./walk.ts";
+import { nextLegWaypoints } from "../waypoints.ts";
 
 /** Where {@link MineflayerExecutor.readRide} parks its answer (harness-owned). */
 const RIDE_READ_STORAGE = "dw_harness:ride_read";
@@ -50,6 +51,8 @@ export interface WalkPlan {
   swims: boolean;
   /** The cells of the vehicle's body the walk to its boarding cell goes round. */
   body: readonly Vec3Tuple[];
+  /** The cell this step last walked to, or was last known to hold. */
+  walked?: Vec3Tuple;
   completion: { objective: string; transport?: Vec3Tuple | undefined } | undefined;
 }
 
@@ -183,10 +186,11 @@ export const methods = {
       },
       riders: (at, radius) => this.placeRidersNear(at, radius),
       world: () => {
-        const { shapes, names } = this.blockShapes();
+        const { shapes, names, leafOpen } = this.blockShapes();
         return {
           shapes,
           names,
+          leafOpen,
           bodiesNear: (at, radius): TrackedBody[] =>
             this.hitboxesNear([at.x - 0.5, at.y, at.z - 0.5], radius).map((hitbox) => {
               const e = bot.entities[hitbox.id] as { uuid?: string } | undefined;
@@ -197,6 +201,7 @@ export const methods = {
       walker: {
         walk: async (stand, sneaking) => {
           this.walkLegBy = "end";
+          plan.walked = stand;
           this.landingSwims = plan.swims;
           this.rideBody = plan.body;
           try {
@@ -217,6 +222,15 @@ export const methods = {
           const settled = plan.completion === undefined ? undefined : this.stepSettled(plan.completion);
           if (settled !== undefined) return { settled };
           return undefined;
+        },
+        // The step walked to one name of a place and acts from another (a
+        // bench's own cell, and the cell above it): the build exports the leg
+        // between the two, and nothing of it is left to walk.
+        held: (stand) => {
+          const walked = plan.walked;
+          if (walked === undefined || walked.every((v, i) => v === stand[i])) return;
+          plan.walked = stand;
+          this.passLeg(stand, plan.label);
         },
       },
       aboard: this.aboardSeamFor(leadsTo),
@@ -266,6 +280,7 @@ export const methods = {
       expiredAt: (o) => this.expiredObjectives.get(o),
       waitFor: (pred, ms) => this.waitFor(pred, ms, SCORE_POLL_MS),
       gameTick: async () => (await this.readGameTime(`${label}: a reading of the outcome`)).tick,
+      endedAt: (i) => this.endedSteps.get(i),
       atStance: () => this.atStance(),
       fight: (s, met) => this.fightWhile(s, label, met),
       afterInputs: () => this.ridersCensus(step),
@@ -303,6 +318,40 @@ export const methods = {
       throw new Error(`${label}: ${record.finding?.class ?? "failed"} — ${record.finding?.says ?? "no finding"}`);
     }
     await delay(EFFECT_SETTLE_MS);
+  },
+
+  /**
+   * Sequencer hook: whether what a play is for came about before it — its
+   * objective completed, or its once-only trigger's marker heard, earlier in
+   * this run, during a step the bot performed: never before the first step, and
+   * never during a mock, which states an act instead of making it. The play is
+   * then not performed; the proven legs its `go` inputs
+   * would walk are taken off the path, so the walks after it keep their own.
+   */
+  overtaken(this: MineflayerExecutor, index: number, step: PerformStep, wanted: Oracle, mocks: ReadonlySet<number>): boolean {
+    const what = "complete" in wanted ? wanted.complete : "fired" in wanted && wanted.once === true ? wanted.fired : undefined;
+    // The step the first marker of it was heard during, a trigger's as an objective's.
+    const at = what === undefined ? undefined : this.completedObjectives.get(what);
+    if (what === undefined || at === undefined || at < 0 || at >= index || mocks.has(at)) return false;
+    let legs = 0;
+    for (const input of step.steps) {
+      if (input.do !== "go" || input.stand === undefined || !this.waypoints) continue;
+      const match = nextLegWaypoints(this.waypoints.legs, this.legCursor, input.stand, undefined, "end");
+      if (match.matched) legs += 1;
+      this.legCursor = match.cursor;
+    }
+    this.overtakenPlays.push({ play: performLabel(step), step: index, wanted: what, at });
+    process.stderr.write(
+      `[perform] ${performLabel(step)}: passed over — ${what}, which it is for, came about during step ${at}; ` +
+        `${legs} proven leg(s) of it not walked\n`,
+    );
+    return true;
+  },
+
+  /** Sequencer hook: step `index` has ended; the game tick it ended at. */
+  async stepEnded(this: MineflayerExecutor, index: number, step: Step): Promise<void> {
+    const { tick } = await this.readGameTime(`step ${index}: the tick it ended at`);
+    this.endedSteps.set(index, { tick, label: stepLabelOf(step) });
   },
 
   /** Hold the seat the performer's state names: forced looks while aboard, released off it. */

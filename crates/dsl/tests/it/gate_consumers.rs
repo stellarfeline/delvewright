@@ -63,7 +63,8 @@ use serde_json::Value;
 /// 13 (spec-0145's `when` objective, a sixth objective kind). spec-0147's play
 /// adds a consumer class and no declaring schema: its `given` is the one
 /// `Guard`, already counted, so the count stays 13 and the class is held by
-/// [`the_consumer_set_covers_every_declaring_type`] (11 classes).
+/// [`the_consumer_set_covers_every_declaring_type`]; so does a place of a
+/// `when` objective's `where` list (spec-0154, 12 classes).
 const GATE_SITES: usize = 13;
 
 /// The gate's fields, as they are spelled in the schema. Every site must declare
@@ -263,6 +264,11 @@ fn the_consumer_set_covers_every_declaring_type() {
         holders.contains("Play"),
         "binding: the schema walk must find `Play` carrying `Guard` under `given` \
          (spec-0147 §1); found {holders:?}"
+    );
+    assert!(
+        holders.contains("GuidedPlace"),
+        "binding: the schema walk must find `GuidedPlace` carrying `Guard` under `when` \
+         (spec-0154); found {holders:?}"
     );
     let holders_seen = holders.clone();
     let types: BTreeSet<String> = gate_sites()

@@ -438,6 +438,92 @@ fn an_act_made_where_the_body_stands_exports_no_leg() {
     assert_eq!(into, 1, "the go's own leg, and no other, ends at {at}");
 }
 
+/// **Two plays with nothing between them that stands anywhere are one walk**:
+/// the second play is walked to from where the first leaves the party, and
+/// the one way on is walked from the end of the second. A bot matches each
+/// walk against the next leg in path order, so a way on exported from the
+/// first play too is a leg nobody walks, and every leg after it goes unread.
+#[test]
+fn two_plays_in_a_row_are_one_walk() {
+    let mut first = the_play();
+    first["steps"] = json!([
+        {"do": "go", "to": "anchor/latch"},
+        {"do": "use-block", "at": "area/keep"},
+        {"do": "wait", "ticks": 10},
+    ]);
+    let dir = campaign("in-a-row", first, CLAUSE, |q| {
+        let c = &mut q["content"];
+        c["conditions"].as_array_mut().unwrap().push(json!({
+            "id": "condition/raced-again", "subject": "party",
+            "test": ["if score #laps own.race matches 6.."],
+        }));
+        c["plays"].as_array_mut().unwrap().push(json!({
+            "id": "play/run-them-again",
+            "given": {"requires_flags": ["flag/talked"]},
+            "steps": [
+                {"do": "go", "to": "anchor/far-knock"},
+                {"do": "use-block", "at": "area/keep"},
+                {"do": "wait", "ticks": 10},
+            ],
+            "then": {"condition": "condition/raced-again"},
+            "within": 20,
+        }));
+        let objectives = c["quests"][0]["objectives"].as_array_mut().unwrap();
+        objectives.push(json!({
+            "type": "when", "id": "obj/again", "after": ["obj/exit"],
+            "condition": "condition/raced-again",
+            "title": "Go round again", "hint": "By the far wall.",
+            "happening": {"text": "the party completes obj/again", "verb": "arrives"},
+        }));
+        objectives.push(json!({
+            "type": "reach-anchor", "id": "obj/out", "after": ["obj/again"],
+            "anchor": "anchor/exit", "radius": 1,
+            "title": "Reach the door", "hint": "Past the keeper.",
+            "happening": {"text": "the party completes obj/out", "verb": "arrives"},
+        }));
+    });
+    let plan = dir.join("quest-plan.json");
+    let mut p: Value = serde_json::from_slice(&std::fs::read(&plan).unwrap()).unwrap();
+    p["content"]["quests"][0]["activity"] = json!(["reach", "talk"]);
+    std::fs::write(&plan, serde_json::to_vec_pretty(&p).unwrap()).unwrap();
+    let b = built(&dir);
+    assert!(b.ok, "the build refused: {:#?}\n{}", b.diags, b.text);
+    let plays: Vec<&Value> = b.path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["of"]["play"].is_string())
+        .collect();
+    assert_eq!(plays.len(), 2, "{}", b.path);
+    let wp: Value = serde_json::from_slice(
+        &std::fs::read(
+            dir.with_extension("out")
+                .join("validation/critical-path-waypoints.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let legs = wp["legs"].as_array().unwrap();
+    let ends: Vec<(&Value, &Value)> = legs
+        .iter()
+        .map(|l| {
+            let cells = l["waypoints"].as_array().unwrap();
+            (cells.first().unwrap(), cells.last().unwrap())
+        })
+        .collect();
+    for w in ends.windows(2) {
+        assert_eq!(
+            w[0].1, w[1].0,
+            "a leg starts where the last ended: {ends:?}"
+        );
+    }
+    let stands: Vec<&Value> = plays.iter().map(|s| &s["steps"][0]["stand"]).collect();
+    assert_ne!(stands[0], stands[1]);
+    let at = |cell: &Value| ends.iter().filter(|(_, to)| *to == cell).count();
+    assert_eq!((at(stands[0]), at(stands[1])), (1, 1), "{ends:?}");
+    assert_eq!(ends.last().unwrap().0, stands[1], "the way on: {ends:?}");
+}
+
 #[test]
 fn two_builds_name_one_premise() {
     let a = green("twice-a", the_play(), CLAUSE, |_| {});
