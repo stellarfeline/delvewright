@@ -1244,6 +1244,7 @@ fn emit_judged(
     )?;
     bench.run_group(
         &[
+            &E_COMPASS_TARGETS,
             &E_PACKTEST,
             &E_CLICK_AGREEMENT,
             &E_CRITICAL_PATH,

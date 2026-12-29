@@ -778,8 +778,8 @@ pub enum Objective {
     /// objective activates completes it then. With a `party` condition it
     /// completes for the party; with a `player` condition it completes as the
     /// first member whose own condition holds, the completing player to its
-    /// bundle. It has no anchor: a task whose point is to arrive at one is a
-    /// `reach-anchor`. Its condition must be derived — every clause a flag or
+    /// bundle. It completes nowhere: a task whose point is to arrive at a
+    /// place is a `reach-anchor`, and `where` only guides. Its condition must be derived — every clause a flag or
     /// a datum read by its score, a member in a named place, or an item a
     /// member holds — or the objective is `DW1157`.
     When {
@@ -803,6 +803,26 @@ pub enum Objective {
         /// campaign's [`Guidance::announcements`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         announcement: Option<Visibility>,
+        /// **Where the task happens, for guidance alone** (spec-0154): what
+        /// the compass points at, in the words the other kinds name their own
+        /// target in, or a list of places each under a gate, the first that
+        /// holds being the one. It completes nothing, and no proof and no step of the
+        /// critical path reads it. Absent = the cell the path performs the
+        /// objective from, where its condition puts a body in a place, and a
+        /// spinning needle otherwise, which the build lists.
+        #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+        whereabouts: Option<crate::Where>,
+        /// Whether this objective is one the compass can follow (spec-0104 §6).
+        /// Absent = the campaign's [`Guidance::compass`]. Only an announced
+        /// objective is ever followed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compass: Option<Visibility>,
+        /// **Light who the task is about as the party nears** (spec-0104 §7):
+        /// the NPC or the wave its `where` names, as a `talk-to` and a `kill`
+        /// light theirs. A `where` that names a place or several waves, and
+        /// none at all, has no one body class to light (`DW1016`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        highlight: Option<Highlight>,
         /// The condition (stage-5 `conditions` ref) whose holding completes
         /// it.
         condition: crate::ConditionId,
@@ -1237,8 +1257,17 @@ impl Objective {
             | Objective::ReachAnchor { compass, .. }
             | Objective::Kill { compass, .. }
             | Objective::Collect { compass, .. }
-            | Objective::Interact { compass, .. } => *compass,
-            Objective::When { .. } => None,
+            | Objective::Interact { compass, .. }
+            | Objective::When { compass, .. } => *compass,
+        }
+    }
+
+    /// Where a `when` states it happens (spec-0154); `None` for every other
+    /// kind, whose own target says it.
+    pub fn whereabouts(&self) -> Option<&crate::Where> {
+        match self {
+            Objective::When { whereabouts, .. } => whereabouts.as_ref(),
+            _ => None,
         }
     }
 
@@ -1249,8 +1278,9 @@ impl Objective {
             Objective::TalkTo { highlight, .. }
             | Objective::Kill { highlight, .. }
             | Objective::Collect { highlight, .. }
-            | Objective::Interact { highlight, .. } => *highlight,
-            Objective::ReachAnchor { .. } | Objective::When { .. } => None,
+            | Objective::Interact { highlight, .. }
+            | Objective::When { highlight, .. } => *highlight,
+            Objective::ReachAnchor { .. } => None,
         }
     }
 

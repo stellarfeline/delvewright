@@ -622,12 +622,16 @@ pub enum GateConsumer {
     /// the party: a play is performed from a state of the story, which is one
     /// value for the party.
     Play,
+    /// One place of a `when` objective's `where` (spec-0154) — the gate
+    /// decides whether the compass points there. Read against the party: where
+    /// a step of the story happens is one answer for everyone in it.
+    GuidedPlace,
 }
 
 impl GateConsumer {
     /// Every consumer class, in enumeration order (= visit order in
     /// [`for_each_gate`]).
-    pub const ALL: [GateConsumer; 11] = [
+    pub const ALL: [GateConsumer; 12] = [
         GateConsumer::Objective,
         GateConsumer::Effect,
         GateConsumer::Trigger,
@@ -639,6 +643,7 @@ impl GateConsumer {
         GateConsumer::LethalVolume,
         GateConsumer::Pulse,
         GateConsumer::Play,
+        GateConsumer::GuidedPlace,
     ];
 
     /// How many consumer classes there are.
@@ -658,6 +663,7 @@ impl GateConsumer {
             GateConsumer::LethalVolume => "lethal volume",
             GateConsumer::Pulse => "pulse",
             GateConsumer::Play => "play",
+            GateConsumer::GuidedPlace => "place of a `where`",
         }
     }
 
@@ -702,7 +708,8 @@ impl GateConsumer {
             | GateConsumer::Loop
             | GateConsumer::LethalVolume
             | GateConsumer::Pulse
-            | GateConsumer::Play => Some(false),
+            | GateConsumer::Play
+            | GateConsumer::GuidedPlace => Some(false),
             // Ask the root (and then the seams inside the bundle).
             GateConsumer::Effect => None,
         }
@@ -724,7 +731,8 @@ impl GateConsumer {
             | GateConsumer::ShopOffer
             | GateConsumer::Loop
             | GateConsumer::LethalVolume
-            | GateConsumer::Pulse => true,
+            | GateConsumer::Pulse
+            | GateConsumer::GuidedPlace => true,
         }
     }
 
@@ -739,7 +747,8 @@ impl GateConsumer {
             | GateConsumer::Loop
             | GateConsumer::LethalVolume
             | GateConsumer::Pulse
-            | GateConsumer::Play => "quests",
+            | GateConsumer::Play
+            | GateConsumer::GuidedPlace => "quests",
             // An effect root hangs off the quests stage four times out of five and
             // off dialogue once; the site's own path says which.
             GateConsumer::Effect => "quests",
@@ -805,7 +814,7 @@ impl GateBinding {
 /// [`crate::for_each_campaign_effect`], which inherits the single effect-root
 /// enumeration and descends nesting); every trigger; every trap; every dialogue
 /// option; every cast placement; every shop offer; every loop; every lethal
-/// volume; every pulse; every play's `given`.
+/// volume; every pulse; every play's `given`; every place of a `where`.
 ///
 /// Returns the [`GateBinding`] ledger.
 ///
@@ -829,6 +838,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
         (GateConsumer::LethalVolume, 0usize),
         (GateConsumer::Pulse, 0usize),
         (GateConsumer::Play, 0usize),
+        (GateConsumer::GuidedPlace, 0usize),
     ];
     debug_assert_eq!(
         sites.map(|(k, _)| k),
@@ -1012,6 +1022,24 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
             &mut gated,
             &mut terms,
         );
+    }
+
+    // C12 the places of a `where` (spec-0154), in document order. The pointer
+    // names the `when` object.
+    enumerated[slot_of(GateConsumer::GuidedPlace)] = true;
+    for (qi, q) in c.quests.content.quests.iter().enumerate() {
+        for (oi, o) in q.objectives.iter().enumerate() {
+            for (key, p) in o.whereabouts().into_iter().flat_map(crate::Where::places) {
+                visit(
+                    GateConsumer::GuidedPlace,
+                    format!("/content/quests/{qi}/objectives/{oi}/where{key}/when"),
+                    p.gate(),
+                    &mut sites,
+                    &mut gated,
+                    &mut terms,
+                );
+            }
+        }
     }
 
     let missed: Vec<&str> = GateConsumer::ALL

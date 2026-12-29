@@ -1777,6 +1777,9 @@
               "text": "the seal is held up in the hall",
               "verb": "arrives"
             },
+            "highlight": {
+              "within": 8
+            },
             "hint": "In the hall, with the seal in hand.",
             "id": "obj/raise-the-seal",
             "record": "The seal was held up in the hall it was cut for.",
@@ -1791,7 +1794,10 @@
               }
             ],
             "title": "Take the seal up in the hall",
-            "type": "when"
+            "type": "when",
+            "where": {
+              "npc": "npc/curator"
+            }
           }
         ],
         "on_complete": [
@@ -3265,7 +3271,24 @@
               }
             ],
             "title": "Hear the hall fall quiet",
-            "type": "when"
+            "type": "when",
+            "where": [
+              {
+                "anchor": "anchor/muster",
+                "when": {
+                  "requires_conditions": [
+                    "condition/muster-mustered"
+                  ]
+                }
+              },
+              {
+                "anchor": "anchor/march",
+                "waves": [
+                  "wave/muster",
+                  "wave/lane"
+                ]
+              }
+            ]
           }
         ],
         "on_complete": [
@@ -5290,7 +5313,11 @@
             "hint": "The blade the Tide Spark is on answers a blow it lands.",
             "id": "obj/land-the-spark",
             "title": "Strike the basin's frog with the Tide Spark",
-            "type": "when"
+            "type": "when",
+            "where": {
+              "anchor": "anchor/long-hall-slip",
+              "wave": "wave/yard-hen"
+            }
           },
           {
             "after": [
@@ -5319,12 +5346,16 @@
             "hint": "A target is set in the vault wall beside its barred door; put an arrow in its centre.",
             "id": "obj/hit-the-target",
             "title": "Hit the target",
-            "type": "when"
+            "type": "when",
+            "where": {
+              "anchor": "anchor/works-target"
+            }
           },
           {
             "after": [
               "obj/hit-the-target"
             ],
+            "compass": "hidden",
             "condition": "condition/works-plate-pressed",
             "happening": {
               "text": "the party stands on the works' stone plate",

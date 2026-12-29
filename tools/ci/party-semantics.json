@@ -334,6 +334,11 @@
       "evidence": "`emit::guidance`: `compass_give`/`journal_give` as `@s`, refreshed per player on `#epoch`.",
       "semantics": "Each player carries their own compass and journal, aimed and written from party state."
     },
+    "GuidedPlace": {
+      "class": "parameter",
+      "evidence": "`emit::guidance::aim_call`: the gate is read from `#party`, so every member's needle goes to the same place; the aim runs as the player holding the compass, so among a wave each follows the body nearest them, and the highlight polls each member's own nearness.",
+      "semantics": "Names a place, a person or waves for the compass of a player who follows the task, and when; it completes nothing."
+    },
     "Happening": {
       "class": "parameter",
       "evidence": "Lowered inside its holder's emission; it selects no player on its own.",
