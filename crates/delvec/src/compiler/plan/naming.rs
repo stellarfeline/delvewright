@@ -139,6 +139,10 @@ pub fn condition_score(condition_id: &str) -> String {
 /// scoreboard score does.
 pub const STATE_SEEDED_TAG: &str = "dw_state";
 
+/// The tag a `when` trigger over a `player` condition puts on a member it has
+/// fired for, held while their condition holds, suffixed with the safe id.
+pub const WHEN_TAG: &str = "dw_wh_";
+
 /// Trigger objective the bot chats / an interaction advancement sets to drive an
 /// `interact` objective (v0.3).
 pub fn interact_trigger(obj_id: &str) -> String {
