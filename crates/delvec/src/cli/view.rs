@@ -357,8 +357,8 @@ fn stood_over(
     delvec::compiler::view::beat::Stood,
     (Option<delvec::compiler::view::diag::Diagnostic>, u8),
 > {
-    let (campaign, prefabs) =
-        load_for_view(campaign_dir, prefabs_dir, json).map_err(|c| (None, c))?;
+    let v = validate_stage(campaign_dir, prefabs_dir, json).map_err(|c| (None, c))?;
+    let (campaign, prefabs) = (v.campaign, v.prefabs);
     let plan = match Plan::build(&campaign, &prefabs) {
         Ok(p) => p,
         Err(e) => {
@@ -368,7 +368,17 @@ fn stood_over(
         }
     };
     let structures = read_structures(&plan, &prefabs, prefabs_dir, json).map_err(|c| (None, c))?;
-    let assembled = edited_assembled(&plan, &prefabs, &structures, json).map_err(|c| (None, c))?;
+    let replay = view_replay(&plan, &prefabs, &structures, json).map_err(|c| (None, c))?;
+    let pristine = delvec::compiler::assembled::assemble(&plan, &structures);
+    // The story's own writes, dated: without them every picture taken after a
+    // step stands in the world the story had not touched.
+    let plan = delvec::compiler::emit::with_story_writes(
+        &plan,
+        &v.loaded.inputs,
+        &pristine,
+        replay.as_ref(),
+    );
+    let assembled = replay.map_or(pristine, |er| er.assembled);
     let (world, relight) = camera_world(&plan, &assembled);
     // The path the build's proofs read: the links the route proof takes
     // spliced in (spec-0083), so a step is the step `critical-path.json` names.
@@ -459,14 +469,23 @@ fn edited_assembled(
     structures: &BTreeMap<String, Vec<u8>>,
     json: bool,
 ) -> Result<delvec::compiler::assembled::Assembled, u8> {
-    match delvec::compiler::edit::replay_view(plan, prefabs, structures) {
-        Ok(Some(er)) => Ok(er.assembled),
-        Ok(None) => Ok(delvec::compiler::assembled::assemble(plan, structures)),
-        Err(e) => {
-            print_build_error(e.code, &e.message, json);
-            Err(3)
-        }
-    }
+    Ok(match view_replay(plan, prefabs, structures, json)? {
+        Some(er) => er.assembled,
+        None => delvec::compiler::assembled::assemble(plan, structures),
+    })
+}
+
+/// The edit script applied in view mode; `None` for an unedited campaign.
+fn view_replay(
+    plan: &Plan,
+    prefabs: &PrefabRegistry,
+    structures: &BTreeMap<String, Vec<u8>>,
+    json: bool,
+) -> Result<Option<delvec::compiler::edit::EditReplay>, u8> {
+    delvec::compiler::edit::replay_view(plan, prefabs, structures).map_err(|e| {
+        print_build_error(e.code, &e.message, json);
+        3
+    })
 }
 
 /// Parse + validate a campaign for a **view-only** command: diagnostics are

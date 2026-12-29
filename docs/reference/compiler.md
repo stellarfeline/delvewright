@@ -8078,7 +8078,9 @@ answers; and `after` — an object of `step`, required, and `path`, optional —
 step of an exported path the picture is taken after (spec-0089): `step` an
 objective id (`obj/<id>`) or a trigger id (`trigger/<id>`), never an index, and
 `path` a branch id `validation/branch-plan.json` declares, absent for the
-critical path. **Every other field is required**: the reader denies unknown fields and
+critical path. The world after a step holds what the story has
+written by then as the build dates it: the region writes, the campaign's own
+functions' and every `apply-edits` batch's (`emit::with_story_writes`). **Every other field is required**: the reader denies unknown fields and
 serde refuses a missing one, both as `DW0721`, naming the camera and the row it
 answers. Keys are alphabetical, so the
 record a tool writes is already canonical. This list is not hand-kept:

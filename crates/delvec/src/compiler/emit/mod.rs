@@ -589,6 +589,27 @@ fn authored_account(
     .split()
 }
 
+/// **`plan` with what its story writes to the world**: the campaign's own
+/// functions' writes over the `pristine` assembly (spec-0148 §4.2) and every
+/// by-effect batch's cells (spec-0134 §6), dated as the build dates them.
+/// What a picture taken after a step stands in: a view that assembles the
+/// campaign itself asks this before it asks for a configuration. A write the
+/// account cannot derive is the build's to refuse and is left out here.
+pub fn with_story_writes<'a>(
+    plan: &Plan<'a>,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    pristine: &crate::compiler::assembled::Assembled,
+    edits: Option<&crate::compiler::edit::EditReplay>,
+) -> Plan<'a> {
+    let (account, _) = authored_account(plan, input_bytes, pristine);
+    let plan = plan
+        .with_authored(std::sync::Arc::new(account))
+        .unwrap_or_else(|| plan.clone());
+    edits
+        .and_then(|er| plan.with_edit_writes(&er.by_effect_writes))
+        .unwrap_or(plan)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_judged(
     plan: &Plan,
