@@ -136,8 +136,12 @@ pub(crate) struct GateSite<'a> {
 /// writes of one path step. A list of effects runs its lines in the order
 /// declared, and a `sequence` runs each of its steps at the step's exact
 /// `at_ticks` (`emit::sequence::sequence_fns`). A content function runs its
-/// lines in order. Two lines of different lists, of different steps at one tick
-/// or of different content functions one line runs have no order here.
+/// lines in order. A line inside another line's own list or timeline stands
+/// where that line does, and later by the ticks its timeline waits: a
+/// `sequence` step at tick 6 is after every line of the list the `sequence`
+/// is a line of, and one at tick 0 is after the lines in front of it. Two
+/// lines of lists no line holds both of, of different steps at one tick or of
+/// different content functions one line runs have no order here.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Turn {
     /// The list, or the `sequence` whose steps' lists are one timeline: its
@@ -152,6 +156,11 @@ pub struct Turn {
     /// For a write a `run` line's content makes: the function and the line of
     /// it that writes.
     content: Option<(String, usize)>,
+    /// The line whose own list or timeline this one stands in, and whether
+    /// that list runs with the line: a `sequence`'s timeline starts in the
+    /// tick its line runs, and any other line's list at a tick the line does
+    /// not say.
+    within: Option<(Box<Turn>, bool)>,
 }
 
 impl Turn {
@@ -163,6 +172,16 @@ impl Turn {
             step: 0,
             line,
             content: None,
+            within: None,
+        }
+    }
+
+    /// This line, standing in the list or timeline of `line`, which starts in
+    /// `line`'s own tick when `timed`.
+    pub(crate) fn within(self, line: &Turn, timed: bool) -> Turn {
+        Turn {
+            within: Some((Box::new(line.clone()), timed)),
+            ..self
         }
     }
 
@@ -190,21 +209,69 @@ impl Turn {
         }
     }
 
+    /// The lines this one stands in, the outermost first, itself last.
+    fn chain(&self) -> Vec<&Turn> {
+        let mut out = vec![self];
+        while let Some((line, _)) = &out[out.len() - 1].within {
+            out.push(line);
+        }
+        out.reverse();
+        out
+    }
+
+    /// The ticks from the start of the list `chain[0]` is a line of to the
+    /// last line of `chain`: at least the first number, and exactly it when
+    /// the second says so.
+    fn ticks_down(chain: &[&Turn]) -> (u32, bool) {
+        let exact = chain[1..]
+            .iter()
+            .all(|t| t.within.as_ref().is_some_and(|(_, timed)| *timed));
+        (chain.iter().map(|t| t.ticks).sum(), exact)
+    }
+
+    /// Whether this line runs, or may run, after the tick its root's bundle
+    /// starts in.
+    pub(crate) fn waits(&self) -> bool {
+        let (ticks, exact) = Self::ticks_down(&self.chain());
+        ticks > 0 || !exact
+    }
+
     /// Whether this line is sure to run after `other`, fired with it.
     pub(crate) fn is_after(&self, other: &Turn) -> bool {
-        if self.of != other.of {
+        let (mine, theirs) = (self.chain(), other.chain());
+        let place = |t: &Turn| (t.ticks, t.step, t.line);
+        // Down to the last list both stand in, and the line of it each is, or
+        // stands in.
+        let Some(at) = mine
+            .iter()
+            .zip(&theirs)
+            .position(|(a, b)| a.of != b.of || place(a) != place(b))
+        else {
+            // One line, or one line and a line in its list.
+            return match (&self.content, &other.content) {
+                (Some((f, a)), Some((g, b))) => mine.len() == theirs.len() && f == g && a > b,
+                _ => false,
+            };
+        };
+        let (a, b) = (mine[at], theirs[at]);
+        if a.of != b.of {
             return false;
         }
-        if self.ticks != other.ticks {
-            return self.ticks > other.ticks;
+        // Mine runs no sooner than its ticks say, whether or not they are all
+        // of them.
+        let (mine, _) = Self::ticks_down(&mine[at..]);
+        let (theirs, their_exact) = Self::ticks_down(&theirs[at..]);
+        if !their_exact {
+            return false;
         }
-        if (self.step, self.line) != (other.step, other.line) {
-            return self.step == other.step && self.line > other.line;
+        if mine != theirs {
+            return mine > theirs;
         }
-        match (&self.content, &other.content) {
-            (Some((f, a)), Some((g, b))) => f == g && a > b,
-            _ => false,
-        }
+        // In one tick, lines run in the order declared where nothing under
+        // them waits for the scheduler: a timeline's step at tick 0 runs with
+        // the line that starts it.
+        let inline = mine == a.ticks && theirs == b.ticks;
+        inline && a.step == b.step && a.line > b.line
     }
 }
 
@@ -312,19 +379,20 @@ pub(crate) fn for_each_gate_effect<'a>(
                 stage,
                 path: path.to_string(),
                 root,
-                turn,
+                turn: turn.clone(),
             },
             eff,
         );
         for (s, (pseg, _kseg, list)) in eff.nested_effect_lists_labeled().into_iter().enumerate() {
             for (j, inner) in list.iter().enumerate() {
-                let turn = match &eff.verb {
+                let inside = match &eff.verb {
                     Verb::Sequence { steps } => {
                         Turn::in_sequence(stage, path, (s, steps[s].at_ticks), j)
+                            .within(&turn, true)
                     }
-                    _ => Turn::in_list(stage, &format!("{path}/{pseg}"), j),
+                    _ => Turn::in_list(stage, &format!("{path}/{pseg}"), j).within(&turn, false),
                 };
-                deep(inner, stage, &format!("{path}/{pseg}/{j}"), root, turn, f);
+                deep(inner, stage, &format!("{path}/{pseg}/{j}"), root, inside, f);
             }
         }
     }
@@ -371,6 +439,53 @@ mod turn_tests {
             (line(1), seq(0, 8, 0)),
             (line(1), Turn::in_list("dialogue", "/l", 0)),
             (line(1), line(1)),
+        ] {
+            assert!(!a.is_after(&b) && !b.is_after(&a), "{a:?} {b:?}");
+        }
+    }
+
+    /// A timeline a list's line starts is ordered with the list's own lines,
+    /// and a list a line starts at a tick it does not say only after the
+    /// lines in front of it.
+    #[test]
+    fn a_line_inside_a_line_stands_where_that_line_does() {
+        let line = |i| Turn::in_list("quests", "/l", i);
+        let seq = |of: usize, step, ticks| {
+            Turn::in_sequence("quests", &format!("/l/{of}"), (step, ticks), 0)
+                .within(&line(of), true)
+        };
+        let then = |of: usize, j| {
+            Turn::in_list("quests", &format!("/l/{of}/then"), j).within(&line(of), false)
+        };
+        for (later, sooner) in [
+            // The step at tick 6 is after every line of the list.
+            (seq(2, 1, 6), line(0)),
+            (seq(2, 1, 6), line(5)),
+            // The step at tick 0 runs with its line.
+            (seq(2, 0, 0), line(1)),
+            (line(3), seq(2, 0, 0)),
+            // Two timelines of one list, by their ticks.
+            (seq(2, 1, 6), seq(3, 0, 4)),
+            (seq(3, 0, 0), seq(2, 0, 0)),
+            // What a line's own list does comes no sooner than the line.
+            (then(2, 0), line(1)),
+            (then(2, 1), then(2, 0)),
+            // A content line inside a timeline.
+            (
+                seq(2, 1, 6).in_content("f", 1),
+                seq(2, 0, 2).in_content("g", 9),
+            ),
+        ] {
+            assert!(later.is_after(&sooner), "{later:?} {sooner:?}");
+            assert!(!sooner.is_after(&later), "{sooner:?} {later:?}");
+        }
+        // Two timelines at one tick, a line behind a list that starts at a
+        // tick nothing says, and a line and its own list have no order.
+        for (a, b) in [
+            (seq(2, 1, 6), seq(3, 1, 6)),
+            (then(2, 0), line(3)),
+            (then(2, 0), seq(3, 1, 6)),
+            (seq(2, 0, 0), line(2)),
         ] {
             assert!(!a.is_after(&b) && !b.is_after(&a), "{a:?} {b:?}");
         }

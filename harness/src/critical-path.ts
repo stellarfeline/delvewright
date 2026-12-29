@@ -726,6 +726,18 @@ export interface PerformStep extends PresentationMarkers, Pursued {
   readonly fights?: readonly StepFight[];
   /** Format 25: why waiting never meets a `when` step's condition. */
   readonly unmet?: string;
+  /**
+   * Format 25: what the steps in front of a play start and may still run there
+   * (the play's trial lets all of it run out): each step by its index, and how
+   * many game ticks after its end everything it started has run out.
+   */
+  readonly runsOut?: readonly RunsOut[];
+}
+
+/** What step `step` starts has run out `ticks` game ticks after its end. */
+export interface RunsOut {
+  readonly step: number;
+  readonly ticks: number;
 }
 
 export type Step =
@@ -1624,8 +1636,13 @@ function parseStepBody(value: unknown, pointer: string): Step {
           "a mock that changes nothing asserts nothing — the compiler exports no mock for such an act",
         );
       }
-      if (before.length !== after.length) {
-        fail(`${pointer}/before`, `must name the same ${after.length} term(s) as \`after\`, got ${before.length}`);
+      // Every score the act moves is read on both sides of it. `before` may name
+      // more: what a deed in front of the act gives its gate, which the act waits
+      // for and does not change.
+      const read = new Set(before.map((t) => `${t.holder} ${t.objective}`));
+      const unread = after.map((t) => `${t.holder} ${t.objective}`).filter((t) => !read.has(t));
+      if (unread.length > 0) {
+        fail(`${pointer}/before`, `must read every score \`after\` asserts, and names none of: ${unread.join(", ")}`);
       }
       return {
         action: "mock",
@@ -1713,7 +1730,32 @@ const PERFORM_KEYS = [
   "race_wait_ticks",
   "fights",
   "unmet",
+  "runs_out",
 ] as const;
+
+/** Format 25: the steps whose timelines a play is performed after, and of no other step. */
+function parseRunsOut(obj: Record<string, unknown>, pointer: string, isPlay: boolean): Pick<PerformStep, "runsOut"> {
+  const raw = obj["runs_out"];
+  if (raw === undefined) return {};
+  if (!isPlay) fail(`${pointer}/runs_out`, "is stated of a play alone");
+  if (!Array.isArray(raw) || raw.length === 0) fail(`${pointer}/runs_out`, `must be a non-empty array, got ${describe(raw)}`);
+  const own = Number(/\/steps\/(\d+)$/.exec(pointer)?.[1] ?? Number.POSITIVE_INFINITY);
+  const runsOut = raw.map((r: unknown, k: number): RunsOut => {
+    const at = `${pointer}/runs_out/${k}`;
+    if (typeof r !== "object" || r === null || Array.isArray(r)) fail(at, `must be an object, got ${describe(r)}`);
+    const row = r as Record<string, unknown>;
+    rejectUnknownKeys(row, ["step", "ticks"], at);
+    const { step, ticks } = row;
+    if (typeof step !== "number" || !Number.isInteger(step) || step < 0 || step >= own) {
+      fail(`${at}/step`, `must be the index of a step in front of this one, got ${describe(step)}`);
+    }
+    if (typeof ticks !== "number" || !Number.isInteger(ticks) || ticks < 1) {
+      fail(`${at}/ticks`, `must be a positive integer, got ${describe(ticks)}`);
+    }
+    return { step, ticks };
+  });
+  return { runsOut };
+}
 
 /** Format 25: the fights of a `when` step, and of no other. */
 function parseFights(obj: Record<string, unknown>, pointer: string, waits: boolean): Pick<PerformStep, "fights" | "unmet"> {
@@ -1835,9 +1877,6 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
   rejectUnknownKeys(obj, PERFORM_KEYS, pointer);
   const of = parsePerformOf(obj["of"], `${pointer}/of`);
   const given = requireTerms(obj["given"], `${pointer}/given`);
-  if (!("play" in of) && given.length > 0) {
-    fail(`${pointer}/given`, "a verb is read with no premise, so it states no `given`");
-  }
   const raw = obj["steps"];
   if (!Array.isArray(raw)) fail(`${pointer}/steps`, `must be an array, got ${describe(raw)}`);
   const steps = raw.map((input, j) => {
@@ -1897,6 +1936,7 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
     passes,
     tries,
     ...parseFights(obj, pointer, waits),
+    ...parseRunsOut(obj, pointer, "play" in of),
     ...carried,
     ...presentationFields(obj, pointer),
   };

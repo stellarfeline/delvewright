@@ -308,7 +308,7 @@ A **trial** is one run of one play on the pinned game: a PackTest test the build
 
 **What the build writes** (`compiler::trial`, [`delvec/compiler/trial.md`](delvec/compiler/trial.md)). For every play, a **trial pack** `<out>/trials/<kebab>/` (namespace `dw_trial`, its test `dw_trial:<kebab>`, its scores on `dw.trial` and `dw.trial_deaths`), and `<out>/validation/trial-plan.json`: `instrument` (the pinned game and tooling by content, `trial::INSTRUMENT`, held to `versions.toml`), `stated`, and one row a play with its `premise`, `pack`, `test`, `trial_sha256` (the pack's files hashed in path order), `key` (the SHA-256 of `{premise, trial_sha256, instrument}` in canonical form), `timeout_ticks`, `at` (the path and position the premise is hashed at), `then`, `within`, `steps` (each `do`, `mounted`, `how` — `performed`, `granted` or `applied` —, `by` the command form, `says` the step in the document's words), `watch` (the cells in the boxes and the three excluded classes) and `lines` (each line of the test that can fail, with its phase, code, arm and step). Every generated line passes the one command-tree walk; a pack shadows no path of `datapack/` but `pack.mcmeta` and the merged `load`/`tick` tags. `delvec build` starts no process. It prints `trial packs: P of N play(s) — steps: s performed (by kind, with how many mounted), q granted; cells: w compared of c in the boxes (e an entry's own, o the engine's own, b a block entity's); L generated line(s) walked`, then `premises: N stated — t tried, x red, u untried`, followed by `— staging refuses this build; a tried premise is tested from one state, not proven` when `x` or `u` is not zero and by `— each tested from one state, none proven` when both are (`premises: 0 stated` with no play). It reads the ledger only for that line, and no byte it writes depends on it.
 
-**The test.** `# @dummy`, `# @skyaccess true`, `# @timeout <T>`, then in order: the delve's placement awaited (`#placed dw.sys`) and random ticks off; the story in front of the play established by the engine's own functions (`plan::path::establish`, the writer the campaign mechanism test shares), with the state each `stays` row of an earlier `when` step leaves laid in front of that step's completion by the line the condition drive lays an entry with (`entry::state_line`, `setblock <cell> <id>[<property>=<value>] strict`); the **settle**, `await delay <S>t` with `S` the latest tick by which everything the establishment started has run out (each bundle's timeline, a cutscene to its end, a planned walk to its arrival, by the one schedule walk) plus 20; the body put in adventure; the items no step yields handed, the off hand emptied; the bind (alive, in adventure, in no cutscene, every `given` term, every item a step names, every `stands` cell); the condition not yet true; a strict copy of each watched box and a control interval of 20 ticks; the steps, one tick each, each act's target asserted present, in the whole state the premise holds until an earlier step of the play made an input on that block or on its other half, and from then on by its id and every property that input does not set (`blockshape::state_kept_under`, the `sets` column of the block behaviour table; the id alone where the column is unread); the outcome and each stated `yields` held by a latch within `within` + 1 ticks; and the watched cells compared with their copy. The first failing check is the one the log prints: every check sets a stop score before it asserts, and every later line runs only while the stop score is 0. `T` is the sum of what the phases declare.
+**The test.** `# @dummy`, `# @skyaccess true`, `# @timeout <T>`, then in order: the delve's placement awaited (`#placed dw.sys`) and random ticks off; the story in front of the play established by the engine's own functions (`plan::path::establish`, the writer the campaign mechanism test shares), with the state each `stays` row of an earlier `when` step leaves laid in front of that step's completion by the line the condition drive lays an entry with (`entry::state_line`, `setblock <cell> <id>[<property>=<value>] strict`); the **settle**, `await delay <S>t` with `S` the latest tick by which everything the establishment started has run out (each bundle's timeline, a cutscene to its end, a planned walk to its arrival, by the one schedule walk) plus 20 (`plan::run_out`, which a play's step of the exported path states to the bot as `runs_out`); the body put in adventure; the items no step yields handed, the off hand emptied; the bind (alive, in adventure, in no cutscene, every `given` term, every item a step names, every `stands` cell); the condition not yet true; a strict copy of each watched box and a control interval of 20 ticks; the steps, one tick each, each act's target asserted present, in the whole state the premise holds until an earlier step of the play made an input on that block or on its other half, and from then on by its id and every property that input does not set (`blockshape::state_kept_under`, the `sets` column of the block behaviour table; the id alone where the column is unread); the outcome and each stated `yields` held by a latch within `within` + 1 ticks; and the watched cells compared with their copy. The first failing check is the one the log prints: every check sets a stop score before it asserts, and every later line runs only while the stop score is 0. `T` is the sum of what the phases declare.
 
 **Each kind, performed**: `go` a teleport (of the vehicle, mounted); `look` `rotate … facing`; `hold` the stack moved into the selected slot; `use-item` `dummy … use item`; `use-block` `dummy … use block <point> <face>` at the point `compiler::click` finds, or, on the block of a press whose click box stands always, `dummy … use entity` on that box, as the exported step is a `use-body` on it (`play::Resolved::made_as`), followed, when the use was taken, by `advancement grant @s only` of each of the delve's advancements a use on that box grants (`emit::advancement::granted_by_use`); `use-body` `dummy … use entity`; `strike-body` `dummy … attack`; `mount` `dummy … use entity` on the vehicle, then the seat asserted; `dismount` `dummy … sneak true`, a tick, `sneak false`, then on foot asserted; `sneak` `dummy … sneak`; `jump` `dummy … jump`; `drop` `dummy … drop [all]`; `wait` `await delay`. The body is turned to what it acts on first. A granted `go` is the same teleport; a granted act makes no input and its `yields` is handed by `give`. A performed `use-item` held `for` ticks and a `jump` in the saddle are `DW1164` at `delvec validate`.
 
@@ -3485,7 +3485,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
 - `<out>/critical-path.json`: the bot contract. `version` is the **campaign's DSL
   version**; `format_version` is the **contract's own** version, `25`
   (`plan::CRITICAL_PATH_FORMAT_VERSION`) — bumped when what the harness is told
-  about proving the path changes, independently of the DSL. **A `when` step may carry `fights`** (format 25, `plan::path::fights`, spec-0145 §5.2): each wave its condition asks to fall, as `{wave, tag, census, strike, settles, after}`. The build derives the rows: a term that bounds a counted datum from above names the wave the datum counts (or each wave that seats a body of the kind it counts), and a term on any other datum or flag is followed to what writes it, a `when` trigger whose own condition asks for a fall or a wave's `on_kill`. `settles` holds the terms the fall is for, and `after` the terms that hold before it: one whose own producer reads the body standing, and the gate an `on_kill` line pays under. The harness strikes a body of a row by the `kill` step's own blow only while no term of `settles` holds and every term of `after` does, reads every term from the server each round, waits through a moment with nothing standing for the next group, comes back from a death to its place, and writes nothing the condition reads (`harness/src/fights.ts`). It gives the wait up, saying what it waits for, after three minutes in which nothing changed. An actor, an npc and a vehicle's riders are no wave and are not struck. A wave a row names has no `census` row, so its bodies are not placed. **A `when` step may carry `unmet`** (format 25): why waiting never meets its condition, on a step with no input, no body placed and nothing to fight whose condition holds a term nothing brings about by then; the harness fails the step with it. The build prints `when binding (spec-0145 §5.2): …`: every `when` step of the exported paths counted once as fought, with an input, with bodies placed, waited on or never met, the last named with their reason. **The path names its `harness_tag`** (format 24), the player tag the harness's lines are told to (*The completion-marker channel*). **A step may be `wipe`** (format 24, spec-0153 §2.5): `{trigger, seat}`, in a story world whose run performs a `wipe` trigger — the bot kills every bot of the run by command, lets each come back, holds each to `seat`, the cell the party respawns on, and passes on the trigger's own fired marker; the leg after it starts at `seat`. **A step may be
+  about proving the path changes, independently of the DSL. **A verb's `perform` step says what it waits for** (`given`, `plan::path::given`): a flag or a datum the step's gate reads — its objective's, or its trigger's and those of the lines the press fires, a condition read through to its story terms — that an earlier step of the same path starts a write of and that lands after that step's own tick, in a later step of a `sequence`, in a list another line runs when it ends, or in a consequence. The main path and every story world's path carry it by the one writer. The bot asks the terms before the step's first input, as it asks a play's, and counts the step's own firing from before that wait. `delvec build` prints `given binding (spec-0150 §3)`: the steps that wait, their terms, and by name every step of a kind that has no `given` (a talk, a fight, a collect picked up) and reads such a write. **A `when` step may carry `fights`** (format 25, `plan::path::fights`, spec-0145 §5.2): each wave its condition asks to fall, as `{wave, tag, census, strike, settles, after}`. The build derives the rows: a term that bounds a counted datum from above names the wave the datum counts (or each wave that seats a body of the kind it counts), and a term on any other datum or flag is followed to what writes it, a `when` trigger whose own condition asks for a fall or a wave's `on_kill`. `settles` holds the terms the fall is for, and `after` the terms that hold before it: one whose own producer reads the body standing, and the gate an `on_kill` line pays under. The harness strikes a body of a row by the `kill` step's own blow only while no term of `settles` holds and every term of `after` does, reads every term from the server each round, waits through a moment with nothing standing for the next group, comes back from a death to its place, and writes nothing the condition reads (`harness/src/fights.ts`). It gives the wait up, saying what it waits for, after three minutes in which nothing changed. An actor, an npc and a vehicle's riders are no wave and are not struck. A wave a row names has no `census` row, so its bodies are not placed. **A `when` step may carry `unmet`** (format 25): why waiting never meets its condition, on a step with no input, no body placed and nothing to fight whose condition holds a term nothing brings about by then; the harness fails the step with it. The build prints `when binding (spec-0145 §5.2): …`: every `when` step of the exported paths counted once as fought, with an input, with bodies placed, waited on or never met, the last named with their reason. **The path names its `harness_tag`** (format 24), the player tag the harness's lines are told to (*The completion-marker channel*). **A step may be `wipe`** (format 24, spec-0153 §2.5): `{trigger, seat}`, in a story world whose run performs a `wipe` trigger — the bot kills every bot of the run by command, lets each come back, holds each to `seat`, the cell the party respawns on, and passes on the trigger's own fired marker; the leg after it starts at `seat`. **A step may be
   `perform`** (spec-0150 §3, `plan::path::perform`, its page
   [`delvec/compiler/plan/path/perform.md`](delvec/compiler/plan/path/perform.md)):
   `{of, given, steps, passes, tries}` — a play's step (`of: {play, premise,
@@ -3506,7 +3506,12 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   alphabet with `do`, `granted` and the keys its kind takes (`stand`, `target`
   as `{cell}`, `{area, tile}` or `{body, kind, at, box}`, `item` with its
   `match`, `for`, `aboard`, `held`, `all`, `yields` as `{item, count, give}`,
-  `aim` and `face`, `facing`, `medium` and `rate`, `vehicle_kind` and `body`);
+  `aim` and `face`, `facing`, `medium` and `rate`, `vehicle_kind` and `body`,
+  and `opens`, the leaves a play presses that the walk to the step opens). A
+  block target that is a door, a trapdoor or a fence gate a hand opens states
+  `open`, whether it stands open when the press is made; the harness asks the
+  block its client holds before every `use-block`, and a leaf standing the other
+  way, or one the path states nothing of, fails the step as `target`;
   `passes` holds `{complete}`, `{fired, once?}`, `{expired, within}` or `{holds,
   within}`; `once` stands on the `{fired}` of a `when` step whose trigger fires once in a world, and a marker the run has already heard passes it, where any other `{fired}` is owed one heard after the step began; `tries` is 20 where the last input is a shot's draw and 1
   elsewhere. A `perform` step keeps `census`, `cutscene_seconds`,
@@ -3658,7 +3663,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   the campaign marker arriving earlier fails the run on the spot, because every
   remaining step is then provably hollow. Where the path closes on `when` steps
   with no input, it is due from the last act before them: that act may make their
-  condition hold, and each still has to hear its own objective's marker.
+  condition hold, and each still has to hear its own objective's marker. A play
+  whose every input is a wait belongs to that closing run; a play with any other
+  input is an act, and a campaign that completes before it is red.
 
   **`sneak: true` marks a step walked crouched** (present only when true): an
   objective step whose objective declares `stealth`, and a `trigger` step
@@ -3770,10 +3777,21 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   invariant a mock naming a function the datapack does not ship. `before`/`after`
   are the `GateTerm` rows (the death plan's shape) of every flag and datum the act
   changes, read off the world without the act walked up to it, against that state
-  once the act's own bundle has fired (`Walk::performed_alone`). The bot asks every
-  `before` term, runs `execute as @s at @s run function <function>` in a reply
-  bracket judged by the shared rejection rule, asks every `after` term, prints
-  `[mock] …`, and records `mocked: <kind>` per act with the count in the run
+  once the act's own bundle has fired (`Walk::performed_alone`). `before` also
+  names what a deed performed in front of the act gives its gate. A datum the
+  act's bundle sets outright, and neither adds to nor reads in a gate or a `when`,
+  stands in `before` as not holding the value `after` states: what the party did
+  beside the path (a death that writes the datum) may have left it at any other
+  value, and the act gives the same. `before` reads
+  every score `after` asserts and may read more; the harness refuses a step whose
+  `after` asserts a score `before` does not read. Once every `before` term holds, the bot runs `execute as @s at @s run function <function>`
+  in a reply bracket judged by the shared rejection rule. A function whose gate is
+  shut answers `return fail` and does nothing, as it does to a player: a timeline
+  an earlier step started may still have it to open, so the act is made again until
+  it runs, and an act that ran is made once. Then the bot waits for every `after`
+  term, which the act's bundle may give at the end of a scene. Each wait is at most
+  1200 game ticks (`harness/src/terms.ts`), and what it found is printed. The bot
+  prints `[mock] …`, and records `mocked: <kind>` per act with the count in the run
   report (`mocked`) and on the world's branch outcome.
 
   **A `reach` step a landing completes** carries `completed_on_landing: true`
@@ -4129,7 +4147,11 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   byte-identical. The harness replays these as successive nearby pathfinder goals
   so no single distant A* solve strands the bot on a large open cave (its
   pathfinder's `canOpenDoors` performs the click, and the harness's fence-lip
-  waypoint filter stands as defence-in-depth); a walk that walks the whole leg
+  waypoint filter stands as defence-in-depth). It opens each `use_gates` door as
+  it reaches it on any walk of the leg, wherever that walk started, stops in the
+  door's own cell where the leg ends there, and walks a place's leg by the place's
+  own cell or by the cell its route ends in; an act made from where the body
+  already stands consumes the leg into that stance. A walk that walks the whole leg
   asserts it stood in every `use_gates` cell, printing `[door] <leg>: N door(s) a
   hand opens on the proven leg, N crossed` (spec-0123 §3.1). A leg whose route climbs (spec-0099) carries a `climbs`
   array, in route order: each `{from, to, bottom, top, block, facing?}` — where
@@ -4247,7 +4269,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   world skips has no line, and every other trigger or trap beat is listed after
   the dated account as ambient) and, per world with a path, one **executable path** in the ordinary
   `critical-path.json` contract, which is what the harness's world runs walk. An
-  entry deed no step kind drives is a `mock` step on that path, and a dialogue
+  entry deed no step kind drives is a `mock` step on that path — its `before` the
+  terms it changes and, of what the deeds in front of it at that step give, every
+  flag and datum its own gate reads — and a dialogue
   option the path takes that completes no objective is a `choose` step
   (`flow::Flow::story_debts`: the path performs every act the flags it reads,
   and its selection's choice, come from; `flow::Flow::item_debts`: every item
@@ -4258,8 +4282,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `DW0204` naming the step and the item, on the critical path and on every
   story world's path); a world whose deed
   has no bundle function to mock it by, or changes nothing the replay can name,
-  and a world whose run is incoherent or fires no ending, carries `path: null` and
-  its `path_reason`; a
+  a world that performs an act whose numeric gate nothing opens (the reason names
+  the act and the term), and a world whose run is incoherent or fires no ending,
+  carries `path: null` and its `path_reason`; a
   declared branch no world realizes is named in `branches_unrealized` — after the
   branch search has run every participation of the acts its flags turn on, its
   cost stated on every validate as the `branch search binding: …` line
@@ -5324,7 +5349,16 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   campaign-start quest is armed by the party's first class pick, never at world
   load); `shortcut_open_<shortcut>` (unforced); `complete_<obj>` and `complete_q_<quest>`
   (at the objective's, or the quest's last objective's, step);
-  `trig_<trigger>` (at the trigger's step); `spawn_npc_`, `despawn_npc_`,
+  `trig_<trigger>` (at the trigger's step; at setup for a `when` trigger that
+  fires by itself as the world loads, `condition::fires_at_load`: its gate
+  requires nothing, and every test of its party condition is
+  `if entity {{body:<npc>}}` over an NPC that is not `deferred`. A line of it
+  in the tick it fires, no enclosing or own gate requiring anything, is dated
+  at setup wherever a line is dated — a body it brings, a block, a region
+  write on every path — so the load world holds it, as the server does with
+  nobody playing. A trigger whose condition holds at load for any other reason
+  is not credited there: `check-written-world.py` reds `DW1040` or `DW0955`,
+  naming what it brought); `spawn_npc_`, `despawn_npc_`,
   `spawn_actor_`, `despawn_actor_`, `asm_summon_`, `asm_despawn_` (at every step
   an effect running it fires, `plan::firing_of`); `vehicle_seat_<v>` (at setup
   for a vehicle seated `at-load`; for one seated `by-story`, at every step a
@@ -6818,6 +6852,10 @@ the gate's own block, so a base world holding the bars would need a block-aware
 clear and would then wrongly delete a `collapse`'s debris (`DW0445`). The
 world-load `Fill` supplies the other half, and an `Unseal` cancels it by ordinary
 latest-write-wins.
+
+**Two writes of one step have the order their lines run in** (`plan::effects::Turn`): a list runs its lines as declared, a `sequence` step runs at its `at_ticks`, a content function runs its lines in order, and a line inside another line's timeline stands where that line does and later by the ticks it waits — so what a beat's timeline lays at tick 6 is over what the same beat's batch cleared. Two lines with no order (two timelines at one tick, a cutscene's `then` against a later line) are read in the order the kinds of write join the model, which is one order for the main path and for every story world (`Plan::branch_gate_model`).
+
+**A write that lays a door, trapdoor or fence gate open is a block a body passes** (`RegionWrite::Pass`), an iron door or iron trapdoor laid dry included: the open leaf is a plate at the side of its cell, a body stands beside it, and nothing stands on it.
 
 Two things this deliberately does **not** decide, each of them a stated gap
 rather than a silent one:

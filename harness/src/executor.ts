@@ -11,6 +11,8 @@
 // NPC first (realism + reach mechanics that some dialogs gate on).
 
 import type { Bot } from "mineflayer";
+import type { FloodedLegRow } from "./flooded-leg.ts";
+import type { OvertakenPlay } from "./performance.ts";
 import type { KeepOut, Vec3Tuple } from "./critical-path.ts";
 import type { ServerMove } from "./loop-cross.ts";
 import type { StepExecutor } from "./sequencer.ts";
@@ -173,6 +175,8 @@ export class MineflayerExecutor implements StepExecutor {
   seatKindLeft: string | undefined;
   /** The marker count a play took of the trigger it is for, owed to the step that waits on it (spec-0150 §4). */
   readonly owedArrivals = new Map<string, number>();
+  /** The game tick each step a later play waits for ended at, and the step's name. */
+  readonly endedSteps = new Map<number, { readonly tick: number; readonly label: string }>();
   /** How a walk's leg is keyed to its goal: by `to`, or, for a perform step's stance, by the last waypoint. */
   walkLegBy: "to" | "end" = "to";
   /** Set for a carry's landing walk off a boat's hull: that one walk admits liquid (spec-0135 §6). */
@@ -703,6 +707,10 @@ export class MineflayerExecutor implements StepExecutor {
    * — e.g. the cave entry the player returns to — never grabs the wrong leg's route.
    */
   legCursor = 0;
+  /** Every play passed over because what it is for had come about before it. */
+  readonly overtakenPlays: OvertakenPlay[] = [];
+  /** Every leg proven dry that water stood on when it was walked. */
+  readonly floodedLegs: FloodedLegRow[] = [];
   /**
    * A run-back already walked part of the leg at `leg` (the index into the
    * waypoint legs) and fought beside waypoint `from`: the step's own walk of

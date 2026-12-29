@@ -420,12 +420,20 @@ def item_entities(world: pathlib.Path) -> list[tuple[tuple[float, float, float],
 
 def entities(world: pathlib.Path) -> list[dict]:
     """Every entity of `world/entities/*.mca` as a plain compound, in file and
-    chunk order."""
+    chunk order. The server saves a body that rides another inside its
+    carrier's `Passengers`: each is an entity of its own here, after its
+    carrier."""
     out = []
+
+    def take(e: dict) -> None:
+        out.append(e)
+        for rider in e.get("Passengers") or []:
+            take(rider)
+
     for f in sorted((world / "entities").glob("r.*.mca")):
         for _cx, _cz, _ts, _comp, root in region_chunks(f):
             for ent in root.value.get("Entities", Tag(T_LIST, [])).value:
-                out.append(plain(ent))
+                take(plain(ent))
     return out
 
 

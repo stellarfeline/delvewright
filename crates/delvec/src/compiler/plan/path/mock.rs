@@ -151,6 +151,30 @@ pub(super) fn change_terms(
     (before, after)
 }
 
+/// The scores of `bundle` whose value before it nothing of it answers to:
+/// data it sets outright and neither adds to nor reads in a `when`.
+fn overwritten(bundle: &[QuestEffect]) -> BTreeSet<String> {
+    use delvewright_dsl::StateWrite;
+    let all = crate::compiler::deathplan::deep_effects(bundle);
+    let mut set = BTreeSet::new();
+    let mut answered = BTreeSet::new();
+    for e in &all {
+        match e.writes_state() {
+            Some((s, StateWrite::Add(_))) => {
+                answered.insert(state_score(s.as_str()));
+            }
+            Some((s, _)) => {
+                set.insert(state_score(s.as_str()));
+            }
+            None => {}
+        }
+        for c in e.gate().written().requires_state {
+            answered.insert(state_score(c.state.as_str()));
+        }
+    }
+    &set - &answered
+}
+
 /// The mock steps a story world's path performs in front of path step `si`:
 /// every entry deed due there whose act no step kind drives and whose bundle has
 /// a function, in the order its world performs them, each with the terms it
@@ -160,6 +184,12 @@ pub(super) fn change_terms(
 /// deed removed, walked up to `si` — against that state once the act's own
 /// bundle has fired there ([`crate::compiler::flow::Walk::performed_alone`]):
 /// the change the act alone makes, whatever the world credits around it.
+/// `before` also names, of what the deeds performed in front of it at the same
+/// step give, every flag and datum its own gate reads, so an act whose gate a
+/// deed's scene opens is made once the scene has. A datum the bundle sets
+/// outright ([`overwritten`]) and the gate does not read is asked only to hold
+/// something else than the act gives it: what the party did beside the path,
+/// a death among it, may have written it since, and the act does the same.
 pub(super) fn mocks_before(
     campaign: &Campaign,
     flow: &crate::compiler::flow::Flow<'_>,
@@ -220,17 +250,49 @@ pub(super) fn mocks_before(
         for st in &path.steps[..si] {
             walk.take(st);
         }
+        walk = walk.with_due_presses(&path.steps[si]);
         // What is performed in front of it here first: the driven deeds, then
         // the mocks before it.
+        let mut given: Vec<GateTerm> = Vec::new();
         for a in driven
             .iter()
             .copied()
             .chain(mocked[..n].iter().map(|(a, _)| *a))
         {
+            for t in change_terms(campaign, &walk, &walk.performed_alone(a)).1 {
+                given.retain(|x| x.objective != t.objective);
+                given.push(t);
+            }
             walk = walk.performing(a);
         }
         let alone = walk.performed_alone(act);
         let (mut before, mut after) = change_terms(campaign, &walk, &alone);
+        // What the deeds in front of it give its gate is there before it is
+        // made: a deed's scene writes as it plays, and the act waits for it.
+        let (requires, forbids, data) = flow.act_gate(act);
+        let gate: BTreeSet<String> = requires
+            .iter()
+            .chain(&forbids)
+            .map(|f| flag_score(f))
+            .chain(data.iter().map(|d| state_score(d)))
+            .collect();
+        let free = overwritten(mock_bundle(campaign, kind, act));
+        for b in &mut before {
+            if free.contains(&b.objective)
+                && !gate.contains(&b.objective)
+                && let Some(a) = after.iter().find(|a| a.objective == b.objective)
+            {
+                *b = GateTerm {
+                    negate: !a.negate,
+                    ..a.clone()
+                };
+            }
+        }
+        for t in given {
+            if gate.contains(&t.objective) && !before.iter().any(|x| x.objective == t.objective) {
+                before.push(t);
+            }
+        }
         // An objective the act fails is asserted settled failed after it, and
         // not before.
         for o in campaign

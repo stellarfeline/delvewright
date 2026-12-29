@@ -637,7 +637,9 @@ impl Ledger {
 /// a shortcut gate's `seal_arm_`, an area `interact`'s `area_obj_<id>`, a holder's `holder_<id>` and an `at-load` vehicle's `vehicle_seat_<v>` at setup; `activate_<obj>` at the step
 /// its objective activates on; a
 /// `complete_<obj>` at its objective's step and a `complete_q_<quest>` at its
-/// last objective's; a `trig_<trigger>` at the trigger's own step; a `trap_`
+/// last objective's; a `trig_<trigger>` at the trigger's own step, or at setup
+/// where the trigger fires by itself as the world loads
+/// ([`crate::compiler::condition::fires_at_load`]); a `trap_`
 /// or `loop_` function unforced; and a beat's function —
 /// `spawn_npc_<n>`, `despawn_npc_<n>`, `spawn_actor_<a>`, `despawn_actor_<a>`,
 /// `asm_summon_<s>`, `asm_despawn_<s>`, and a `by-story` vehicle's
@@ -721,6 +723,9 @@ fn firings_of(
             .steps
             .iter()
             .position(|st| crate::compiler::view::beat::step_id(st) == Some(t.id.as_str()));
+        if crate::compiler::condition::fires_at_load(plan.campaign, t) {
+            return Some(vec![Firing::Setup]);
+        }
         return Some(vec![match step {
             Some(s) => Firing::Step(s),
             None => Firing::Unforced(format!(
@@ -835,7 +840,9 @@ fn firings_of(
             return;
         }
         let (step, forced) = crate::compiler::plan::firing_of(site, path.firing);
-        let f = if forced {
+        let f = if path.firing.at_load.contains(&site.path) {
+            Firing::Setup
+        } else if forced {
             Firing::Step(step)
         } else {
             Firing::Unforced(format!("the `{verb}` at `{}`", site.path))

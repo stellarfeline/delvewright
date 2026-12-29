@@ -212,6 +212,10 @@ impl Target {
     /// **The block in `cell` holding `state`, as a use on it is made**: its
     /// cell, with the outline and the faces the use takes effect on
     /// ([`Pressed`]). A use aimed at it is aimed at one of those faces.
+    ///
+    /// **The face a door's half turns to its other half is met by no click**:
+    /// the two halves are one panel, in every state, so the other half stands
+    /// against the whole of it.
     pub fn pressed(cell: [i32; 3], state: &str) -> Self {
         use delvewright_dsl::blockshape;
         let s16 = |v: blockshape::Sixteenths| f64::from(v.num) / f64::from(v.den) / 16.0;
@@ -226,13 +230,21 @@ impl Target {
                 .collect(),
             None => vec![BodyBox::block(cell)],
         };
+        let mut takes = blockshape::press_faces(state);
+        if blockshape::leaf(state).is_some_and(|l| l.is_door()) {
+            match blockshape::state_value(state, "half") {
+                Some("lower") => takes.faces[1] = false,
+                Some("upper") => takes.faces[0] = false,
+                _ => {}
+            }
+        }
         Target {
             thing: Thing::Block(cell),
             bx: BodyBox::block(cell),
             pressed: Some(Pressed {
                 state: state.to_string(),
                 boxes,
-                takes: blockshape::press_faces(state),
+                takes,
             }),
         }
     }
@@ -1553,6 +1565,59 @@ mod tests {
         assert_eq!(face, "up");
         assert!((p[1] - 66.0).abs() < 1e-9, "{p:?}");
         assert!(lands(&w, Eye::At([5.5, 65.5, 4.5]), &bx, aim).is_none());
+    }
+
+    /// **A door's half is never aimed at through its other half**: from every
+    /// cell round it, every half of a door in every way it stands, shut or
+    /// open, is met on the point the pick of the whole door meets first. The
+    /// face between the halves is a point of the lower panel's own outline
+    /// that the upper panel covers.
+    #[test]
+    fn a_door_is_pressed_on_a_face_the_other_half_leaves_bare() {
+        let w = floored(9, 9, 65, &[]);
+        let cell = [4, 65, 4];
+        let (mut met, mut seam) = (0, 0);
+        for facing in ["north", "south", "east", "west"] {
+            for hinge in ["left", "right"] {
+                for open in [false, true] {
+                    let half = |h: &str| {
+                        format!(
+                            "minecraft:oak_door[facing={facing},half={h},hinge={hinge},open={open},powered=false]"
+                        )
+                    };
+                    let halves = [
+                        Target::pressed(cell, &half("lower")),
+                        Target::pressed([4, 66, 4], &half("upper")),
+                    ];
+                    let whole: Vec<BodyBox> = halves
+                        .iter()
+                        .flat_map(|t| t.pressed.as_ref().unwrap().boxes.clone())
+                        .collect();
+                    for (dx, dz) in (-2..=2).flat_map(|x| (-2..=2).map(move |z| (x, z))) {
+                        if (dx, dz) == (0, 0) {
+                            continue;
+                        }
+                        let eye = Eye::Foot([4 + dx, 65, 4 + dz]);
+                        for t in &halves {
+                            let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, t, Input::Use)
+                            else {
+                                continue;
+                            };
+                            met += 1;
+                            seam += usize::from((aim[1] - 66.0).abs() < 1e-9);
+                            let (_, p, _) = first_hit(eye.point(&w), aim, &whole).unwrap();
+                            assert!(
+                                dist(p, aim) < 1e-6,
+                                "{} from {eye:?}: aimed at {aim:?}, the door is met at {p:?}",
+                                t.pressed.as_ref().unwrap().state
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(met > 300, "{met} presses judged");
+        assert_eq!(seam, 0, "no press is aimed at the face between the halves");
     }
 
     /// The face and height a use on `state` lands at from `eye`, aimed as the

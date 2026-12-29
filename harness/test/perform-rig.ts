@@ -100,6 +100,8 @@ export interface Packet {
 export function rig(
   opts: {
     blocks?: Vec3Tuple[];
+    /** The leaves a hand opens, by `x,y,z`: whether each stands open. */
+    leaves?: Readonly<Record<string, boolean>>;
     bodies?: TrackedBody[] | ((at: Vec3Like, radius: number) => TrackedBody[]);
     walkStops?: string;
     /** What putting the mounted bodies in their places changes in the client's world. */
@@ -113,6 +115,7 @@ export function rig(
   const packets: Packet[] = [];
   const ackListeners = new Set<(p: { sequenceId: number }) => void>();
   const waits: number[] = [];
+  const heldAt: Vec3Tuple[] = [];
   const walked: { stand: Vec3Tuple; sneaking: boolean }[] = [];
   const entity = { position: { x: 0.5, y: 64, z: 0.5 }, yaw: 0, pitch: 0, onGround: true, eyeHeight: 1.62 };
   const bot = {
@@ -216,6 +219,7 @@ export function rig(
     world: () => ({
       shapes,
       names: (x, y, z) => (solid.has(`${x},${y},${z}`) ? "minecraft:stone" : "minecraft:air"),
+      leafOpen: (x, y, z) => opts.leaves?.[`${x},${y},${z}`],
       bodiesNear: (at: Vec3Like, radius: number) => (typeof opts.bodies === "function" ? opts.bodies(at, radius) : (opts.bodies ?? [])),
     }),
     walker: {
@@ -227,6 +231,9 @@ export function rig(
           server.pos = [stand[0] + 0.5, stand[1], stand[2] + 0.5];
         }
         return undefined;
+      },
+      held(stand: Vec3Tuple) {
+        heldAt.push(stand);
       },
     },
     aboard: {
@@ -244,7 +251,7 @@ export function rig(
       },
     },
   };
-  return { server, packets, ctx, entity, waits, walked, aboardCalls, riderAsks };
+  return { server, packets, ctx, entity, waits, walked, heldAt, aboardCalls, riderAsks };
 }
 
 export const written = (packets: readonly Packet[], name: string) => packets.filter((p) => p.name === name);

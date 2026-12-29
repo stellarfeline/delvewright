@@ -117,6 +117,8 @@ export interface TrackedBody {
 export interface PerformWorld {
   readonly shapes: BlockShapes;
   readonly names: BlockNames;
+  /** Whether the door, trapdoor or fence gate in a cell stands open; `undefined` for any other block. */
+  leafOpen(x: number, y: number, z: number): boolean | undefined;
   bodiesNear(at: Vec3Like, radius: number): readonly TrackedBody[];
 }
 
@@ -128,6 +130,8 @@ export interface PerformWorld {
  */
 export interface Walker {
   walk(stand: Vec3Tuple, sneaking: boolean): Promise<string | undefined | { readonly settled: string }>;
+  /** The body stands in `stand` already, and an act is made from there with no walk. */
+  held(stand: Vec3Tuple): void;
 }
 
 /**
@@ -247,6 +251,8 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
     await settle(ctx);
     await lookSent(ctx);
     await ctx.channel.waitForGameTicks(1, "the walk's last position on the server");
+  } else {
+    ctx.walker.held(stand);
   }
   const pos = await serverPos(ctx);
   const cell = cellOfPos(pos);
@@ -497,6 +503,20 @@ async function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, fac
     );
   }
   return `the pick meets the ${face} face of ${JSON.stringify(cell)} first`;
+}
+
+/**
+ * **A press on a door, a trapdoor or a fence gate is made on the leaf as the
+ * path states it stands**: the pick reads the outline the path states, so a
+ * leaf standing the other way would be pressed as if it were not, and the use
+ * would shut what the path opens. The world the client holds is asked, and a
+ * disagreement fails the step; so does a leaf the path states nothing of.
+ */
+function leafAsStated(ctx: PerformContext, cell: Vec3Tuple, stated: boolean | undefined): string {
+  const live = ctx.world().leafOpen(cell[0], cell[1], cell[2]);
+  if (live === stated) return live === undefined ? "" : `the leaf stands ${live ? "open" : "shut"}, as the path states; `;
+  const word = (o: boolean | undefined): string => (o === undefined ? "no leaf" : o ? "a leaf standing open" : "a leaf standing shut");
+  return fail("target", `the path presses ${word(stated)} at ${JSON.stringify(cell)}, and the world holds ${word(live)} there`);
 }
 
 /**
@@ -844,7 +864,9 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
       const t = input.target!;
-      const picked = await pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
+      const block = "cell" in t || "tile" in t ? t : undefined;
+      const leaf = leafAsStated(ctx, cell, block?.open);
+      const picked = leaf + (await pickBlock(ctx, input, cell, input.face, block?.outline));
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);

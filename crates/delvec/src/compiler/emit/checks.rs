@@ -1839,6 +1839,7 @@ fn e_play_record(r: &Reads, s: &mut Sink) -> Verdict {
     }
     s.line(perform_binding.line());
     s.line(perform_binding.whens.line());
+    s.line(perform_binding.given.line());
     s.keep(PREMISES, hashes);
     Ok(())
 }
@@ -2012,6 +2013,7 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
     }
     s.put_json(pack::PLAN, &written.plan);
     s.line(built.line());
+    s.line(record::leaves_line(plays));
     Ok(())
 }
 

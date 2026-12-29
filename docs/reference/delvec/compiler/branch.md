@@ -50,7 +50,8 @@ left in), `endings`, `entry_choices` (each dialogue option on the path — a
 `talk-to` step's, or a `choose` step's, `flow::StoryCtx::choices` — that sets a
 flag of the world's selection), `entry_deeds` (each elective act performed
 and the step it precedes), `path` (`world-path-<k>.json`, or `null` with
-`path_reason` — unreachable, or a witness whose act no harness step drives and
+`path_reason` — unreachable, an act performed whose numeric gate nothing opens
+(`flow::StoryRun::unmet`, naming the act and the term), or a witness whose act no harness step drives and
 no `mock` step can perform: a trap, a disarm, a shortcut, a purchase or a credited
 kill whose bundle has no function, or changes nothing the replay can name;
 spec-0108 §6.5), `chronicle`

@@ -9,6 +9,8 @@ import {
   loadWaypointsForBranchPath,
   parseWaypoints,
   parseWaypointsJson,
+  legBindingFailures,
+  legBindingLine,
   nextLegWaypoints,
   retainStandableWaypoints,
   subdivideStraightRuns,
@@ -83,6 +85,24 @@ test("parseWaypoints accepts a well-formed artifact and preserves leg order", ()
 test("parseWaypointsJson round-trips the on-disk shape", () => {
   const wp = parseWaypointsJson(JSON.stringify(VALID));
   assert.equal(wp.legs.length, 4);
+});
+
+test("the leg binding names the first leg no walk took", () => {
+  const legs = parseWaypoints({
+    campaign_id: "t",
+    version: "0",
+    legs: [
+      { from: [0, 64, 0], to: [4, 64, 0], waypoints: [[0, 64, 0], [4, 64, 0]] },
+      { from: [4, 64, 0], to: [8, 64, 0], waypoints: [[4, 64, 0], [8, 64, 0]] },
+    ],
+  }).legs;
+  assert.equal(legBindingLine(legs, 2), "leg binding: 2 of 2 proven leg(s) taken by a walk, in path order");
+  assert.match(legBindingLine(legs, 1), /^leg binding: 1 of 2 .*; none took leg 1, \[4, 64, 0\] to \[8, 64, 0\], nor any after it$/);
+  // A path walked to its end owes every leg; one that stopped owes none.
+  assert.deepEqual(legBindingFailures(legs, 2, true), []);
+  assert.deepEqual(legBindingFailures(legs, 1, false), []);
+  assert.equal(legBindingFailures(legs, 1, true).length, 1);
+  assert.match(legBindingFailures(legs, 1, true)[0]!, /with 1 leg\(s\) unread/);
 });
 
 test("nextLegWaypoints consumes legs in lockstep, immune to duplicate destinations", () => {
