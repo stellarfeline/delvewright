@@ -128,6 +128,8 @@ export interface PerformWorld {
  */
 export interface Walker {
   walk(stand: Vec3Tuple, sneaking: boolean): Promise<string | undefined | { readonly settled: string }>;
+  /** The body stands in `stand` already, and an act is made from there with no walk. */
+  held(stand: Vec3Tuple): void;
 }
 
 /**
@@ -247,6 +249,8 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
     await settle(ctx);
     await lookSent(ctx);
     await ctx.channel.waitForGameTicks(1, "the walk's last position on the server");
+  } else {
+    ctx.walker.held(stand);
   }
   const pos = await serverPos(ctx);
   const cell = cellOfPos(pos);

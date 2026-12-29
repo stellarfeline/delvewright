@@ -235,6 +235,16 @@ test("go walks the proven leg crouched while the sneak is held, and look turns f
   assert.deepEqual(written(r.packets, "look").at(-1)!.params, { force: true });
 });
 
+test("an act made from where the body already stands tells the walker, whose leg into it is walked", async () => {
+  const r = rig();
+  const at: Vec3Tuple = [4, 64, 0];
+  assert.equal((await perform(r.ctx, go(at), freshState())).ends, "performed");
+  assert.deepEqual(r.heldAt, []);
+  await run(r, { do: "look", granted: false, stand: at, target: { cell: [8, 64, 0] }, aim: [8.5, 65, 0.5] });
+  assert.equal(r.walked.length, 1, "the look walks nowhere");
+  assert.deepEqual(r.heldAt, [at]);
+});
+
 test("jump holds one jump for one game tick of the server's clock; wait waits on the server's clock", async () => {
   const r = rig();
   assert.equal((await run(r, { do: "jump", granted: false })).ends, "sent");

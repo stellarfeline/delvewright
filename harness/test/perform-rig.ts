@@ -113,6 +113,7 @@ export function rig(
   const packets: Packet[] = [];
   const ackListeners = new Set<(p: { sequenceId: number }) => void>();
   const waits: number[] = [];
+  const heldAt: Vec3Tuple[] = [];
   const walked: { stand: Vec3Tuple; sneaking: boolean }[] = [];
   const entity = { position: { x: 0.5, y: 64, z: 0.5 }, yaw: 0, pitch: 0, onGround: true, eyeHeight: 1.62 };
   const bot = {
@@ -228,6 +229,9 @@ export function rig(
         }
         return undefined;
       },
+      held(stand: Vec3Tuple) {
+        heldAt.push(stand);
+      },
     },
     aboard: {
       async mount(i: Input) {
@@ -244,7 +248,7 @@ export function rig(
       },
     },
   };
-  return { server, packets, ctx, entity, waits, walked, aboardCalls, riderAsks };
+  return { server, packets, ctx, entity, waits, walked, heldAt, aboardCalls, riderAsks };
 }
 
 export const written = (packets: readonly Packet[], name: string) => packets.filter((p) => p.name === name);

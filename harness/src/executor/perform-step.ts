@@ -50,6 +50,8 @@ export interface WalkPlan {
   swims: boolean;
   /** The cells of the vehicle's body the walk to its boarding cell goes round. */
   body: readonly Vec3Tuple[];
+  /** The cell this step last walked to, or was last known to hold. */
+  walked?: Vec3Tuple;
   completion: { objective: string; transport?: Vec3Tuple | undefined } | undefined;
 }
 
@@ -197,6 +199,7 @@ export const methods = {
       walker: {
         walk: async (stand, sneaking) => {
           this.walkLegBy = "end";
+          plan.walked = stand;
           this.landingSwims = plan.swims;
           this.rideBody = plan.body;
           try {
@@ -217,6 +220,15 @@ export const methods = {
           const settled = plan.completion === undefined ? undefined : this.stepSettled(plan.completion);
           if (settled !== undefined) return { settled };
           return undefined;
+        },
+        // The step walked to one name of a place and acts from another (a
+        // bench's own cell, and the cell above it): the build exports the leg
+        // between the two, and nothing of it is left to walk.
+        held: (stand) => {
+          const walked = plan.walked;
+          if (walked === undefined || walked.every((v, i) => v === stand[i])) return;
+          plan.walked = stand;
+          this.passLeg(stand, plan.label);
         },
       },
       aboard: this.aboardSeamFor(leadsTo),

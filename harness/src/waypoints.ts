@@ -681,7 +681,8 @@ export const LEG_START_REACH = 6;
  * Lockstep leg matcher (pure). If the leg at `cursor` targets `pos` — by its
  * `to`, the anchor a step with a `pos` names; or, `by: "end"`, by its last
  * waypoint, the stance a `perform` step's `go` names (spec-0150 §3), which
- * carries no `pos` — return its
+ * carries no `pos` (a play's `go` to a place names the place, the leg's own
+ * `to`) — return its
  * waypoints and `cursor + 1` (consume it); otherwise return `undefined` waypoints
  * and the UNCHANGED cursor (the caller falls back to single-goal navigation, and a
  * later walked step can still match this leg).
@@ -702,7 +703,7 @@ export function nextLegWaypoints(
 ): LegMatch {
   const leg = legs[cursor];
   const last = leg?.waypoints[leg.waypoints.length - 1];
-  if (leg && (by === "end" ? last !== undefined && samePos(last, pos) : samePos(leg.to, pos))) {
+  if (leg && (samePos(leg.to, pos) || (by === "end" && last !== undefined && samePos(last, pos)))) {
     const startOffset = start === undefined ? undefined : distance(start, leg.from);
     return {
       matched: true,

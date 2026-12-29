@@ -4134,7 +4134,11 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   byte-identical. The harness replays these as successive nearby pathfinder goals
   so no single distant A* solve strands the bot on a large open cave (its
   pathfinder's `canOpenDoors` performs the click, and the harness's fence-lip
-  waypoint filter stands as defence-in-depth); a walk that walks the whole leg
+  waypoint filter stands as defence-in-depth). It opens each `use_gates` door as
+  it reaches it on any walk of the leg, wherever that walk started, stops in the
+  door's own cell where the leg ends there, and walks a place's leg by the place's
+  own cell or by the cell its route ends in; an act made from where the body
+  already stands consumes the leg into that stance. A walk that walks the whole leg
   asserts it stood in every `use_gates` cell, printing `[door] <leg>: N door(s) a
   hand opens on the proven leg, N crossed` (spec-0123 §3.1). A leg whose route climbs (spec-0099) carries a `climbs`
   array, in route order: each `{from, to, bottom, top, block, facing?}` — where

@@ -327,6 +327,21 @@ const DEFENSE_ROUNDS_PER_HOP = 3;
  */
 const WALK_SETTLE_MS = 300;
 
+/**
+ * The first cell after `door` that the walk over `goalsList` goes on to, from
+ * goal `spec` on; `undefined` where the walk ends in the door's own cell. A
+ * goal that is not of the list (a recovery's) is read as the last one in its
+ * cell. Pure.
+ */
+export function cellAfter(goalsList: readonly GoalSpec[], spec: GoalSpec, door: Vec3Tuple): Vec3Tuple | undefined {
+  const at = (g: GoalSpec, c: Vec3Tuple): boolean =>
+    Math.floor(g.x) === c[0] && Math.floor(g.y) === c[1] && Math.floor(g.z) === c[2];
+  let i = goalsList.indexOf(spec);
+  if (i < 0) i = goalsList.findLastIndex((g) => at(g, door));
+  const g = goalsList.slice(i + 1).find((x) => !at(x, door));
+  return g === undefined ? undefined : [Math.floor(g.x), Math.floor(g.y), Math.floor(g.z)];
+}
+
 /** The executor's methods this file holds; `executor.ts` installs them on its prototype. */
 export const methods = {
   /**
@@ -472,6 +487,19 @@ export const methods = {
     }
   },
 
+  /**
+   * Consume the next leg of the path unwalked when it is the one into `stand`,
+   * where the body already stands: the legs are matched in lockstep, so one
+   * left behind would keep every later walk off its own.
+   */
+  passLeg(this: MineflayerExecutor, stand: Vec3Tuple, label: string): void {
+    if (!this.waypoints) return;
+    const match = nextLegWaypoints(this.waypoints.legs, this.legCursor, stand, this.feetCell(), "end");
+    if (!match.matched) return;
+    this.legCursor = match.cursor;
+    process.stderr.write(`[leg] ${label}: the body stands at the end of its leg already; nothing to walk\n`);
+  },
+
   /** The body of {@link walkTo}, run with the bot held at full health. */
   async walkLeg(
     this: MineflayerExecutor,
@@ -561,6 +589,9 @@ export const methods = {
       // spec-0123 §3.1: the closed doors a hand opens the proven route walks
       // through — asserted crossed after the leg, never how they opened.
       let legDoors: readonly Vec3Tuple[] = [];
+      // The same doors, for every walk of the leg: one that starts elsewhere
+      // still comes to them shut, and opens each as it reaches it.
+      let handDoors: readonly Vec3Tuple[] = [];
       let heardFrom: LegStart | undefined;
       // spec-0016 §4: the timed gates that bind THIS walk. A gate is a world fact
       // the compiler exports for the whole campaign; a proven leg's `timed_gates`
@@ -608,6 +639,7 @@ export const methods = {
           match.matched && match.startsOnLeg && this.legResume?.leg !== this.legCursor
             ? match.doors
             : [];
+        handDoors = match.doors;
         if (match.matched) {
           if (this.legHearingFrom?.leg === this.legCursor) heardFrom = this.legHearingFrom.start;
           this.legHearingFrom = undefined;
@@ -795,11 +827,11 @@ export const methods = {
         // watching body in reach must face the bot. The judgement records,
         // never throws, so the walk's recovery never reads it as a stall.
         async (spec, glabel) => {
-          const door = legDoors.find(
+          const door = handDoors.find(
             (d) => d[0] === Math.floor(spec.x) && d[1] === Math.floor(spec.y) && d[2] === Math.floor(spec.z),
           );
           if (door !== undefined && !spec.climb) {
-            await this.openDoorBefore(door, spec, glabel, sneak);
+            await this.openDoorBefore(door, spec, glabel, sneak, cellAfter(goalsList, spec, door));
           }
           bot.pathfinder.setMovements(movements);
           // A move of a sneak leg a crouched body cannot make is made standing
@@ -868,6 +900,10 @@ export const methods = {
    * fence gate is the pathfinder's own to open, and a block that is no door a
    * hand opens is left alone. Asserts nothing about the door; the crossing is
    * asserted after the leg.
+   *
+   * `next` is the cell the walk goes on to from the door's. A walk that ends in
+   * the door's own cell has none, and stops there; one that starts there steps
+   * out toward it.
    */
   async openDoorBefore(
     this: MineflayerExecutor,
@@ -875,6 +911,7 @@ export const methods = {
     spec: GoalSpec,
     label: string,
     sneak: boolean,
+    next: Vec3Tuple | undefined,
   ): Promise<void> {
     const bot = this.requireBot();
     const block = () => {
@@ -934,7 +971,10 @@ export const methods = {
     const axis = facing === "east" || facing === "west" ? 0 : 2;
     const across = axis === 0 ? 2 : 0;
     const here = bot.entity.position;
-    const side = (axis === 0 ? here.x : here.z) < cell[axis]! + 0.5 ? 1 : -1;
+    const inside = Math.floor(here.x) === cell[0] && Math.floor(here.z) === cell[2];
+    if (inside && next === undefined) return;
+    const toward = next === undefined ? 0 : Math.sign(next[axis] - cell[axis]);
+    const side = inside && toward !== 0 ? toward : (axis === 0 ? here.x : here.z) < cell[axis]! + 0.5 ? 1 : -1;
     // The line the body walks: across the door's cell at the middle of the
     // part its open leaf leaves free, read from the leaf's own collision box —
     // a body 0.6 wide clears a leaf 3/16 thick by a hair on the cell's
@@ -956,9 +996,11 @@ export const methods = {
     const after = point(beyondCell + 0.5);
     const beyond: Vec3Tuple =
       axis === 0 ? [beyondCell, cell[1], cell[2]] : [cell[0], cell[1], beyondCell];
+    const within = point(cell[axis]! + 0.5);
+    const course = inside ? [after] : next === undefined ? [before, within] : [before, after];
     const deadline = Date.now() + 6000;
     try {
-      for (const [tx, tz] of [before, after]) {
+      for (const [tx, tz] of course) {
         bot.clearControlStates();
         let last = bot.entity.position.clone();
         let still = 0;
