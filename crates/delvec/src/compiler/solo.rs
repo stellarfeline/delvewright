@@ -331,6 +331,28 @@ mod tests {
             .collect()
     }
 
+    /// A template that lets the server tick runs alone: a sibling's scheduled
+    /// write would land in its ticks, and its own hand-back would take a
+    /// sibling's off the schedule.
+    #[test]
+    fn a_template_that_lets_the_server_tick_runs_alone() {
+        let mut out = tree(&[
+            (
+                "packtest-datapack/data/n/test/waits.mcfunction",
+                "#> waits\n# @dummy\nfunction n:setup\nawait delay 2t\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/reads.mcfunction",
+                "#> reads\n# @dummy\nfunction n:setup\n",
+            ),
+        ]);
+        let b = isolate("n", &mut out);
+        assert_eq!(
+            b.solo,
+            vec![("waits".to_string(), "waits: await delay 2t".to_string())]
+        );
+    }
+
     /// A template whose drive reaches a party count (a scaling wave's spawn,
     /// through `tick`) runs alone, so it counts its own dummy only; one that
     /// seats the wave for a stated party never counts and stays.

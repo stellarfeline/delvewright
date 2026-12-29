@@ -11,9 +11,9 @@
 //!
 //! What can be wrong with a stage is refused where it is entered, under one
 //! code ([`DW_STAGE`]) with the reason in its words: a number out of its range
-//! as the record is read ([`Stage::check`]), and what only the campaign and the
+//! as the record is read ([`PictureStage::check`]), and what only the campaign and the
 //! camera's world can answer — a rig, a clip, a skin, a kind, a joint, a body in
-//! a wall or over air — before a frame is drawn ([`Stage::set`]).
+//! a wall or over air — before a frame is drawn ([`PictureStage::set`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ const DISPLAYS: [&str; 2] = ["minecraft:block_display", "minecraft:item_display"
 /// the world as it stands.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, default)]
-pub struct Stage {
+pub struct PictureStage {
     /// Assemblies built of the campaign's rigs, held at one tick of a clip.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assemblies: Vec<StagedAssembly>,
@@ -228,7 +228,7 @@ fn item_registry() -> &'static crate::compiler::registry::FullItemRegistry {
     R.get_or_init(crate::compiler::registry::FullItemRegistry::v1_21_11)
 }
 
-impl Stage {
+impl PictureStage {
     /// What the record alone can answer: every number finite and in its range.
     pub fn check(&self) -> Result<(), String> {
         let finite = |what: String, v: &[f64]| {
@@ -706,7 +706,7 @@ mod tests {
     }
 
     fn set(name: &str, stage: serde_json::Value) -> Result<Set, String> {
-        let stage: Stage = serde_json::from_value(stage).map_err(|e| e.to_string())?;
+        let stage: PictureStage = serde_json::from_value(stage).map_err(|e| e.to_string())?;
         stage.check()?;
         let rigs = BTreeMap::from([
             ("rig/cube".to_string(), Ok(rig())),

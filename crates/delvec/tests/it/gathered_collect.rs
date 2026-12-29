@@ -146,7 +146,7 @@ fn a_gathered_collect_supplies_the_presented_cod_and_places_nothing() {
 
     // Nothing placed: no activation function, and no chest or fill anywhere.
     assert!(
-        emitted(&out, "/activate_o_fish.mcfunction").is_empty(),
+        emitted(&out, "/function/activate_o_fish.mcfunction").is_empty(),
         "a gathered collect has nothing to activate"
     );
     for (p, text) in emitted(&out, ".mcfunction") {
@@ -207,7 +207,7 @@ fn a_gathered_collect_supplies_the_presented_cod_and_places_nothing() {
 fn without_gathered_the_collect_places_its_chest() {
     let (code, log, out) = build(&fixture("chest", vec![fish(false)]));
     assert_eq!(code, 0, "{log}");
-    let act = emitted(&out, "/activate_o_fish.mcfunction");
+    let act = emitted(&out, "/function/activate_o_fish.mcfunction");
     assert_eq!(act.len(), 1, "the chest collect activates");
     assert!(act[0].1.contains("minecraft:chest"), "{}", act[0].1);
     assert!(

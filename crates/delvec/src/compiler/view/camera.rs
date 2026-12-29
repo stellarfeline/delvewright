@@ -85,7 +85,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compiler::view::diag::{DW_INPUT, Diagnostic};
 use crate::compiler::view::scene::{self, RenderPlan, SceneSky, round6};
-use crate::compiler::view::stage::{DW_STAGE, Stage};
+use crate::compiler::view::stage::{DW_STAGE, PictureStage};
 
 /// Where the record lives inside a campaign directory.
 pub const CAMERAS_FILE: &str = "design/cameras.json";
@@ -217,7 +217,7 @@ pub struct Camera {
     /// it, the world's bodies left out of it, the air it is taken in. It emits
     /// nothing. Absent: the world as it stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stage: Option<Box<Stage>>,
+    pub stage: Option<Box<PictureStage>>,
     /// Frame width, pixels.
     pub width: u32,
     /// Minecraft yaw, degrees: 0 south, 90 west, 180 north, 270 east.
