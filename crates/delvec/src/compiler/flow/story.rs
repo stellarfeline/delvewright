@@ -186,6 +186,15 @@ pub struct StoryRun {
     /// ([`Flow::story_debts`]): each a sentence naming the step, or the
     /// selection, and the flag. Non-empty is `DW0204` on the world's path.
     pub unpaid: Vec<String>,
+    /// The acts the world performs whose own numeric gate is shut where the
+    /// path would perform them and that no act brings to hold
+    /// ([`Flow::pay_state`]): each a sentence naming the act and the term. A
+    /// world with one exports no path.
+    pub unmet: Vec<String>,
+    /// The elective acts outside the participation the path performs all the
+    /// same, because the numeric gate of an act inside it holds only once they
+    /// have written ([`Flow::pay_state`]). [`Flow::run_closed`] adds them.
+    pub gained: BTreeSet<String>,
 }
 
 /// The most acts one owed flag is paid through, the payer's own gate's flags
@@ -211,6 +220,94 @@ struct Debts {
     triggers: Vec<ActDebt>,
     deeds: Vec<(usize, String)>,
     unpaid: Vec<String>,
+    unmet: Vec<String>,
+}
+
+/// Which acts a payment may perform: the world's own participation, and — in
+/// a chain that brings a numeric term to hold — any elective act beside it.
+#[derive(Clone, Copy)]
+struct Reach<'s> {
+    performs: &'s BTreeSet<String>,
+    beside: bool,
+}
+
+/// One performed payment: the act, and the flag it pays (`None` where it was
+/// performed for a numeric term).
+type Paid = (Payer, Option<String>);
+
+/// An act a run would perform but for a numeric term shut where it stands:
+/// the step it stands in front of, the act, and the term in words.
+type Late = (usize, String, String);
+
+/// Why the path performs act `act` nowhere: `term` is shut in front of path
+/// step `i`, and nothing brings it to hold.
+fn unmet_words(act: &str, term: &str, i: usize) -> String {
+    format!(
+        "`{act}` is open only while {term}, which does not hold in front of step {} of its path, \
+         and no act a player can perform there brings it to hold",
+        i + 1
+    )
+}
+
+/// Every line of `list` and of the lists nested in it, with the lines it is
+/// nested in and itself, outermost first.
+fn each_write<'e>(
+    list: &'e [QuestEffect],
+    way: &mut Vec<&'e QuestEffect>,
+    f: &mut dyn FnMut(&'e QuestEffect, &[&'e QuestEffect]),
+) {
+    for e in list {
+        way.push(e);
+        f(e, way);
+        for l in e.nested_effect_lists() {
+            each_write(l, way, f);
+        }
+        way.pop();
+    }
+}
+
+/// `` `state/x` equals 3 `` — a numeric term, in words.
+fn term_words(t: &StateCompare) -> String {
+    format!("`{}` {} {}", t.state.as_str(), t.op.token(), t.value)
+}
+
+/// What a story world's deeds read of the campaign's data: the numeric terms
+/// of the gate of every act a walkable world's path performs, and the ones no
+/// walk can date — read as holding, since nothing shows them shut, and named
+/// here so none is read so in silence.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct DeedGates {
+    /// Worlds whose run is one a player can walk.
+    pub worlds: usize,
+    /// Acts performed on their paths, once per world.
+    pub acts: usize,
+    /// Numeric terms their gates read, once per world.
+    pub terms: usize,
+    /// Per term no walk dates — `(act, term)` — the worlds it is read in.
+    pub undated: BTreeMap<(String, String), usize>,
+}
+
+impl DeedGates {
+    /// The binding line, printed on every run, zeroes included.
+    pub fn line(&self) -> String {
+        let n: usize = self.undated.values().sum();
+        let named = self
+            .undated
+            .iter()
+            .map(|((a, t), w)| format!("`{a}` reads {t} in {w} world(s)"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        format!(
+            "deed gate binding: {} act(s) performed on the paths of {} walkable story world(s), \
+             {} numeric term(s) read by their gates: {} decided, {n} on a datum no walk can date \
+             and taken as holding{}{named}",
+            self.acts,
+            self.worlds,
+            self.terms,
+            self.terms - n,
+            if n == 0 { "" } else { " — " },
+        )
+    }
 }
 
 /// The state a debt walk holds: the replay state and the acts it has paid.
@@ -331,6 +428,8 @@ pub struct StoryModel {
     pub relevant: Vec<String>,
     /// What the branch search ran.
     pub branch_search: BranchSearch,
+    /// What the gates of the acts its worlds perform read of the data.
+    pub deed_gates: DeedGates,
 }
 
 impl StoryModel {
@@ -565,10 +664,15 @@ impl<'a> Flow<'a> {
     /// §4.1): its own gate holds there, or a debt of the path performs it
     /// (`owed`), which the debt walk proved performable there — the story
     /// stance credits the act's own flags from the start, which would read as
-    /// its own gate shut. The one rule the story run places a deed by and every
+    /// its own gate shut. Its numeric terms are read either way: no act's
+    /// writes are credited before it is performed. The one rule the story run places a deed by and every
     /// walk of the world ([`Walk`]) performs it by, in any order.
     pub(super) fn deed_performable(&self, act: &str, st: &ReplayState, owed: bool) -> bool {
-        owed || self.act_enabled(act, st)
+        if owed {
+            self.shut_terms(act, st).is_empty()
+        } else {
+            self.act_enabled(act, st)
+        }
     }
 
     /// Whether ambient act `id`'s own gate holds at `st`. A term on a counted
@@ -584,6 +688,18 @@ impl<'a> Flow<'a> {
         let Some(b) = self.acts().bundles.get(id) else {
             return false;
         };
+        b.requires.iter().all(|f| st.flags.contains(f))
+            && !b.forbids.iter().any(|f| st.flags.contains(f))
+            && self.shut_terms(id, st).is_empty()
+    }
+
+    /// The numeric terms of ambient act `id`'s own gate that `st` shows shut,
+    /// as [`Self::act_enabled`] reads them: a term on a datum the walk cannot
+    /// date is not shown shut ([`DeedGates`] names it).
+    fn shut_terms(&self, id: &str, st: &ReplayState) -> Vec<&StateCompare> {
+        let Some(b) = self.acts().bundles.get(id) else {
+            return Vec::new();
+        };
         let counted = |t: &StateCompare| {
             self.c
                 .quests
@@ -591,26 +707,31 @@ impl<'a> Flow<'a> {
                 .state_decl(t.state.as_str())
                 .is_some_and(|d| d.counts.is_some())
         };
-        b.requires.iter().all(|f| st.flags.contains(f))
-            && !b.forbids.iter().any(|f| st.flags.contains(f))
-            && b.state.iter().all(|t| {
+        b.state
+            .iter()
+            .filter(|t| {
                 if counted(t) {
                     let unfed = self.census_feed.contains_key(t.state.as_str())
                         && matches!(st.state.get(t.state.as_str()), Some(Datum::Known(_)));
                     if !unfed {
-                        return t.holds(t.census_bodies());
+                        return !t.holds(t.census_bodies());
                     }
                 }
-                match st
-                    .state
-                    .get(t.state.as_str())
-                    .copied()
-                    .unwrap_or(Datum::Undatable)
-                {
-                    Datum::Known(v) => i32::try_from(v).is_ok_and(|v| t.holds(v)),
-                    Datum::Undatable => true,
+                match st.state.get(t.state.as_str()).copied() {
+                    Some(Datum::Known(v)) => !i32::try_from(v).is_ok_and(|v| t.holds(v)),
+                    _ => false,
                 }
             })
+            .collect()
+    }
+
+    /// Ambient act `id`'s writes to the data applied to `st`, and nothing
+    /// else of its bundle: what a trigger the path performs for a flag leaves
+    /// the data at, its flags being credited by their producers.
+    pub(super) fn write_data(&self, st: &mut ReplayState, id: &str, pos: usize) {
+        let mut ahead = st.clone();
+        self.perform_act(&mut ahead, id, pos);
+        st.state = ahead.state;
     }
 
     /// A story world's starting state: its barred quests never active, the
@@ -806,12 +927,16 @@ impl<'a> Flow<'a> {
         &self,
         flag: &str,
         sel: &World,
-        performs: &BTreeSet<String>,
+        reach: Reach<'_>,
         paid: &BTreeSet<String>,
     ) -> Vec<Payer> {
         let acts = self.acts();
-        let open =
-            |a: &str| !paid.contains(a) && (!acts.elective_ids.contains(a) || performs.contains(a));
+        let open = |a: &str| {
+            !paid.contains(a)
+                && (!acts.elective_ids.contains(a)
+                    || reach.performs.contains(a)
+                    || (reach.beside && self.may_gain(a)))
+        };
         let mut out: Vec<Payer> = Vec::new();
         for g in self.ambient.iter().filter(|g| g.flag == flag) {
             if let Some(t) = &g.trigger
@@ -850,7 +975,22 @@ impl<'a> Flow<'a> {
                 out.push(Payer::Act(a.clone()));
             }
         }
+        if reach.beside {
+            out.sort_by_key(|p| self.beside_rank(p, reach, None));
+        }
         out
+    }
+
+    /// Whether a world may perform elective act `a` beside its participation,
+    /// for the numeric gate of an act inside it: an act with a bundle that is
+    /// neither the party's fall nor the loss of a task, each a world of its
+    /// own.
+    fn may_gain(&self, a: &str) -> bool {
+        let acts = self.acts();
+        acts.elective_ids.contains(a)
+            && acts.bundles.contains_key(a)
+            && !acts.wipes.contains(a)
+            && !acts.fails.contains_key(a)
     }
 
     /// The flags `p`'s own gate reads that `o` does not hold — what paying
@@ -900,6 +1040,7 @@ impl<'a> Flow<'a> {
     fn apply_payer(&self, p: &Payer, o: &mut Owing, pos: usize) {
         match p {
             Payer::Trigger(id) => {
+                self.write_data(&mut o.st, id, pos);
                 o.paid.insert(id.clone());
             }
             Payer::Act(id) => {
@@ -918,6 +1059,26 @@ impl<'a> Flow<'a> {
         }
     }
 
+    /// Which payer a chain that may gain an act tries first, as a key: an act
+    /// of the world's own participation before one beside it, and among
+    /// either's elective acts one the path performs by mock before a trigger.
+    /// A mock is made from where the party stands; a trigger is walked to, and
+    /// nothing here proves a way from where the acts before it left the party.
+    /// Where a trigger reads what is paid, a trigger comes first: the path
+    /// performs the triggers of a step before its mocks.
+    fn beside_rank(&self, p: &Payer, reach: Reach<'_>, reader: Option<&str>) -> (bool, bool) {
+        match p {
+            Payer::Trigger(a) | Payer::Act(a) if self.acts().elective_ids.contains(a) => {
+                let read_by_trigger = reader.is_some_and(|r| self.is_trigger(r));
+                (
+                    !reach.performs.contains(a),
+                    self.is_trigger(a) != read_by_trigger,
+                )
+            }
+            _ => (false, false),
+        }
+    }
+
     /// Pay `flag` at `o`, in front of path step `at`: the first payer whose
     /// gate holds, else the first whose gate's missing flags can themselves be
     /// paid (to [`MAX_DEBT_DEPTH`]). The payments, innermost first, each with
@@ -927,50 +1088,193 @@ impl<'a> Flow<'a> {
         o: &Owing,
         flag: &str,
         sel: &World,
-        performs: &BTreeSet<String>,
+        reach: Reach<'_>,
         at: usize,
         depth: usize,
-    ) -> Option<(Owing, Vec<(Payer, String)>)> {
+    ) -> Option<(Owing, Vec<Paid>)> {
         if depth >= MAX_DEBT_DEPTH {
             return None;
         }
-        let payers = self.payers(flag, sel, performs, &o.paid);
+        let payers = self.payers(flag, sel, reach, &o.paid);
         for direct in [true, false] {
             for p in &payers {
                 let missing = self.payer_missing(p, flag, o);
                 if direct != missing.is_empty() {
                     continue;
                 }
-                let mut next = o.clone();
-                let mut pays: Vec<(Payer, String)> = Vec::new();
-                let mut ok = true;
-                for m in &missing {
-                    if next.st.flags.contains(m) {
-                        continue;
-                    }
-                    match self.pay(&next, m, sel, performs, at, depth + 1) {
-                        Some((n, more)) => {
-                            next = n;
-                            pays.extend(more);
-                        }
-                        None => {
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-                if !ok || !self.payer_enabled(p, sel, &next) {
+                let Some((mut next, mut pays)) =
+                    self.open_gate(o, p, &missing, sel, reach, at, depth)
+                else {
                     continue;
-                }
+                };
                 self.apply_payer(p, &mut next, at + 1);
                 if !next.st.flags.contains(flag) {
                     continue;
                 }
-                pays.push((p.clone(), flag.to_string()));
+                pays.push((p.clone(), Some(flag.to_string())));
                 return Some((next, pays));
             }
         }
         None
+    }
+
+    /// Bring `p`'s own gate to hold at `o`: each flag of `missing` paid
+    /// ([`Self::pay`]), then each numeric term its gate finds shut
+    /// ([`Self::pay_state`]). The state it leaves, `p` not yet performed, and
+    /// the payments; `None` where the gate stays shut.
+    #[allow(clippy::too_many_arguments)]
+    fn open_gate(
+        &self,
+        o: &Owing,
+        p: &Payer,
+        missing: &[String],
+        sel: &World,
+        reach: Reach<'_>,
+        at: usize,
+        depth: usize,
+    ) -> Option<(Owing, Vec<Paid>)> {
+        let mut next = o.clone();
+        let mut pays: Vec<Paid> = Vec::new();
+        for m in missing {
+            if next.st.flags.contains(m) {
+                continue;
+            }
+            let (n, more) = self.pay(&next, m, sel, reach, at, depth + 1)?;
+            next = n;
+            pays.extend(more);
+        }
+        if let Payer::Trigger(id) | Payer::Act(id) = p {
+            // Each term once, in the gate's order: a term a later payment
+            // shuts again leaves the gate shut.
+            for t in self.acts().bundles.get(id).map_or(&[][..], |b| &b.state) {
+                if !self.shut_terms(id, &next.st).contains(&t) {
+                    continue;
+                }
+                let (n, more) = self.pay_state(&next, id, t, sel, reach, at, depth + 1)?;
+                next = n;
+                pays.extend(more);
+            }
+        }
+        self.payer_enabled(p, sel, &next).then_some((next, pays))
+    }
+
+    /// **Pay numeric term `term` of act `reader`'s gate at `o`**, in front of
+    /// path step `at`: perform the first act that writes the datum, whose own
+    /// gate holds or can be opened, and that leaves the term holding — an act
+    /// of the world's participation first, then any other elective act a world
+    /// may gain ([`Self::may_gain`]) by [`Self::beside_rank`], each in
+    /// declaration order. A player who
+    /// performs `reader` has performed such an act before it, so the world
+    /// that performs the one performs the other.
+    #[allow(clippy::too_many_arguments)]
+    fn pay_state(
+        &self,
+        o: &Owing,
+        reader: &str,
+        term: &StateCompare,
+        sel: &World,
+        reach: Reach<'_>,
+        at: usize,
+        depth: usize,
+    ) -> Option<(Owing, Vec<Paid>)> {
+        if depth >= MAX_DEBT_DEPTH {
+            return None;
+        }
+        let acts = self.acts();
+        let mut writers: Vec<(Payer, BTreeSet<String>)> = Vec::new();
+        delvewright_dsl::for_each_effect_root(self.c, &mut |site, list| {
+            let Some(id) = crate::compiler::ending::act_of_owner(&site.owner, &site.path) else {
+                return;
+            };
+            if id == reader
+                || o.paid.contains(&id)
+                || !(self.may_gain(&id)
+                    || (reach.performs.contains(&id) && acts.bundles.contains_key(&id)))
+            {
+                return;
+            }
+            let mut flags = BTreeSet::new();
+            let mut writes = false;
+            each_write(list, &mut Vec::new(), &mut |e, way| {
+                if e.writes_state().is_some_and(|(d, _)| *d == term.state) {
+                    writes = true;
+                    for x in way {
+                        flags.extend(
+                            x.gate()
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
+                                .requires_flags()
+                                .iter()
+                                .map(|f| f.as_str().to_string()),
+                        );
+                    }
+                }
+            });
+            if !writes {
+                return;
+            }
+            flags.extend(acts.bundles[&id].requires.iter().cloned());
+            writers.push((
+                match site.owner {
+                    delvewright_dsl::EffectRootOwner::Trigger(_) => Payer::Trigger(id),
+                    _ => Payer::Act(id),
+                },
+                flags,
+            ));
+        });
+        writers.sort_by_key(|(p, _)| self.beside_rank(p, reach, Some(reader)));
+        let wide = Reach {
+            beside: true,
+            ..reach
+        };
+        for direct in [true, false] {
+            for (p, flags) in &writers {
+                let missing: Vec<String> = flags
+                    .iter()
+                    .filter(|f| !o.st.flags.contains(*f))
+                    .cloned()
+                    .collect();
+                if direct != missing.is_empty() {
+                    continue;
+                }
+                let Some((mut next, mut pays)) =
+                    self.open_gate(o, p, &missing, sel, wide, at, depth)
+                else {
+                    continue;
+                };
+                let (Payer::Trigger(id) | Payer::Act(id)) = p else {
+                    continue;
+                };
+                self.perform_act(&mut next.st, id, at + 1);
+                next.paid.insert(id.clone());
+                self.debt_saturate(&mut next);
+                if self.shut_terms(reader, &next.st).contains(&term) {
+                    continue;
+                }
+                pays.push((p.clone(), None));
+                return Some((next, pays));
+            }
+        }
+        None
+    }
+
+    /// The first act of `reach` that would pay `flag` at `o` but for a numeric
+    /// term of its own gate that nothing brings to hold, with that term.
+    fn shut_payer(
+        &self,
+        o: &Owing,
+        flag: &str,
+        sel: &World,
+        reach: Reach<'_>,
+    ) -> Option<(String, String)> {
+        self.payers(flag, sel, reach, &o.paid)
+            .iter()
+            .find_map(|p| match p {
+                Payer::Trigger(id) | Payer::Act(id) => self
+                    .shut_terms(id, &o.st)
+                    .first()
+                    .map(|t| (id.clone(), term_words(t))),
+                Payer::Choice(_) => None,
+            })
     }
 
     /// **What story world `w`'s path owes, and the acts that pay it** — the
@@ -990,7 +1294,12 @@ impl<'a> Flow<'a> {
     ///   not hold there, paid in front of that step by [`Self::pay`].
     ///
     /// `deeds` are the entry deeds already placed; they are performed where
-    /// they stand. A debt nothing pays is named in `unpaid`.
+    /// they stand. A debt nothing pays is named in `unpaid`. `late` are the
+    /// acts the world performs whose gate holds at a step but for a numeric
+    /// term: each is performed in front of that step once its gate is opened
+    /// ([`Self::open_gate`]), unless a debt performed it before. One nothing
+    /// opens is named in `unmet`, and so is an act that would pay a flag but
+    /// for such a term.
     fn story_debts(
         &self,
         pt: &Playthrough,
@@ -998,8 +1307,13 @@ impl<'a> Flow<'a> {
         barred: &BTreeSet<String>,
         solved: &BTreeSet<String>,
         deeds: &[(usize, String)],
+        late: &[Late],
     ) -> Debts {
         let performs = &w.performs;
+        let reach = Reach {
+            performs,
+            beside: false,
+        };
         let sel = &self.worlds[w.selection];
         let mut o = Owing {
             st: self.story_initial(performs, barred, &BTreeSet::new()),
@@ -1074,37 +1388,47 @@ impl<'a> Flow<'a> {
                 if o.st.flags.contains(&flag) {
                     continue;
                 }
-                let Some((next, pays)) = self.pay(&o, &flag, sel, performs, i, 0) else {
-                    out.unpaid.push(format!(
-                        "step {} (`{}`) reads `{flag}`, and no act this world performs sets it \
-                         there — no trigger, no dialogue option and no elective act whose gate \
-                         holds or can be opened",
-                        i + 1,
-                        step.objective
-                    ));
+                let Some((next, pays)) = self.pay(&o, &flag, sel, reach, i, 0) else {
+                    match self.shut_payer(&o, &flag, sel, reach) {
+                        Some((act, term)) => out.unmet.push(unmet_words(&act, &term, i)),
+                        None => out.unpaid.push(format!(
+                            "step {} (`{}`) reads `{flag}`, and no act this world performs sets \
+                             it there — no trigger, no dialogue option and no elective act whose \
+                             gate holds or can be opened",
+                            i + 1,
+                            step.objective
+                        )),
+                    }
                     continue;
                 };
                 o = next;
-                for (p, f) in pays {
-                    match p {
-                        Payer::Trigger(t) => {
-                            // An elective trigger the world performs is one
-                            // of its entry deeds as well: its bundle fires
-                            // where the path performs it.
-                            if self.acts().elective_ids.contains(&t)
-                                && !out.deeds.iter().any(|(_, a)| *a == t)
-                            {
-                                out.deeds.push((i, t.clone()));
-                            }
-                            out.triggers.push(ActDebt {
-                                step: i,
-                                act: t,
-                                flag: f,
-                            });
-                        }
-                        Payer::Choice(c) => out.choices.push((i, c)),
-                        Payer::Act(a) => out.deeds.push((i, a)),
+                self.record_pays(pays, i, &mut out);
+            }
+            for (_, act, term) in late.iter().filter(|(j, _, _)| *j == i) {
+                if o.paid.contains(act) {
+                    continue;
+                }
+                let p = if self.is_trigger(act) {
+                    Payer::Trigger(act.clone())
+                } else {
+                    Payer::Act(act.clone())
+                };
+                let missing: Vec<String> = self.acts().bundles[act]
+                    .requires
+                    .iter()
+                    .filter(|f| !o.st.flags.contains(*f))
+                    .cloned()
+                    .collect();
+                match self.open_gate(&o, &p, &missing, sel, reach, i, 0) {
+                    Some((mut next, mut pays)) => {
+                        self.perform_act(&mut next.st, act, i + 1);
+                        next.paid.insert(act.clone());
+                        self.debt_saturate(&mut next);
+                        pays.push((p, None));
+                        o = next;
+                        self.record_pays(pays, i, &mut out);
                     }
+                    None => out.unmet.push(unmet_words(act, term, i)),
                 }
             }
             let paid = &o.paid;
@@ -1126,6 +1450,67 @@ impl<'a> Flow<'a> {
             ));
         }
         out
+    }
+
+    /// Whether ambient act `id` is an environment trigger.
+    fn is_trigger(&self, id: &str) -> bool {
+        self.c
+            .quests
+            .content
+            .triggers
+            .iter()
+            .any(|t| t.id.as_str() == id)
+    }
+
+    /// Record the payments made in front of path step `i`, in the order they
+    /// are made.
+    fn record_pays(&self, pays: Vec<Paid>, i: usize, out: &mut Debts) {
+        for (p, flag) in pays {
+            match p {
+                Payer::Trigger(t) => {
+                    // An elective trigger the world performs is one of its
+                    // entry deeds as well: its bundle fires where the path
+                    // performs it.
+                    if self.acts().elective_ids.contains(&t)
+                        && !out.deeds.iter().any(|(_, a)| *a == t)
+                    {
+                        out.deeds.push((i, t.clone()));
+                    }
+                    if let Some(flag) = flag {
+                        out.triggers.push(ActDebt {
+                            step: i,
+                            act: t,
+                            flag,
+                        });
+                    }
+                }
+                Payer::Choice(c) => out.choices.push((i, c)),
+                Payer::Act(a) => out.deeds.push((i, a)),
+            }
+        }
+    }
+
+    /// **Run a story world with every act its own acts' gates need**
+    /// ([`StoryRun::gained`]): the participation it was asked for, joined by
+    /// each act the run had to perform beside it, run again until it needs no
+    /// other. The participation it ends with, and its run.
+    fn run_closed(
+        &self,
+        selection: usize,
+        mut performs: BTreeSet<String>,
+        origin: WorldOrigin,
+    ) -> (BTreeSet<String>, StoryRun) {
+        loop {
+            let run = self.run_story(&StoryWorld {
+                selection,
+                performs: performs.clone(),
+                origin,
+            });
+            if run.gained.is_subset(&performs) {
+                return (performs, run);
+            }
+            performs.extend(run.gained.iter().cloned());
+        }
     }
 
     /// Solve, order and replay one story world.
@@ -1175,6 +1560,9 @@ impl<'a> Flow<'a> {
         // (spec-0153 §2). Found by a dry pass over the same path with no deed
         // performed.
         let mut at: BTreeMap<String, usize> = BTreeMap::new();
+        // An act whose gate holds nowhere but for a numeric term, at the last
+        // step where nothing else shuts it ([`Self::story_debts`] opens it).
+        let mut late: BTreeMap<String, (usize, String)> = BTreeMap::new();
         {
             // An act to be placed writes nothing before it is performed: its
             // own flags, credited from the start, would read as its own gate
@@ -1192,6 +1580,17 @@ impl<'a> Flow<'a> {
                         } else {
                             at.insert(act.clone(), i);
                         }
+                    } else if let Some(t) = self.shut_terms(act, &dry).first()
+                        && self.acts().bundles[act]
+                            .requires
+                            .iter()
+                            .all(|f| dry.flags.contains(f))
+                        && !self.acts().bundles[act]
+                            .forbids
+                            .iter()
+                            .any(|f| dry.flags.contains(f))
+                    {
+                        late.insert(act.clone(), (i, term_words(t)));
                     }
                 }
                 self.saturate_ambient_with(&mut dry.flags, &dry_credit);
@@ -1216,7 +1615,20 @@ impl<'a> Flow<'a> {
             .iter()
             .filter_map(|a| at.get(a).map(|i| (*i, a.clone())))
             .collect();
-        let debts = self.story_debts(&pt, w, &barred, &flags, &placed);
+        let late: Vec<Late> = late
+            .into_iter()
+            .filter(|(a, _)| !at.contains_key(a))
+            .map(|(a, (i, t))| (i, a, t))
+            .collect();
+        let mut debts = self.story_debts(&pt, w, &barred, &flags, &placed, &late);
+        // A world with an act nothing opens has no path: the acts it would
+        // have performed for the others are not performed either.
+        if !debts.unmet.is_empty() && !late.is_empty() {
+            let unmet = std::mem::take(&mut debts.unmet);
+            debts = self.story_debts(&pt, w, &barred, &flags, &placed, &[]);
+            debts.unmet = unmet;
+        }
+        let mut unmet = std::mem::take(&mut debts.unmet);
         // A deed a debt performs earlier is performed there, once.
         for (i, a) in &debts.deeds {
             if at.get(a).is_none_or(|j| j > i) {
@@ -1224,6 +1636,11 @@ impl<'a> Flow<'a> {
             }
         }
         let owed: BTreeSet<&str> = debts.deeds.iter().map(|(_, a)| a.as_str()).collect();
+        let gained: BTreeSet<String> = owed
+            .iter()
+            .filter(|a| !performs.contains(**a))
+            .map(|a| a.to_string())
+            .collect();
         let pending: Vec<String> = pending
             .iter()
             .cloned()
@@ -1253,9 +1670,26 @@ impl<'a> Flow<'a> {
         let held: BTreeSet<String> = at.keys().cloned().collect();
         let mut placed: Vec<(usize, String)> = Vec::new();
         for i in 0..pt.steps.len() {
-            placed.extend(
-                pending
+            // The deeds placed here, then the ones a debt performs here in the
+            // order it performs them; of those, as the exported path does
+            // (`plan::path`), the triggers first, in declaration order.
+            let paid = |a: &String| debts.deeds.iter().any(|(j, b)| *j == i && a == b);
+            let mut here: Vec<&String> = pending
+                .iter()
+                .filter(|a| at.get(*a) == Some(&i) && !paid(a))
+                .collect();
+            here.extend(debts.deeds.iter().filter(|(j, _)| *j == i).map(|(_, a)| a));
+            here.sort_by_key(|a| {
+                self.c
+                    .quests
+                    .content
+                    .triggers
                     .iter()
+                    .position(|t| t.id.as_str() == a.as_str())
+                    .unwrap_or(usize::MAX)
+            });
+            placed.extend(
+                here.into_iter()
                     .filter(|a| at.get(*a) == Some(&i))
                     .map(|a| (i, a.clone())),
             );
@@ -1289,6 +1723,9 @@ impl<'a> Flow<'a> {
             for act in ctx.deeds_before(&step.objective) {
                 if !w.deeds_done.contains(act) {
                     unperformed.push(act.to_string());
+                    if let Some(t) = self.shut_terms(act, &w.st).first() {
+                        unmet.push(unmet_words(act, &term_words(t), i));
+                    }
                 }
             }
             for (act, f) in &done {
@@ -1323,6 +1760,8 @@ impl<'a> Flow<'a> {
             completed,
             unperformed,
             unpaid: debts.unpaid,
+            unmet,
+            gained,
         }
     }
 
@@ -1482,14 +1921,17 @@ impl<'a> Flow<'a> {
 
     /// The elective acts whose writers write some final scene's input, by id.
     fn relevant_acts(&self) -> BTreeSet<String> {
-        let scenes = Scenes::of(self.c);
-        let acts = self.acts();
-        scenes
+        self.scene_writers(&self.acts().elective_ids)
+    }
+
+    /// [`Self::relevant_acts`] over the elective acts `electives`.
+    fn scene_writers(&self, electives: &BTreeSet<String>) -> BTreeSet<String> {
+        Scenes::of(self.c)
             .writers
             .values()
             .flatten()
             .filter_map(|w| w.act.clone())
-            .filter(|a| acts.elective_ids.contains(a))
+            .filter(|a| electives.contains(a))
             .collect()
     }
 
@@ -1528,6 +1970,9 @@ impl<'a> Flow<'a> {
             .collect();
         let mut gated_data: BTreeSet<String> = BTreeSet::new();
         let mut slain: BTreeSet<&str> = BTreeSet::new();
+        // The triggers the path may press for something other than a flag — a
+        // way, a count, a carry — at a step no debt names.
+        let mut unpaid_presses: BTreeSet<String> = BTreeSet::new();
         for q in &content.quests {
             if !mandatory.contains(q.id.as_str()) {
                 continue;
@@ -1573,6 +2018,9 @@ impl<'a> Flow<'a> {
                                 e.visit_deep(&mut |x| any |= x.teleport().is_some());
                                 any
                             });
+                        if opens || presses || link {
+                            unpaid_presses.insert(t.id.as_str().to_string());
+                        }
                         // The party's fall is never the mainline's to
                         // perform, whatever its bundle writes.
                         let wipe = t.on == delvewright_dsl::TriggerOn::Wipe;
@@ -1755,7 +2203,6 @@ impl<'a> Flow<'a> {
         }
         electives.sort_by(|a, b| a.id.cmp(&b.id));
         let elective_ids: BTreeSet<String> = electives.iter().map(|e| e.id.clone()).collect();
-        let story_undatable = self.story_undatable(&elective_ids);
         let mut fails: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (id, b) in &bundles {
             let Some((_, list)) = &b.effects else {
@@ -1781,6 +2228,15 @@ impl<'a> Flow<'a> {
             .filter(|t| t.on == delvewright_dsl::TriggerOn::Wipe)
             .map(|t| t.id.as_str().to_string())
             .collect();
+        let paying: BTreeSet<String> = forced
+            .iter()
+            .filter(|t| debts.contains(*t) && !unpaid_presses.contains(*t))
+            .cloned()
+            .collect();
+        let mut deeds: BTreeSet<String> = self.scene_writers(&elective_ids);
+        deeds.extend(fails.keys().cloned());
+        deeds.extend(wipes.iter().cloned());
+        let story_undatable = self.story_undatable(&elective_ids, &bundles, &deeds, &paying);
         Acts {
             electives,
             elective_ids,
@@ -1793,10 +2249,23 @@ impl<'a> Flow<'a> {
     }
 
     /// The data a story world leaves undatable (spec-0108 §4.1): every datum
-    /// today's model cannot date, except a datum a final scene reads whose
-    /// every undated writer is an elective ambient act — performed once or not
-    /// at all, at its entry deed.
-    fn story_undatable(&self, electives: &BTreeSet<String>) -> BTreeSet<String> {
+    /// today's model cannot date, except
+    ///
+    /// * a datum a final scene reads whose every undated writer is an elective
+    ///   ambient act — performed once or not at all, at its entry deed;
+    /// * a datum the gate of a deed turns on ([`Self::deed_data`]) whose every
+    ///   undated writer is such an act or a trigger the path presses for a
+    ///   flag and for nothing else (`paying`), at the step its debt names —
+    ///   and moves it by a `set-state` or a `clear-state`, or by the one press
+    ///   of a `once` trigger: a repeatable `add-state` counts presses no path
+    ///   states.
+    fn story_undatable(
+        &self,
+        electives: &BTreeSet<String>,
+        bundles: &BTreeMap<String, ActBundle<'a>>,
+        deeds: &BTreeSet<String>,
+        paying: &BTreeSet<String>,
+    ) -> BTreeSet<String> {
         let c = self.c;
         let read: BTreeSet<String> = Scenes::of(c)
             .scenes
@@ -1807,7 +2276,10 @@ impl<'a> Flow<'a> {
                 InputKey::Flag(_) => None,
             })
             .collect();
+        let gates = self.deed_data(bundles, deeds);
         let mut still: BTreeSet<String> = BTreeSet::new();
+        // What keeps a datum only a deed's gate reads undated beside `still`.
+        let mut moved: BTreeSet<String> = BTreeSet::new();
         delvewright_dsl::for_each_effect_root(c, &mut |site, list| {
             let dated = match &site.owner {
                 delvewright_dsl::EffectRootOwner::ObjectiveComplete { .. }
@@ -1819,27 +2291,99 @@ impl<'a> Flow<'a> {
                     .is_some_and(|a| electives.contains(&a)),
             };
             collect_undated_writes(list, !dated, &mut still, delvewright_dsl::Conditions::of(c));
+            let act = crate::compiler::ending::act_of_owner(&site.owner, &site.path);
+            let pressed = act.as_ref().is_some_and(|a| paying.contains(a));
+            collect_undated_writes(
+                list,
+                !(dated || pressed),
+                &mut moved,
+                delvewright_dsl::Conditions::of(c),
+            );
+            let once = matches!(&site.owner,
+                delvewright_dsl::EffectRootOwner::Trigger(t) if t.once && !pressed);
+            if act.is_some_and(|a| bundles.contains_key(&a)) && !once {
+                each_write(list, &mut Vec::new(), &mut |e, _| {
+                    if let Some((d, StateWrite::Add(_))) = e.writes_state() {
+                        moved.insert(d.as_str().to_string());
+                    }
+                });
+            }
         });
         for s in &c.quests.content.stakes {
             still.insert(s.state.as_str().to_string());
+            moved.insert(s.state.as_str().to_string());
         }
         for l in &c.quests.content.loops {
             if let Some(counts) = &l.counts {
                 still.insert(counts.as_str().to_string());
+                moved.insert(counts.as_str().to_string());
             }
+        }
+        for s in c.quests.content.state.iter().filter(|s| s.counts.is_some()) {
+            moved.insert(s.id.as_str().to_string());
         }
         if crate::compiler::plan::min_players(c) >= 2 {
             for s in &c.quests.content.state {
                 if s.scope == StateScope::Player {
                     still.insert(s.id.as_str().to_string());
+                    moved.insert(s.id.as_str().to_string());
                 }
             }
         }
         self.undatable
             .iter()
-            .filter(|d| !read.contains(*d) || still.contains(*d))
+            .filter(|d| {
+                (!read.contains(*d) || still.contains(*d))
+                    && (!gates.contains(*d) || moved.contains(*d))
+            })
             .cloned()
             .collect()
+    }
+
+    /// The data the gates of `deeds` turn on: every datum a term of one reads,
+    /// and, for each line that writes such a datum, every datum its act's gate
+    /// or a `when` on the way to it reads, to fixpoint.
+    fn deed_data(
+        &self,
+        bundles: &BTreeMap<String, ActBundle<'a>>,
+        deeds: &BTreeSet<String>,
+    ) -> BTreeSet<String> {
+        let mut out: BTreeSet<String> = deeds
+            .iter()
+            .filter_map(|a| bundles.get(a))
+            .flat_map(|b| b.state.iter().map(|t| t.state.as_str().to_string()))
+            .collect();
+        loop {
+            let before = out.len();
+            delvewright_dsl::for_each_effect_root(self.c, &mut |site, list| {
+                let mut reads: BTreeSet<String> = BTreeSet::new();
+                each_write(list, &mut Vec::new(), &mut |e, way| {
+                    if e.writes_state()
+                        .is_some_and(|(d, _)| out.contains(d.as_str()))
+                    {
+                        for x in way {
+                            reads.extend(
+                                x.gate()
+                                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                                    .requires_state()
+                                    .iter()
+                                    .map(|t| t.state.as_str().to_string()),
+                            );
+                        }
+                        if let Some(b) =
+                            crate::compiler::ending::act_of_owner(&site.owner, &site.path)
+                                .and_then(|a| bundles.get(&a))
+                        {
+                            reads.extend(b.state.iter().map(|t| t.state.as_str().to_string()));
+                        }
+                    }
+                });
+                out.extend(reads);
+            });
+            if out.len() == before {
+                return out;
+            }
+        }
     }
 
     fn build_story(&self, bound: usize) -> StoryModel {
@@ -1944,11 +2488,10 @@ impl<'a> Flow<'a> {
                 if let Some(i) = local.iter().position(|(p, _, _)| *p == performs) {
                     return i;
                 }
-                let run = self.run_story(&StoryWorld {
-                    selection: sel,
-                    performs: performs.clone(),
-                    origin,
-                });
+                let (performs, run) = self.run_closed(sel, performs, origin);
+                if let Some(i) = local.iter().position(|(p, _, _)| *p == performs) {
+                    return i;
+                }
                 local.push((performs, origin, run));
                 local.len() - 1
             };
@@ -2012,11 +2555,14 @@ impl<'a> Flow<'a> {
                 let mut seen: BTreeSet<(usize, Class)> = BTreeSet::new();
                 let mut values: BTreeMap<usize, BTreeSet<i64>> = BTreeMap::new();
                 let mut reached = false;
-                let order: Vec<usize> = std::iter::once(i_none)
+                let mut order: Vec<usize> = std::iter::once(i_none)
                     .chain(cand_runs.iter().copied())
                     .chain(expiry_runs.iter().copied())
                     .chain(std::iter::once(i_all))
                     .collect();
+                // A run that performs all it says is a witness before one with
+                // an act nothing opens, which has no path.
+                order.sort_by_key(|&ri| !local[ri].2.unmet.is_empty());
                 for &ri in &order {
                     let run = &local[ri].2;
                     if run.incoherent.is_some() {
@@ -2111,11 +2657,13 @@ impl<'a> Flow<'a> {
                 if chosen.iter().any(|&ri| realized(ri)) {
                     continue;
                 }
-                let first = std::iter::once(i_none)
+                let mut order: Vec<usize> = std::iter::once(i_none)
                     .chain(cand_runs.iter().copied())
                     .chain(expiry_runs.iter().copied())
                     .chain(std::iter::once(i_all))
-                    .find(|&ri| realized(ri));
+                    .collect();
+                order.sort_by_key(|&ri| !local[ri].2.unmet.is_empty());
+                let first = order.into_iter().find(|&ri| realized(ri));
                 if let Some(ri) = first {
                     chosen.insert(ri);
                 }
@@ -2220,13 +2768,14 @@ impl<'a> Flow<'a> {
                         let ri = match local.iter().position(|(q, _, _)| *q == p) {
                             Some(i) => i,
                             None => {
-                                let run = self.run_story(&StoryWorld {
-                                    selection: sel,
-                                    performs: p.clone(),
-                                    origin: WorldOrigin::Branch,
-                                });
-                                local.push((p, WorldOrigin::Branch, run));
-                                local.len() - 1
+                                let (p, run) = self.run_closed(sel, p, WorldOrigin::Branch);
+                                match local.iter().position(|(q, _, _)| *q == p) {
+                                    Some(i) => i,
+                                    None => {
+                                        local.push((p, WorldOrigin::Branch, run));
+                                        local.len() - 1
+                                    }
+                                }
                             }
                         };
                         realizes(b, &local[ri].2).then_some(ri)
@@ -2297,6 +2846,7 @@ impl<'a> Flow<'a> {
                 targets.push(t);
             }
         }
+        let deed_gates = self.deed_gates(&runs);
         StoryModel {
             scenes,
             electives: acts.electives.clone(),
@@ -2309,7 +2859,53 @@ impl<'a> Flow<'a> {
             undatable: acts.story_undatable.clone(),
             relevant,
             branch_search,
+            deed_gates,
         }
+    }
+
+    /// What the gates of the acts `runs` perform read of the data
+    /// ([`DeedGates`]), over the runs a player can walk.
+    fn deed_gates(&self, runs: &[StoryRun]) -> DeedGates {
+        let mut out = DeedGates::default();
+        let undatable = &self.acts().story_undatable;
+        for run in runs {
+            if run.incoherent.is_some() || !run.unmet.is_empty() {
+                continue;
+            }
+            out.worlds += 1;
+            let Some(ctx) = &run.playthrough.story else {
+                continue;
+            };
+            let acts: BTreeSet<&str> = ctx
+                .deeds
+                .iter()
+                .map(|(_, a)| a.as_str())
+                .chain(ctx.triggers.iter().map(|d| d.act.as_str()))
+                .collect();
+            out.acts += acts.len();
+            for a in acts {
+                let Some(b) = self.acts().bundles.get(a) else {
+                    continue;
+                };
+                out.terms += b.state.len();
+                for t in &b.state {
+                    // A census is answered by the bodies the act's own step
+                    // puts in its box.
+                    let counted = self
+                        .c
+                        .quests
+                        .content
+                        .state_decl(t.state.as_str())
+                        .is_some_and(|d| d.counts.is_some());
+                    if undatable.contains(t.state.as_str()) && !counted {
+                        *out.undated
+                            .entry((a.to_string(), term_words(t)))
+                            .or_default() += 1;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Why no run realizes `combo` for `scene` (§4.2).

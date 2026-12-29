@@ -172,3 +172,69 @@ def test_a_wave_body_on_the_server_side_alone_is_played(ww, tmp_path):
     code, lines, summary = ww.objects(a, b)
     assert code == 0, lines
     assert summary["classes"]["played"] == 1
+
+
+def part(lean: float, tag="dw_asm_sheet_p0", ticks=4) -> Tag:
+    """A part of `assembly/sheet` leaning by `lean`, its rotation as long as the
+    writer left it."""
+    floats = lambda *v: Tag(T_LIST, [Tag(T_FLOAT, x) for x in v], T_FLOAT)  # noqa: E731
+    e = keeper(tags=("dw_asm_sheet", tag))
+    e.value["id"] = Tag(T_STRING, "minecraft:block_display")
+    e.value["interpolation_duration"] = Tag(T_INT, ticks)
+    e.value["transformation"] = Tag(
+        T_COMPOUND,
+        {
+            "translation": floats(-0.5, 0.0, 0.0),
+            "left_rotation": floats(0.0, 0.0, lean, 1.0),
+            "scale": floats(1.0, 1.0, 1.0),
+            "right_rotation": floats(0.0, 0.0, 0.0, 1.0),
+        },
+    )
+    return e
+
+
+def swaying(tmp: Path) -> Path:
+    """A build whose sheet starts on clip 2, two frames of it, beside a clip 0
+    the summon does not start."""
+    d = tmp / "build" / "datapack" / "data" / "c" / "function"
+    d.mkdir(parents=True)
+    (d / "asm_summon_sheet.mcfunction").write_text("scoreboard players set #asm_sheet_base dw.sys 2\n")
+    for name, lean in (("2_0", 0.0), ("2_1", 0.1), ("0_0", 0.5)):
+        (d / f"asm_frame_sheet_{name}.mcfunction").write_text(
+            "execute as @e[tag=dw_asm_sheet_p0,limit=1] run data merge entity @s {start_interpolation:0,"
+            "interpolation_duration:4,transformation:{translation:[-0.5000f,0.0000f,0.0000f],"
+            f"left_rotation:[0.0000f,0.0000f,{lean:.4f}f,1.0000f],scale:[1.0000f,1.0000f,1.0000f],"
+            "right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]}}\n"
+        )
+    return tmp / "build"
+
+
+def test_a_part_on_a_frame_of_its_own_clip_is_counted_and_on_any_other_pose_reds(ww, tmp_path):
+    build = swaying(tmp_path)
+    a = world(tmp_path, "w", [part(0.0)], [])
+    # The server saves the rotation at length one.
+    code, lines, summary = ww.objects(a, world(tmp_path, "s", [part(0.1)], []), build)
+    assert code == 0, lines
+    assert summary["classes"]["clip"] == 1
+    for name, other in (
+        ("no-frame", part(0.3)),
+        ("a-clip-it-does-not-start-on", part(0.5)),
+        ("another-pace", part(0.1, ticks=9)),
+    ):
+        code, lines, summary = ww.objects(a, world(tmp_path, name, [other], []), build)
+        assert code == 1, name
+        assert "transformation" in lines[-1]
+        assert summary["classes"]["clip"] == 0
+
+
+def test_a_body_saved_as_its_carriers_passenger_is_the_written_body(ww, tmp_path):
+    rider = keeper(tags=("dw_asm_sheet_part",))
+    a = world(tmp_path, "w", [keeper(), rider], [])
+    carrier = keeper()
+    carrier.value["Passengers"] = Tag(T_LIST, [copy.deepcopy(rider)], T_COMPOUND)
+    code, lines, _ = ww.objects(a, world(tmp_path, "s", [carrier], []))
+    assert code == 0, lines
+    carrier.value["Passengers"] = Tag(T_LIST, [], T_COMPOUND)
+    code, lines, _ = ww.objects(a, world(tmp_path, "s2", [carrier], []))
+    assert code == 1
+    assert "dw_asm_sheet_part" in lines[-1]

@@ -193,7 +193,7 @@ pub fn drives_of_path(
 /// stands on, so it fires that step's bundles. What the bundles schedule is
 /// what the settle waits out (spec-0149 §3). A class's apply and a choice's
 /// terms fire no authored bundle.
-pub fn bundles_of_path<'c>(
+fn bundles_of_path<'c>(
     campaign: &'c Campaign,
     steps: &[Step],
     at: usize,
@@ -216,6 +216,40 @@ pub fn bundles_of_path<'c>(
             Step::Mock { act, kind, .. } => out.push(super::mock::mock_bundle(campaign, kind, act)),
             _ => {}
         }
+    }
+    out
+}
+
+/// The margin a wait carries over the end of a scheduled chain — the one the
+/// campaign mechanism test's ending rule uses.
+const RUN_OUT_MARGIN_TICKS: u32 = 20;
+
+/// **What the steps in front of `at` start that may still run there**: for
+/// each, the ticks after it by which every bundle it fires has run out
+/// (`settled`), with the margin; `(step, ticks)` in path order. A step that
+/// starts nothing has no row, and neither has one a later step outlasts: the
+/// later one ends after it however long the walk between them takes. The
+/// trial of a play, whose establishment makes every step in one tick, waits
+/// for the longest row; the bot, which walked them, for what is left of each.
+pub fn run_out(
+    campaign: &Campaign,
+    steps: &[Step],
+    at: usize,
+    settled: &dyn Fn(&[QuestEffect]) -> u32,
+) -> Vec<(usize, u32)> {
+    let mut out: Vec<(usize, u32)> = Vec::new();
+    for k in 0..at.min(steps.len()) {
+        let tail = bundles_of_path(campaign, &steps[k..], 1)
+            .into_iter()
+            .map(settled)
+            .max()
+            .unwrap_or(0);
+        if tail == 0 {
+            continue;
+        }
+        let ticks = tail + RUN_OUT_MARGIN_TICKS;
+        out.retain(|(_, t)| *t > ticks);
+        out.push((k, ticks));
     }
     out
 }

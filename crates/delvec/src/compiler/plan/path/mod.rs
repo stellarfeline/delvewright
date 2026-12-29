@@ -6,6 +6,7 @@ mod ancestors;
 mod drive;
 mod establish;
 pub mod fights;
+pub(crate) mod given;
 mod mock;
 pub mod perform;
 mod pursuers;
@@ -15,8 +16,8 @@ mod wipe;
 
 pub(in crate::compiler::plan) use ancestors::*;
 pub use establish::{
-    Drive, Granted, bundles_of_path, completed_objectives, drives_of_path, establish,
-    option_flags_completing,
+    Drive, Granted, completed_objectives, drives_of_path, establish, option_flags_completing,
+    run_out,
 };
 pub use mock::mock_function;
 pub(crate) use mock::path_mocks;
@@ -1020,9 +1021,17 @@ impl<'a> Plan<'a> {
             &self.ways,
             (&mut firings, &mut runs),
         );
-        // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
-        // `apply-edits` firings.
-        region_events.extend(edit_events(&firings, &self.edit_writes));
+        // Every kind of write joins in the order the plan of the main path
+        // takes it in ([`Plan::build`], [`Plan::with_authored`],
+        // [`Plan::with_edit_writes`]): two writes no turn orders are read
+        // alike on every path.
+        region_events.extend(self.shortcuts.iter().map(|sc| {
+            RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
+        }));
+        // The branch's own seals and exercise writes (spec-0086 §5.3), in the
+        // branch path's own step space.
+        region_events.extend(cp.loops.events.iter().cloned());
+        region_events.extend(self.load_prop_events());
         // spec-0148 §4.2: what the content writes, dated at this branch's own
         // `run` firings.
         let (authored, unleaned) = if self.authored.is_empty() {
@@ -1035,13 +1044,9 @@ impl<'a> Plan<'a> {
             )
         };
         region_events.extend(authored);
-        region_events.extend(self.shortcuts.iter().map(|sc| {
-            RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
-        }));
-        // The branch's own seals and exercise writes (spec-0086 §5.3), in the
-        // branch path's own step space.
-        region_events.extend(cp.loops.events.iter().cloned());
-        region_events.extend(self.load_prop_events());
+        // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
+        // `apply-edits` firings.
+        region_events.extend(edit_events(&firings, &self.edit_writes));
         let ancestors = compute_strict_ancestor_steps(
             self.campaign,
             &cp.firing.obj_step,
@@ -1338,6 +1343,10 @@ pub(crate) struct PathFiring {
     /// region model dates its whole bundle there ([`firing_of`]); one absent
     /// here is read as a trigger the path never performs.
     pub consequences: BTreeMap<String, String>,
+    /// The lines that fire by themselves as the world loads
+    /// ([`crate::compiler::condition::lines_at_load`]): forced on every path,
+    /// before its first step.
+    pub at_load: BTreeSet<String>,
     /// Act id → the objective whose `requires_flags` (or taken option's
     /// `requires`) first reads a flag only that act pays on this path
     /// ([`crate::compiler::flow::Flow::act_debts`]) — the step that needs
@@ -3031,6 +3040,7 @@ pub(super) fn build_critical_path(
             })
             .collect(),
         consequences: replay.consequences,
+        at_load: crate::compiler::condition::lines_at_load(campaign),
         trigger_debts,
         quests: path.quests.iter().cloned().collect(),
         fired: replay.fired,

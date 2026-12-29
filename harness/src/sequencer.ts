@@ -11,6 +11,7 @@ import type {
   KillStep,
   LoopStep,
   MockStep,
+  Oracle,
   PerformStep,
   RestStep,
   SelectClassStep,
@@ -137,6 +138,19 @@ export interface StepExecutor {
    * called once the campaign's completion is due.
    */
   afterStep?(index: number, step: Step): Promise<void>;
+  /**
+   * Optional: step `index` has ended, and a later play waits for what it
+   * started (`PerformStep.runsOut`): read the game tick. A path that names a
+   * step so against an executor without it is a hard error.
+   */
+  stepEnded?(index: number, step: Step): Promise<void>;
+  /**
+   * Optional: whether what the play at step `index` is for (`wanted`) came
+   * about before the play was made, during a step of this run that is none of
+   * `mocks`. Then the play is passed over: the executor says so, takes its legs
+   * off the path, and records it as a finding.
+   */
+  overtaken?(index: number, step: PerformStep, wanted: Oracle, mocks: ReadonlySet<number>): boolean;
   /**
    * Optional (spec-0132 §5): walk a step the compiler says is walked beside a
    * loose `outrun` body. `act` performs the step exactly as every other is
@@ -307,15 +321,41 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
   }
 }
 
-/** Whether a step is a condition waited for, with no input of the bot's. */
+/**
+ * Whether a step is only waited through: a condition with no input of the
+ * bot's, or a play whose every input is a wait.
+ */
 function waitsOnly(step: Step): boolean {
-  return step.action === "perform" && "verb" in step.of && step.of.verb === "when" && step.steps.length === 0;
+  if (step.action !== "perform") return false;
+  if ("play" in step.of) return step.steps.length > 0 && step.steps.every((s) => s.do === "wait");
+  return step.of.verb === "when" && step.steps.length === 0;
+}
+
+/**
+ * What the play at step `i` is for, as the step that waits for it passes: an
+ * objective's completion, or the marker of a trigger that fires once in a
+ * world. `undefined` for any other step, for a trigger that may fire again (its
+ * step needs a fresh marker), and for a play that hands an item over.
+ */
+export function playIsFor(steps: readonly Step[], i: number): Oracle | undefined {
+  const step = steps[i];
+  if (step?.action !== "perform" || !("play" in step.of)) return undefined;
+  if (step.steps.some((s) => s.yields !== undefined)) return undefined;
+  const target = step.of.for;
+  for (const later of steps.slice(i + 1)) {
+    if (later.action !== "perform") continue;
+    for (const o of later.passes) {
+      if ("objective" in target && "complete" in o && o.complete === target.objective) return o;
+      if ("trigger" in target && "fired" in o && o.fired === target.trigger) return o.once ? o : undefined;
+    }
+  }
+  return undefined;
 }
 
 /**
  * The step from which the campaign's completion is due: the last step that
  * stands for an objective, the carry whose landing completes it, or the last
- * act before a closing run of conditions the bot only waits for. Every
+ * act before a closing run of steps the bot only waits through. Every
  * boundary before it gets {@link StepExecutor.afterStep}; none after it does.
  */
 export function completionDue(steps: readonly Step[]): number {
@@ -347,7 +387,8 @@ export function completionDue(steps: readonly Step[]): number {
     }
     // …and a closing `when` with no input is met by the game itself, the moment
     // its condition holds: the last act before it may be what makes it hold, so
-    // the campaign may complete during that act.
+    // the campaign may complete during that act. A play of waits alone is time
+    // passing, in which every condition after it may come about.
     let due = finalObjectiveIndex;
     while (due > 0 && waitsOnly(steps[due]!)) due -= 1;
     return due;
@@ -369,6 +410,11 @@ export async function runSequence(
   validateStepOrder(path.steps);
   let deathRetryUsed = false;
   const completionDueIndex = completionDue(path.steps);
+  const mocks = new Set(path.steps.flatMap((s, i) => (s.action === "mock" ? [i] : [])));
+  const timed = new Set(path.steps.flatMap((s) => (s.action === "perform" ? (s.runsOut ?? []) : [])).map((r) => r.step));
+  if (timed.size > 0 && !executor.stepEnded) {
+    throw new Error(`a play on the path waits for what step(s) ${[...timed].join(", ")} start, and this executor cannot read when a step ends`);
+  }
 
   for (let i = 0; i < path.steps.length; i++) {
     const step = path.steps[i]!;
@@ -391,10 +437,13 @@ export async function runSequence(
               .join(", ")}, and this executor cannot walk a pursued step`,
           );
         }
+        const wanted = playIsFor(path.steps, i);
         const walked =
-          pursuersOf(step).length > 0
-            ? () => executor.pursue!(i, step, () => dispatch(executor, step, path.steps[i + 1]))
-            : () => dispatch(executor, step, path.steps[i + 1]);
+          wanted !== undefined && step.action === "perform" && executor.overtaken?.(i, step, wanted, mocks) === true
+            ? () => Promise.resolve()
+            : pursuersOf(step).length > 0
+              ? () => executor.pursue!(i, step, () => dispatch(executor, step, path.steps[i + 1]))
+              : () => dispatch(executor, step, path.steps[i + 1]);
         // spec-0134 §1: a census is placed at the act's stance, inside the act —
         // never before the walk to it, which a placed body would walk out of.
         if (censusOf(step).length > 0) {
@@ -421,6 +470,7 @@ export async function runSequence(
         if (cutscene !== undefined && executor.awaitCutscene) {
           await executor.awaitCutscene(cutscene);
         }
+        if (timed.has(i)) await executor.stepEnded!(i, step);
         break;
       } catch (cause) {
         // spec-0132 §5.2: a death on a pursued step is a measurement. The bot

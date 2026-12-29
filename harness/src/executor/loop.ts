@@ -189,7 +189,7 @@ export const methods = {
     const walk = (): void => {
       ended = undefined;
       watch.tripBegins(here());
-      const t = this.nav.goto(new goals.GoalNear(goal[0], goal[1], goal[2], 0)).then(
+      const t = this.nav.goto(new goals.GoalNear(goal[0], this.exactNodeY(goal), goal[2], 0)).then(
         () => {
           if (trip === t) ended = { why: "the pathfinder resolved" };
         },

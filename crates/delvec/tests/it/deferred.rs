@@ -501,6 +501,74 @@ fn a_batch_that_waits_is_written_at_its_beat_and_the_frames_after_it_carry_it() 
     assert_ne!(laid(0).as_deref(), Some(block.as_str()), "before it");
 }
 
+/// **A path's writes are read alike whichever path it is**: the model
+/// [`delvec::compiler::plan::Plan::branch_gate_model`] builds for a story
+/// world that walks what the main path walks is the main path's own, write for
+/// write and in one order — with a content line and a batch the same beat
+/// applies both among them, the two kinds joined to a plan after it is made.
+#[test]
+fn a_world_that_walks_the_main_path_reads_the_main_paths_writes() {
+    use delvec::compiler::authored::{content, space::Account};
+    use delvec::compiler::load::load_campaign_dir;
+    use delvec::compiler::plan::Plan;
+    use delvec::compiler::registry::PrefabRegistry;
+    let dir = edits_copy("deferred-edit-agrees");
+    defer(&dir, Some("batch/lamplight"), Some("batch/lamplight"));
+    common::patch_file(&dir.join("quests.json"), |q| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type": "run", "function": "lay",
+                         "happening": {"text": "a stone is laid", "verb": "learns"}}));
+    });
+    let loaded = load_campaign_dir(&dir).unwrap();
+    let c = parse_campaign(&loaded.raw).expect("parses");
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let plan = Plan::build(&c, &prefabs).expect("plan builds");
+    let mut structures = std::collections::BTreeMap::new();
+    for area in &plan.areas {
+        for piece in &area.pieces {
+            for t in &piece.templates {
+                let bytes = std::fs::read(common::prefabs_dir().join(&t.structure_file)).unwrap();
+                structures.insert(t.structure_file.clone(), bytes);
+            }
+        }
+    }
+    let lines = std::collections::BTreeMap::from([(
+        "content/function/lay.mcfunction".to_string(),
+        b"setblock {{pos:anchor/exit}} minecraft:stone\n".to_vec(),
+    )]);
+    let account = Account::read(&plan, &content::from_inputs(&lines), &Default::default())
+        .unwrap_or_else(|e| panic!("the account reads: {e:?}"));
+    let plan = plan
+        .with_authored(std::sync::Arc::new(account))
+        .expect("the content writes a block");
+    let replay = delvec::compiler::edit::replay(&plan, &prefabs, &structures)
+        .expect("replays")
+        .expect("the fixture has edits");
+    let plan = plan
+        .with_edit_writes(&replay.by_effect_writes)
+        .expect("the batch's cells join the region model");
+    let flow = delvec::compiler::flow::Flow::new(&c);
+    let cp = plan
+        .branch_critical_path(&flow, &flow.playthrough())
+        .expect("the path builds");
+    let (events, _) = plan.branch_gate_model(&cp);
+    let rows = |e: &delvec::compiler::plan::RegionEvents| -> Vec<String> {
+        e.iter().map(|w| format!("{w:?}")).collect()
+    };
+    let (main, world) = (rows(&plan.region_events), rows(&events));
+    // Binding: a write of each kind that joins after the plan is made.
+    let hung = replay.by_effect_writes["batch/lamplight"]
+        .values()
+        .next()
+        .expect("the batch writes a cell");
+    for kind in ["minecraft:stone", hung.as_str()] {
+        assert!(main.iter().any(|w| w.contains(kind)), "{kind}: {main:#?}");
+    }
+    assert_eq!(main, world);
+}
+
 /// One by-effect batch selecting `region/<name>` at `[x, y, z]` in the keep's
 /// room and filling it with `block`, as the town's night batch writes its cloth
 /// and its lamps.

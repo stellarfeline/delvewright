@@ -82,6 +82,15 @@ objects, never an allowlist — or it reds as `DW1040`, naming the object:
   `LootTable` and `LootTableSeed` are not compared.
 - **played** — a body present only once a player has played (a wave's member,
   a cutscene's stand-in), on the server side alone.
+- **clip** — a part of an assembly that stands from load and plays a clip of
+  its own there: its `transformation` (and `interpolation_duration`) on the
+  server is one frame the build's own clip gives that part
+  (`asm_frame_<assembly>_<clip>_<frame>`, the clip its summon starts it on).
+  Which frame is the instant of the save; one that is no frame of that clip is
+  in no class.
+
+A body the server saves inside its carrier's `Passengers` is compared as an
+entity of its own, as the written world holds it.
 
 Both denominators are printed: the block entities and the entities each world
 holds.
@@ -99,6 +108,8 @@ import argparse
 import collections
 import hashlib
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -341,6 +352,7 @@ BOOKKEEPING = {
     "FallDistance", "fall_distance",
 }
 LOOT_KEYS = {"Items", "LootTable", "LootTableSeed"}
+OBJECT_CLASSES = ("bookkeeping", "loot", "played", "clip")
 PLAYED_TAGS = ("dw_wave_", "dw_cs_", "dw_standin")
 
 
@@ -379,8 +391,77 @@ def _compound_diff(written: dict, server: dict, skip: set[str]) -> tuple[list[st
     return server_only, wrong
 
 
-def objects(written: Path, server: Path) -> tuple[int, list[str], dict]:
+CLIP_KEYS = {"transformation", "interpolation_duration"}
+
+
+def _flat(transformation: dict) -> list[float] | None:
+    """A decomposed transformation as numbers, its rotations of length one (the
+    server normalizes a rotation as it reads it)."""
+    out: list[float] = []
+    for k in ("translation", "left_rotation", "scale", "right_rotation"):
+        v = transformation.get(k)
+        if not isinstance(v, list):
+            return None
+        n = [float(x) for x in v]
+        if k.endswith("rotation"):
+            size = math.hypot(*n) or 1.0
+            n = [x / size for x in n]
+        out += n
+    return out
+
+
+class Clips:
+    """The frames the build's functions give each part of each assembly, on the
+    clip its summon starts it on."""
+
+    def __init__(self, build: Path | None):
+        self.functions = sorted(build.glob("datapack/data/*/function")) if build else []
+        self.frames: dict[str, dict[str, list[dict]]] = {}
+
+    def of(self, safe: str) -> dict[str, list[dict]]:
+        if safe not in self.frames:
+            parts: dict[str, list[dict]] = collections.defaultdict(list)
+            for d in self.functions:
+                summon = d / f"asm_summon_{safe}.mcfunction"
+                base = summon.is_file() and re.search(
+                    rf"^scoreboard players set #asm_{re.escape(safe)}_base dw\.sys (\d+)$",
+                    summon.read_text(encoding="utf-8"),
+                    re.M,
+                )
+                if not base:
+                    continue
+                for f in sorted(d.glob(f"asm_frame_{safe}_{base[1]}_*.mcfunction")):
+                    for tag, nbt in re.findall(
+                        r"^execute as @e\[tag=(\w+),limit=1\] run data merge entity @s (\{.*\})$",
+                        f.read_text(encoding="utf-8"),
+                        re.M,
+                    ):
+                        text = re.sub(r"(-?\d+(?:\.\d+)?)f\b", r"\1", nbt)
+                        parts[tag].append(json.loads(re.sub(r"(\w+):", r'"\1":', text)))
+            self.frames[safe] = parts
+        return self.frames[safe]
+
+    def shows(self, server: dict) -> bool:
+        """Whether what the save holds of this part is one frame of its clip."""
+        at = _flat(server.get("transformation") or {})
+        for tag in server.get("Tags") or []:
+            m = re.fullmatch(r"dw_asm_(\w+)_p\d+", tag)
+            if not m or at is None:
+                continue
+            for frame in self.of(m[1]).get(tag, []):
+                to = _flat(frame.get("transformation") or {})
+                if (
+                    to is not None
+                    and all(abs(x - y) < 1e-3 for x, y in zip(at, to))
+                    and frame.get("interpolation_duration") in (None, server.get("interpolation_duration"))
+                ):
+                    return True
+        return False
+
+
+def objects(written: Path, server: Path, build: Path | None = None) -> tuple[int, list[str], dict]:
     """The placed-object comparison (`DW1040`)."""
+    clips = Clips(build)
     lines: list[str] = []
     counts = collections.Counter()
     findings: list[str] = []
@@ -424,7 +505,9 @@ def objects(written: Path, server: Path) -> tuple[int, list[str], dict]:
         server_only, wrong = _compound_diff(e, b, BOOKKEEPING)
         if server_only or any(x in b for x in BOOKKEEPING):
             counts["bookkeeping"] += 1
-        if wrong:
+        if wrong and CLIP_KEYS.issuperset(wrong) and clips.shows(b):
+            counts["clip"] += 1
+        elif wrong:
             findings.append(f"entity {k[0]} at {list(k[1])}: {', '.join(wrong)} differ")
     for k, rest in sorted(left.items(), key=lambda kv: str(kv[0])):
         for _ in rest:
@@ -438,12 +521,12 @@ def objects(written: Path, server: Path) -> tuple[int, list[str], dict]:
         f"objects binding: {len(bw)} block entit(ies) written, {len(bs)} in the server save; "
         f"{len(ew)} entit(ies) written, {len(es)} in the server save"
     )
-    for c in ("bookkeeping", "loot", "played"):
+    for c in OBJECT_CLASSES:
         lines.append(f"  {c}: {counts[c]} object(s)")
     summary = {
         "block_entities": {"written": len(bw), "server": len(bs)},
         "entities": {"written": len(ew), "server": len(es)},
-        "classes": {c: counts[c] for c in ("bookkeeping", "loot", "played")},
+        "classes": {c: counts[c] for c in OBJECT_CLASSES},
         "differing": len(findings),
         "sample": findings[:SHOWN],
         "verdict": "fail" if findings else "pass",
@@ -508,7 +591,7 @@ def main(argv: list[str]) -> int:
     code, lines, summary = compare(a.build, a.written, a.server)
     summary["cells_verdict"] = "pass" if code == 0 else "fail"
     if (a.written / "level.dat").is_file() and (a.server / "level.dat").is_file():
-        ocode, olines, osummary = objects(a.written, a.server)
+        ocode, olines, osummary = objects(a.written, a.server, a.build)
         lines += olines
         summary["objects"] = osummary
         code = code or ocode

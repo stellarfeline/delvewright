@@ -9,6 +9,7 @@ import { LOOP_BARREN_TRIPS, LOOP_MOVE_TICKS, LoopNotMovedError, LoopWalkBarrenEr
 import { MineflayerExecutor, completionWindowMs, respawnLanded, type BotConfig } from "../src/executor.ts";
 import { BotDeathError } from "../src/death.ts";
 import type { AssertCompleteStep } from "../src/critical-path.ts";
+import { overtakenFindings, overtakenLine } from "../src/performance.ts";
 import {
   SUPPORTED_DEATH_PLAN_FORMAT,
   deathLoopBinding,
@@ -776,6 +777,48 @@ test("assertEndgameNotReached throws, naming the step the campaign completed at"
       /campaign completed at step 11/.test(err.message) &&
       /through step 20/.test(err.message),
   );
+});
+
+test("a play is overtaken by a marker of this run alone: not before its first step, not a mock's, not its own step's", () => {
+  const play = {
+    action: "perform",
+    of: { play: "play/p", premise: "0".repeat(64), for: { trigger: "trigger/t" } },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [4, 64, 0] }, { do: "wait", granted: false, ticks: 20 }],
+    passes: [],
+    tries: 1,
+  } as unknown as PerformStep;
+  const once = { fired: "trigger/t", once: true } as const;
+  const heardDuring = (step: number | undefined) => {
+    const bot = new FakeBot();
+    const executor = attach(bot);
+    executor.useCampaign("hello-world");
+    executor.useWaypoints(
+      parseWaypoints({
+        version: "0.4",
+        campaign_id: "hello-world",
+        legs: [{ from: [0, 64, 0], to: [4, 64, 0], waypoints: [[0, 64, 0], [4, 64, 0]] }],
+      }),
+    );
+    if (step !== undefined) {
+      if (step >= 0) executor.beginStep(step);
+      bot.emit("messagestr", "[dw:complete hello-world trigger/t]");
+    }
+    executor.beginStep(5);
+    return executor;
+  };
+  for (const [step, mocks] of [[undefined, []], [-1, []], [3, [3]], [5, []]] as const) {
+    const e = heardDuring(step);
+    assert.equal(e.overtaken(5, play, once, new Set(mocks)), false, `heard during ${step}, mocks ${mocks.join()}`);
+    assert.equal(e.overtakenPlays.length + e.legCursor, 0);
+  }
+  assert.equal(heardDuring(3).overtaken(5, play, { fired: "trigger/t" }, new Set()), false, "a trigger that fires again");
+  const e = heardDuring(3);
+  assert.equal(e.overtaken(5, play, once, new Set([2])), true);
+  assert.equal(e.legCursor, 1, "the leg its go would walk is off the path");
+  assert.deepEqual(e.overtakenPlays, [{ play: "play/p", step: 5, wanted: "trigger/t", at: 3 }]);
+  assert.match(overtakenFindings(e.overtakenPlays)[0]!, /play\/p \(step 5\) was not performed: trigger\/t, .* during step 3/);
+  assert.match(overtakenLine([]), /^overtaken plays: 0 passed over/);
 });
 
 test("markers arriving before useCampaign or for another campaign are not counted", () => {
@@ -6871,4 +6914,39 @@ test("the census keeps where a wave's bodies last stood, through the empty censu
   bot.seat(0);
   await within("executor.census(enc)", executor.census(enc));
   assert.deepEqual(executor.waveLastStood.get(enc.wave), stood, "the census after the fall keeps the last place it stood");
+});
+
+// --- choose: the flags of an option a scene gives at its end -------------------
+
+test("a choice waits for the flags its option gives, and names the one that never comes", async () => {
+  const term = { objective: "dw.f_told", holder: "#party", min: 1, max: 1, negate: false };
+  const step = {
+    action: "choose" as const,
+    npc: "npc/keeper",
+    pos: [0, 64, 0] as [number, number, number],
+    command: "/trigger dw.dlg_keeper set 2",
+    sets: [term],
+  };
+  for (const [heldFrom, passes] of [
+    [160, true],
+    [Infinity, false],
+  ] as const) {
+    let tick = 100;
+    let answered = 0;
+    const executor = new MineflayerExecutor({ host: "h", port: 1, username: "delve-bot", version: "1.21.11", auth: "offline" });
+    Object.assign(executor, {
+      walkTo: async () => {},
+      atStance: async () => {},
+      answerNpc: async () => void (answered += 1),
+      termHost: () => ({
+        askTerm: async () => tick >= heldFrom,
+        gameTick: async () => tick,
+        pause: async () => void (tick += 20),
+      }),
+    });
+    const run = executor.choose(step as never);
+    if (passes) await run;
+    else await assert.rejects(run, /flags are not set after 1\d{3} game tick\(s\) of waiting — .*dw\.f_told/);
+    assert.equal(answered, 1, "the option is taken once");
+  }
 });

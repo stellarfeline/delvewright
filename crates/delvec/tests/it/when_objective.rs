@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 /// The exit made a `when` on `condition/out`, with `conditions` declared,
 /// `edit` applied after, and the planned line's activity declared as
 /// `activity` — the acts its expansion performs (`DW1079`).
-fn when_campaign(
+pub(crate) fn when_campaign(
     name: &str,
     activity: &[&str],
     conditions: Value,
@@ -43,7 +43,7 @@ fn when_campaign(
 }
 
 /// One `party` condition `condition/out` over `test`.
-fn out(test: &[&str]) -> Value {
+pub(crate) fn out(test: &[&str]) -> Value {
     json!([{"id": "condition/out", "subject": "party", "test": test}])
 }
 
@@ -99,7 +99,7 @@ fn build_refusal_over(dir: &Path, prefabs: &Path) -> Option<(String, String)> {
         .map(|(c, _, m)| (c, m))
 }
 
-const IN_KEEP: &str = "if entity @a[{{within:area/keep}}]";
+pub(crate) const IN_KEEP: &str = "if entity @a[{{within:area/keep}}]";
 
 /// **A place**: the box a member stands in. A box with no standable cell —
 /// a span of the keep's air a course above its floor — is `DW0850`; the keep itself, which the party

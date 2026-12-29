@@ -2224,6 +2224,69 @@ pub fn consequences(c: &delvewright_dsl::Campaign) -> std::collections::BTreeSet
         .collect()
 }
 
+/// **Whether a `when` trigger fires by itself as the world loads**, with nobody
+/// playing: its own gate asks for nothing the story sets, and every test of its
+/// condition is `if entity {{body:<npc>}}` over an NPC the world's setup stands
+/// up, which stands before the first tick reads the condition. No other test
+/// is answered here: what a party, a block or a score holds at load is the
+/// game's to say, and such a trigger is one the load world does not credit.
+pub fn fires_at_load(c: &delvewright_dsl::Campaign, t: &delvewright_dsl::EnvTrigger) -> bool {
+    use crate::compiler::authored::names::{self, NameKind};
+    let Some(condition) =
+        t.on.when_condition()
+            .and_then(|id| c.quests.content.conditions.iter().find(|x| x.id == *id))
+    else {
+        return false;
+    };
+    let stands = |test: &str| {
+        let [Ok(n)] = &names::scan(test)[..] else {
+            return false;
+        };
+        n.kind == NameKind::Body
+            && test.trim() == format!("if entity {}", n.text())
+            && c.npcs
+                .content
+                .npcs
+                .iter()
+                .any(|x| x.id.as_str() == n.id && !x.deferred)
+    };
+    condition.subject == delvewright_dsl::StateScope::Party
+        && asks_nothing(&t.gate().written())
+        && !condition.test.is_empty()
+        && condition.test.iter().all(|x| stands(x))
+}
+
+/// Whether a gate is open where the story has set nothing: it requires no
+/// flag, no datum and no condition.
+fn asks_nothing(gate: &delvewright_dsl::gate::Written<'_>) -> bool {
+    gate.requires_flags.is_empty()
+        && gate.requires_state.is_empty()
+        && gate.requires_conditions.is_empty()
+}
+
+/// **The effect lines that fire by themselves as the world loads**: every line
+/// of a trigger that does ([`fires_at_load`]), whose own gate and every
+/// enclosing line's asks for nothing, in the tick the trigger fires. By JSON
+/// pointer.
+pub fn lines_at_load(c: &delvewright_dsl::Campaign) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut held: Vec<String> = Vec::new();
+    crate::compiler::plan::for_each_gate_effect(c, &mut |site, e| {
+        let crate::compiler::plan::EffectRoot::Trigger(t) = &site.root else {
+            return;
+        };
+        if !fires_at_load(c, t) || held.iter().any(|h| site.path.starts_with(h)) {
+            return;
+        }
+        if site.turn.waits() || !asks_nothing(&e.gate().written()) {
+            held.push(format!("{}/", site.path));
+            return;
+        }
+        out.insert(site.path.clone());
+    });
+    out
+}
+
 /// Where the build writes [`ledger`].
 pub const LEDGER: &str = "validation/conditions.json";
 

@@ -14,6 +14,7 @@ import type { GateTerm } from "./death-loop.ts";
 import { BotDeathError } from "./death.ts";
 import type { Oracle, PerformOf, PerformStep, Step } from "./critical-path.ts";
 import type { MemberPlayReading } from "./party.ts";
+import { allHold, awaitTerms } from "./terms.ts";
 import { INPUT_KINDS, JUDGES, stepSays, type Ending, type FindingClass, type Input, type StepResult } from "./input.ts";
 
 /** One input of a performed step, as the run report states it. */
@@ -49,6 +50,8 @@ export interface PerformRecord {
   readonly finding?: PerformFinding;
   /** The members brought to the walker because the play's condition did not come true for it alone. */
   readonly brought?: readonly string[];
+  /** How many game ticks a play waited for what steps in front of it had started to run out. */
+  readonly waited?: number;
   /** How many times the shot's `look` and `use-item` were made (1 but for a shot). */
   readonly makings: number;
 }
@@ -68,6 +71,8 @@ export interface PerformHost {
   waitFor(pred: () => boolean, ms: number): Promise<boolean>;
   /** The server's game time, read now. */
   gameTick(): Promise<number>;
+  /** The game tick step `index` ended at and its name, where a later play's `runsOut` names it. */
+  endedAt?(index: number): { readonly tick: number; readonly label: string } | undefined;
   /** What the step owes at its stance (its census), once. */
   atStance(): Promise<void>;
   /**
@@ -95,11 +100,35 @@ export interface PerformHost {
     readonly flightMs: number;
     /** How long an `expired` oracle may take for its `within`, in ms. */
     expireMs(within: number): number;
+    /** Milliseconds, monotonic; the wall clock where absent. */
+    now?(): number;
   };
   log(line: string): void;
 }
 
 /** A perform step as its log and its failures name it. */
+/** A play passed over: what it is for had come about before it was made. */
+export interface OvertakenPlay {
+  readonly play: string;
+  readonly step: number;
+  /** The objective or the trigger it is for. */
+  readonly wanted: string;
+  /** The step of this run during which that came about. */
+  readonly at: number;
+}
+
+/** The run's one line on such plays (pure), zero included. */
+export function overtakenLine(plays: readonly OvertakenPlay[]): string {
+  return `overtaken plays: ${plays.length} passed over, what each is for having come about before it was made`;
+}
+
+/** One finding per play passed over (pure). */
+export function overtakenFindings(plays: readonly OvertakenPlay[]): string[] {
+  return plays.map(
+    (p) => `${p.play} (step ${p.step}) was not performed: ${p.wanted}, which it is for, had come about during step ${p.at}; this run proves none of its inputs`,
+  );
+}
+
 export function performLabel(step: PerformStep): string {
   return "play" in step.of ? step.of.play : `${step.of.verb} ${step.of.id}`;
 }
@@ -144,6 +173,7 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   const rows: StepRow[] = step.steps.map((s) => ({ do: s.do, ends: "not-made" as const }));
   const yields: { item: string; count: number; reading: string }[] = [];
   let makings = 0;
+  let waited = 0;
   const base = new Map<string, number>();
   const record = (verdict: "performed" | "failed", outcome: PerformRecord["outcome"], f?: PerformFinding): PerformRecord => ({
     index,
@@ -153,29 +183,12 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
     outcome,
     ...(f === undefined ? {} : { finding: isPlay ? f : { ...f, judges: f.class === "refused" ? JUDGES.refused : JUDGES.given } }),
     makings,
+    ...(waited > 0 ? { waited } : {}),
   });
   const within = step.passes.find((o): o is Extract<Oracle, { within: number }> => "within" in o)?.within;
   const noOutcome = { held: false, ...(within === undefined ? {} : { within }), yields };
-  try {
-    // 1. the `given` terms: the build proved each holds here, once what the
-    // steps before it started has run out. A scene may still be playing when
-    // its step is done, so they are asked until all hold in one reading.
-    const reads = await givenReads(host, step);
-    for (const [k, t] of step.given.entries()) {
-      const read = reads.answers[k];
-      if (read !== true) {
-        throw new Failed(
-          finding(
-            "given",
-            `the story is not in the state the build proved in front of this play: given ${k} ` +
-              `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
-              (read === undefined ? "was never answered" : "does not hold") +
-              ` after ${reads.ticks} game tick(s) of waiting`,
-          ),
-        );
-      }
-    }
-    // 2. the counts the oracles start from; a play's, handed to the step it is for.
+  // The counts the oracles start from; a play's, handed to the step it is for.
+  const count = (): void => {
     if (isPlay && "trigger" in (step.of as { for: object }).for) {
       const t = (step.of as { for: { trigger: string } }).for.trigger;
       if (!host.owed.has(t)) host.owed.set(t, host.arrivals(t));
@@ -188,6 +201,36 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
         host.owed.delete(o.fired);
       }
     }
+  };
+  try {
+    // A verb's oracles count from the step's own start: a trigger that waits
+    // on nothing but its `given` fires as the last of it comes, during the
+    // wait. A play is performed in the state its `given` states, and counts
+    // from there.
+    if (!isPlay) count();
+    // 0. a play is made in the state its trial made it in: what the steps in
+    // front of it started has run out.
+    waited = await runOut(host, step);
+    // 1. the `given` terms: the build proved each holds here, once what the
+    // steps before it started has run out. A scene may still be playing when
+    // its step is done, so they are asked until all hold in one reading.
+    const reads = await givenReads(host, step);
+    for (const [k, t] of step.given.entries()) {
+      const read = reads.answers[k];
+      if (read !== true) {
+        throw new Failed(
+          finding(
+            "given",
+            `the story is not in the state the build proved in front of this step: given ${k} ` +
+              `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
+              (read === undefined ? "was never answered" : "does not hold") +
+              ` after ${reads.ticks} game tick(s) of waiting`,
+          ),
+        );
+      }
+    }
+    // 2. a play's counts.
+    if (isPlay) count();
     // 3. each input.
     const at = censusPoint(step.steps);
     const makeOne = async (j: number): Promise<void> => {
@@ -258,33 +301,57 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   }
 }
 
-/**
- * How many game ticks a play's `given` is waited for: a minute, the length of a
- * long scene. The build's trial of the play lets the same things run out.
- */
-export const GIVEN_WAIT_TICKS = 1200;
+/** How long (ms) the server's clock may stand still under a wait before the wait is given up. */
+export const CLOCK_STILL_MS = 60_000;
 
-/** The step's `given` terms asked together until every one holds, or {@link GIVEN_WAIT_TICKS} pass; the last reading. */
+/**
+ * Wait out what is left of every timeline the steps in front of a play started
+ * (`runsOut`), each wait named by the step that started it; the game ticks
+ * waited in all. Each wait ends at the tick the path states, whatever still
+ * runs then: what outlasts it is found by the play's own readings.
+ */
+async function runOut(host: PerformHost, step: PerformStep): Promise<number> {
+  let waited = 0;
+  for (const r of step.runsOut ?? []) {
+    const ended = host.endedAt?.(r.step);
+    if (ended === undefined) {
+      throw new Failed(finding("given", `the path waits for what step ${r.step} started, and the tick it ended at was never read`));
+    }
+    const until = ended.tick + r.ticks;
+    let tick = await host.gameTick();
+    if (tick >= until) continue;
+    const left = until - tick;
+    host.log(
+      `[perform] ${performLabel(step)}: waits ${left} game tick(s) for what step ${r.step} (${ended.label}) started; ` +
+        `the build has it run out ${r.ticks} tick(s) after that step`,
+    );
+    let moved = host.timing.now?.() ?? Date.now();
+    while (tick < until) {
+      await host.waitFor(() => false, Math.min(1000, (until - tick) * 50));
+      const read = await host.gameTick();
+      const now = host.timing.now?.() ?? Date.now();
+      if (read !== tick) moved = now;
+      else if (now - moved > CLOCK_STILL_MS) {
+        throw new Failed(
+          finding("given", `the server's clock stood at tick ${tick} for ${CLOCK_STILL_MS / 1000} s while waiting for what step ${r.step} (${ended.label}) started`),
+        );
+      }
+      tick = read;
+    }
+    waited += left;
+  }
+  return waited;
+}
+
+/** The step's `given` terms asked together until every one holds ({@link awaitTerms}); the last reading. */
 async function givenReads(host: PerformHost, step: PerformStep): Promise<{ answers: (boolean | undefined)[]; ticks: number }> {
   if (step.given.length === 0) return { answers: [], ticks: 0 };
-  const ask = async (): Promise<(boolean | undefined)[]> => {
-    const out: (boolean | undefined)[] = [];
-    for (const t of step.given) out.push(await host.askTerm(t));
-    return out;
-  };
-  let answers = await ask();
-  if (answers.every((r) => r === true)) return { answers, ticks: 0 };
-  const t0 = await host.gameTick();
-  for (let ticks = 0; ; ) {
-    if (ticks > GIVEN_WAIT_TICKS) return { answers, ticks };
-    await host.waitFor(() => false, 250);
-    answers = await ask();
-    ticks = (await host.gameTick()) - t0;
-    if (answers.every((r) => r === true)) {
-      host.log(`[perform] ${performLabel(step)}: its \`given\` holds after ${ticks} game tick(s) of waiting`);
-      return { answers, ticks };
-    }
+  const pause = async (ms: number): Promise<void> => void (await host.waitFor(() => false, ms));
+  const read = await awaitTerms({ askTerm: (t) => host.askTerm(t), gameTick: () => host.gameTick(), pause }, step.given);
+  if (read.ticks > 0 && allHold(read.answers)) {
+    host.log(`[perform] ${performLabel(step)}: its \`given\` holds after ${read.ticks} game tick(s) of waiting`);
   }
+  return read;
 }
 
 /** Whether every marker oracle has passed now (a `holds` oracle is read by {@link awaitOracles}). */
@@ -440,6 +507,7 @@ export function performanceSections(
       premise: of.premise,
       for: of.for,
       verdict: r.verdict,
+      ...(r.waited === undefined ? {} : { waited_ticks: r.waited }),
       steps: r.steps.map((s) => ({ do: s.do, ends: s.ends, ...(s.reading === undefined ? {} : { reading: s.reading }), ...(s.by === undefined ? {} : { by: s.by }) })),
       outcome: {
         held: r.outcome.held,
@@ -454,11 +522,13 @@ export function performanceSections(
   });
   const playsDone = playRecords.filter((r) => r.verdict === "performed").length;
   const playsFailed = playRecords.length - playsDone;
+  const waitedFor = playRecords.filter((r) => (r.waited ?? 0) > 0);
   const line =
     `input binding: ${inputs} input(s) of ${performs.length} perform step(s) — ${ends.performed} performed, ` +
     `${ends.received} received, ${ends.sent} sent, ${ends.granted} granted, ${ends.failed} failed, ` +
     `${ends.not_made} not made; plays: ${playsDone} performed of ${playsOn} on the path; ` +
-    `verbs: ${verbsDone} performed of ${verbsOn}`;
+    `verbs: ${verbsDone} performed of ${verbsOn}; ` +
+    `${waitedFor.reduce((n, r) => n + (r.waited ?? 0), 0)} game tick(s) waited in front of ${waitedFor.length} play(s) for what the steps before them started`;
   return {
     inputs: { steps: inputs, by_kind: byKind, ...ends },
     verbs: { performed: verbsDone, failed: verbsFailed, on_path: verbsOn, by_verb: byVerb },

@@ -2246,6 +2246,11 @@ impl<'s> Checks<'s> {
             .any(|r| self.world_ids.contains(&r.id.as_str()))
     }
 
+    /// Whether a check that has run raised `code`.
+    pub fn raised(&self, code: DwCode) -> bool {
+        self.findings.iter().any(|d| d.code == code.id())
+    }
+
     /// The lines the checks stated they examined, in the order stated.
     pub fn take_examined(&mut self) -> Vec<String> {
         std::mem::take(&mut self.examined)

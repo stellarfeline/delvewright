@@ -565,6 +565,14 @@ pub(crate) fn required_anchors_for_area(campaign: &Campaign, area_id: &str) -> V
                             .into_iter()
                             .filter(|p| p.starts_with("anchor/")),
                     );
+                    // So is each one its `where` names (spec-0154).
+                    for (_, p) in o
+                        .whereabouts()
+                        .into_iter()
+                        .flat_map(delvewright_dsl::Where::places)
+                    {
+                        set.extend(p.place.anchor().map(|a| a.as_str().to_string()));
+                    }
                 }
                 Objective::Kill { .. } | Objective::TalkTo { .. } => {}
             }

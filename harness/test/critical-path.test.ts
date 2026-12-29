@@ -991,12 +991,19 @@ const candle = {
 test("a mock step parses its act, its function and the terms it changes", () => {
   const step = parseCriticalPath(withStep(candle)).steps[2];
   assert.deepEqual(step, candle);
+  // `before` may also name what its gate waits for and the act leaves alone.
+  const gated = {
+    ...candle,
+    before: [...candle.before, { objective: "dw.f_scene", holder: "#party", min: 1, max: 1, negate: false }],
+  };
+  assert.deepEqual(parseCriticalPath(withStep(gated)).steps[2], gated);
 });
 
-test("a mock that asserts nothing, or asserts a different set before and after, is refused", () => {
+test("a mock that asserts nothing, or a score it never read before, is refused", () => {
   for (const [bad, pointer] of [
     [{ ...candle, after: [] }, "/steps/2/after"],
     [{ ...candle, before: [] }, "/steps/2/before"],
+    [{ ...candle, before: [{ ...candle.before[0], objective: "dw.f_other" }] }, "/steps/2/before"],
     [{ ...candle, function: "shop_pick_0_0" }, "/steps/2/function"],
     [{ ...candle, after: [{ objective: "dw.f_candle", holder: "#party", min: null, max: null, negate: false }] }, "/steps/2/after/0"],
     [{ ...candle, pos: [0, 64, 0] }, "/steps/2/pos"],
@@ -1318,10 +1325,42 @@ test("the path names the harness's tag, and `once` is a `when` step's alone", ()
   refused(waiting("when", false), "/steps/2/passes/0/once");
 });
 
-test("a perform step's keys are refused by name: a verb's `given`, a `sets` row, an oracle the bot does not read, a missing input key", () => {
+test("a play's `runs_out` names steps in front of it, and is a play's alone", () => {
+  const file = "critical-path-format-25-play.json";
+  const withRows = (runs_out: unknown) => {
+    const raw = fixture(file);
+    (raw["steps"] as Record<string, unknown>[])[2]!["runs_out"] = runs_out;
+    return raw;
+  };
+  const play = parseStrict(withRows([{ step: 1, ticks: 96 }])).steps[2]!;
+  assert.deepEqual(play.action === "perform" && play.runsOut, [{ step: 1, ticks: 96 }]);
+  const refused = (raw: Record<string, unknown>, pointer: string) =>
+    assert.throws(
+      () => parseStrict(raw),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === pointer,
+      pointer,
+    );
+  refused(withRows([]), "/steps/2/runs_out");
+  refused(withRows([{ step: 2, ticks: 96 }]), "/steps/2/runs_out/0/step");
+  refused(withRows([{ step: 1, ticks: 0 }]), "/steps/2/runs_out/0/ticks");
+  const verb = fixture(file);
+  const at = (verb["steps"] as Record<string, unknown>[]).findIndex((s) => "verb" in ((s["of"] ?? {}) as object));
+  (verb["steps"] as Record<string, unknown>[])[at]!["runs_out"] = [{ step: 1, ticks: 96 }];
+  refused(verb, `/steps/${at}/runs_out`);
+});
+
+test("a verb's step carries the `given` a timeline still has to give it", () => {
+  const given = [{ objective: "dw.f_slipped", holder: "#party", min: 1, max: 1, negate: false }];
+  const path = parseCriticalPath(withStep({ ...performRaw("reach", "obj/exit", [8, 65, 24]), given }));
+  const step = path.steps[2];
+  assert.ok(step?.action === "perform");
+  assert.deepEqual(step.given, given);
+});
+
+test("a perform step's keys are refused by name: a `given` that is no term, a `sets` row, an oracle the bot does not read, a missing input key", () => {
   const verb = performRaw("reach", "obj/exit", [8, 65, 24]);
   for (const [step, pointer] of [
-    [{ ...verb, given: [{ objective: "dw.f", holder: "#party", min: 1, max: 1, negate: false }] }, "/steps/2/given"],
+    [{ ...verb, given: "dw.f" }, "/steps/2/given"],
     [{ ...verb, sets: [] }, "/steps/2/sets"],
     [{ ...verb, passes: [{ reached: "obj/exit" }] }, "/steps/2/passes/0"],
     [{ ...verb, steps: [{ do: "go", granted: false }] }, "/steps/2/steps/0/stand"],

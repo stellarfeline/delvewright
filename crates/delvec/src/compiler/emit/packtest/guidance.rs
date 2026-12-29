@@ -347,7 +347,7 @@ pub(super) fn emit_compass_packtests(plan: &Plan, out: &mut BuildOutput, g: &Gui
     };
     let q = &plan.campaign.quests.content.quests[w.quest];
     let o = &q.objectives[w.objective];
-    let Some(home) = crate::compiler::promise::objective_place(plan, q, o) else {
+    let Some(home) = crate::compiler::promise::guided_place(plan, q, o) else {
         return;
     };
     let mut d = Drive::new("cmpn");
@@ -687,7 +687,7 @@ pub(super) fn emit_highlight_packtests(
                             .flat_map(|q| q.objectives.iter().map(move |o| (q, o)))
                             .find(|(_, o)| o.id().as_str() == oid)
                     })
-                    .and_then(|(q, o)| crate::compiler::promise::objective_place(plan, q, o))
+                    .and_then(|(q, o)| crate::compiler::promise::guided_place(plan, q, o))
                 else {
                     continue;
                 };
@@ -1126,7 +1126,10 @@ pub(super) fn emit_compass_wave_packtest(plan: &Plan, out: &mut BuildOutput, g: 
     else {
         return;
     };
-    let Some(Target::Wave { tag, .. }) = &w.target else {
+    let Some(Target::Wave { tags, .. }) = &w.target else {
+        return;
+    };
+    let Some(tag) = tags.first() else {
         return;
     };
     let k = w.ordinal.expect("tracked");
@@ -1146,10 +1149,24 @@ pub(super) fn emit_compass_wave_packtest(plan: &Plan, out: &mut BuildOutput, g: 
     // real wave, anywhere the batch put it — is held out of the wave for this
     // template and handed back at its end: the nearest body is otherwise
     // whichever a sibling left nearer.
-    b.push(format!(
-        "tag @e[tag={tag},tag=!dw_pt_cmpw] add dw_pt_cmpw_held"
-    ));
-    b.push(format!("tag @e[tag=dw_pt_cmpw_held] remove {tag}"));
+    // Of several waves, each is held by a tag of its own, to go back to it.
+    let held: Vec<(&String, String)> = tags
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            (
+                t,
+                match i {
+                    0 => "dw_pt_cmpw_held".to_string(),
+                    _ => format!("dw_pt_cmpw_held{i}"),
+                },
+            )
+        })
+        .collect();
+    for (t, h) in &held {
+        b.push(format!("tag @e[tag={t},tag=!dw_pt_cmpw] add {h}"));
+        b.push(format!("tag @e[tag={h}] remove {t}"));
+    }
     // Two bodies of the wave's tag, two and four blocks straight above the
     // player: mobs that die as a wave's do, so the one killed lies in its death
     // animation while the compass is re-aimed. Above, never beside: the test
@@ -1190,8 +1207,10 @@ pub(super) fn emit_compass_wave_packtest(plan: &Plan, out: &mut BuildOutput, g: 
     // The bodies leave the wave before they go, so no sibling counts them.
     b.push(format!("tag @e[tag=dw_pt_cmpw] remove {tag}"));
     b.push("kill @e[tag=dw_pt_cmpw]".to_string());
-    b.push(format!("tag @e[tag=dw_pt_cmpw_held] add {tag}"));
-    b.push("tag @e[tag=dw_pt_cmpw_held] remove dw_pt_cmpw_held".to_string());
+    for (t, h) in &held {
+        b.push(format!("tag @e[tag={h}] add {t}"));
+        b.push(format!("tag @e[tag={h}] remove {h}"));
+    }
     b.extend(d.close());
     b.push("clear @s".to_string());
     out.insert(

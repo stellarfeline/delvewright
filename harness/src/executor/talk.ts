@@ -1,8 +1,8 @@
 // MineflayerExecutor: a talk-to step.
 
 import type { ChooseStep, TalkToStep, Vec3Tuple } from "../critical-path.ts";
-import { termText } from "../death-loop.ts";
 import { answerThrough, type ShownDialog } from "../dialog.ts";
+import { awaitTerms, unheld } from "../terms.ts";
 import { delay } from "./connection.ts";
 import { EFFECT_SETTLE_MS } from "./objective.ts";
 import { writeUseBody } from "./perform.ts";
@@ -96,7 +96,8 @@ export const methods = {
   /**
    * Format 10: a story world's choice — an option that completes no objective.
    * Walked to, clicked and answered exactly as a talk-to is; it passes when every
-   * flag the option sets is held on the server, asked as a mock's terms are.
+   * flag the option sets comes to be held on the server, waited for as a mock's
+   * `after` terms are.
    */
   async choose(this: MineflayerExecutor, step: ChooseStep): Promise<void> {
     const label = `choose ${step.command} of ${step.npc}`;
@@ -108,13 +109,12 @@ export const methods = {
     }
     await this.answerNpc(step.pos, label, [...(step.via ?? []), step.command]);
     await delay(EFFECT_SETTLE_MS);
-    const unheld: string[] = [];
-    for (const t of step.sets) {
-      const held = await this.askTerm(t);
-      if (held !== true) unheld.push(`${termText(t)} ${held === undefined ? "unread" : "does not hold"}`);
-    }
-    if (unheld.length > 0) {
-      throw new Error(`${label}: the option was taken and its flags are not set — ${unheld.join("; ")}`);
+    const read = await awaitTerms(this.termHost(label), step.sets);
+    const missing = unheld(step.sets, read.answers);
+    if (missing.length > 0) {
+      throw new Error(
+        `${label}: the option was taken and its flags are not set after ${read.ticks} game tick(s) of waiting — ${missing.join("; ")}`,
+      );
     }
     process.stderr.write(`[choose] ${label}: ${step.sets.length} flag(s) set\n`);
   },

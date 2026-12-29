@@ -445,6 +445,15 @@ pub enum Aimed {
 }
 
 impl Aimed {
+    /// The cell the act is made on, for a block or a box.
+    pub fn cell(&self) -> Option<[i32; 3]> {
+        match self {
+            Aimed::Cell(c) => Some(*c),
+            Aimed::Area { tile, .. } => Some(*tile),
+            Aimed::Body(_) => None,
+        }
+    }
+
     /// The export's `target` object (spec-0147 §9).
     pub fn to_json(&self) -> serde_json::Value {
         match self {
@@ -492,6 +501,16 @@ pub struct Resolved {
     /// (spec-0150 §2.1: `target.outline`, what the click meets). Read by no
     /// premise and by no trial.
     pub outline: Vec<([i64; 3], [i64; 3])>,
+    /// Whether the leaf a `use-block` presses stands open when the press is
+    /// made, for a block a hand opens
+    /// ([`delvewright_dsl::blockshape::hand_leaf_open`]): the exported
+    /// `target.open`. Read by no premise.
+    pub leaf: Option<bool>,
+    /// The leaves the play presses that the walk to this step opens on its
+    /// way, one cell each, because no way round them reaches it: the exported
+    /// `opens`. Empty for every step reached without it. Read by the trial,
+    /// which begins the step with them open.
+    pub opens: Vec<[i32; 3]>,
     /// A body target's entity type and its box where it stands, the box in
     /// thousandths of a block (spec-0150 §3: `target.kind`, `at`, `box`).
     /// Read by no premise and by no trial.

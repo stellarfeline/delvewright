@@ -6,6 +6,7 @@ import type {
   CriticalPath,
   KillStep,
   LoopStep,
+  Oracle,
   PerformStep,
   PerformVerb,
   RestStep,
@@ -14,7 +15,10 @@ import type {
   Step,
   TalkToStep,
 } from "../src/critical-path.ts";
+import type { Input } from "../src/input.ts";
 import {
+  completionDue,
+  playIsFor,
   runSequence,
   StepExecutionError,
   StepOrderError,
@@ -593,6 +597,80 @@ test("closing conditions the bot only waits for move the campaign marker's due s
   seen.length = 0;
   await runSequence(path([selectClass, talkTo, kill, performOf("when", "obj/night", [1, 64, 1]), assertComplete]), executor);
   assert.deepEqual(seen, [[0, 3], [1, 3], [2, 3]]);
+});
+
+const playOf = (steps: readonly Input[], target: { objective: string } | { trigger: string }): PerformStep => ({
+  ...performOf("when", "play/p", undefined),
+  of: { play: "play/p", premise: "0".repeat(64), for: target },
+  steps,
+  passes: [],
+});
+const wait = { do: "wait", granted: false, ticks: 3600 } as unknown as Input;
+const go: Input = { do: "go", granted: false, stand: [1, 64, 1] };
+const press: Input = { do: "use-block", granted: false, stand: [1, 64, 1], target: { block: [2, 64, 1], outline: [] }, aim: [2, 64.5, 1.5], face: "west" } as unknown as Input;
+
+test("a closing play of waits alone is time passing; one press in it, and the steps after it are hollow", () => {
+  const night = performOf("when", "obj/night", undefined);
+  const dawn = performOf("when", "obj/dawn", undefined);
+  const due = (play: PerformStep): number => completionDue([selectClass, talkTo, kill, play, night, dawn, assertComplete]);
+  assert.equal(due(playOf([wait], { objective: "obj/night" })), 2, "due from the last act, the kill");
+  for (const steps of [[press], [press, wait], [go, wait], []]) {
+    assert.equal(due(playOf(steps, { objective: "obj/night" })), 3, `due at the play of ${steps.map((s) => s.do).join(", ")}`);
+  }
+  // Before an act it is no closing run.
+  assert.equal(completionDue([selectClass, talkTo, playOf([wait], { objective: "obj/night" }), night, reach, assertComplete]), 4);
+});
+
+test("a campaign that completes before a pressing play in the closing run fails the run", async () => {
+  const run = (play: PerformStep): Promise<void> => {
+    let at = -1;
+    const executor = new (class extends RecordingExecutor {
+      beginStep(i: number): void {
+        at = i;
+      }
+      assertEndgameNotReached(i: number): void {
+        if (at === 2) throw new Error(`campaign completed at step ${i}`);
+      }
+    })();
+    return runSequence(path([selectClass, talkTo, kill, play, performOf("when", "obj/night", undefined), assertComplete]), executor);
+  };
+  await run(playOf([wait], { objective: "obj/night" }));
+  await assert.rejects(run(playOf([press], { objective: "obj/night" })), /campaign completed at step 2/);
+});
+
+test("what a play is for is read off the step that waits for it, and a trigger only when it fires once", () => {
+  const forTrigger = playOf([go, wait], { trigger: "trigger/t" });
+  const fired = (once?: true): PerformStep => ({
+    ...performOf("when", "trigger/t", undefined),
+    passes: [once ? { fired: "trigger/t", once } : { fired: "trigger/t" }],
+  });
+  assert.deepEqual(playIsFor([selectClass, forTrigger, fired(true)], 1), { fired: "trigger/t", once: true });
+  assert.equal(playIsFor([selectClass, forTrigger, fired()], 1), undefined);
+  const forObjective = playOf([wait], { objective: "obj/night" });
+  assert.deepEqual(playIsFor([forObjective, talkTo, performOf("when", "obj/night", undefined)], 0), { complete: "obj/night" });
+  const hands = { ...press, yields: { item: "minecraft:cod", count: 1 } } as unknown as Input;
+  assert.equal(playIsFor([playOf([hands], { objective: "obj/night" }), performOf("when", "obj/night", undefined)], 0), undefined);
+  assert.equal(playIsFor([performOf("when", "obj/night", undefined), performOf("when", "obj/night", undefined)], 0), undefined);
+});
+
+test("a play is passed over when the executor heard what it is for, and its waiting step still runs", async () => {
+  const play = playOf([go, wait], { objective: "obj/night" });
+  const mock = { action: "mock", act: "shop/s/offer-0", kind: "trade", function: "f", before: [], after: [] } as unknown as Step;
+  for (const heard of [true, false]) {
+    const asked: Array<[number, readonly number[]]> = [];
+    const executor = new (class extends RecordingExecutor {
+      mock(): Promise<void> {
+        return this.record("mock");
+      }
+      overtaken(i: number, _s: PerformStep, _o: Oracle, mocks: ReadonlySet<number>): boolean {
+        asked.push([i, [...mocks]]);
+        return heard;
+      }
+    })();
+    await runSequence(path([selectClass, mock, play, performOf("when", "obj/night", undefined), assertComplete]), executor);
+    assert.deepEqual(asked, [[2, [1]]]);
+    assert.deepEqual(executor.calls, ["select-class", "mock", ...(heard ? [] : ["play"]), "when", "assert-complete"]);
+  }
 });
 
 test("runSequence runs the executor's beforeStep ahead of each step's own action", async () => {

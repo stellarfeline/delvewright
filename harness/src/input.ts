@@ -47,9 +47,15 @@ export interface OutlineBox {
   readonly hi: readonly [number, number, number];
 }
 
+type BlockTarget<T> = T & {
+  readonly outline?: readonly OutlineBox[];
+  /** Whether the door, trapdoor or fence gate there stands open when the press is made; left out for any other block. */
+  readonly open?: boolean;
+};
+
 export type InputTarget =
-  | { readonly cell: Vec3Tuple; readonly outline?: readonly OutlineBox[] }
-  | { readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple; readonly outline?: readonly OutlineBox[] }
+  | BlockTarget<{ readonly cell: Vec3Tuple }>
+  | BlockTarget<{ readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple }>
   | {
       readonly body: string;
       /** The entity type, namespaced (`minecraft:pig`). */
@@ -75,6 +81,8 @@ export interface Input {
   readonly granted: boolean;
   readonly stand?: Vec3Tuple;
   readonly target?: InputTarget;
+  /** The leaves the play presses that the walk to this step opens on its way: no way round them reaches it. */
+  readonly opens?: readonly Vec3Tuple[];
   /** The item of `hold`, `use-item` and `drop`; on an act, what the main hand holds. */
   readonly item?: string;
   /** The item predicate that picks the one stack the supply answered, components included. */
@@ -148,14 +156,14 @@ export class InputParseError extends Error {
 
 /** The keys each kind takes beyond `do` and `granted`: required, then optional (§3 and spec-0147 §9). */
 export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonly string[]; readonly optional: readonly string[] }>> = {
-  go: { required: ["stand"], optional: ["target", "aboard", "medium", "rate", "landing"] },
-  look: { required: ["stand", "target", "aim"], optional: ["aboard"] },
+  go: { required: ["stand"], optional: ["opens", "target", "aboard", "medium", "rate", "landing"] },
+  look: { required: ["stand", "target", "aim"], optional: ["opens", "aboard"] },
   hold: { required: ["item", "match"], optional: ["aboard"] },
   "use-item": { required: ["item", "match"], optional: ["for", "yields", "facing", "aboard"] },
-  "use-block": { required: ["stand", "target", "aim", "face"], optional: ["item", "match", "yields", "aboard", "crosses"] },
-  "use-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard", "crosses"] },
-  "strike-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard", "crosses"] },
-  mount: { required: ["stand", "target", "aim", "aboard", "vehicle_kind", "body"], optional: ["crosses"] },
+  "use-block": { required: ["stand", "target", "aim", "face"], optional: ["opens", "item", "match", "yields", "aboard", "crosses"] },
+  "use-body": { required: ["stand", "target", "aim"], optional: ["opens", "item", "match", "yields", "aboard", "crosses"] },
+  "strike-body": { required: ["stand", "target", "aim"], optional: ["opens", "item", "match", "yields", "aboard", "crosses"] },
+  mount: { required: ["stand", "target", "aim", "aboard", "vehicle_kind", "body"], optional: ["opens", "crosses"] },
   dismount: { required: [], optional: ["aboard"] },
   sneak: { required: ["held"], optional: ["aboard"] },
   jump: { required: [], optional: ["aboard"] },
@@ -221,18 +229,20 @@ function targetOf(v: unknown, pointer: string): InputTarget {
   const t = obj(v, pointer);
   const outline = t["outline"] === undefined ? undefined : outlineOf(t["outline"], `${pointer}/outline`);
   const keys = Object.keys(t)
-    .filter((k) => k !== "outline")
+    .filter((k) => k !== "outline" && k !== "open")
     .sort()
     .join(",");
-  if (keys === "cell") return { cell: cellOf(t["cell"], `${pointer}/cell`), ...(outline ? { outline } : {}) };
+  const stated = { ...(outline ? { outline } : {}), ...(t["open"] === undefined ? {} : { open: bool(t["open"], `${pointer}/open`) }) };
+  if (keys === "cell") return { cell: cellOf(t["cell"], `${pointer}/cell`), ...stated };
   if (keys === "area,tile") {
     const a = obj(t["area"], `${pointer}/area`);
     return {
       area: { lo: cellOf(a["lo"], `${pointer}/area/lo`), hi: cellOf(a["hi"], `${pointer}/area/hi`) },
       tile: cellOf(t["tile"], `${pointer}/tile`),
-      ...(outline ? { outline } : {}),
+      ...stated,
     };
   }
+  if (t["open"] !== undefined) throw new InputParseError(`${pointer}/open`, "a body does not stand open or shut");
   if (outline !== undefined) throw new InputParseError(`${pointer}/outline`, "a body states its `box`, not an outline");
   if (keys === "at,body,box,kind") {
     const b = obj(t["box"], `${pointer}/box`);
@@ -304,6 +314,11 @@ export function parseInput(value: unknown, pointer: string): Input {
   const out: { -readonly [K in keyof Input]: Input[K] } = { do: k, granted };
   if (o["stand"] !== undefined) out.stand = cellOf(o["stand"], `${pointer}/stand`);
   if (o["target"] !== undefined) out.target = targetOf(o["target"], `${pointer}/target`);
+  if (o["opens"] !== undefined) {
+    const w = o["opens"];
+    if (!Array.isArray(w) || w.length === 0) throw new InputParseError(`${pointer}/opens`, "must be a non-empty list of cells");
+    out.opens = w.map((c, i) => cellOf(c, `${pointer}/opens/${i}`));
+  }
   if (o["item"] !== undefined) out.item = str(o["item"], `${pointer}/item`);
   if (o["match"] !== undefined) out.match = str(o["match"], `${pointer}/match`);
   if (o["for"] !== undefined) out.for = ticks(o["for"], `${pointer}/for`);

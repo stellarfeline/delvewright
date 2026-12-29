@@ -14,14 +14,14 @@ use std::path::{Path, PathBuf};
 use delvec::compiler::acts::{Act, ActWalk, ActWalks, ActWhat};
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{self, BuildOutput};
-use delvec::compiler::load::load_campaign_dir;
+use delvec::compiler::load::{load_campaign_dir, parse_raw};
 use delvec::compiler::nav::World;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::promise;
 use delvec::compiler::registry::PrefabRegistry;
 use delvec::compiler::telling;
+use delvewright_dsl::Campaign;
 use delvewright_dsl::l10n::L10nDoc;
-use delvewright_dsl::{Campaign, parse_campaign};
 use serde_json::{Value, json};
 
 const NS: &str = "hello-world";
@@ -111,9 +111,9 @@ fn variant(name: &str, mut quests: Value, mut dialogue: Value) -> PathBuf {
     dst
 }
 
-fn load(dir: &Path) -> (delvec::compiler::load::LoadedCampaign, Campaign) {
+pub(crate) fn load(dir: &Path) -> (delvec::compiler::load::LoadedCampaign, Campaign) {
     let loaded = load_campaign_dir(dir).expect("variant loads");
-    let campaign = parse_campaign(&loaded.raw).expect("variant parses");
+    let campaign = parse_raw(&loaded.raw).expect("variant parses");
     (loaded, campaign)
 }
 
@@ -121,7 +121,7 @@ fn prefabs() -> PrefabRegistry {
     PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap()
 }
 
-fn try_build(dir: &Path) -> Result<BuildOutput, String> {
+pub(crate) fn try_build(dir: &Path) -> Result<BuildOutput, String> {
     let (loaded, mut campaign) = load(dir);
     // The strings as every real build emits them: tagged with their l10n key.
     delvewright_dsl::l10n::tag_translatables(&mut campaign);

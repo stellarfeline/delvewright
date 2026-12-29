@@ -9,6 +9,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { runSequence } from "../src/sequencer.ts";
 import { readFileSync } from "node:fs";
 
 import { parseCriticalPath, type Oracle, type PerformStep, type Step } from "../src/critical-path.ts";
@@ -244,6 +245,37 @@ test("a shot's look and held use are made again until its oracle passes, up to i
   assert.equal(made.filter((d) => d === "use-item").length, 20);
 });
 
+test("a verb's step waits for its given, and a trigger that fires as the last of it comes is its own", async () => {
+  const term: GateTerm = { objective: "dw.f_slipped", holder: "#party", min: 1, max: null, negate: false } as unknown as GateTerm;
+  const when: PerformStep = { action: "perform", of: { verb: "when", id: "trigger/bell" }, given: [term], steps: [], passes: [{ fired: "trigger/bell" }], tries: 1 };
+  const press: PerformStep = { ...when, of: { verb: "interact", id: "obj/shoulder" }, steps: [{ do: "wait", granted: false, for: 2 }], passes: [{ complete: "obj/shoulder" }] };
+  let tick = 0;
+  let pressedAt: number | undefined;
+  const slipped = (): boolean => tick >= 122;
+  const host = {
+    make: async (input: Input) => {
+      pressedAt ??= tick;
+      return { do: input.do, ends: "performed" as const };
+    },
+    askTerm: async () => slipped(),
+    arrivals: () => (slipped() ? 5 : 4),
+    completedAt: () => (pressedAt !== undefined && pressedAt >= 122 ? 1 : undefined),
+    expiredAt: () => undefined,
+    waitFor: async (pred: () => boolean) => pred(),
+    gameTick: async () => (tick += 5),
+    atStance: async () => {},
+    fight: async () => undefined,
+    afterInputs: async () => {},
+    owed: new Map<string, number>(),
+    timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
+    log: () => {},
+  } satisfies PerformHost;
+  assert.equal((await runPerform(host, press, 1)).verdict, "performed", "the press waits for the slip");
+  assert.ok(pressedAt !== undefined && pressedAt >= 122);
+  tick = 0;
+  assert.equal((await runPerform(host, when, 2)).verdict, "performed", "the firing during the wait is the step's own");
+});
+
 test("a fired oracle is owed the arrivals the play in front of it brought, and an expired one fails when the objective completes", async () => {
   const play: PerformStep = {
     action: "perform",
@@ -309,7 +341,7 @@ test("the report's records are counted from the path's own steps; a step the run
     all.inputs.performed + all.inputs.received + all.inputs.sent + all.inputs.granted + all.inputs.failed + all.inputs.not_made,
     all.inputs.steps,
   );
-  assert.match(all.line, /^input binding: 5 input\(s\) of 2 perform step\(s\) — .*; plays: 1 performed of 1 on the path; verbs: 1 performed of 1$/);
+  assert.match(all.line, /^input binding: 5 input\(s\) of 2 perform step\(s\) — .*; plays: 1 performed of 1 on the path; verbs: 1 performed of 1; 0 game tick\(s\) waited in front of 0 play\(s\) for what the steps before them started$/);
   // A run that stopped before the play: its inputs are not made, and it is untraversed.
   const none = performanceSections(steps, []);
   assert.equal(none.inputs.not_made, 5);
@@ -385,4 +417,94 @@ test("a play that needs everybody brings the members once, after the walker's wh
   const verb = countedHost((n) => n === 3, three);
   assert.equal((await runPerform(verb.host, { ...aboard, of: { verb: "reach", id: "obj/deck" } }, 0)).verdict, "failed");
   assert.deepEqual(verb.asked, [], "no walk brings a member");
+});
+
+test("a play waits out what is left of what the steps before it started, each wait named, and never past what the path states", async () => {
+  const play = (runsOut: PerformStep["runsOut"]): PerformStep => ({
+    action: "perform",
+    of: { play: "play/door", premise: "a".repeat(64), for: { objective: "obj/three" } },
+    given: [],
+    steps: [{ do: "wait", granted: false, for: 2 }],
+    passes: [],
+    tries: 1,
+    ...(runsOut === undefined ? {} : { runsOut }),
+  });
+  let tick = 1000;
+  let still = false;
+  let clock = 0;
+  const madeAt: number[] = [];
+  const log: string[] = [];
+  const ended = new Map([
+    [3, { tick: 400, label: "when obj/first" }],
+    [7, { tick: 990, label: "when obj/fish" }],
+  ]);
+  const host = {
+    make: async (input: Input) => {
+      madeAt.push(tick);
+      return { do: input.do, ends: "performed" as const };
+    },
+    askTerm: async () => true,
+    arrivals: () => 0,
+    completedAt: () => undefined,
+    expiredAt: () => undefined,
+    waitFor: async (_pred: () => boolean, ms: number) => {
+      clock += ms;
+      if (!still) tick += Math.ceil(ms / 50);
+      return false;
+    },
+    gameTick: async () => tick,
+    endedAt: (i: number) => ended.get(i),
+    atStance: async () => {},
+    fight: async () => undefined,
+    afterInputs: async () => {},
+    owed: new Map<string, number>(),
+    timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1, now: () => clock },
+    log: (l: string) => void log.push(l),
+  } satisfies PerformHost;
+  // Step 3's scene is long over; step 7's has 110 of its 120 ticks left.
+  const rec = await runPerform(host, play([{ step: 3, ticks: 500 }, { step: 7, ticks: 120 }]), 8);
+  assert.equal(rec.verdict, "performed");
+  assert.equal(rec.waited, 110);
+  assert.deepEqual(madeAt, [1110], "the first input is made on the tick the path states, no later");
+  assert.deepEqual(log.filter((l) => l.includes("waits")), [
+    "[perform] play/door: waits 110 game tick(s) for what step 7 (when obj/fish) started; the build has it run out 120 tick(s) after that step",
+  ]);
+  // Nothing stated, nothing waited.
+  const none = await runPerform(host, play(undefined), 8);
+  assert.equal(none.waited, undefined);
+  // A step whose end was never read, and a clock that stands still, are red by name.
+  const unread = await runPerform(host, play([{ step: 5, ticks: 40 }]), 8);
+  assert.equal(unread.finding?.class, "given");
+  assert.match(unread.finding!.says, /what step 5 started, and the tick it ended at was never read/);
+  still = true;
+  ended.set(7, { tick, label: "when obj/fish" });
+  const frozen = await runPerform(host, play([{ step: 7, ticks: 120 }]), 8);
+  assert.equal(frozen.finding?.class, "given");
+  assert.match(frozen.finding!.says, /clock stood at tick 1110 for 60 s while waiting for what step 7 \(when obj\/fish\) started/);
+  assert.equal(madeAt.length, 2, "neither made an input");
+});
+
+test("the run times the end of each step a later play waits for, after its scene, and refuses an executor that cannot", async () => {
+  const steps = [
+    { action: "select-class", class: "class/a", command: "/trigger dw.class set 1" },
+    { action: "perform", of: { verb: "reach", id: "obj/fish" }, given: [], steps: [], passes: [{ complete: "obj/fish" }], tries: 1, cutsceneSeconds: 3 },
+    { action: "perform", of: { play: "play/door", premise: "a".repeat(64), for: { objective: "obj/three" } }, given: [], steps: [], passes: [], tries: 1, runsOut: [{ step: 1, ticks: 120 }] },
+    { action: "assert-complete", scoreboard: { objective: "dw.campaign", value: 1 } },
+  ];
+  const calls: string[] = [];
+  const executor = (can: boolean) =>
+    new Proxy(
+      {},
+      {
+        get: (_t, prop) => {
+          if (prop === "then" || prop === "pursue" || (prop === "stepEnded" && !can)) return undefined;
+          return async (a: unknown) => void calls.push(prop === "stepEnded" ? `ended ${String(a)}` : String(prop));
+        },
+      },
+    ) as never;
+  const path = { version: "0.0.0", formatVersion: 25, campaignId: "c", nonCombatants: { kinds: [], examined: 0, ambiguous: [], unbound: false }, steps } as never;
+  await runSequence(path, executor(true));
+  assert.deepEqual(calls.filter((c) => c.startsWith("ended")), ["ended 1"]);
+  assert.ok(calls.indexOf("awaitCutscene") < calls.indexOf("ended 1"));
+  await assert.rejects(runSequence(path, executor(false)), /cannot read when a step ends/);
 });

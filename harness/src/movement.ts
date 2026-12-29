@@ -92,6 +92,16 @@ export function isDoorByHand(name: string): boolean {
   return name.endsWith("_door") && name !== "iron_door";
 }
 
+/**
+ * Whether the door, trapdoor or fence gate a hand opens in a cell stands open;
+ * `undefined` for any other block, the iron door and trapdoor included.
+ */
+export function leafStandsOpen(block: { readonly name?: string; getProperties?(): Record<string, unknown> }): boolean | undefined {
+  const name = block.name ?? "";
+  if (!/_(door|trapdoor|fence_gate)$/.test(name) || name === "iron_door" || name === "iron_trapdoor") return undefined;
+  return String(block.getProperties?.()["open"]) === "true";
+}
+
 /** One body near a stuck bot, as the stuck report needs to describe it. */
 export interface Neighbour {
   /** The mineflayer `entity.name` (no `minecraft:` prefix), or `?` if unknown. */
@@ -521,4 +531,32 @@ export function swimMoves(movements: SwimMovements, node: SwimNode, liquidCost: 
     }
   }
   return out;
+}
+
+/** The part of the pathfinder's `Movements` that says what a cell's block is to it. */
+export interface BlockReader {
+  getBlock(pos: { x: number; y: number; z: number }, dx: number, dy: number, dz: number): {
+    /** The library stands a body on this block. */
+    readonly physical: boolean;
+    /** The library walks a body through this block's cell (air, a carpet, a ladder). */
+    readonly safe: boolean;
+    /** The y of the block's top. */
+    readonly height: number;
+  };
+}
+
+/**
+ * The y of the pathfinder's node for a body whose feet are in `cell`.
+ *
+ * On a block that fills only the lower part of its cell (a slab, a bed, a
+ * daylight detector) the feet are in the block's own cell, and the library names
+ * that place by the cell above: `getPathFromTo` lifts its start there, and every
+ * move onto the block ends there. A goal on the block's own cell is one no path
+ * ends at, so the search returns the nearest cell beside it.
+ */
+export function pathNodeY(movements: BlockReader | undefined, cell: { x: number; y: number; z: number }): number {
+  if (movements === undefined) return cell.y;
+  const block = movements.getBlock(cell, 0, 0, 0);
+  const borne = block.physical && !block.safe && block.height > cell.y && block.height < cell.y + 1;
+  return borne ? cell.y + 1 : cell.y;
 }

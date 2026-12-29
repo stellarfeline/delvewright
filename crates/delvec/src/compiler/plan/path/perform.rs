@@ -86,6 +86,9 @@ pub struct Input {
     pub stand: Option<[i32; 3]>,
     /// What it acts on, as the export writes it.
     pub target: Option<Value>,
+    /// The leaves the play presses that the walk to this step opens on its
+    /// way, one cell each ([`crate::compiler::play::Resolved::opens`]).
+    pub opens: Vec<[i32; 3]>,
     /// The item it names.
     pub item: Option<String>,
     /// The predicate that picks the stack.
@@ -179,6 +182,7 @@ impl Input {
         };
         put("stand", self.stand.map(|c| json!(c)));
         put("target", self.target.clone());
+        put("opens", (!self.opens.is_empty()).then(|| json!(self.opens)));
         put("item", self.item.as_ref().map(|i| json!(i)));
         put("match", self.matches.as_ref().map(|i| json!(i)));
         put("for", self.ticks.map(|t| json!(t)));
@@ -264,7 +268,9 @@ pub enum Of {
 pub struct Perform {
     /// What it performs.
     pub of: Of,
-    /// The terms that hold in front of it: empty for a verb.
+    /// The terms that hold in front of it: a play's own `given`, and for a
+    /// verb what a timeline an earlier step starts still has to give
+    /// ([`super::given::Late::given`]).
     pub given: Vec<Value>,
     /// Its inputs, in order.
     pub steps: Vec<Input>,
@@ -275,7 +281,7 @@ pub struct Perform {
 }
 
 impl Perform {
-    /// A verb's step: no `given`, one making.
+    /// A verb's step: no `given` yet, one making.
     pub fn verb(verb: &'static str, id: &str, steps: Vec<Input>, passes: Vec<Value>) -> Self {
         let mut p = Perform {
             of: Of::Verb {
@@ -452,6 +458,8 @@ pub struct Binding {
     pub presses: usize,
     /// What the `when` steps give the bot to do.
     pub whens: Whens,
+    /// What the steps wait for of a timeline's writes.
+    pub given: super::given::Binding,
 }
 
 /// **What the `when` steps of the paths give the bot to do** (spec-0145
@@ -529,6 +537,7 @@ impl Binding {
         self.plays += o.plays;
         self.presses += o.presses;
         self.whens.add(&o.whens);
+        self.given.add(&o.given);
         for (k, v) in &o.forms {
             *self.forms.entry(k).or_default() += v;
         }
@@ -1155,7 +1164,13 @@ pub fn press_of(
             }
             act.kind = "use-block";
             act.target = Some(match &target.pressed {
-                Some(p) => json!({ "cell": cell, "outline": outline_json(&p.boxes) }),
+                Some(p) => {
+                    let mut v = json!({ "cell": cell, "outline": outline_json(&p.boxes) });
+                    if let Some(open) = delvewright_dsl::blockshape::hand_leaf_open(&p.state) {
+                        v["open"] = json!(open);
+                    }
+                    v
+                }
                 None => json!({ "cell": cell }),
             });
             act.face = Some(face);

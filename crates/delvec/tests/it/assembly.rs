@@ -1227,3 +1227,61 @@ fn every_display_of_an_assembly_carries_its_view_range() {
         "{displays:#?}"
     );
 }
+
+/// The fixture with the limb brought by a `when` trigger on `tests` instead of
+/// by the talk, built: the firings of its summon's rows, and the bodies the
+/// written load world holds.
+fn brought_by_a_condition(tests: Value) -> (Vec<Value>, u64) {
+    let q = quests_with(|q| {
+        let c = &mut q["content"];
+        let talk = c["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap();
+        let spawn = talk.pop().unwrap();
+        assert_eq!(spawn["type"], "spawn-assembly");
+        c["conditions"] = json!([{ "id": "condition/there", "subject": "party", "test": tests }]);
+        c["triggers"].as_array_mut().unwrap().push(json!({
+            "id": "trigger/there", "once": true,
+            "on": { "on": "when", "condition": "condition/there" },
+            "effects": [spawn]
+        }));
+    });
+    let out = try_build(&campaign(&q), &prefabs_with(rig())).expect("builds");
+    let read = |p: &str| -> Value { serde_json::from_slice(&out[p]).unwrap() };
+    let fired: Vec<Value> = read("validation/placed.json")["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["function"] == "asm_summon_limb")
+        .map(|r| r["fired"].clone())
+        .collect();
+    let load = read("validation/review-frames.json")["worlds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["key"] == "at-load")
+        .expect("the load world")["entities"]
+        .as_u64()
+        .unwrap();
+    (fired, load)
+}
+
+/// **What fires by itself as the world loads stands in the written load
+/// world**: an assembly a `when` trigger brings on an NPC that stands from
+/// setup is there with nobody playing. One whose condition also asks for a
+/// player is not.
+#[test]
+fn an_assembly_a_condition_true_at_load_brings_stands_in_the_load_world() {
+    let (at_load, with) = brought_by_a_condition(json!(["if entity {{body:npc/keeper}}"]));
+    assert!(!at_load.is_empty());
+    assert!(at_load.iter().all(|f| f == "setup"), "{at_load:?}");
+    let (played, without) =
+        brought_by_a_condition(json!(["if entity {{body:npc/keeper}}", "if entity @a"]));
+    assert_eq!(played.len(), at_load.len());
+    assert!(
+        played.iter().all(|f| f.get("unforced").is_some()),
+        "{played:?}"
+    );
+    // The root, its three parts and the hitbox.
+    assert_eq!(with, without + 5);
+}
