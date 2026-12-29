@@ -935,6 +935,13 @@ fn e_attached_writes(r: &Reads, s: &mut Sink) -> Verdict {
         s.line(writes.runtime.line());
         refusals.extend(writes.sequence.refusal());
         refusals.extend(writes.runtime.refusal());
+        s.keep(
+            LAY_BACK,
+            writes.lay_back(
+                plan,
+                &crate::compiler::handback::functions(&plan.namespace, r.player()),
+            ),
+        );
     }
     if !refusals.is_empty() {
         return Err(BuildFailure::Diagnostic {
@@ -977,6 +984,12 @@ fn e_packtest(r: &Reads, s: &mut Sink) -> Verdict {
         .filter(|row| row.is_container())
         .map(|row| (row.cell, row.block.clone()))
         .collect();
+    let none = crate::compiler::nav::ProvenPaths::default();
+    let paths: &[crate::compiler::nav::ProvenPath] = if r.has_kept(PATH_LEGS) {
+        r.kept(PATH_LEGS)
+    } else {
+        &none
+    };
     let skipped = s.whole(r.player(), |out| {
         packtest::emit_packtest(
             plan,
@@ -997,6 +1010,7 @@ fn e_packtest(r: &Reads, s: &mut Sink) -> Verdict {
                 guide: r.get(GUIDE),
                 chrome: &chrome,
                 dispense: r.get(DISPENSE),
+                paths,
             },
         )
     });
@@ -1215,16 +1229,22 @@ fn e_solo(r: &Reads, s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// A template that writes a pressable's cell lays it back
-/// (`crate::compiler::handback`).
+/// A template hands back the world it found and leaves nothing of its drive
+/// scheduled (`crate::compiler::handback`).
 fn e_handback(r: &Reads, s: &mut Sink) -> Verdict {
     let plan = r.plan();
     let props: Vec<_> = crate::compiler::pressable::props(plan)
         .into_iter()
         .map(|(_, p)| p)
         .collect();
+    let none = BTreeMap::new();
+    let lay_back = if r.has_kept(LAY_BACK) {
+        r.kept(LAY_BACK)
+    } else {
+        &none
+    };
     let handback = s.whole(r.player(), |out| {
-        crate::compiler::handback::hand_back(&plan.namespace, &props, out)
+        crate::compiler::handback::hand_back(&plan.namespace, &props, lay_back, out)
     });
     s.line(handback.line());
     s.put_json("validation/packtest-handback.json", &handback.to_json());

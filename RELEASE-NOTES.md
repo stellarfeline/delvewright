@@ -42,7 +42,8 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 - A trial no longer lays a late change over what a later step wrote, and no longer loses its body to a wave an earlier step let out.
 - A picture taken after a step shows what the story edited there: blocks laid by `apply-edits` and by the campaign's own functions were missing.
 - The generated campaign test reaches an ending that hangs on a trigger, a purchase or the end of a scene; before, it drove the objectives alone, in one tick.
-- Four generated tests no longer turn red on a sound campaign: a wave whose first body is unarmed, an objective whose completion takes its own block away, a watching body turned by its arrival, and a load check that ran after another test's story had changed the world.
+- Generated tests no longer turn red on a sound campaign: a wave that arms some of its bodies, an objective whose completion takes its own block away, and a watching body turned by its arrival are each read for what the campaign declares.
+- A generated test leaves the world as it found it: the blocks its story changed are laid back and nothing it started runs on, so the order of the tests decides nothing.
 - The bot's own lines no longer appear in every player's chat.
 - The bot swims a leg that water has come to stand on, waits out what earlier steps started, and passes over a play whose end has already come about; each is printed and counted.
 - The written-world check holds what fires by itself at load.

@@ -112,6 +112,20 @@ pub fn installed_delvec(tag: &str) -> PathBuf {
     to
 }
 
+/// A generated template without the lines `compiler::handback` ends it by: what
+/// its own emitter wrote.
+#[allow(dead_code)]
+pub fn before_hand_back(template: &str) -> &str {
+    [
+        "# Nothing this template's drive scheduled",
+        "# The world this template's drive may have written",
+    ]
+    .iter()
+    .filter_map(|l| template.find(l))
+    .min()
+    .map_or(template, |at| &template[..at])
+}
+
 /// Repo root (two levels up from `crates/delvec/src/compiler`).
 pub fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -906,6 +906,26 @@ pub struct Writes {
     pub runtime: RuntimeBinding,
     /// How the sequence arm's replay was cut.
     pub by_chunk: ByChunk,
+    /// The cells the load wrote, each as the last of its writes left it.
+    load: BlockMap,
+}
+
+impl Writes {
+    /// Per function of play that writes blocks, the lines that lay the load
+    /// back over what it writes ([`crate::compiler::handback::lay_back`]).
+    /// `functions` is every function of the shipped tree by its name, the
+    /// campaign's own included.
+    pub fn lay_back(
+        self,
+        plan: &Plan,
+        functions: &BTreeMap<String, String>,
+    ) -> BTreeMap<String, String> {
+        let sim = Sim {
+            cells: self.load,
+            surround: &Surround::of(plan),
+        };
+        crate::compiler::handback::lay_back(functions, &self.sequence.functions, &|c| sim.at(c))
+    }
 }
 
 /// **Judge every block write the shipped datapack makes** (module header): the
@@ -1117,6 +1137,7 @@ fn judge_writes_by(
         sequence: b,
         runtime,
         by_chunk,
+        load: sim.cells,
     }
 }
 
@@ -1686,6 +1707,7 @@ fn judge_writes_whole(
         sequence: b,
         runtime,
         by_chunk: ByChunk::default(),
+        load: sim.cells,
     }
 }
 

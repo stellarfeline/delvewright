@@ -339,6 +339,10 @@ fn crush_false_is_inert() {
     let expected = [
         format!("datapack/data/{NS}/function/tgate_close_inner_door.mcfunction"),
         format!("packtest-datapack/data/{NS}/test/souls_timed_gate_crush_inner_door.mcfunction"),
+        // It waits for the closing, so it runs in a batch of its own.
+        format!(
+            "packtest-datapack/data/{NS}/test_environment/solo/souls_timed_gate_crush_inner_door.json"
+        ),
         "validation/critical-path-waypoints.json".to_string(),
         // The observer census counts the crush's guarded selector.
         "validation/observer-census.json".to_string(),

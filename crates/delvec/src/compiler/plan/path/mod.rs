@@ -17,7 +17,7 @@ mod wipe;
 pub(in crate::compiler::plan) use ancestors::*;
 pub use establish::{
     Drive, Granted, RUN_OUT_MARGIN_TICKS, Stage, completed_objectives, drives_of_path, establish,
-    option_flags_completing, run_out, stages, trigger_drive,
+    run_out, stages, trigger_drive,
 };
 pub use mock::mock_function;
 pub(crate) use mock::path_mocks;

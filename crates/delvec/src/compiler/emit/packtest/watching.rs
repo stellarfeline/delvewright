@@ -309,6 +309,49 @@ fn turn_template(plan: &Plan, w: &Watcher, k: usize, cell: [i32; 3], yaw: f64) -
     b
 }
 
+/// Whether a walk's arrival bundle leaves `body` watching in the tick it fires:
+/// `true` where nothing in it touches the watch, else its last word (a turn, or
+/// a facing that is no watch, ends it; a facing that is a watch gives it back;
+/// a walk of its own yields it), and `None` where a word stands behind a gate
+/// and none after it settles the matter.
+fn arrival_watch(on_arrive: &[QuestEffect], body: &str) -> Option<bool> {
+    let mut words = Vec::new();
+    watch_words(on_arrive, body, false, &mut words);
+    // Past the last ungated word, a gated one that says the same changes nothing.
+    let from = words.iter().rposition(|(gated, _)| !gated);
+    let settled = from.is_none_or(|i| words[i].1);
+    words[from.map_or(0, |i| i + 1)..]
+        .iter()
+        .all(|(_, w)| *w == settled)
+        .then_some(settled)
+}
+
+/// Every word `effs` says of `body`'s watch in the tick they fire, in order, as
+/// `(behind a gate, still watching)`. A sequence's steps at tick 0 run in the
+/// same tick, a `run`'s reading is what its function does there; every other
+/// bundle an effect holds runs later.
+fn watch_words(effs: &[QuestEffect], body: &str, gated: bool, out: &mut Vec<(bool, bool)>) {
+    for e in effs {
+        let gated = gated || e.when.is_some();
+        let addressed = || e.bodies().iter().any(|k| k.id() == body);
+        match &e.verb {
+            Verb::Face { to } if addressed() => {
+                out.push((gated, matches!(to, delvewright_dsl::FaceTo::Watch(_))));
+            }
+            Verb::Turn { .. } if addressed() => out.push((gated, false)),
+            Verb::MoveNpc { npc, .. } if npc.as_str() == body => out.push((gated, false)),
+            Verb::MoveActor { actor, .. } if actor.as_str() == body => out.push((gated, false)),
+            Verb::Sequence { steps } => {
+                for st in steps.iter().filter(|st| st.at_ticks == 0) {
+                    watch_words(&st.effects, body, gated, out);
+                }
+            }
+            Verb::Run { read, .. } => watch_words(read, body, gated, out),
+            _ => {}
+        }
+    }
+}
+
 fn yield_template(
     plan: &Plan,
     w: &Watcher,
@@ -376,6 +419,10 @@ fn yield_template(
     // The legs whose own arrival takes the body away: read the tick before
     // arrival, where the walk still holds the watch ([`fast_forward_walk`]).
     let mut taken = Vec::new();
+    // The legs whose arrival bundle turns the body from its watch, and those
+    // whose bundle does so only behind a gate.
+    let mut turned = Vec::new();
+    let mut gated = Vec::new();
     let n = legs.len();
     for (i, (start, latch, walker, mark, bare, waypoints, claim)) in legs.into_iter().enumerate() {
         // A latch a sibling left armed would refuse the start.
@@ -391,11 +438,25 @@ fn yield_template(
         asserts.push(format!("assert score #wya_{k}_{i} dw.sys matches 0"));
         match reached {
             Reached::Arrival => {
-                body.push(format!(
-                    "execute store result score #wyp_{k}_{i} dw.sys if entity @e[{},tag={WATCH_TAG}]",
-                    w.selector
-                ));
-                asserts.push(format!("assert score #wyp_{k}_{i} dw.sys matches 1"));
+                // The arrival bundle runs in the arrival tick, after the
+                // restore, and may itself say what the body does next.
+                let on_arrive = walk_on_arrive(plan.campaign, walker, &w.id, mark);
+                let left = arrival_watch(on_arrive, &w.id);
+                match left {
+                    Some(true) => {}
+                    Some(false) => turned.push(i.to_string()),
+                    None => gated.push(i.to_string()),
+                }
+                if let Some(watches) = left {
+                    body.push(format!(
+                        "execute store result score #wyp_{k}_{i} dw.sys if entity @e[{},tag={WATCH_TAG}]",
+                        w.selector
+                    ));
+                    asserts.push(format!(
+                        "assert score #wyp_{k}_{i} dw.sys matches {}",
+                        i32::from(watches)
+                    ));
+                }
             }
             Reached::BeforeArrival(_) => {
                 taken.push(i.to_string());
@@ -423,6 +484,19 @@ fn yield_template(
             "; walk(s) {} take the body away on arrival, so each is read on the tick before, \
              still yielded",
             taken.join(", ")
+        ));
+    }
+    if !turned.is_empty() {
+        title.push_str(&format!(
+            "; walk(s) {} turn the body from its watch on arrival, so none is read after it",
+            turned.join(", ")
+        ));
+    }
+    if !gated.is_empty() {
+        title.push_str(&format!(
+            "; walk(s) {} may turn it on arrival, behind a gate, so what the arrival leaves is \
+             not judged",
+            gated.join(", ")
         ));
     }
     let mut b = packtest_header(&title);

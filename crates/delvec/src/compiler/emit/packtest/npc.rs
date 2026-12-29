@@ -118,6 +118,30 @@ pub(super) fn emit_v04_packtests(
 ) {
     let ns = &plan.namespace;
     let c = plan.campaign;
+    let box_moves = |p: &&crate::compiler::pressable::PressPlan| {
+        use crate::compiler::pressable::State;
+        p.boxed_in(State::Shut) && !p.boxed_in(State::Open)
+    };
+    let interact_of = |p: &crate::compiler::pressable::PressPlan| match &p.owner {
+        crate::compiler::pressable::Owner::Interact { id, .. } => Some(id.to_string()),
+        _ => None,
+    };
+    let windows: Vec<_> = plan
+        .presses()
+        .iter()
+        .filter(box_moves)
+        .filter_map(|p| Some((interact_of(p)?, p)))
+        .collect();
+    // The completions whose own bundle writes the block they are pressed on: a
+    // wedge the party takes away leaves air behind it.
+    let taking = crate::compiler::handback::writers(
+        ns,
+        out,
+        &windows
+            .iter()
+            .map(|(id, p)| (format!("complete_{}", safe_obj_fn(id)), p.cell))
+            .collect::<Vec<_>>(),
+    );
     let mut write = |name: &str, body: Vec<String>| {
         out.insert(
             format!("packtest-datapack/data/{ns}/test/{name}.mcfunction"),
@@ -127,6 +151,9 @@ pub(super) fn emit_v04_packtests(
 
     // spec-0117 §5.1: every pressable's block stands from load, whatever step
     // the party is at — the block `setup_finish` places (a door's two halves).
+    // The template runs `setup_finish` itself and reads what it lays: the world
+    // the suite shares holds what a sibling's drive scheduled and the server
+    // wrote after that sibling ended.
     {
         let placed = crate::compiler::pressable::props(plan);
         if !placed.is_empty() {
@@ -136,6 +163,10 @@ pub(super) fn emit_v04_packtests(
                 placed.len()
             ));
             b.push(format!("function {ns}:setup"));
+            for n in &plan.npcs {
+                b.push(format!("kill @e[tag={}]", n.tag));
+            }
+            b.push(format!("function {ns}:setup_finish"));
             for (_, p) in &placed {
                 b.push(format!(
                     "assert block {} {} {} {}",
@@ -151,26 +182,37 @@ pub(super) fn emit_v04_packtests(
 
     // spec-0117 §5.1: an interact's block stands before its quest is armed and
     // after it completes; a block that acts on its own loses its click box at
-    // activation and has it back at completion (unless released). The first
-    // boxed interact whose box moves is the subject.
-    'window: for p in plan.presses() {
-        let crate::compiler::pressable::Owner::Interact { id, .. } = &p.owner else {
-            continue;
-        };
-        use crate::compiler::pressable::State;
-        if !(p.boxed_in(State::Shut) && !p.boxed_in(State::Open)) {
-            continue;
-        }
+    // activation and has it back at completion (unless released). The subject
+    // is the first boxed interact whose box moves and whose completion leaves
+    // its block standing; where every one's completion writes its own block,
+    // the first, and nothing is claimed of the block after it.
+    let takes = |id: &str, p: &crate::compiler::pressable::PressPlan| {
+        taking.contains(&(format!("complete_{}", safe_obj_fn(id)), p.cell))
+    };
+    if let Some((id, p)) = windows
+        .iter()
+        .find(|(id, p)| !takes(id, p))
+        .or(windows.first())
+    {
+        let stands = !takes(id, p);
         let tag = &p.tag;
         let (pin, sel) = pin_dummy("dw_t_iclr");
         let mut b = packtest_header(&format!(
-            "{}: interact `{id}`'s block stands in every state, and its click box stands aside \
+            "{}: interact `{id}`'s block stands {}, and its click box stands aside \
              only inside its window",
-            artifact_title(c)
+            artifact_title(c),
+            if stands {
+                "in every state"
+            } else {
+                "until its completion writes it"
+            }
         ));
         b.push(format!("function {ns}:setup"));
         b.push(pin);
         let [x, y, z] = p.cell;
+        // As `setup_finish` lays it: what a sibling's drive scheduled may have
+        // written here since.
+        b.extend(p.setblocks());
         let base = crate::compiler::pressable::block_id(&p.block);
         b.push(format!("assert block {x} {y} {z} {base}"));
         b.push(format!(
@@ -190,7 +232,9 @@ pub(super) fn emit_v04_packtests(
             "execute as {sel} run function {ns}:complete_{}",
             safe_obj_fn(id.as_str())
         ));
-        b.push(format!("assert block {x} {y} {z} {base}"));
+        if stands {
+            b.push(format!("assert block {x} {y} {z} {base}"));
+        }
         b.push(format!(
             "execute store result score #after_iclr dw.sys if entity @e[type=minecraft:interaction,tag={tag}]"
         ));
@@ -199,7 +243,6 @@ pub(super) fn emit_v04_packtests(
             if p.release { 0 } else { 1 }
         ));
         write("v04_interact_window", b);
-        break 'window;
     }
 
     // despawn-npc removes body + interaction hitbox (both carry the id tag), and

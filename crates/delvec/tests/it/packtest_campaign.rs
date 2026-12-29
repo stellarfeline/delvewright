@@ -615,3 +615,102 @@ fn the_gallery_campaign_template_runs_alone_on_a_fresh_world() {
     }
     assert!(drives > 0, "the gallery's campaign template has a drive");
 }
+
+/// An ending's way may lead through more than objectives: here the bolt branch
+/// is open only once a scene of the choice has run out, and then only by a
+/// trigger. Its phase makes the path the build proved for that story world,
+/// step after step, and waits a scene out before the act that needs it; the
+/// other branch's phase never performs the trigger.
+#[test]
+fn a_branch_phase_makes_the_triggers_and_waits_of_its_proven_path() {
+    let src = common::compiler_fixtures_dir().join("branch-two-endings");
+    let dst = scratch_dir("branch-steps");
+    let _ = std::fs::remove_dir_all(&dst);
+    std::fs::create_dir_all(&dst).unwrap();
+    for f in common::STAGE_FILES {
+        std::fs::copy(src.join(f), dst.join(f)).unwrap();
+    }
+    common::patch_file(&dst.join("quests.json"), |d| {
+        common::objective_effects(d, 0, "obj/decide").push(serde_json::json!({
+            "type": "sequence",
+            "when": { "requires_flags": ["flag/flee"] },
+            "steps": [ { "at_ticks": 60, "effects": [
+                { "type": "set-flag", "flag": "flag/scene-over" }
+            ] } ]
+        }));
+        d["content"]["triggers"] = serde_json::json!([{
+            "id": "trigger/unbar",
+            "at": "anchor/door",
+            "on": { "on": "approach", "range": 2 },
+            "once": true,
+            "requires_flags": ["flag/scene-over"],
+            "effects": [ { "type": "set-flag", "flag": "flag/unbarred" } ]
+        }]);
+        d["content"]["quests"][1]["objectives"][0]["requires_flags"] =
+            serde_json::json!(["flag/flee", "flag/unbarred"]);
+    });
+    let out = build_dir(&dst);
+    let _ = std::fs::remove_dir_all(&dst);
+    let ns = "hello-world";
+    let phase = |i: usize| -> Vec<(String, String)> {
+        let mut at = format!("pt_camp_run_{i}");
+        let mut chain = Vec::new();
+        loop {
+            let body = text(
+                &out,
+                &format!("packtest-datapack/data/{ns}/function/{at}.mcfunction"),
+            );
+            let next = body
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("schedule function {ns}:")))
+                .and_then(|l| l.split_whitespace().next())
+                .expect("a stretch schedules the next, or the check")
+                .to_string();
+            chain.push((at, body));
+            if next == format!("pt_camp_check_{i}") {
+                return chain;
+            }
+            at = next;
+        }
+    };
+    let bolt = phase(1);
+    let place = |needle: &str| {
+        bolt.iter()
+            .position(|(_, b)| b.contains(needle))
+            .unwrap_or_else(|| panic!("the bolt phase never runs `{needle}`: {bolt:#?}"))
+    };
+    let (decide, unbar, run) = (
+        place("complete_o_decide"),
+        place(&format!("function {ns}:trig_unbar")),
+        place("complete_o_bolt"),
+    );
+    assert!(
+        decide < unbar && unbar <= run,
+        "the choice, then its scene run out, then the trigger, then the way out: {bolt:#?}"
+    );
+    let waited: u32 = bolt[decide..unbar]
+        .iter()
+        .map(|(_, b)| {
+            b.lines()
+                .find(|l| l.starts_with("schedule function"))
+                .and_then(|l| l.split_whitespace().last())
+                .and_then(|t| t.strip_suffix('t'))
+                .and_then(|t| t.parse::<u32>().ok())
+                .unwrap()
+        })
+        .sum();
+    assert!(waited >= 60, "the scene takes 60 ticks, waited {waited}");
+    let fresh = "scoreboard players reset #trig_unbar dw.sys";
+    for i in [0, 1] {
+        assert!(
+            phase(i)[0].1.contains(fresh),
+            "every phase starts with the trigger unfired"
+        );
+    }
+    assert!(
+        !phase(0)
+            .iter()
+            .any(|(_, b)| b.contains(&format!("function {ns}:trig_unbar"))),
+        "the hold path has no use for the trigger"
+    );
+}

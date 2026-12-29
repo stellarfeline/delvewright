@@ -278,3 +278,31 @@ fn packtest_arming_assert_covers_override_on_unarmed_entity() {
         spawn_fn(&out)
     );
 }
+
+/// A wave seats bodies of one kind armed and unarmed, the unarmed first: the
+/// arming assertion reads every body of the kind and counts as many armed as
+/// the declaration arms, where the first body the selector meets has no weapon.
+#[test]
+fn packtest_arming_assert_counts_the_bodies_the_declaration_arms() {
+    let out = build_hw(
+        r#"{ "entity": "minecraft:zombie", "count": 1 },
+           { "entity": "minecraft:zombie", "count": 2,
+             "equipment": { "main_hand": "minecraft:shield" } },
+           { "entity": "minecraft:zombie", "count": 1,
+             "equipment": { "main_hand": "minecraft:iron_sword" } }"#,
+    );
+    assert_eq!(asserted_mainhand(&out), "minecraft:shield");
+    let body = verb_kill_fn(&out);
+    let line = body
+        .lines()
+        .find(|l| l.contains("weapon.mainhand"))
+        .unwrap();
+    assert!(
+        line.contains("type=minecraft:zombie] if items entity @s"),
+        "the assertion reads one body of the wave, and the first is unarmed: {line}"
+    );
+    assert!(
+        body.contains("assert score #armed_vkil dw.sys matches 2"),
+        "two of the four bodies are declared with the shield:\n{body}"
+    );
+}

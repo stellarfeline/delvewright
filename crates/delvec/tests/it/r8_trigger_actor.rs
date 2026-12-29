@@ -325,7 +325,8 @@ fn shared_hitbox_packtest_asserts_both_directions() {
     );
     // Flags are party state on a shared batch server: handed back untouched.
     assert!(
-        t.trim_end()
+        common::before_hand_back(&t)
+            .trim_end()
             .ends_with(&format!("function {NS}:setup_finish")),
         "template restores the world on exit:\n{t}"
     );

@@ -806,7 +806,7 @@ fn bonfire_runtime_behaviour_is_packtested() {
         "the branded survivor is gone after a rest and the wave stands full: {reseat}"
     );
     assert!(
-        reseat
+        common::before_hand_back(reseat)
             .trim_end()
             .ends_with("scoreboard players set #wseat_guards dw.sys 0"),
         "the template leaves no residue for the shared batch: {reseat}"
@@ -887,7 +887,8 @@ fn the_stationed_reseat_is_packtested() {
         "a non-lane wave carries no patrol NBT after a re-seat either: {t}"
     );
     assert!(
-        t.trim_end()
+        common::before_hand_back(t)
+            .trim_end()
             .ends_with("tag @a[tag=dw_rsst,limit=1] remove dw_rsst"),
         "the template leaves no residue for the shared batch: {t}"
     );
@@ -929,7 +930,9 @@ fn the_two_options_are_packtested_apart() {
         "a rest replenishes the flask to its declared count: {t}"
     );
     assert!(
-        t.trim_end().ends_with("remove dw_class_warden"),
+        common::before_hand_back(t)
+            .trim_end()
+            .ends_with("remove dw_class_warden"),
         "the template leaves no residue for the shared batch: {t}"
     );
 }

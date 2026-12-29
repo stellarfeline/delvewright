@@ -699,7 +699,10 @@ pub(super) fn emit_verb_packtests(
         // The asserted item is the mob's *effective* main hand — an author's
         // `equipment.main_hand` override when present, the default table
         // otherwise — so the assertion always describes the summon this same
-        // compiler emitted (see `effective_mainhand`).
+        // compiler emitted (see `effective_mainhand`). A wave may seat bodies of
+        // one kind with that weapon and without it, so the claim is their
+        // number: every body the declaration arms with it holds it, and no
+        // other body of the kind does.
         if let Some((mob, item)) = w
             .mobs
             .iter()
@@ -707,12 +710,21 @@ pub(super) fn emit_verb_packtests(
         {
             b.push("scoreboard players set #armed_vkil dw.sys 0".to_string());
             b.push(format!(
-                "execute if items entity @e[tag={},type={},limit=1] weapon.mainhand {item} \
-                 run scoreboard players set #armed_vkil dw.sys 1",
+                "execute as @e[tag={},type={}] if items entity @s weapon.mainhand {item} \
+                 run scoreboard players add #armed_vkil dw.sys 1",
                 plan::wave_tag(wave.as_str()),
                 mob.entity,
             ));
-            b.push("assert score #armed_vkil dw.sys matches 1".to_string());
+            let armed: u32 = w
+                .mobs
+                .iter()
+                .filter(|m| {
+                    m.entity == mob.entity
+                        && effective_mainhand(&m.entity, m.equipment.as_ref()) == Some(item)
+                })
+                .map(|m| m.count.base())
+                .sum();
+            b.push(format!("assert score #armed_vkil dw.sys matches {armed}"));
         }
         b.push(format!("kill @e[tag={}]", plan::wave_tag(wave.as_str())));
         for _ in 0..total {

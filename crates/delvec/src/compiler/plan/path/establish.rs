@@ -105,14 +105,19 @@ pub fn establish(ns: &str, sel: &str, drives: &[Drive]) -> Vec<String> {
     out
 }
 
-/// **The flags the dialogue option that completes `objective` sets**, on
-/// the NPC whose option it is: what a path that takes the option sets in
-/// front of its talk. Empty when no option completes it, or none sets one.
-pub fn option_flags_completing<'p>(plan: &'p Plan, objective: &str) -> &'p [String] {
+/// **The flags the dialogue option a talk step takes sets**: the option of
+/// `npc` that `command`, the step's own chat line, picks. An objective more
+/// than one option completes has a path per option, and only the step says
+/// which of them it is. Empty when the option sets none.
+fn option_flags_taken<'p>(plan: &'p Plan, npc: &str, command: &str) -> &'p [String] {
     plan.npcs
         .iter()
-        .flat_map(|n| &n.options)
-        .find(|o| o.completes.iter().any(|c| c == objective))
+        .filter(|p| p.npc_id == npc)
+        .find_map(|p| {
+            p.options
+                .iter()
+                .find(|o| command == format!("/trigger {} set {}", p.trigger_objective, o.n))
+        })
         .map_or(&[], |o| o.sets_flags.as_slice())
 }
 
@@ -205,10 +210,12 @@ fn drives_of_step(plan: &Plan, s: &Step, granted: Option<&Granted>) -> Vec<Drive
         }
         Step::TalkTo {
             objective_id: Some(o),
+            npc_id,
+            command,
             ..
         } => out.push(Drive::Objective {
             id: o.clone(),
-            flags: option_flags_completing(plan, o).to_vec(),
+            flags: option_flags_taken(plan, npc_id, command).to_vec(),
         }),
         Step::TalkTo {
             objective_id: None,

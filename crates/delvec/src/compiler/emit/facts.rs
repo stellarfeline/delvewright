@@ -274,6 +274,9 @@ pub(super) const PREMISES: FactId<BTreeMap<String, String>> = FactId::new("kept:
 pub(super) const SKIPPED: FactId<Vec<(String, Vec<String>)>> = FactId::new("kept:skipped");
 /// The load world's arm of the attachment rule, its refusal.
 pub(super) const ATTACHED_REFUSAL: FactId<Option<String>> = FactId::new("kept:attached-refusal");
+/// Per function of play that writes blocks, the lines that lay the load back
+/// over what it writes ([`crate::compiler::handback::lay_back`]).
+pub(super) const LAY_BACK: FactId<BTreeMap<String, String>> = FactId::new("kept:lay-back");
 /// The signal rule's ledger over the world, before the shipped lines join it
 /// (`validation/signal.json` as `build/signal` wrote it), or `None` where the
 /// build assembles no world.

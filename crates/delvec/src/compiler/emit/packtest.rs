@@ -92,6 +92,8 @@ pub(super) struct Proved<'a> {
     pub(super) chrome: &'a delvewright_dsl::Chrome,
     /// Every trap's dispense act, as `dispense::resolve` resolved it.
     pub(super) dispense: &'a crate::compiler::dispense::Acts,
+    /// Every path the build proved: the critical path and each story world's.
+    pub(super) paths: &'a [crate::compiler::nav::ProvenPath],
 }
 
 /// Emit the compiler-generated PackTest suite (spec-0003). PackTest (misode,
@@ -119,6 +121,7 @@ pub(super) fn emit_packtest(
         guide,
         chrome,
         dispense,
+        paths,
     } = *proved;
     let ns = &plan.namespace;
     put_json(
@@ -133,7 +136,7 @@ pub(super) fn emit_packtest(
         }),
     );
 
-    quest::emit_campaign_packtest(plan, out, moves, actor_moves);
+    quest::emit_campaign_packtest(plan, out, moves, actor_moves, paths);
     world::emit_sealed_state_packtest(plan, out);
     world::emit_world_rules_packtest(plan, out);
     world::emit_declared_difficulty_packtest(plan, out);

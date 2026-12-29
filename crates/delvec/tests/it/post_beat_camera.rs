@@ -1601,7 +1601,9 @@ fn a_filled_brewing_stand_is_written_with_its_bottles() {
 
 /// **A picture after an `apply-edits` stands in the edited world**, the one
 /// the build writes for the same step: every cell the batch writes holds the
-/// batch's block after its beat, and not at load.
+/// batch's block after its beat, and not at load. A block the campaign's own
+/// function sets on the same beat stands there too: the build and the camera
+/// command date both kinds of write by one reading.
 #[test]
 fn a_camera_after_an_edit_that_waits_sees_it_laid() {
     let camp = hello(
@@ -1629,7 +1631,17 @@ fn a_camera_after_an_edit_that_waits_sees_it_laid() {
                 serde_json::json!({"type": "apply-edits", "batch": "batch/lamplight",
                 "happening": {"text": "the keep is lit", "verb": "learns"}}),
             );
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"type": "run", "function": "crown"}));
     });
+    std::fs::create_dir_all(camp.join("content/function")).unwrap();
+    std::fs::write(
+        camp.join("content/function/crown.mcfunction"),
+        "execute positioned {{pos:anchor/door-knock}} run setblock ~ ~2 ~ minecraft:gold_block\n",
+    )
+    .unwrap();
     let out = built("edit-beat", &camp);
     let shots = tmp("edit-beat-shots");
     let (code, log) = cameras(&out, &camp, &shots, &[]);
@@ -1651,6 +1663,16 @@ fn a_camera_after_an_edit_that_waits_sees_it_laid() {
         held += 1;
     }
     assert!(held > 0, "the batch wrote no block: {edit}");
+    let gold = |m: &BTreeMap<String, String>| {
+        m.values()
+            .filter(|b| b.starts_with("minecraft:gold_block"))
+            .count()
+    };
+    assert_eq!(
+        (gold(&load), gold(&after)),
+        (0, 1),
+        "the function's block is in the picture's world after its beat alone"
+    );
     let built = read_back(&out.join("validation/worlds/after-obj-talk"));
     assert_eq!(
         built, after,
