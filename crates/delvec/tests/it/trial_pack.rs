@@ -476,6 +476,59 @@ fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
     }
 }
 
+/// **A scene the delve's own tick starts is waited out too**: it is in no
+/// step's schedule, so after each stretch the test waits until the body is out
+/// of a cutscene, before the next stretch and before the play; the test's time
+/// carries every scene the campaign declares.
+#[test]
+fn the_stage_waits_for_a_scene_the_tick_starts() {
+    let scene = json!({
+        "type": "cutscene", "subject": "landscape", "seconds": 3,
+        "path": [{"anchor": "anchor/exit", "offset": [-2, 2, 0]},
+                 {"anchor": "anchor/exit", "offset": [2, 2, 0]}],
+    });
+    let length = delvec::compiler::link::cutscene_end_offset(
+        &serde_json::from_value(scene.clone()).unwrap(),
+    )
+    .unwrap();
+    // The scene hangs on the end of the quest, which the play is in front of:
+    // no step of the establishment starts it.
+    let elsewhere = |q: &mut Value| {
+        let done = &mut q["content"]["quests"][0]["on_complete"];
+        match done.as_array_mut() {
+            Some(list) => list.push(scene),
+            None => *done = json!([scene]),
+        }
+    };
+    let text = |b: &Built| {
+        String::from_utf8(
+            b.pack("run-the-laps")["trials/run-the-laps/data/dw_trial/test/run-the-laps.mcfunction"]
+                .clone(),
+        )
+        .unwrap()
+    };
+    let timeout = |t: &str| -> u32 {
+        t.lines()
+            .find_map(|l| l.strip_prefix("# @timeout "))
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let plain = text(&green("scene-none", the_play(), |_| {}));
+    let with = text(&green("scene-elsewhere", the_play(), elsewhere));
+    assert_eq!(timeout(&with), timeout(&plain) + length);
+    let lines: Vec<&str> = with.lines().collect();
+    let stretches: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].contains("/establish_"))
+        .collect();
+    assert!(!stretches.is_empty());
+    for i in &stretches {
+        assert!(lines[i + 1].starts_with("await delay "), "{}", lines[i + 1]);
+        assert_eq!(lines[i + 2], "await entity @s[tag=!dw_cutscene]");
+    }
+    println!("{} stretch(es), each waits for the scene", stretches.len());
+}
+
 /// The tick, counted from the first stretch of the establishment, at which the
 /// test calls each of the delve's functions before the play, and the tick the
 /// last wait ends.

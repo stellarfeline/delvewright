@@ -62,6 +62,9 @@ const OPENED_TICKS: u32 = 2;
 /// Ticks of the control interval (spec-0149 §5).
 pub const CONTROL_TICKS: u32 = 20;
 
+/// The body stands in no cutscene.
+const OUT_OF_SCENE: &str = "entity @s[tag=!dw_cutscene]";
+
 /// The margin a test's timeout carries over the sum its phases declare.
 pub const MARGIN_TICKS: u32 = 100;
 
@@ -1075,8 +1078,14 @@ fn pack(
         .sum();
     let opened = u32::try_from(perf.steps.iter().filter(|r| !r.opens.is_empty()).count())
         .unwrap_or(u32::MAX);
+    // Each scene the delve's own tick may start while the stage is set.
+    let scenes: u32 = crate::compiler::camera::cutscene_units(c)
+        .iter()
+        .filter_map(|(e, _)| crate::compiler::link::cutscene_end_offset(e))
+        .sum();
     let timeout = inp.load_ticks
         + staged
+        + scenes
         // A wait is counted from the tick after the line in front of it.
         + u32::try_from(stages.len()).unwrap_or(u32::MAX)
         + CONTROL_TICKS
@@ -1116,11 +1125,21 @@ fn pack(
     );
     t.guarded("gamerule minecraft:random_tick_speed 0");
     // 2, 3. Establish and settle, step after step: what a step starts has run
-    // out before the next is made. Nothing hurts the body meanwhile; from here
+    // out before the next is made. A scene the delve's own tick starts from
+    // what the steps wrote is in no step's schedule, so the body is waited out
+    // of it, as a player acts on only after the camera returns. Nothing hurts the body meanwhile; from here
     // on the cover is given no more, and it is gone before the first step.
     for (n, stage) in stages.iter().enumerate() {
         t.guarded(&format!("function {}", f(&format!("establish_{n}"))));
         t.raw(format!("await delay {}t", stage.wait));
+        t.await_(
+            OUT_OF_SCENE,
+            (
+                BIND,
+                DW_TRIAL_UNESTABLISHED.id(),
+                "the body is in a cutscene that does not end".to_string(),
+            ),
+        );
     }
     t.guarded(&format!("scoreboard players set #setting {SCORE} 0"));
     t.guarded("gamemode adventure @s");
