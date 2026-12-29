@@ -631,13 +631,16 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
         },
         hq,
         // A stated atmosphere's sky is the renderer's reading of its biome at the
-        // frame's clock: the engine's own table is of the plain overworld.
+        // frame's clock: the engine's own table is of the plain overworld. Traced,
+        // it is the sky of a client at the option's default distance, however far
+        // the picture shows.
         sky: match biome {
             Some(_) => Sky::Vanilla {
                 time: Some(req.sky.day_time()),
                 sun_dir: None,
                 hq: HqSkyModel {
                     look: SkyLook::ByTime,
+                    render_distance: scene::CLIENT_RENDER_DISTANCE * 16.0,
                     ..HqSkyModel::default()
                 },
             },
