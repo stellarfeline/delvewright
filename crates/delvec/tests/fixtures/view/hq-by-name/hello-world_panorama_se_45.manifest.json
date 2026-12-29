@@ -33,7 +33,7 @@
   "kind": "panorama",
   "manifest_version": 3,
   "mode": "hq",
-  "renderer": "lumenwright 0.4.1",
+  "renderer": "lumenwright 0.5.0",
   "renderer_stats": {
     "block_entities": {
       "glyphs": 0,
@@ -49,7 +49,8 @@
         "villager": 1
       },
       "skipped": {}
-    }
+    },
+    "missing": []
   },
   "sky": {
     "day": 0,
