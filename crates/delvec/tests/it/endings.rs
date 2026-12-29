@@ -1660,10 +1660,10 @@ fn a_world_gains_an_act_that_needs_no_walk_before_a_trigger() {
         moody(c, 3);
         let mut again = c["triggers"][0].clone();
         again["id"] = json!("trigger/again");
-        again["at"] = json!("anchor/keeper-stand");
-        again["on"] = json!({"on": "approach", "range": 2});
-        again.as_object_mut().unwrap().remove("prop");
-        again.as_object_mut().unwrap().remove("answers");
+        again["on"] = json!({"on": "strike-npc", "npc": "npc/keeper"});
+        for k in ["at", "prop"] {
+            again.as_object_mut().unwrap().remove(k);
+        }
         again["effects"] = json!([{"type": "set-state", "state": "state/mood", "value": 3}]);
         c["triggers"].as_array_mut().unwrap().push(again);
     });
