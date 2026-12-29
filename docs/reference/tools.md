@@ -1506,7 +1506,8 @@ there is no second way to say where a showcase camera is.
 | Field | Meaning |
 |---|---|
 | `name` | lowercase letters, digits, `.`, `+`, `-`; the frame is `<campaign>_camera_<name>` |
-| `answers` | a `design.json` row name; a row the design does not have is refused |
+| `answers` | a `design.json` row name; a row the design does not have is refused. A campaign that carries no `design.json` omits it, and the camera states `note` and its own `sky` |
+| `note` | what the camera frames, in words, where it answers no approved image |
 | `pos` | the lens, in world blocks — **not** a body's feet. Anywhere: in the air, above a courtyard, in a corner above head height, outside a window. Nothing asks whether a body could stand there |
 | `yaw`, `pitch` | Minecraft's own rotation, as the debug screen and `/tp x y z yaw pitch` speak it: yaw 0 south, 90 west, 180 north, 270 east, any value between; pitch positive looks down, −90..90 |
 | `fov` | vertical field of view, degrees (Minecraft's FOV setting is vertical too) |

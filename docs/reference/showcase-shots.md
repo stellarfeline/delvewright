@@ -64,7 +64,7 @@ The design states a time and a weather per picture, and the engine draws both. A
 
 ## 4. How a camera is found
 
-**Every approved image is answered, and the engine holds the record to it.** One camera per row of `design.json` — a row may have several, a camera answers exactly one — or `delvec build` refuses the campaign (`DW0900`) and `delvec cameras` draws no frame. Cameras are placed after the first build, against that build; a campaign that has placed none builds and is stopped at the staging gate. Never re-aim a camera at a second picture to clear the count: a row keeps its `answers`, and another picture is another row. **[authored]**
+**Every approved image is answered, and the engine holds the record to it.** One camera per row of `design.json` — a row may have several, a camera answers exactly one — or `delvec build` refuses the campaign (`DW0900`) and `delvec cameras` draws no frame. Cameras are placed after the first build, against that build; a campaign that has placed none builds and is stopped at the staging gate. Never re-aim a camera at a second picture to clear the count: a row keeps its `answers`, and another picture is another row. A campaign that took no approved image carries no `design.json`: its cameras state no `answers`, and each names in `note` what it frames and states its own `sky`. **[authored]**
 
 1. **Estimate from the approved image**: which side, how high, how close, how wide, what is the point of interest. Write it into `design/cameras.json` as `source: estimated`.
 2. **Place it with a quick frame** (`delvec cameras` with no flag) — the camera's world in seconds, the same camera convention as `delvec frames --campaign --camera` — until the camera is in the room and the point of interest is in frame.

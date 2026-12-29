@@ -1075,13 +1075,13 @@ pub fn run_place_camera(
             Ok(w) => w,
             Err(d) => return fail(d, json, exit::INPUT),
         };
-    let (approved, test_level) = match camera::rows_of(campaign) {
+    let (approved, recorded) = match camera::rows_of(campaign) {
         Ok(r) => r,
         Err(d) => return fail(d, json, exit::INPUT),
     };
     let rows: Vec<String> = approved.iter().map(|r| r.name.clone()).collect();
     let answers = camera::tally(&written, &rows);
-    if let Some(why) = camera::unbound_refusal(&answers, test_level) {
+    if let Some(why) = camera::unbound_refusal(&answers, recorded) {
         return fail(Diagnostic::new(DW_INPUT, why), json, exit::INPUT);
     }
     if let Some((name, a)) = answers.stray.first() {
@@ -1241,7 +1241,7 @@ pub fn run_cameras(
             Ok(s) => s,
             Err(d) => return fail(d, json, exit::INPUT),
         };
-    let (rows, test_level) = match camera::rows_of(campaign) {
+    let (rows, recorded) = match camera::rows_of(campaign) {
         Ok(r) => r,
         Err(d) => return fail(d, json, exit::INPUT),
     };
@@ -1270,7 +1270,7 @@ pub fn run_cameras(
         eprintln!("{}", r.line());
     }
     eprintln!("{}", skies.summary());
-    if let Some(why) = camera::unbound_refusal(&answers, test_level) {
+    if let Some(why) = camera::unbound_refusal(&answers, recorded) {
         return fail(
             Diagnostic::new(camera::DW_RECORD_AT_BUILD.id(), why),
             json,
