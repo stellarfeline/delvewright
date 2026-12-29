@@ -1511,8 +1511,7 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
     }
     let mut plays: Vec<crate::compiler::play::Performance> = Vec::new();
     let mut play_supplies: Vec<(String, crate::compiler::flow::PlaySupply)> = Vec::new();
-    let mut path_legs: Vec<(String, Vec<plan::Step>, Vec<crate::compiler::nav::LegRoute>)> =
-        Vec::new();
+    let mut path_legs: Vec<crate::compiler::nav::ProvenPath> = Vec::new();
     let mut branch_takes: BTreeMap<String, plan::LinkTakes> = BTreeMap::new();
     let mut branch_waypoints: Vec<(String, Value)> = Vec::new();
     // spec-0147 §5.2, §5.3: every play the critical path performs, its legs
@@ -1645,7 +1644,7 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
     }
     s.keep(PLAYS, plays);
     s.keep(PLAY_SUPPLIES, play_supplies);
-    s.keep(PATH_LEGS, path_legs);
+    s.keep(PATH_LEGS, crate::compiler::nav::ProvenPaths::new(path_legs));
     s.keep(BRANCH_TAKES, branch_takes);
     s.keep(BRANCH_WAYPOINTS, branch_waypoints);
     s.keep(POV_SHOTS, pov_shots);
@@ -1747,7 +1746,7 @@ fn w_combat_plan(r: &Reads, s: &mut Sink) -> Verdict {
     {
         let mandatory = crate::compiler::combat::encounters(plan);
         let sources = crate::compiler::nav::aggro_sources(plan, world, r.get(WAVES), r.get(LANES));
-        let empty = Vec::new();
+        let empty = crate::compiler::nav::ProvenPaths::default();
         let path_legs = if r.has_kept(PATH_LEGS) {
             r.kept(PATH_LEGS)
         } else {

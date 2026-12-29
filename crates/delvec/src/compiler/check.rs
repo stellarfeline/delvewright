@@ -563,8 +563,8 @@ pub const PROVING: &str = "proving-tree";
 pub const DEMANDED: &str = "demand:";
 
 /// One value a check kept for a later one: its fingerprint, its encoding
-/// where the bench keeps proofs, and its value, decoded on first ask where an
-/// earlier build's yield was replayed.
+/// where the bench keeps proofs and no trace has taken it, and its value,
+/// decoded on first ask where an earlier build's yield was replayed.
 struct KeptValue {
     print: Print,
     encoded: Option<String>,
@@ -2036,7 +2036,7 @@ impl<'s> Checks<'s> {
             findings,
             late,
             examined,
-            kept,
+            mut kept,
             judged,
             ops,
             asked,
@@ -2087,11 +2087,13 @@ impl<'s> Checks<'s> {
                     late: self.late[late_at..].to_vec(),
                     files: ops,
                     kept: kept
-                        .iter()
+                        .iter_mut()
                         .map(|(id, v)| KeptRecord {
                             id: (*id).to_string(),
                             print: v.print,
-                            encoded: v.encoded.clone().expect("a kept value is encoded"),
+                            // The trace takes the encoding: this build reads
+                            // the value itself.
+                            encoded: v.encoded.take().expect("a kept value is encoded"),
                         })
                         .collect(),
                     judged: judged

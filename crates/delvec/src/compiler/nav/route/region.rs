@@ -1747,7 +1747,7 @@ mod tests {
             .unforced
             .extend(crate::compiler::assembled::region_cells(box_.0, box_.1));
         let mut leg = legs[0].clone();
-        leg.region_state = unforced_state;
+        leg.region_state = std::sync::Arc::new(unforced_state);
         // Reverting the footing half reds HERE: with an unforced fill folded back
         // into `solid`, [2,65,0] is floored and the self-check accepts a waypoint
         // standing on a plank the party may never have laid.

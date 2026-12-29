@@ -240,10 +240,8 @@ pub(super) const DEATH_PLAN: FactId<Option<Value>> = FactId::new("kept:death-pla
 /// The critical path's proven routes.
 pub(super) const ROUTES: FactId<Vec<crate::compiler::nav::LegRoute>> = FactId::new("kept:routes");
 /// Every exported path's steps and proven routes.
-pub(super) const PATH_LEGS: FactId<Vec<PathLegs>> = FactId::new("kept:path-legs");
-
-/// One exported path: its slug, its steps and its proven routes.
-pub(super) type PathLegs = (String, Vec<plan::Step>, Vec<crate::compiler::nav::LegRoute>);
+pub(super) const PATH_LEGS: FactId<crate::compiler::nav::ProvenPaths> =
+    FactId::new("kept:path-legs");
 /// Every play the exported paths perform.
 pub(super) const PLAYS: FactId<Vec<crate::compiler::play::Performance>> = FactId::new("kept:plays");
 /// The supply of each item a play's steps name.
