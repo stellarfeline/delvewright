@@ -6,6 +6,7 @@
 // step, or timeout). No campaign knowledge lives here (spec-0003): everything
 // comes from critical-path.json.
 
+import { floodedLegFindings, floodedLegLine } from "./flooded-leg.ts";
 import { loadPulsePlanForCriticalPath, pulseBindingLine } from "./pulse.ts";
 import { loadContainerLedgerForCriticalPath } from "./containers.ts";
 import { cueBinding, cueBindingLine, loadCueLedgerForCriticalPath } from "./cues.ts";
@@ -717,6 +718,7 @@ async function main(): Promise<number> {
     process.stderr.write(`${legBindingLine(provenLegs, executor.legCursor)}\n`);
     const legFailures = legBindingFailures(provenLegs, executor.legCursor, pathFailure === undefined);
     for (const f of legFailures) process.stderr.write(`[leg] FAIL ${f}\n`);
+    process.stderr.write(`${floodedLegLine(executor.floodedLegs)}\n`);
     report.recordSmallSurfaces(executor.censusResults);
     report.recordLoadWindows(executor.loadWindows());
     for (const w of executor.loadWindows()) {
@@ -838,7 +840,7 @@ async function main(): Promise<number> {
         cueFailures.length === 0 &&
         journalFails.length === 0 &&
         shotFailures.length === 0,
-      findings: report.musterFindings(),
+      findings: [...report.musterFindings(), ...floodedLegFindings(executor.floodedLegs)],
       failures: [
         ...(pathFailure === undefined ? [] : [describe(pathFailure)]),
         ...legFailures,
