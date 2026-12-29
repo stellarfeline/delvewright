@@ -128,7 +128,7 @@ fn a_trial_starts_from_the_world_the_dated_writes_leave() {
     let row = b.row();
     let kebab = row["pack"].as_str().unwrap().trim_start_matches("trials/");
     let establish = b.text_of(&format!(
-        "trials/{kebab}/data/dw_trial/function/{kebab}/establish.mcfunction"
+        "trials/{kebab}/data/dw_trial/function/{kebab}/establish_0.mcfunction"
     ));
     let talk = establish
         .lines()
