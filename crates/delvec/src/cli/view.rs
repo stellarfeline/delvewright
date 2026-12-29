@@ -215,6 +215,7 @@ pub(crate) fn run_frames_campaign(
                 .then(|| delvewright_dsl::viewdistance::chunks(&campaign)),
             reach: None,
             sea: delvec::compiler::view::frames::sea_plane_at(maker.surface),
+            stage: None,
         },
         args.draw.threads,
     ) {
@@ -391,6 +392,19 @@ fn stood_over(
         ),
         day_time: delvec::compiler::view::review::Clock::at(plan, 0).day_time(plan),
         watchers: delvec::compiler::view::beat::Stood::watchers_of(plan),
+        rigs: prefabs
+            .rigs()
+            .map(|(id, r)| (id.clone(), r.clone()))
+            .collect(),
+        namespace: plan.namespace.clone(),
+        atmospheres: plan
+            .campaign
+            .world
+            .content
+            .atmospheres
+            .iter()
+            .map(|a| a.id.as_str().to_string())
+            .collect(),
     })
 }
 

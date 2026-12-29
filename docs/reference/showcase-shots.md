@@ -73,13 +73,23 @@ The design states a time and a weather per picture, and the engine draws both. A
 5. **Look at the final frame** against §2, §2a or §3 and write down what is in it, what is not, and why it beat the others. A frame the author would not put on a front page is not handed over. **[authored]**
 6. **When no estimate is the picture, the person places the camera.** They stand in the running game where the shot should be taken and fire `/trigger dw.cam`; `delvec place-camera --report` writes exactly that pose as `source: hand`, and it is final until they delete it — no estimate replaces it. The loop is [`tools.md`](tools.md) §4a. **[authored]**
 
+## 4a. Staging a picture
+
+A camera's `stage` ([`compiler.md`](compiler.md) §7) places people and creatures for that one picture. **[authored]**
+
+1. **Stage what play shows, never what it does not.** A picture may gather what one party sees over an evening; it may not promise a creature, a place or an act the delve does not hold.
+2. **Give every body a reason to be there**: something in its hands, someone it looks at, a step it is taking. A row of figures at rest reads as a row of figures.
+3. **Leave the face free.** A raised arm covers the face from most sides; hold a mug at the chest and turn the head apart from the body.
+4. **Each named character stands once in a frame.** Hide the world's own body where the stage places the same person.
+5. **A guest is nobody's likeness.** Skins for travellers are painted for the pictures and kept in `design/stage-skins/`; a real player's skin or name is never used.
+
 ## 5. What is not researched here
 
 - No source gives a subject-fill percentage, and none was adopted.
 - No source for a vertical-field-of-view table per focal length was read; the `fov` ranges above are measured on renders, not converted from lenses.
 - Game showcase practice (FOV below play FOV, lighting direction) was read only through summaries.
 - No source gives a distance or frame-width ratio for a whole-map establishing shot; §2a.5's is measured on one site, vesperhold.
-- What the renderer draws of a sky is spec-0112 §6.1: the colours and the sun the engine hands it; what the game draws under rain and thunder is the client's weather layer, cited in `compiler.md` §4. The rain in the air and the clouds are not drawn.
+- What the renderer draws of a sky is spec-0112 §6.1: the colours and the sun the engine hands it; what the game draws under rain and thunder is the client's weather layer, cited in `compiler.md` §4. The rain in the air is not drawn; the clouds are drawn where a camera's `stage` states them.
 
 ## 6. The standard level
 

@@ -708,7 +708,14 @@ fn the_record_s_documented_fields_are_the_reader_s_fields() {
             "answers":"concept/a",
             "fov":70.0,"height":900,"name":"one","pitch":0.0,"pos":[0.5,70.0,0.5],
             "sky":{"time":"dusk","weather":"rain"},
-            "source":"estimated","spp":300,"width":1600,"yaw":0.0}]}"#,
+            "source":"estimated","spp":300,"width":1600,"yaw":0.0,
+            "stage":{"atmosphere":"minecraft:swamp","candle_flames":true,"clouds":1.0,"fog":true,
+              "lamp_face":1.0,"hide":[{"entity":"minecraft:cat","pos":[0.0,0.0,0.0],"radius":1.0}],
+              "assemblies":[{"clip":"c","facing":"west","pos":[0.0,0.0,0.0],"rig":"rig/r","tick":0.0}],
+              "bodies":[{"aloft":true,"angry":true,"dying":1.0,"entity":"minecraft:mannequin",
+                "head_yaw":1.0,"joints":{"head":[0.0,0.0,0.0]},"nbt":"{}","pitch":0.0,
+                "pos":[0.0,0.0,0.0],"riding":true,"skin":"s","swing":0.5,"using":1.0,
+                "walk":{"at":1.0,"width":1.0},"yaw":0.0}]}}]}"#,
     )
     .expect("the literal is a record");
     let value = serde_json::to_value(&sheet).unwrap();
@@ -785,6 +792,34 @@ fn the_record_s_documented_fields_are_the_reader_s_fields() {
          mention(s) in the documented paragraph",
         fields.len()
     );
-    assert_eq!(fields.len(), 18, "the record's fields");
+    assert_eq!(fields.len(), 19, "the record's fields");
     assert!(named >= fields.len(), "every field named at least once");
+
+    // The stage's own table names every field a stage has.
+    let head = "**What a picture is staged with**";
+    let from = md.find(head).expect("the stage's section");
+    let to = md[from..]
+        .find("**The moment a camera stands in**")
+        .expect("the section's end")
+        + from;
+    let stage = &value["cameras"][0]["stage"];
+    let mut fields: Vec<&String> = Vec::new();
+    for v in [
+        stage,
+        &stage["hide"][0],
+        &stage["assemblies"][0],
+        &stage["bodies"][0],
+        &stage["bodies"][0]["walk"],
+    ] {
+        fields.extend(v.as_object().unwrap().keys());
+    }
+    let missing: Vec<&&String> = fields
+        .iter()
+        .filter(|f| !md[from..to].contains(&format!("`{f}`")))
+        .collect();
+    assert_eq!(fields.len(), 33, "the stage's fields");
+    assert!(
+        missing.is_empty(),
+        "the stage's section does not name {missing:?}"
+    );
 }

@@ -305,7 +305,7 @@ check!(
     E_RENDER_PLAN,
     "tree/render-plan",
     e_render_plan,
-    ["DW0721", "DW0724", "DW1010"]
+    ["DW0721", "DW0724", "DW1010", "DW1197"]
 );
 check!(E_SOLO, "tree/packtest-solo", e_solo, []);
 check!(E_HANDBACK, "tree/packtest-handback", e_handback, []);

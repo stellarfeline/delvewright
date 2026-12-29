@@ -8049,8 +8049,8 @@ required: `campaign_id` — the campaign the record belongs to, held equal to th
 build's, so a record cannot silently place cameras in another world — and
 `cameras`. Per camera: `name`, `answers` (a `design.json` row), `pos` (the lens,
 world blocks), `yaw`/`pitch` in the `--camera` convention above, vertical `fov`,
-`width`, `height`, `source` (`estimated` or `hand`), `spp`, and two
-optional fields: `sky` — an object of `time` and `weather`, both required
+`width`, `height`, `source` (`estimated` or `hand`), `spp`, and three
+optional fields: `stage` — what this picture alone is staged with, below; `sky` — an object of `time` and `weather`, both required
 when the object is present, typed by the hour and weather enums `world.json` uses — the
 sky the picture is taken under when it is not the sky of the row the camera
 answers; and `after` — an object of `step`, required, and `path`, optional — the
@@ -8075,6 +8075,30 @@ every row is answered (`DW0900`) — so the only bytes of the build it moves are
 and `validation/design-record.json`'s three camera keys. `delvec schema --stage
 cameras` exports the record's JSON Schema (`camera::record_schema`), naming the
 file it lives at under `x-delvewright-file`; it is not part of `--stage all`.
+
+**What a picture is staged with** (spec-0155; `view::stage`). A camera's `stage`
+places bodies for that one picture, leaves bodies of the world out of it, and
+names the air it is taken in. It emits nothing: no function, no written world
+and no proof reads it, `delvec build` reads it only to refuse it, and the
+frame's manifest writes it out whole, so a staged picture says that it is one.
+Every field is optional.
+
+| Field | What it states |
+|---|---|
+| `bodies` | Each one `entity`, `pos` (its feet) and `yaw`, and as wanted `pitch`, `head_yaw`, `nbt` (the rest of the body as the game writes it, SNBT: `equipment`, `VillagerData`), `skin` (a `.png` of `design/stage-skins/`, which no build ships, or of `skins/`; a mannequin's only) and the moment it is caught in: `walk` (`at` in the stride, `width` of the step), `swing` (0 to 1), `using` (ticks), `dying` (ticks), `angry`, `riding` (it sits), and `joints` — parts of its model by name, in degrees about x, y and z, which win over all of these. `aloft` states that nothing need stand under it. |
+| `assemblies` | Each one a `rig` of the library held at `tick` of a `clip`, at `pos`, turned to `facing`; between two frames it is held between them |
+| `hide` | The world's bodies within `radius` of `pos`, of one `entity` when it is named |
+| `atmosphere` | The campaign's `atmosphere/<name>`, or a biome of the game, whose sky, light and fog the picture takes |
+| `clouds` | The game's clouds, this many ticks into their drift (`--hq`) |
+| `fog` | The game's environmental fog (`--hq`) |
+| `candle_flames` | The flame over every lit candle |
+| `lamp_face` | How bright the lens sees a lamp's own face, apart from the light it casts (`--hq`) |
+
+`DW1197` ([`compiler::view::stage`](delvec/compiler/view/stage.md)) refuses what
+cannot be set. A number out of its range is refused wherever the record is read;
+what only the camera's world can answer is refused by `delvec cameras` before it
+draws any frame. The renderer names every texture and model it lacks, and a
+picture holding one is refused with `DW1100`.
 
 **The moment a camera stands in** (spec-0089 §4; `view::beat`, `view::moment`).
 A camera with no `after` stands at load: arrival at the critical path's first

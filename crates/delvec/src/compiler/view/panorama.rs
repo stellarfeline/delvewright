@@ -640,6 +640,7 @@ pub fn panorama_from_plan(
             sky: None,
             source: camera::Source::Estimated,
             spp: opts.spp_target,
+            stage: None,
             width: opts.width,
             yaw: cam.yaw_deg,
         },

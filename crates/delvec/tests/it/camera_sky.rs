@@ -94,6 +94,7 @@ fn cam(name: &str, answers: &str, sky: Option<CameraSky>) -> Camera {
         sky,
         source: Source::Estimated,
         spp: 16,
+        stage: None,
         width: 160,
         yaw: 30.0,
     }
@@ -484,7 +485,10 @@ fn the_gallery_reaches_every_weather_and_every_class() {
         classes.keys().copied().collect::<Vec<_>>(),
         ["below", "high", "low"]
     );
-    assert_eq!(stated, 1, "one gallery camera states its own sky");
+    assert_eq!(
+        stated, 2,
+        "two gallery cameras state their own sky: the hall's outside, and the staged one"
+    );
 
     // Perturbation: the stated sky's weather `clear` -> `rain` moves its frame's sky.
     let i = sheet.cameras.iter().position(|c| c.sky.is_some()).unwrap();

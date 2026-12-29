@@ -45,8 +45,8 @@ use lumenwright::render::{BackendKind, Mode as LwMode};
 use lumenwright::scene::camera::Camera as LwCamera;
 use lumenwright::world::{Dimension, World};
 use lumenwright::{
-    ChunkRect, EntityPolicy, HqOptions, QuickOptions, QuickSkyColours, Request, RequestError, Sky,
-    SkyLook, StatedSky, StatedTick, UnknownEntities, WorldSource,
+    ChunkRect, EntityPolicy, HqOptions, HqSkyModel, QuickOptions, QuickSkyColours, Request,
+    RequestError, Sky, SkyLook, StatedSky, StatedTick, UnknownEntities, WorldSource,
 };
 
 use delvewright_dsl::{Clock, WorldWeather};
@@ -287,6 +287,8 @@ pub struct FrameRequest<'a> {
     /// sea out to the horizon past the loaded chunks; `None` everywhere else.
     /// A quick frame never draws it.
     pub sea: Option<f64>,
+    /// What a showcase picture is staged with; `None` for every other frame.
+    pub stage: Option<&'a crate::compiler::view::stage::Set>,
 }
 
 /// **The one rule for the sea plane**: the level Lumenwright's hq water plane
@@ -348,6 +350,9 @@ pub struct Stats {
     /// Sign lines with text, and the glyphs drawn for them.
     pub text_lines: usize,
     pub glyphs: usize,
+    /// Textures and block models drawn magenta and black because neither the
+    /// jar nor the build's pack has them.
+    pub missing: Vec<String>,
 }
 
 impl Stats {
@@ -382,6 +387,7 @@ impl Stats {
                 "text_lines": self.text_lines,
                 "glyphs": self.glyphs,
             },
+            "missing": self.missing,
         })
     }
 }
@@ -552,6 +558,9 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
                 spp,
                 exposure: HQ_EXPOSURE,
                 water_plane: req.sea,
+                clouds: req.stage.and_then(|s| s.clouds),
+                fog: req.stage.is_some_and(|s| s.fog),
+                emitter_face: req.stage.and_then(|s| s.lamp_face),
                 ..HqOptions::default()
             },
         ),
@@ -562,6 +571,11 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             path: req.world,
             dimension: Dimension::Overworld,
         },
+    };
+    let biome = req.stage.and_then(|s| s.biome.as_deref());
+    let hidden = |e: &lumenwright::world::Entity| {
+        req.stage
+            .is_some_and(|s| s.hide.iter().any(|h| h.takes(&e.id, e.pos)))
     };
     let request = Request {
         world,
@@ -584,6 +598,7 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             unknown: UnknownEntities::Skip,
             block_entities: true,
             players: false,
+            candle_flames: req.stage.is_some_and(|s| s.candle_flames),
         },
         quick: QuickOptions {
             ssaa: 1,
@@ -593,7 +608,24 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             mipmap_levels: CLIENT_MIPMAP_LEVELS,
         },
         hq,
-        sky: Sky::Stated(stated_sky(req.sky, req.camera.basis().0)),
+        // A stated atmosphere's sky is the renderer's reading of its biome at the
+        // frame's clock: the engine's own table is of the plain overworld.
+        sky: match biome {
+            Some(_) => Sky::Vanilla {
+                time: Some(req.sky.day_time()),
+                sun_dir: None,
+                hq: HqSkyModel {
+                    look: SkyLook::ByTime,
+                    ..HqSkyModel::default()
+                },
+            },
+            None => Sky::Stated(stated_sky(req.sky, req.camera.basis().0)),
+        },
+        sky_biome: biome,
+        stage: lumenwright::Stage {
+            bodies: req.stage.map_or(&[], |s| &s.bodies),
+            hidden: Some(&hidden),
+        },
     };
     let r = lumenwright::render(&request).map_err(|e| {
         let why = match e.downcast_ref::<RequestError>() {
@@ -628,6 +660,11 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             block_entities_skipped: short(&r.block_entity_stats.skipped),
             text_lines: r.block_entity_stats.text_lines,
             glyphs: r.block_entity_stats.glyphs,
+            missing: r
+                .missing_textures
+                .into_iter()
+                .chain(r.missing_models)
+                .collect(),
         },
     })
 }

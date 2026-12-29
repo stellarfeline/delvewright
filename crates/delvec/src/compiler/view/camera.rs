@@ -85,6 +85,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compiler::view::diag::{DW_INPUT, Diagnostic};
 use crate::compiler::view::scene::{self, RenderPlan, SceneSky, round6};
+use crate::compiler::view::stage::{DW_STAGE, Stage};
 
 /// Where the record lives inside a campaign directory.
 pub const CAMERAS_FILE: &str = "design/cameras.json";
@@ -118,6 +119,8 @@ delvewright_dsl::dw_code! {
 pub fn record_code_at_build(d: &Diagnostic) -> DwCode {
     if d.code == DW_EXPOSURE_STATED.id() {
         DW_EXPOSURE_STATED
+    } else if d.code == DW_STAGE.id() {
+        DW_STAGE
     } else {
         DW_RECORD_AT_BUILD
     }
@@ -210,6 +213,11 @@ pub struct Camera {
     pub source: Source,
     /// Path-tracing sample target.
     pub spp: u32,
+    /// What this picture alone is staged with (spec-0155): bodies placed for
+    /// it, the world's bodies left out of it, the air it is taken in. It emits
+    /// nothing. Absent: the world as it stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Box<Stage>>,
     /// Frame width, pixels.
     pub width: u32,
     /// Minecraft yaw, degrees: 0 south, 90 west, 180 north, 270 east.
@@ -443,6 +451,12 @@ pub fn parse_sheet(bytes: &[u8]) -> Result<CameraSheet, Diagnostic> {
                 format!("{CAMERAS_FILE}: camera `{}`: {why}", cam.name),
             )
         })?;
+        if let Some(Err(why)) = cam.stage.as_ref().map(|s| s.check()) {
+            return Err(Diagnostic::new(
+                DW_STAGE.id(),
+                format!("{CAMERAS_FILE}: camera `{}`: {why}", cam.name),
+            ));
+        }
         if !seen.insert(cam.name.as_str()) {
             return Err(Diagnostic::new(
                 DW_INPUT,
@@ -1292,6 +1306,8 @@ pub fn place(
                     answers: old.answers.clone(),
                     name: name.to_string(),
                     source: Source::Estimated,
+                    // A picture moved is the same picture: it keeps its stage.
+                    stage: est.stage.clone().or_else(|| old.stage.clone()),
                     ..est
                 },
                 Placement::Hand {
@@ -1345,6 +1361,7 @@ pub fn place(
                 sky: None,
                 source: Source::Hand,
                 spp: crate::compiler::view::panorama::DEFAULT_SPP,
+                stage: None,
                 width: crate::compiler::view::panorama::DEFAULT_WIDTH,
                 yaw: *yaw,
             }
@@ -1566,6 +1583,7 @@ mod tests {
             sky: None,
             source: Source::Estimated,
             spp: 300,
+            stage: None,
             width: 1600,
             yaw: 30.0,
         }

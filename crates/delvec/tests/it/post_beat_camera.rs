@@ -137,6 +137,7 @@ fn cam(name: &str, after: Option<&str>) -> camera::Camera {
         sky: None,
         source: camera::Source::Estimated,
         spp: 16,
+        stage: None,
         width: 160,
         yaw: 0.0,
     }
