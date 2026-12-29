@@ -1439,14 +1439,35 @@ pub fn validate_on_bench_stored(
             .with(facts::DOC_DESIGN_FILES, &loaded.design_files)
             .with(facts::DOC_PREFABS_DIR, &prefabs_dir)
     };
+    let mut unwalked: Vec<&str> = Vec::new();
     for check in bench::REGISTRY
         .iter()
         .copied()
         .take_while(|c| c.id != "document/analyze")
     {
+        // An objective that waits on a condition nothing derives and no play
+        // states is met in no story world, so a search for the world that
+        // meets it tries every participation there is and finds none. The
+        // missing play is the finding; the story is walked once it is stated.
+        if document::WALKS_THE_STORY.contains(&check.id)
+            && bench.raised(crate::compiler::condition::DW_OBJECTIVE_ON_UNLEANED_CONDITION)
+        {
+            unwalked.push(check.id);
+            continue;
+        }
         let _ = bench.run(check, reads());
     }
-    let examined = bench.take_examined();
+    let mut examined = bench.take_examined();
+    if !unwalked.is_empty() {
+        examined.push(format!(
+            "story checks: {} of {} not run, for an objective waits on a condition the engine \
+             cannot lean on (DW1157) and no story world meets it: {}. They run once DW1157 is \
+             repaired",
+            unwalked.len(),
+            document::WALKS_THE_STORY.len(),
+            unwalked.join(", ")
+        ));
+    }
     let sidecars = document::sidecars(&reads());
     DocumentFindings {
         findings: bench.close().1,
