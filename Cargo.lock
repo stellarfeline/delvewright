@@ -1309,9 +1309,9 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "lumenwright"
-version = "0.4.1"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ac12fd5360f4d4d108302a2bb5bbb6420389f7228902045388fe57b274f25fb"
+checksum = "abadbe3a9a55975bbcffcff2fd2745b2933ec5d29336318313599836062fdf60"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1332,9 +1332,9 @@ dependencies = [
 
 [[package]]
 name = "lumenwright-kernel"
-version = "0.4.1"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f55e03655697988b9ae79e0f98e9546eeb72b77cf6eb72e80d0667482d71322"
+checksum = "6fbcc0a1233e9d14bb1ff14c00acdc4c22eb1bb1faa2f01e8c2d49ee42343139"
 dependencies = [
  "bytemuck",
 ]
