@@ -5286,7 +5286,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   leaned toward `visual/sunrise_sunset_color` on the sun's side by the look's
   dot with the sun's side times the colour's alpha, then toward the sky colour
   the weather darkens by `1 − Mth.clampedLerp(min(512 / 16, 12) / 32, 0.25,
-  1)^0.25` = 0.146 at the client's default render distance, since the renderer
+  1)^0.25` = 0.146 at the client's default render distance and 0 from 32 chunks on, taken at
+  the served distance or at the distance the frame draws to, never under the
+  default (`view::frames::render_chunks`), since the renderer
   draws a stated fog as given —
   and the sun's direction is `frames::sun_direction` over `scene::sun_at`, the
   pinned day timeline's `visual/sun_angle` eased as the client eases it (minecraft.wiki's
@@ -5296,7 +5298,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   draws none. **Under a clear sky the statement stands at the frame's clock**
   (`frames::stated_sky`: `StatedTick` at `day × 24000 + daytime`, the day
   `scene::frame_day` reads — a celestial statement's phase, else the world's —
-  with `SkyLook::ByTime` at the client's render distance), so in both modes the
+  with `SkyLook::ByTime` at that render distance), so in both modes the
   renderer draws what the client derives from the tick alone, the sunrise and
   sunset fan, the moon at the clock's phase and the stars, from the pinned jar;
   a rain or thunder frame stands at no clock, because the game's look draws no
