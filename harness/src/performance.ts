@@ -14,6 +14,7 @@ import type { GateTerm } from "./death-loop.ts";
 import { BotDeathError } from "./death.ts";
 import type { Oracle, PerformOf, PerformStep, Step } from "./critical-path.ts";
 import type { MemberPlayReading } from "./party.ts";
+import { allHold, awaitTerms } from "./terms.ts";
 import { INPUT_KINDS, JUDGES, stepSays, type Ending, type FindingClass, type Input, type StepResult } from "./input.ts";
 
 /** One input of a performed step, as the run report states it. */
@@ -267,33 +268,15 @@ export async function runPerform(host: PerformHost, step: PerformStep, index: nu
   }
 }
 
-/**
- * How many game ticks a step's `given` is waited for: a minute, the length of a
- * long scene. The build's trial of the play lets the same things run out.
- */
-export const GIVEN_WAIT_TICKS = 1200;
-
-/** The step's `given` terms asked together until every one holds, or {@link GIVEN_WAIT_TICKS} pass; the last reading. */
+/** The step's `given` terms asked together until every one holds ({@link awaitTerms}); the last reading. */
 async function givenReads(host: PerformHost, step: PerformStep): Promise<{ answers: (boolean | undefined)[]; ticks: number }> {
   if (step.given.length === 0) return { answers: [], ticks: 0 };
-  const ask = async (): Promise<(boolean | undefined)[]> => {
-    const out: (boolean | undefined)[] = [];
-    for (const t of step.given) out.push(await host.askTerm(t));
-    return out;
-  };
-  let answers = await ask();
-  if (answers.every((r) => r === true)) return { answers, ticks: 0 };
-  const t0 = await host.gameTick();
-  for (let ticks = 0; ; ) {
-    if (ticks > GIVEN_WAIT_TICKS) return { answers, ticks };
-    await host.waitFor(() => false, 250);
-    answers = await ask();
-    ticks = (await host.gameTick()) - t0;
-    if (answers.every((r) => r === true)) {
-      host.log(`[perform] ${performLabel(step)}: its \`given\` holds after ${ticks} game tick(s) of waiting`);
-      return { answers, ticks };
-    }
+  const pause = async (ms: number): Promise<void> => void (await host.waitFor(() => false, ms));
+  const read = await awaitTerms({ askTerm: (t) => host.askTerm(t), gameTick: () => host.gameTick(), pause }, step.given);
+  if (read.ticks > 0 && allHold(read.answers)) {
+    host.log(`[perform] ${performLabel(step)}: its \`given\` holds after ${read.ticks} game tick(s) of waiting`);
   }
+  return read;
 }
 
 /** Whether every marker oracle has passed now (a `holds` oracle is read by {@link awaitOracles}). */

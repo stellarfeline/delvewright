@@ -3770,10 +3770,15 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   invariant a mock naming a function the datapack does not ship. `before`/`after`
   are the `GateTerm` rows (the death plan's shape) of every flag and datum the act
   changes, read off the world without the act walked up to it, against that state
-  once the act's own bundle has fired (`Walk::performed_alone`). The bot asks every
-  `before` term, runs `execute as @s at @s run function <function>` in a reply
-  bracket judged by the shared rejection rule, asks every `after` term, prints
-  `[mock] …`, and records `mocked: <kind>` per act with the count in the run
+  once the act's own bundle has fired (`Walk::performed_alone`). Once every
+  `before` term holds, the bot runs `execute as @s at @s run function <function>`
+  in a reply bracket judged by the shared rejection rule. A function whose gate is
+  shut answers `return fail` and does nothing, as it does to a player: a timeline
+  an earlier step started may still have it to open, so the act is made again until
+  it runs, and an act that ran is made once. Then the bot waits for every `after`
+  term, which the act's bundle may give at the end of a scene. Each wait is at most
+  1200 game ticks (`harness/src/terms.ts`), and what it found is printed. The bot
+  prints `[mock] …`, and records `mocked: <kind>` per act with the count in the run
   report (`mocked`) and on the world's branch outcome.
 
   **A `reach` step a landing completes** carries `completed_on_landing: true`

@@ -2,6 +2,8 @@
 
 import type { Bot } from "mineflayer";
 import { termClause, type GateTerm } from "../death-loop.ts";
+import type { TermHost } from "../terms.ts";
+import { delay } from "./connection.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 export const SCORE_POLL_MS = 250;
@@ -233,6 +235,15 @@ export const methods = {
       );
     }
     return answer;
+  },
+
+  /** What a wait for scoreboard terms (`terms.ts`) reads of the server, for `purpose`. */
+  termHost(this: MineflayerExecutor, purpose: string): TermHost {
+    return {
+      askTerm: (t) => this.askTerm(t),
+      gameTick: async () => (await this.readGameTime(purpose)).tick,
+      pause: delay,
+    };
   },
 
   /** The bot's own value in a tracked ledger, or `undefined` if it has none. */

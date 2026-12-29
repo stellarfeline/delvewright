@@ -6872,3 +6872,38 @@ test("the census keeps where a wave's bodies last stood, through the empty censu
   await within("executor.census(enc)", executor.census(enc));
   assert.deepEqual(executor.waveLastStood.get(enc.wave), stood, "the census after the fall keeps the last place it stood");
 });
+
+// --- choose: the flags of an option a scene gives at its end -------------------
+
+test("a choice waits for the flags its option gives, and names the one that never comes", async () => {
+  const term = { objective: "dw.f_told", holder: "#party", min: 1, max: 1, negate: false };
+  const step = {
+    action: "choose" as const,
+    npc: "npc/keeper",
+    pos: [0, 64, 0] as [number, number, number],
+    command: "/trigger dw.dlg_keeper set 2",
+    sets: [term],
+  };
+  for (const [heldFrom, passes] of [
+    [160, true],
+    [Infinity, false],
+  ] as const) {
+    let tick = 100;
+    let answered = 0;
+    const executor = new MineflayerExecutor({ host: "h", port: 1, username: "delve-bot", version: "1.21.11", auth: "offline" });
+    Object.assign(executor, {
+      walkTo: async () => {},
+      atStance: async () => {},
+      answerNpc: async () => void (answered += 1),
+      termHost: () => ({
+        askTerm: async () => tick >= heldFrom,
+        gameTick: async () => tick,
+        pause: async () => void (tick += 20),
+      }),
+    });
+    const run = executor.choose(step as never);
+    if (passes) await run;
+    else await assert.rejects(run, /flags are not set after 1\d{3} game tick\(s\) of waiting — .*dw\.f_told/);
+    assert.equal(answered, 1, "the option is taken once");
+  }
+});
