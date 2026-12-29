@@ -2698,7 +2698,11 @@ CI-enforced over every fixture family by `tests/it/packtest_batch.rs`):
   `Tags` the load gives none. The party's scores are each template's to establish
   (`DW0807`), a body's own scores and tags go with it, and the clocks the load
   starts keep running. A mark the load writes in more than one way is kept and
-  named in the record. Both come after every assertion
+  named in the record. **The load's own bodies**, which a drive may kill, walk off
+  or seat elsewhere, are given again: a template whose lines, or whose drive's, do
+  anything to a body carrying a tag the load's bodies carry ends with
+  `pt_bodies`, which kills them all and runs `setup_finish`, the function that
+  gives them. All come after every assertion
   and `await`, so a template that fails stops before them: behind a red one, and
   only there, a later template may meet its leftovers. A write by `clone`, `place
   template`, a macro or an unplaced relative coordinate is not laid back, nor is
@@ -2707,7 +2711,8 @@ CI-enforced over every fixture family by `tests/it/packtest_batch.rs`):
   function(s) of play that write blocks) and lay it back when they end; Q end with
   the load's state: none of F function(s) left scheduled, M mark(s) of play
   forgotten, R set as the load sets them and K kept, B kind(s) of body only play
-  summons gone` and writes
+  summons gone; T may touch one of the load's N body(ies) and end with them given
+  again` and writes
   `validation/packtest-handback.json`. `v04_prop` and `v04_interact_window` lay
   the blocks they read first as well, the first by running `setup_finish`. The
   window template's subject is the first boxed interact whose completion leaves

@@ -12,7 +12,7 @@
 //! which a sibling that runs after it reads the effect's block, and the same
 //! bytes would give a red or a green by order alone.
 //!
-//! Two rules, both read off the finished tree so
+//! Three rules, all read off the finished tree so
 //! they reach templates not yet written:
 //!
 //! - **What was written.** Per function of play that writes blocks, the suite
@@ -31,6 +31,10 @@
 //!   every named score a function of play writes is forgotten, or set as the
 //!   load sets it, and every body only play summons is gone. The clocks the
 //!   load itself starts keep running.
+//! - **What it did to the load's own bodies.** A drive kills a villager, walks
+//!   one off, seats a pig. A template that may touch one ends with `pt_bodies`:
+//!   the load's bodies are killed and given again by the function that gives
+//!   them.
 //!
 //! What stays, and why no sibling meets it: the party's scores and a body's own
 //! scores and tags (each template establishes the first, and the body goes with
@@ -56,6 +60,9 @@ const BACK_DIR: &str = "pt_back";
 /// The function that leaves nothing of play scheduled.
 pub const QUIET_FN: &str = "pt_quiet";
 
+/// The function that gives the load's bodies again.
+const BODIES_FN: &str = "pt_bodies";
+
 /// How many templates were examined, and what each hands back.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HandbackBinding {
@@ -70,6 +77,10 @@ pub struct HandbackBinding {
     /// `(template, pressables laid back, functions laid back)` per template
     /// that may have written the world.
     pub handed: Vec<(String, usize, usize)>,
+    /// Bodies the load gives, which `pt_bodies` gives again.
+    pub given: usize,
+    /// The templates that end with `pt_bodies`.
+    pub bodied: Vec<String>,
     /// The templates that end with `pt_quiet`.
     pub quieted: Vec<String>,
 }
@@ -93,13 +104,15 @@ impl HandbackBinding {
             "handing_back": self.handed.len(),
             "handed": self.handed.iter().map(|(t, n, f)| json!({"template": t, "cells": n, "functions": f})).collect::<Vec<_>>(),
             "quieted": self.quieted,
+            "bodies_given_again": self.given,
+            "bodied": self.bodied,
         })
     }
 
     /// The build line.
     pub fn line(&self) -> String {
         format!(
-            "packtest hand-back binding: {} of {} template(s) may write the world ({} pressable cell(s), {} function(s) of play that write blocks) and lay it back when they end; {} end with the load's state: none of {} function(s) left scheduled, {} mark(s) of play forgotten, {} set as the load sets them and {} kept, {} kind(s) of body only play summons gone",
+            "packtest hand-back binding: {} of {} template(s) may write the world ({} pressable cell(s), {} function(s) of play that write blocks) and lay it back when they end; {} end with the load's state: none of {} function(s) left scheduled, {} mark(s) of play forgotten, {} set as the load sets them and {} kept, {} kind(s) of body only play summons gone; {} may touch one of the load's {} body(ies) and end with them given again",
             self.handed.len(),
             self.templates,
             self.cells,
@@ -109,7 +122,9 @@ impl HandbackBinding {
             self.quiet.forgotten,
             self.quiet.reloaded,
             self.quiet.kept.len(),
-            self.quiet.bodies
+            self.quiet.bodies,
+            self.bodied.len(),
+            self.given
         )
     }
 }
@@ -433,16 +448,26 @@ fn quiet(ns: &str, fns: &BTreeMap<String, String>) -> (String, Quiet) {
         .flat_map(|f| bodies(&fns[f]))
         .flatten()
         .collect();
-    let mut left: BTreeSet<BTreeSet<&str>> = BTreeSet::new();
+    let mut left: Vec<BTreeSet<&str>> = Vec::new();
     for mut tags in play().flat_map(|b| bodies(b)) {
         tags.retain(|t| !stays.contains(t) && !t.contains("$("));
         if tags.is_empty() {
             q.shared += 1;
-        } else {
-            left.insert(tags);
+        } else if !left.contains(&tags) {
+            left.push(tags);
         }
     }
     q.bodies = left.len();
+    for tag in cover(left) {
+        text.push_str(&format!("kill @e[type=!minecraft:player,tag={tag}]\n"));
+        q.kills += 1;
+    }
+    (text, q)
+}
+
+/// The tags that select every one of the bodies, the widest first.
+fn cover(mut left: Vec<BTreeSet<&str>>) -> Vec<&str> {
+    let mut found = Vec::new();
     while !left.is_empty() {
         let mut reach: BTreeMap<&str, usize> = BTreeMap::new();
         for t in left.iter().flatten() {
@@ -452,11 +477,62 @@ fn quiet(ns: &str, fns: &BTreeMap<String, String>) -> (String, Quiet) {
         let Some(tag) = reach.iter().find(|(_, n)| **n == most).map(|(t, _)| *t) else {
             break;
         };
-        text.push_str(&format!("kill @e[type=!minecraft:player,tag={tag}]\n"));
-        q.kills += 1;
+        found.push(tag);
         left.retain(|b| !b.contains(tag));
     }
-    (text, q)
+    found
+}
+
+/// `pt_bodies`: the bodies the load gives, given again. Each is killed by its
+/// tags, and `setup_finish`, which gives them, runs again. Returns the text,
+/// how many bodies it is, and their tags; `None` where the load gives none.
+fn bodies_again(
+    ns: &str,
+    fns: &BTreeMap<String, String>,
+) -> Option<(String, usize, BTreeSet<String>)> {
+    let given: Vec<BTreeSet<&str>> = reached(ns, fns, vec!["setup_finish".to_string()], false)
+        .iter()
+        .flat_map(|f| bodies(&fns[f]))
+        .filter(|tags| !tags.is_empty())
+        .collect();
+    let n = given.len();
+    let tags = given.iter().flatten().map(|t| t.to_string()).collect();
+    let mut text: String = cover(given)
+        .into_iter()
+        .map(|t| format!("kill @e[type=!minecraft:player,tag={t}]\n"))
+        .collect();
+    text.push_str(&format!("function {ns}:setup_finish\n"));
+    (n > 0).then_some((text, n, tags))
+}
+
+/// Whether a line does something to a body that carries one of the tags: it
+/// kills, moves, turns, tags, seats, strikes or rewrites it, or runs a function
+/// as it.
+fn touches(line: &str, tags: &BTreeSet<String>) -> bool {
+    const VERBS: [&str; 13] = [
+        "kill",
+        "tp",
+        "teleport",
+        "rotate",
+        "tag",
+        "data",
+        "ride",
+        "effect",
+        "damage",
+        "item",
+        "attribute",
+        "team",
+        "function",
+    ];
+    command(line.trim_start_matches('$')).is_some_and(|(_, p)| {
+        p.split_whitespace()
+            .next()
+            .is_some_and(|v| VERBS.contains(&v))
+    }) && line
+        .split("tag=")
+        .skip(1)
+        .filter_map(|r| r.split([',', ']']).next())
+        .any(|t| tags.contains(t))
 }
 
 /// Of `asked`, each `(function, cell)` whose function writes the cell, itself
@@ -501,7 +577,9 @@ pub fn hand_back(
     let fn_prefix = format!("packtest-datapack/data/{ns}/function/");
     let templates = files(out, &test_prefix);
     let (quiet, does) = quiet(ns, &fns);
+    let again = bodies_again(ns, &fns);
     let mut binding = HandbackBinding {
+        given: again.as_ref().map_or(0, |(_, n, _)| *n),
         templates: templates.len(),
         cells: props.len(),
         writers: back.len(),
@@ -538,7 +616,12 @@ pub fn hand_back(
             .collect();
         let laid: Vec<&String> = back.keys().filter(|f| run.contains(*f)).collect();
         let quiets = waits || moves(body) || run.iter().any(|f| moves(&fns[f]));
-        if pressed.is_empty() && laid.is_empty() && !quiets {
+        let bodied = again.as_ref().is_some_and(|(_, _, tags)| {
+            body.lines()
+                .chain(run.iter().flat_map(|f| fns[f].lines()))
+                .any(|l| touches(l, tags))
+        });
+        if pressed.is_empty() && laid.is_empty() && !quiets && !bodied {
             continue;
         }
         let mut text = body.clone();
@@ -551,6 +634,13 @@ pub fn hand_back(
             );
             text.push_str(&format!("function {ns}:{QUIET_FN}\n"));
             binding.quieted.push(name.clone());
+        }
+        if bodied {
+            text.push_str(
+                "# The load's bodies this template's drive may have touched, given again.\n",
+            );
+            text.push_str(&format!("function {ns}:{BODIES_FN}\n"));
+            binding.bodied.push(name.clone());
         }
         if !pressed.is_empty() || !laid.is_empty() {
             text.push_str("# The world this template's drive may have written, laid back.\n");
@@ -572,6 +662,12 @@ pub fn hand_back(
         out.insert(
             format!("{fn_prefix}{BACK_DIR}/{f}.mcfunction"),
             back[f].clone().into_bytes(),
+        );
+    }
+    if let Some((text, _, _)) = again.filter(|_| !binding.bodied.is_empty()) {
+        out.insert(
+            format!("{fn_prefix}{BODIES_FN}.mcfunction"),
+            text.into_bytes(),
         );
     }
     if !binding.quieted.is_empty() {
@@ -651,6 +747,57 @@ mod tests {
             Some(([9, 60, 7], [13, 61, 7]))
         );
         assert_eq!(written_cells("# setblock 1 2 3 minecraft:stone"), None);
+    }
+
+    /// A story step sends a villager of the load away and a sibling reads it:
+    /// the template that drives the step ends with the load's bodies given
+    /// again, and the one that only reads ends as it is.
+    #[test]
+    fn a_villager_sent_away_stands_for_the_next_template() {
+        let mut out = tree(&[
+            (
+                "datapack/data/n/function/setup_finish.mcfunction",
+                "summon minecraft:villager 1 60 1 {Tags:[\"dw_npc\",\"dw_npc_a\"]}\n\
+                 summon minecraft:villager 3 60 1 {Tags:[\"dw_npc\",\"dw_npc_b\"]}\n\
+                 execute unless entity @e[tag=dw_i_box] run summon minecraft:interaction 5 60 1 {Tags:[\"dw_i_box\"]}\n",
+            ),
+            (
+                "datapack/data/n/function/leave.mcfunction",
+                "execute as @e[tag=dw_npc_a,tag=dw_npc] at @s run tp @s ~ -128 ~\n",
+            ),
+            (
+                "datapack/data/n/function/step.mcfunction",
+                "function n:leave\n",
+            ),
+            (
+                "datapack/data/n/function/count.mcfunction",
+                "execute if entity @e[tag=!dw_npc_a,tag=dw_npc_c] run kill @s\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/drives.mcfunction",
+                "#> drives\n# @dummy\nfunction n:step\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/reads.mcfunction",
+                "#> reads\n# @dummy\nfunction n:count\nassert entity @e[tag=dw_npc_a]\n",
+            ),
+        ]);
+        let b = hand_back("n", &[], &BTreeMap::new(), &mut out);
+        assert_eq!((b.given, &b.bodied), (3, &vec!["drives".to_string()]));
+        let read = |p: &str| std::str::from_utf8(&out[p]).unwrap().to_string();
+        assert!(
+            read("packtest-datapack/data/n/test/drives.mcfunction")
+                .ends_with("function n:pt_bodies\n")
+        );
+        assert!(
+            read("packtest-datapack/data/n/test/reads.mcfunction")
+                .ends_with("assert entity @e[tag=dw_npc_a]\n")
+        );
+        assert_eq!(
+            read("packtest-datapack/data/n/function/pt_bodies.mcfunction"),
+            "kill @e[type=!minecraft:player,tag=dw_npc]\n\
+             kill @e[type=!minecraft:player,tag=dw_i_box]\nfunction n:setup_finish\n"
+        );
     }
 
     /// A trigger's sequence lays a ruin twenty ticks on, over a block a sibling
