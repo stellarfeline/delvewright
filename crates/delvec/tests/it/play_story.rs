@@ -143,6 +143,43 @@ fn a_missing_play_is_reported_before_the_story_is_walked() {
     assert!(said.contains("contradiction binding:"), "{said}");
 }
 
+/// **A place is no statement of the condition**: an objective that says where
+/// it happens (spec-0154), in one form or as a list, and waits on a condition
+/// no play states is `DW1157` at its `condition` all the same, reported before
+/// the story is walked; with the play stated, the same document is walked.
+#[test]
+fn a_stated_place_does_not_hide_a_missing_play() {
+    for (name, place) in [
+        ("placed-one", json!({"npc": "npc/keeper"})),
+        (
+            "placed-list",
+            json!([
+                {"npc": "npc/keeper", "when": {"forbids_flags": ["flag/talked"]}},
+                {"anchor": "anchor/door"},
+            ]),
+        ),
+    ] {
+        let placed = |q: &mut Value| {
+            exit_waits(q);
+            q["content"]["quests"][0]["objectives"][1]["where"] = place.clone();
+        };
+        let (d, said) = validated(&story(name, json!([]), &["talk"], placed));
+        let missing = with_code(&d, "DW1157");
+        assert_eq!(missing.len(), 1, "{name}: {d:#?}");
+        assert!(missing[0].1.ends_with("/condition"), "{name}: {missing:?}");
+        assert!(
+            said.contains("story checks: 8 of 8 not run"),
+            "{name}: {said}"
+        );
+        assert!(!said.contains("contradiction binding:"), "{name}: {said}");
+
+        let plays = json!([play("play/run-the-laps", after_talk())]);
+        let (d, said) = validated(&story(&format!("{name}-stated"), plays, &["talk"], placed));
+        assert_eq!(refusals(&d), Vec::<String>::new(), "{name}");
+        assert!(said.contains("contradiction binding:"), "{name}: {said}");
+    }
+}
+
 /// **Completable** (spec-0147 §4.3, row 1; acceptance 5): a `when` objective
 /// on an opaque condition is `DW1157` at its `condition`; with a play that
 /// states the condition it validates, analyses clean, and the condition's
