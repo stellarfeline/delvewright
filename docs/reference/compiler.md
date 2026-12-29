@@ -5288,7 +5288,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   the weather darkens by `1 − Mth.clampedLerp(min(512 / 16, 12) / 32, 0.25,
   1)^0.25` = 0.146 at the client's default render distance and 0 from 32 chunks on, taken at
   the served distance or at the distance the frame draws to, never under the
-  default (`view::frames::render_chunks`), since the renderer
+  default nor past the client's 32 (`view::frames::render_chunks`), since the renderer
   draws a stated fog as given —
   and the sun's direction is `frames::sun_direction` over `scene::sun_at`, the
   pinned day timeline's `visual/sun_angle` eased as the client eases it (minecraft.wiki's

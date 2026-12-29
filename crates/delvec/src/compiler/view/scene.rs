@@ -530,6 +530,9 @@ pub fn weather_darken(c: [u8; 3], weather: WorldWeather) -> [u8; 3] {
 /// **Cited.**
 pub const CLIENT_RENDER_DISTANCE: f32 = 12.0;
 
+/// The farthest render distance the client's options offer, in chunks.
+pub const CLIENT_RENDER_DISTANCE_MAX: f32 = 32.0;
+
 /// `visual/sky_fog_end_distance` at its registry default, in blocks. **Cited.**
 pub const SKY_FOG_END_DISTANCE: f32 = 512.0;
 

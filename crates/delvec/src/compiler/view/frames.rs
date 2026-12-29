@@ -262,13 +262,17 @@ pub fn stated_sky(sky: FrameSky, look: [f64; 3], render_chunks: f32) -> StatedSk
 
 /// **The client's render distance a frame stands for**, in chunks: the served
 /// distance where the frame draws one, and otherwise the distance it draws to
-/// (`reach` blocks), never under the client's default. The client's horizon
+/// (`reach` blocks), never under the client's default and never past the
+/// farthest it offers. The client's horizon
 /// pales with its render distance ([`scene::clear_lean`]), so a frame that
 /// draws a far shore stands under the sky of a client that draws it.
 pub fn render_chunks(served: Option<u8>, reach: f32) -> f32 {
     match served {
         Some(n) => f32::from(n),
-        None => (reach / 16.0).max(scene::CLIENT_RENDER_DISTANCE),
+        None => (reach / 16.0).clamp(
+            scene::CLIENT_RENDER_DISTANCE,
+            scene::CLIENT_RENDER_DISTANCE_MAX,
+        ),
     }
 }
 
@@ -973,7 +977,7 @@ mod tests {
     #[test]
     fn the_haze_is_the_haze_of_the_distance_drawn() {
         assert_eq!(render_chunks(None, 64.0), scene::CLIENT_RENDER_DISTANCE);
-        assert_eq!(render_chunks(None, 836.0), 52.25);
+        assert_eq!(render_chunks(None, 836.0), 32.0);
         assert_eq!(render_chunks(Some(10), 836.0), 10.0);
         let noon = FrameSky {
             day: 0,
@@ -985,7 +989,7 @@ mod tests {
         let far = stated_sky(noon, look, render_chunks(None, 836.0));
         let got = (far.quick.fog * 255.0).round();
         assert_eq!([got.x as u8, got.y as u8, got.z as u8], fog);
-        assert_eq!(far.tick.expect("clear").render_distance, 836.0);
+        assert_eq!(far.tick.expect("clear").render_distance, 512.0);
         assert_ne!(
             scene::clear_color(
                 6000,
