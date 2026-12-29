@@ -39,6 +39,8 @@ import { BotDeathError } from "./death.ts";
 import { classifyNamedEntityDeaths } from "./teardown.ts";
 import {
   branchWaypointsFileFor,
+  legBindingFailures,
+  legBindingLine,
   loadWaypointsForBranchPath,
   loadWaypointsForCriticalPath,
   type Waypoints,
@@ -711,6 +713,10 @@ async function main(): Promise<number> {
     const performance = performanceSections(criticalPath.steps, executor.performRecords, partyResult?.plays);
     report.recordPerformance(performance);
     process.stderr.write(`${performance.line}\n`);
+    const provenLegs = executor.waypoints?.legs ?? [];
+    process.stderr.write(`${legBindingLine(provenLegs, executor.legCursor)}\n`);
+    const legFailures = legBindingFailures(provenLegs, executor.legCursor, pathFailure === undefined);
+    for (const f of legFailures) process.stderr.write(`[leg] FAIL ${f}\n`);
     report.recordSmallSurfaces(executor.censusResults);
     report.recordLoadWindows(executor.loadWindows());
     for (const w of executor.loadWindows()) {
@@ -825,6 +831,7 @@ async function main(): Promise<number> {
       ran: true,
       passed:
         pathFailure === undefined &&
+        legFailures.length === 0 &&
         musterFailures.length === 0 &&
         watchFailures.length === 0 &&
         pulseFailures.length === 0 &&
@@ -834,6 +841,7 @@ async function main(): Promise<number> {
       findings: report.musterFindings(),
       failures: [
         ...(pathFailure === undefined ? [] : [describe(pathFailure)]),
+        ...legFailures,
         ...musterFailures,
         ...watchFailures,
         ...pulseFailures,

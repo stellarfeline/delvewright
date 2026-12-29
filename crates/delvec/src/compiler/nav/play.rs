@@ -118,9 +118,25 @@ pub fn prove_plays(
         Some(&st),
     );
     let standing = click::standing(plan);
-    let mut out = Vec::new();
-    let mut walked = Vec::new();
-    for (at, d) in debts {
+    let mut out: Vec<Performance> = Vec::new();
+    let mut walked: Vec<PlayLegs> = Vec::new();
+    // Where the path stands in front of step `at`, and where it goes on to.
+    let around = |at: usize| {
+        (
+            positions.iter().take_while(|p| p.src_step < at).last(),
+            positions.iter().find(|p| p.src_step >= at),
+        )
+    };
+    // Two plays with no step that stands somewhere between them are one walk:
+    // the second starts where the first leaves the party, and the first goes
+    // on to the second and not to the step after both.
+    let one_walk = |a: usize, b: usize| {
+        let ((from, into), (next_from, next_into)) = (around(a), around(b));
+        a <= b
+            && from.map(|p| p.src_step) == next_from.map(|p| p.src_step)
+            && into.map(|p| p.src_step) == next_into.map(|p| p.src_step)
+    };
+    for (i, (at, d)) in debts.iter().enumerate() {
         let Some(play) = plan
             .campaign
             .quests
@@ -131,24 +147,31 @@ pub fn prove_plays(
         else {
             continue;
         };
-        let start = positions
-            .iter()
-            .take_while(|p| p.src_step < *at)
-            .last()
-            .copied()
-            .unwrap_or(VisitedPos {
-                pos: plan.campaign_start().map_or([0, 0, 0], |(_, p)| p),
-                transport_before: false,
-                talk_to: false,
-                src_step: 0,
-                by_link: false,
-                by_loop: false,
-                held: false,
-            });
+        let (before, after) = around(*at);
+        let mut start = before.copied().unwrap_or(VisitedPos {
+            pos: plan.campaign_start().map_or([0, 0, 0], |(_, p)| p),
+            transport_before: false,
+            talk_to: false,
+            src_step: 0,
+            by_link: false,
+            by_loop: false,
+            held: false,
+        });
         // Where the party goes on to from the play: the step it is for, or,
         // where that step stands nowhere (a `when` with no place), the next
         // step that stands somewhere.
-        let into = positions.iter().find(|p| p.src_step >= *at).copied();
+        let onward = !debts.get(i + 1).is_some_and(|(b, _)| one_walk(*at, *b));
+        let into = after.copied().filter(|_| onward);
+        let carried = i > 0 && one_walk(debts[i - 1].0, *at);
+        let (from_step, from) = (start.src_step, start.pos);
+        if carried && let Some(last) = out.last() {
+            start = VisitedPos {
+                pos: last.transport,
+                transport_before: false,
+                talk_to: false,
+                ..start
+            };
+        }
         let here = crate::compiler::plan::perform::standing_at(plan, &standing, path.story, *at);
         let mut prover = Prover {
             plan,
@@ -164,17 +187,22 @@ pub fn prove_plays(
             shut: std::cell::RefCell::new(BTreeSet::new()),
         };
         out.push(prover.perform(start, into)?);
-        walked.push(PlayLegs {
-            from_step: start.src_step,
-            from: start.pos,
-            legs: prover.legs.into_inner(),
-        });
+        let legs = prover.legs.into_inner();
+        match walked.last_mut().filter(|_| carried) {
+            Some(w) => w.legs.extend(legs),
+            None => walked.push(PlayLegs {
+                from_step,
+                from,
+                legs,
+            }),
+        }
     }
     Ok((out, walked))
 }
 
-/// **The legs one performance walks, as the route proof routed them**
-/// (spec-0150 §3): the leg into each stance and the leg out, in order, each
+/// **The legs one performance walks, or several with no step that stands
+/// somewhere between them, as the route proof routed them**
+/// (spec-0150 §3): the leg into each stance and the leg out of the last, in order, each
 /// with whether the body walks it crouched (a `go` between a `sneak` held and
 /// its release). The waypoint export puts them in place of the path's leg
 /// from where the play starts (`from`, walked from step `from_step`) to the
