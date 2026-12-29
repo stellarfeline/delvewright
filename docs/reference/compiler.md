@@ -3506,7 +3506,12 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   alphabet with `do`, `granted` and the keys its kind takes (`stand`, `target`
   as `{cell}`, `{area, tile}` or `{body, kind, at, box}`, `item` with its
   `match`, `for`, `aboard`, `held`, `all`, `yields` as `{item, count, give}`,
-  `aim` and `face`, `facing`, `medium` and `rate`, `vehicle_kind` and `body`);
+  `aim` and `face`, `facing`, `medium` and `rate`, `vehicle_kind` and `body`,
+  and `opens`, the leaves a play presses that the walk to the step opens). A
+  block target that is a door, a trapdoor or a fence gate a hand opens states
+  `open`, whether it stands open when the press is made; the harness asks the
+  block its client holds before every `use-block`, and a leaf standing the other
+  way, or one the path states nothing of, fails the step as `target`;
   `passes` holds `{complete}`, `{fired, once?}`, `{expired, within}` or `{holds,
   within}`; `once` stands on the `{fired}` of a `when` step whose trigger fires once in a world, and a marker the run has already heard passes it, where any other `{fired}` is owed one heard after the step began; `tries` is 20 where the last input is a shot's draw and 1
   elsewhere. A `perform` step keeps `census`, `cutscene_seconds`,

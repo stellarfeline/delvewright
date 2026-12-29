@@ -229,6 +229,48 @@ impl Built {
     }
 }
 
+/// **The `play leaves:` line `delvec build` prints**: the presses the plays
+/// make on a door, a trapdoor or a fence gate a hand opens, and every walk of a
+/// play that goes through a leaf the play itself presses, because no way round
+/// it reaches the step — each such walk opens the leaf once more than the play
+/// states. Zeroes included.
+pub fn leaves_line(perfs: &[Performance]) -> String {
+    let presses = perfs
+        .iter()
+        .flat_map(|p| &p.steps)
+        .filter(|r| r.leaf.is_some())
+        .count();
+    let pressing = perfs
+        .iter()
+        .filter(|p| p.steps.iter().any(|r| r.leaf.is_some()))
+        .count();
+    let through: Vec<String> = perfs
+        .iter()
+        .flat_map(|p| {
+            p.steps.iter().enumerate().flat_map(move |(j, r)| {
+                r.opens.iter().map(move |c| {
+                    format!(
+                        "step {j} of `{}` on `{}` is reached only through the leaf at {c:?}, \
+                         which the walk opens",
+                        p.play, p.path
+                    )
+                })
+            })
+        })
+        .collect();
+    format!(
+        "play leaves: {presses} press(es) on a door, trapdoor or fence gate a hand opens, in \
+         {pressing} of {} performance(s); {} walk(s) of a play open a leaf the play presses{}",
+        perfs.len(),
+        through.len(),
+        if through.is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", through.join("; "))
+        }
+    )
+}
+
 /// One performance's row in the record.
 fn performance_json(c: &Campaign, p: &Performance, supply: Option<&PlaySupply>) -> Value {
     let play = c
@@ -250,6 +292,12 @@ fn performance_json(c: &Campaign, p: &Performance, supply: Option<&PlaySupply>) 
             });
             if let (Some(w), Some(o)) = (&r.window, v.as_object_mut()) {
                 o.insert("window".to_string(), json!(w));
+            }
+            if let (Some(open), Some(o)) = (r.leaf, v.as_object_mut()) {
+                o.insert("open".to_string(), json!(open));
+            }
+            if let (false, Some(o)) = (r.opens.is_empty(), v.as_object_mut()) {
+                o.insert("opens".to_string(), json!(r.opens));
             }
             v
         }).collect::<Vec<_>>(),
@@ -399,9 +447,13 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
                                 .collect(),
                         );
                     }
+                    if let Some(open) = r.leaf {
+                        v["open"] = json!(open);
+                    }
                     v
                 }
             });
+            i.opens = r.opens.clone();
             if let Some(item) = s.item.as_deref().or(s.with.as_deref()) {
                 i = i.with_item(item);
             }

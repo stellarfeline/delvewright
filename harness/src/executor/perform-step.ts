@@ -185,10 +185,11 @@ export const methods = {
       },
       riders: (at, radius) => this.placeRidersNear(at, radius),
       world: () => {
-        const { shapes, names } = this.blockShapes();
+        const { shapes, names, leafOpen } = this.blockShapes();
         return {
           shapes,
           names,
+          leafOpen,
           bodiesNear: (at, radius): TrackedBody[] =>
             this.hitboxesNear([at.x - 0.5, at.y, at.z - 0.5], radius).map((hitbox) => {
               const e = bot.entities[hitbox.id] as { uuid?: string } | undefined;

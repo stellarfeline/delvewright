@@ -187,7 +187,7 @@ A **play** states what the campaign's own content does: what a player does, in t
 | `drop` | `item`, `all?` | drop one, or the whole stack |
 | `wait` | `ticks` | let the game run |
 
-A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
+A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A door, trapdoor or fence gate the play presses is opened by its presses alone: the walk stops in front of it and goes through it only where nothing else leads to a step, which the build's `play leaves:` line names. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
 
 **Performed and granted.** A step is performed unless it says `"granted": true`: a `go`, or an act that states `yields`, whose result is then applied by command and never made. Use it for what takes skill, luck or a creature's behaviour. An act may state `yields`, a stack it leaves in the party's hands; a later step may use it.
 

@@ -7,6 +7,7 @@
 // asked to write. Nothing here models what the game does with an input: a planted
 // failure is a server that answers otherwise.
 
+import { leafStandsOpen } from "../src/movement.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -322,6 +323,37 @@ test("pick: the target cell is met by the outline the export states, not the lib
   assert.equal(red.finding?.class, "pick");
   assert.match(red.finding!.says, /lands on the west face of minecraft:stone at \[2,64,0\], not the up face/);
   assert.throws(() => parseInput({ ...raw, target: { ...bodyTarget, outline } }, "/p"), /not an outline/);
+});
+
+test("a press on a door, a trapdoor or a fence gate is red when the leaf does not stand as the path states", async () => {
+  const at = (open?: boolean) => ({ do: "use-block", granted: false, stand: [0, 64, 0], target: { cell: [2, 64, 0], ...(open === undefined ? {} : { open }) }, aim: [2, 64.5, 0.5], face: "west" });
+  const live = (open?: boolean) => rig({ blocks: [[2, 64, 0]], leaves: open === undefined ? {} : { "2,64,0": open } });
+  for (const stated of [undefined, false, true]) {
+    for (const stands of [undefined, false, true]) {
+      const r = live(stands);
+      const out = await run(r, at(stated));
+      const made = written(r.packets, "block_place").length;
+      if (stated === stands) {
+        assert.equal(out.finding, undefined, JSON.stringify(out));
+        assert.equal(made, 1);
+      } else {
+        assert.equal(out.finding?.class, "target", `${stated} against ${stands}: ${JSON.stringify(out)}`);
+        assert.equal(made, 0, "the press is not made");
+      }
+    }
+  }
+  assert.throws(() => parseInput({ ...at(true), target: { ...bodyTarget, open: true } }, "/p"), /does not stand open or shut/);
+  assert.throws(() => parseInput({ ...at(true), opens: [] }, "/p"), /non-empty list of cells/);
+  assert.deepEqual(parseInput({ ...at(true), opens: [[2, 64, 0]] }, "/p").opens, [[2, 64, 0]]);
+});
+
+test("the leaves a hand opens are read from the block the client holds, and an iron one is none", () => {
+  const block = (name: string, open?: boolean) => ({ name, getProperties: () => (open === undefined ? {} : { open }) });
+  for (const name of ["oak_door", "oak_trapdoor", "oak_fence_gate", "copper_door"]) {
+    assert.equal(leafStandsOpen(block(name, true)), true, name);
+    assert.equal(leafStandsOpen(block(name, false)), false, name);
+  }
+  for (const name of ["iron_door", "iron_trapdoor", "barrel", "stone"]) assert.equal(leafStandsOpen(block(name, true)), undefined, name);
 });
 
 test("an act from a seat turns and picks from where the server holds the rider", async () => {

@@ -25,6 +25,17 @@
 //!   Otherwise `DW1162`, naming the play, the step, the stance tried and what
 //!   the click meets.
 //!
+//! **A leaf the play presses is opened by its presses alone.** Every walk of
+//! a play — to a `go`, to an act, to a vehicle — runs over the world with each
+//! door, trapdoor and fence gate its `use-block` steps press shut wherever it
+//! then stands shut, so no walk opens one and adds an opening nobody wrote. A
+//! `go` to the cell of such a leaf stops at the nearest cell that clicks it.
+//! Each press turns the leaf for the steps after it, and every press is aimed
+//! at the leaf as it then stands. Where no way round a shut leaf reaches a
+//! step, its walk goes through it, and the step names it
+//! ([`Resolved::opens`]). The leg out of the play is walked with the presses
+//! made: a leaf left shut there is a door like any other.
+//!
 //! Determinism (ADR-0006): every walk is over declaration order, cell order or
 //! a `BTreeMap`.
 
@@ -150,6 +161,7 @@ pub fn prove_plays(
             owed: &d.owed,
             legs: std::cell::RefCell::new(Vec::new()),
             crouched: std::cell::Cell::new(false),
+            shut: std::cell::RefCell::new(BTreeSet::new()),
         };
         out.push(prover.perform(start, into)?);
         walked.push(PlayLegs {
@@ -192,6 +204,58 @@ struct Prover<'a> {
     legs: std::cell::RefCell<Vec<(LegRoute, bool)>>,
     /// Whether the play holds a sneak at this point of its steps.
     crouched: std::cell::Cell<bool>,
+    /// The cells of the leaves the play presses that stand shut at this point
+    /// of its steps ([`Leaves::shut`]).
+    shut: std::cell::RefCell<BTreeSet<[i32; 3]>>,
+}
+
+/// **The leaves a play presses, as its steps leave them**: every cell of a
+/// door, a trapdoor or a fence gate a `use-block` of the play is made on — a
+/// door's two halves — and whether it stands open.
+struct Leaves(BTreeMap<[i32; 3], bool>);
+
+impl Leaves {
+    /// The cells of the leaf at `c`: a door's two halves, else `c` alone;
+    /// empty where a hand opens no block there.
+    fn of(c: [i32; 3], block_at: &dyn Fn([i32; 3]) -> String) -> Vec<[i32; 3]> {
+        use delvewright_dsl::blockshape::{base_id, hand_leaf_open, state_value};
+        let b = block_at(c);
+        if hand_leaf_open(&b).is_none() {
+            return Vec::new();
+        }
+        let other = match state_value(&b, "half") {
+            Some("lower") => Some([c[0], c[1] + 1, c[2]]),
+            Some("upper") => Some([c[0], c[1] - 1, c[2]]),
+            _ => None,
+        };
+        let mut out = vec![c];
+        out.extend(other.filter(|o| base_id(&block_at(*o)) == base_id(&b)));
+        out.sort();
+        out
+    }
+
+    /// The cells that stand shut.
+    fn shut(&self) -> BTreeSet<[i32; 3]> {
+        self.0
+            .iter()
+            .filter(|(_, o)| !**o)
+            .map(|(c, _)| *c)
+            .collect()
+    }
+
+    /// Set the leaf `cells` holds to `open`.
+    fn set(&mut self, cells: &[[i32; 3]], open: bool) {
+        for c in cells {
+            self.0.insert(*c, open);
+        }
+    }
+}
+
+/// How one step of a play is walked to: what [`Prover::reach`] found, and the
+/// cells of the leaves the play presses that its walk opens.
+struct Reached<T> {
+    got: T,
+    opens: Vec<[i32; 3]>,
 }
 
 /// Where the body is between two steps of a play.
@@ -221,20 +285,95 @@ impl Prover<'_> {
         )
     }
 
-    /// The world a leg from step `from` to the performing step is walked in.
-    fn leg_world(&self, from: usize) -> Option<World> {
-        let st = self.world.walked_leg_region_state(
+    /// The world a leg from step `from` to the performing step is walked in,
+    /// `over` the world the play's leaves stand in.
+    fn leg_world(&self, over: &World, from: usize) -> Option<World> {
+        let st = over.walked_leg_region_state(
             self.path.region_events,
             self.path.ancestor,
             from,
             self.at,
         );
-        (!st.is_empty()).then(|| self.world.with_region_state(&st))
+        (!st.is_empty()).then(|| over.with_region_state(&st))
+    }
+
+    /// **Reach a step's stance, opening no leaf the play presses** where a
+    /// way round them is walked: `find` is asked over the world with every
+    /// such leaf that stands shut impassable. Only where that answers nothing
+    /// is it asked again with the way through them open, and then the leaves
+    /// its walk crosses are named. `own` is the leaf the step itself presses:
+    /// `find` is told whether to take it as opened by the walk, and an answer
+    /// that took it so and crossed no such leaf is none.
+    ///
+    /// # Errors
+    ///
+    /// What `find` said with every leaf kept shut.
+    fn reach<T>(
+        &self,
+        from: Body,
+        granted: bool,
+        own: &[[i32; 3]],
+        find: &dyn Fn(&World, &World, bool) -> Result<T, Failure>,
+    ) -> Result<Reached<T>, Failure> {
+        let shut = self.shut.borrow().clone();
+        let own_shut: BTreeSet<[i32; 3]> =
+            own.iter().copied().filter(|c| shut.contains(c)).collect();
+        // Every leaf kept shut; the step's own kept shut and the others
+        // opened; every one opened, the step's own among them.
+        let mut ways: Vec<(&BTreeSet<[i32; 3]>, bool)> = vec![(&shut, false)];
+        let none = BTreeSet::new();
+        if !shut.is_empty() {
+            if own_shut != shut {
+                ways.push((&own_shut, false));
+            }
+            if !own_shut.is_empty() {
+                ways.push((&none, !granted));
+            }
+        }
+        let mut said: Option<Failure> = None;
+        for (k, (kept, own_open)) in ways.into_iter().enumerate() {
+            let sealed = (!kept.is_empty()).then(|| self.world.with_unforced(kept));
+            let over = sealed.as_ref().unwrap_or(self.world);
+            let owned = self.leg_world(over, from.from_step);
+            let leg = owned.as_ref().unwrap_or(over);
+            let walked = self.legs.borrow().len();
+            match find(over, leg, own_open) {
+                Ok(got) => {
+                    let opens: BTreeSet<[i32; 3]> = self.legs.borrow()[walked..]
+                        .iter()
+                        .flat_map(|(l, _)| &l.cells)
+                        .copied()
+                        .filter(|c| shut.contains(c))
+                        .collect();
+                    let through_own = own.iter().any(|c| opens.contains(c));
+                    // A granted step walks nowhere, so it opens nothing.
+                    if k == 0 || granted || (!opens.is_empty() && through_own == own_open) {
+                        return Ok(Reached {
+                            got,
+                            opens: opens.into_iter().collect(),
+                        });
+                    }
+                }
+                Err(e) => said = said.or(Some(e)),
+            }
+            self.legs.borrow_mut().truncate(walked);
+        }
+        Err(said.unwrap_or_else(|| Failure {
+            code: DW_CRITICAL_UNROUTABLE,
+            message: "a play's step is reached with every leaf kept shut and answered nowhere. \
+                      This is a compiler bug; stop and escalate"
+                .to_string(),
+        }))
     }
 
     /// **Every cell the body on foot at `from` walks to in `leg`** on its way
     /// to the performing step, from where the leg starts ([`LegStart`]).
-    fn set_off(&self, leg: &World, from: Body) -> std::collections::BTreeSet<[i32; 3]> {
+    fn set_off(
+        &self,
+        over: &World,
+        leg: &World,
+        from: Body,
+    ) -> std::collections::BTreeSet<[i32; 3]> {
         let at = VisitedPos {
             pos: from.cell,
             transport_before: false,
@@ -245,7 +384,7 @@ impl Prover<'_> {
             held: false,
         };
         LegStart::of(
-            self.world,
+            over,
             leg,
             self.path.region_events,
             self.path.ancestor,
@@ -345,7 +484,7 @@ impl Prover<'_> {
         if !b.transport_before {
             let routed =
                 route_walked_legs(over, &[a, b], self.path.region_events, self.path.ancestor);
-            let Some((leg, _)) = routed.into_iter().next() else {
+            let Some((mut leg, _)) = routed.into_iter().next() else {
                 return Err(Failure {
                     code: DW_CRITICAL_UNROUTABLE,
                     message: format!(
@@ -354,6 +493,15 @@ impl Prover<'_> {
                     ),
                 });
             };
+            // A leaf the play has shut is opened by the walk that crosses it,
+            // whatever the built world holds there.
+            let shut = self.shut.borrow();
+            leg.use_gates = leg
+                .cells
+                .iter()
+                .copied()
+                .filter(|c| leg.use_gates.contains(c) || shut.contains(c))
+                .collect();
             self.legs.borrow_mut().push((leg, self.crouched.get()));
         }
         Ok(())
@@ -411,9 +559,40 @@ impl Prover<'_> {
                     .map_or_else(|| "minecraft:air".to_string(), |b| b.as_str().to_string()),
             }
         };
+        // The leaves the play presses, as they stand before its first step.
+        let mut leaves = Leaves(BTreeMap::new());
+        {
+            let owned = self.leg_world(self.world, body.from_step);
+            let leg: &World = owned.as_ref().unwrap_or(self.world);
+            for (j, s) in self.play.steps.iter().enumerate() {
+                if s.kind != StepKind::UseBlock || s.granted {
+                    continue;
+                }
+                // A target that answers nothing is refused at its own step.
+                if let Ok((t, _)) = self.target(leg, s, &self.where_words(j, s), &block_at)
+                    && let Thing::Block(c) = t.thing
+                {
+                    for c in Leaves::of(c, &block_at) {
+                        let open = delvewright_dsl::blockshape::hand_leaf_open(&block_at(c));
+                        leaves.0.insert(c, open == Some(true));
+                    }
+                }
+            }
+        }
         for (j, s) in self.play.steps.iter().enumerate() {
             let words = self.where_words(j, s);
-            let owned = self.leg_world(body.from_step);
+            *self.shut.borrow_mut() = leaves.shut();
+            // The block a cell holds now: the play's presses have set the
+            // leaves they were made on.
+            let now = leaves.0.clone();
+            let block_now = |c: [i32; 3]| -> String {
+                let b = block_at(c);
+                match now.get(&c) {
+                    Some(open) => delvewright_dsl::blockshape::with_open(&b, *open),
+                    None => b,
+                }
+            };
+            let owned = self.leg_world(self.world, body.from_step);
             let leg: &World = owned.as_ref().unwrap_or(self.world);
             let mut r = Resolved {
                 aboard: body.aboard.map(|v| self.plan.vehicles[v].id.clone()),
@@ -429,15 +608,19 @@ impl Prover<'_> {
                         // A granted `go` puts the body there by command: its
                         // route is proven (spec-0147 §2.4) and, a carry, it
                         // exports no walked leg (spec-0150 §3).
-                        None if s.granted => {
-                            let cell = self.go_stance(leg, body, to, &words)?;
-                            self.judge_granted(self.world, body, cell, &words)?;
-                            cell
-                        }
                         None => {
-                            let cell = self.go_stance(leg, body, to, &words)?;
-                            self.walk(self.world, body, cell, &words)?;
-                            cell
+                            let at = self.reach(body, s.granted, &[], &|over, leg, _| {
+                                let cell =
+                                    self.go_stance(over, leg, body, to, &words, &block_now)?;
+                                if s.granted {
+                                    self.judge_granted(over, body, cell, &words)?;
+                                } else {
+                                    self.walk(over, body, cell, &words)?;
+                                }
+                                Ok(cell)
+                            })?;
+                            r.opens = at.opens;
+                            at.got
                         }
                         Some(vi) => {
                             let (cell, medium) = self.ride_to(leg, vi, body.cell, to, &words)?;
@@ -466,13 +649,13 @@ impl Prover<'_> {
                         });
                     };
                     let v = &self.plan.vehicles[vi];
-                    let board = self.boarding(leg, v, body, &words)?;
-                    self.walk_act(
-                        &self.world.with_sealed(&v.body_cells()),
-                        body,
-                        board,
-                        &words,
-                    )?;
+                    let at = self.reach(body, false, &[], &|over, leg, _| {
+                        let board = self.boarding(over, leg, v, body, &words)?;
+                        self.walk_act(&over.with_sealed(&v.body_cells()), body, board, &words)?;
+                        Ok(board)
+                    })?;
+                    r.opens = at.opens;
+                    let board = at.got;
                     perf.legs += 1;
                     perf.clicks += 1;
                     // spec-0150 §3: the click on the vehicle's body at its
@@ -528,7 +711,14 @@ impl Prover<'_> {
                     };
                 }
                 k if k.carries_a_leg() => {
-                    let (target, aimed) = self.target(leg, s, &words, &block_at)?;
+                    let (mut target, aimed) = self.target(leg, s, &words, &block_now)?;
+                    // The leaf the step presses, both halves of a door.
+                    let own: Vec<[i32; 3]> = match target.thing {
+                        Thing::Block(c) if s.kind == StepKind::UseBlock && !s.granted => {
+                            Leaves::of(c, &block_at)
+                        }
+                        _ => Vec::new(),
+                    };
                     let input = match k {
                         StepKind::StrikeBody => Input::Strike,
                         _ => Input::Use,
@@ -542,19 +732,45 @@ impl Prover<'_> {
                     let mut eye: Option<Eye> = None;
                     let stance = match body.aboard {
                         None => {
-                            // The bot's own route: the stance the performer is walked to on cue.
-                            let walk = self.set_off(leg, body);
-                            let c = click::stance(&scene, &target, input, &walk, body.cell)
-                                .map_err(|no| self.refuse(&words, &target, no.tried))?;
-                            // A granted act's stance and route are proven
-                            // (spec-0147 §2.4), and it is applied where the
-                            // body stands (its `yields` given): the body is
-                            // walked to no stance for it, and no leg is
-                            // exported (spec-0150 §3).
-                            if s.granted {
-                                self.judge_granted(self.world, body, c.stance, &words)?;
-                            } else {
-                                self.walk_act(self.world, body, c.stance, &words)?;
+                            let at =
+                                self.reach(body, s.granted, &own, &|over, leg, own_open| {
+                                    // The leaf the walk has opened on its way is
+                                    // pressed as the walk leaves it.
+                                    let mut target = target.clone();
+                                    if own_open && let Thing::Block(c) = target.thing {
+                                        target = Target::pressed(
+                                            c,
+                                            &delvewright_dsl::blockshape::with_open(
+                                                &block_now(c),
+                                                true,
+                                            ),
+                                        );
+                                    }
+                                    let scene = if k == StepKind::Look {
+                                        Scene::new(leg)
+                                    } else {
+                                        self.scene(leg, s).0
+                                    };
+                                    // The bot's own route: the stance the performer is walked to on cue.
+                                    let walk = self.set_off(over, leg, body);
+                                    let c = click::stance(&scene, &target, input, &walk, body.cell)
+                                        .map_err(|no| self.refuse(&words, &target, no.tried))?;
+                                    // A granted act's stance and route are proven
+                                    // (spec-0147 §2.4), and it is applied where the
+                                    // body stands (its `yields` given): the body is
+                                    // walked to no stance for it, and no leg is
+                                    // exported (spec-0150 §3).
+                                    if s.granted {
+                                        self.judge_granted(over, body, c.stance, &words)?;
+                                    } else {
+                                        self.walk_act(over, body, c.stance, &words)?;
+                                    }
+                                    Ok((target, c))
+                                })?;
+                            let (pressed, c) = at.got;
+                            target = pressed;
+                            r.opens = at.opens;
+                            if !s.granted {
                                 body.cell = c.stance;
                                 body.from_step = self.at;
                             }
@@ -607,6 +823,7 @@ impl Prover<'_> {
                             click::lands_on(leg, e, &target, a).map(|(p, f)| (thousandths(p), f));
                     }
                     if let Some(p) = &target.pressed {
+                        r.leaf = delvewright_dsl::blockshape::hand_leaf_open(&p.state);
                         r.outline = p
                             .boxes
                             .iter()
@@ -629,8 +846,27 @@ impl Prover<'_> {
             {
                 r.cells.extend(self.occupied(c, &block_at));
             }
+            // What the step leaves of the leaves: the ones its walk opened
+            // open, and the one its press was made on turned. A use with an
+            // item in the hand of a body that sneaks passes the block by.
+            leaves.set(&r.opens, true);
+            for c in &r.opens {
+                leaves.set(&Leaves::of(*c, &block_at), true);
+            }
+            if s.kind == StepKind::UseBlock
+                && !s.granted
+                && !(self.crouched.get() && s.with.is_some())
+                && let Some(open) = r.leaf
+                && let Some(c) = r.target.as_ref().and_then(Aimed::cell)
+            {
+                leaves.set(&Leaves::of(c, &block_at), !open);
+            }
+            // One cell a leaf: the upper half says nothing the lower does not.
+            r.opens
+                .retain(|c| Leaves::of(*c, &block_at).first() == Some(c));
             perf.steps.push(r);
         }
+        *self.shut.borrow_mut() = leaves.shut();
         // The party ends the play on foot (`DW1160`), where it goes on from;
         // the leg on to the step the play is for is walked from there.
         perf.transport = body.cell;
@@ -674,23 +910,35 @@ impl Prover<'_> {
             .collect()
     }
 
-    /// **A `go`'s stance** (spec-0147 §5.2): a point anchor's own cell; for a
+    /// **A `go`'s stance** (spec-0147 §5.2): a point anchor's own cell — or,
+    /// where a leaf the play presses stands shut in it, the cell nearest it
+    /// that clicks it, walked to without opening it; for a
     /// box, the standable cell of it the walk from `from` reaches in the
     /// leg's world, nearest the box's centre column at its floor (ties by
     /// cell) — as a `when` step's.
     fn go_stance(
         &self,
+        over: &World,
         leg: &World,
         from: Body,
         to: &str,
         words: &str,
+        block_at: &dyn Fn([i32; 3]) -> String,
     ) -> Result<[i32; 3], Failure> {
         if let Some(p) = self.point(to) {
-            return Ok(p);
+            // The way through the leaves is open, or none is in the cell.
+            if !(self.shut.borrow().contains(&p) && over.pins(p)) {
+                return Ok(p);
+            }
+            let leaf = Target::pressed(p, &block_at(p));
+            let reached = self.set_off(over, leg, from);
+            return click::stance(&Scene::new(leg), &leaf, Input::Use, &reached, p)
+                .map(|c| c.stance)
+                .map_err(|no| self.refuse(words, &leaf, no.tried));
         }
         let (lo, hi) = self.place(to, words)?;
         // The bot's own route: the cell of the box the performer is walked to on cue.
-        let reached = self.set_off(leg, from);
+        let reached = self.set_off(over, leg, from);
         let centre = [
             (lo[0] + hi[0]).div_euclid(2),
             lo[1],
@@ -767,6 +1015,7 @@ impl Prover<'_> {
     /// nearest boarding cell of the vehicle the walk from `from` reaches.
     fn boarding(
         &self,
+        over: &World,
         leg: &World,
         v: &VehiclePlan,
         from: Body,
@@ -774,7 +1023,7 @@ impl Prover<'_> {
     ) -> Result<[i32; 3], Failure> {
         let round = leg.with_sealed(&v.body_cells());
         // The bot's own route: the boarding cell the performer is walked to on cue.
-        let reached = self.set_off(&round, from);
+        let reached = self.set_off(over, &round, from);
         leg.boarding_cells(v)
             .into_iter()
             .find(|c| reached.contains(c))

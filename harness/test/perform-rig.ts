@@ -100,6 +100,8 @@ export interface Packet {
 export function rig(
   opts: {
     blocks?: Vec3Tuple[];
+    /** The leaves a hand opens, by `x,y,z`: whether each stands open. */
+    leaves?: Readonly<Record<string, boolean>>;
     bodies?: TrackedBody[] | ((at: Vec3Like, radius: number) => TrackedBody[]);
     walkStops?: string;
     /** What putting the mounted bodies in their places changes in the client's world. */
@@ -217,6 +219,7 @@ export function rig(
     world: () => ({
       shapes,
       names: (x, y, z) => (solid.has(`${x},${y},${z}`) ? "minecraft:stone" : "minecraft:air"),
+      leafOpen: (x, y, z) => opts.leaves?.[`${x},${y},${z}`],
       bodiesNear: (at: Vec3Like, radius: number) => (typeof opts.bodies === "function" ? opts.bodies(at, radius) : (opts.bodies ?? [])),
     }),
     walker: {
