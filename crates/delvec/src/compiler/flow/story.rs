@@ -976,7 +976,7 @@ impl<'a> Flow<'a> {
             }
         }
         if reach.beside {
-            out.sort_by_key(|p| self.beside_rank(p, reach));
+            out.sort_by_key(|p| self.beside_rank(p, reach, None));
         }
         out
     }
@@ -1067,12 +1067,15 @@ impl<'a> Flow<'a> {
     /// performs anyway, then an act the path performs by mock, then a trigger.
     /// A mock is made from where the party stands; a trigger is walked to, and
     /// nothing here proves a way from where the acts before it left the party.
-    fn beside_rank(&self, p: &Payer, reach: Reach<'_>) -> u8 {
+    /// Where a trigger reads what is paid, a trigger comes first: the path
+    /// performs the triggers of a step before its mocks.
+    fn beside_rank(&self, p: &Payer, reach: Reach<'_>, reader: Option<&str>) -> u8 {
         match p {
             Payer::Trigger(a) | Payer::Act(a)
                 if self.acts().elective_ids.contains(a) && !reach.performs.contains(a) =>
             {
-                1 + u8::from(self.is_trigger(a))
+                let read_by_trigger = reader.is_some_and(|r| self.is_trigger(r));
+                1 + u8::from(self.is_trigger(a) != read_by_trigger)
             }
             _ => 0,
         }
@@ -1216,7 +1219,7 @@ impl<'a> Flow<'a> {
                 flags,
             ));
         });
-        writers.sort_by_key(|(p, _)| self.beside_rank(p, reach));
+        writers.sort_by_key(|(p, _)| self.beside_rank(p, reach, Some(reader)));
         let wide = Reach {
             beside: true,
             ..reach
