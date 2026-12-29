@@ -741,6 +741,7 @@ pub fn check_branches_within(
     let flow = Flow::new(c);
     check_undeclared_forks(c, &flow, &mut d);
     bind.search = flow.story().branch_search.clone();
+    bind.deed_gates = flow.story().deed_gates.clone();
     for b in enumerate(c) {
         let r = realize_one(c, &flow, b);
         check_leakage(c, &flow, &r, &mut d);
@@ -799,6 +800,8 @@ pub struct ContradictionBinding {
     pub per_branch: Vec<(String, OrderWalk)>,
     /// What the branch search ran ([`crate::compiler::flow::BranchSearch`]).
     pub search: crate::compiler::flow::BranchSearch,
+    /// What the gates of the acts the story worlds perform read of the data.
+    pub deed_gates: crate::compiler::flow::DeedGates,
 }
 
 impl ContradictionBinding {
@@ -3323,6 +3326,11 @@ pub fn world_rows(c: &Campaign) -> Vec<WorldRow> {
         let no_path = if let Some(why) = &run.incoherent {
             Some(format!(
                 "unreachable: its run is not one a player can walk — {why}"
+            ))
+        } else if !run.unmet.is_empty() {
+            Some(format!(
+                "it performs an act whose gate never opens on it — {}",
+                run.unmet.join("; ")
             ))
         } else if fired.is_empty() {
             Some("unreachable: its run fires no ending".to_string())

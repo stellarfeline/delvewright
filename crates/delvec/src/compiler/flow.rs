@@ -110,7 +110,8 @@ mod plays;
 mod story;
 pub use plays::{ItemSupply, Owed, PlayDebt, PlayDebts, PlaySupply, Supply};
 pub use story::{
-    BranchSearch, Elective, SearchedBranch, StoryModel, StoryRun, StoryWorld, Target, WorldOrigin,
+    BranchSearch, DeedGates, Elective, SearchedBranch, StoryModel, StoryRun, StoryWorld, Target,
+    WorldOrigin,
 };
 
 use delvewright_dsl::{
@@ -456,6 +457,17 @@ impl StoryCtx {
             .iter()
             .filter(move |(i, _)| Some(*i) == at)
             .map(|(_, a)| a.as_str())
+    }
+
+    /// The triggers the path performs for a flag in front of `step`
+    /// ([`Self::triggers`]), each once.
+    pub fn presses_before(&self, step: &str) -> BTreeSet<&str> {
+        let at = self.slots.get(step).copied();
+        self.triggers
+            .iter()
+            .filter(|d| Some(d.step) == at)
+            .map(|d| d.act.as_str())
+            .collect()
     }
 
     /// Whether a deed or a choice is due in front of `step`.
@@ -837,6 +849,29 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// The triggers the path performs for a flag in front of `step`
+    /// ([`StoryCtx::presses_before`]) write their data: their flags are
+    /// credited by their producers, their data by nothing else. A deed is
+    /// performed as one, and a trigger this walk performed itself has written.
+    fn press_due(&mut self, ctx: &StoryCtx, step: &PathStep) {
+        for t in ctx.presses_before(&step.objective) {
+            if !ctx.held.contains(t) && !self.deeds_done.contains(t) {
+                self.flow.write_data(&mut self.st, t, self.taken + 1);
+            }
+        }
+    }
+
+    /// This walk with the triggers its story world performs for a flag in
+    /// front of `step` pressed ([`Self::press_due`]). The walk itself when none
+    /// is due there.
+    pub fn with_due_presses(&self, step: &PathStep) -> Self {
+        let mut ahead = self.clone();
+        if let Some(ctx) = self.story.clone() {
+            ahead.press_due(&ctx, step);
+        }
+        ahead
+    }
+
     /// The choices and entry deeds due in front of `step` — the place on the
     /// path the world gave them, whatever order this walk is in — performed
     /// here, each deed once and only where its own gate holds
@@ -850,6 +885,7 @@ impl Walk<'_, '_> {
             return (deeds, shut);
         };
         self.take_choices(&ctx, step);
+        self.press_due(&ctx, step);
         for act in ctx.deeds_before(&step.objective) {
             if self.deeds_done.contains(act) {
                 continue;

@@ -4256,7 +4256,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   world skips has no line, and every other trigger or trap beat is listed after
   the dated account as ambient) and, per world with a path, one **executable path** in the ordinary
   `critical-path.json` contract, which is what the harness's world runs walk. An
-  entry deed no step kind drives is a `mock` step on that path, and a dialogue
+  entry deed no step kind drives is a `mock` step on that path — its `before` the
+  terms it changes and, of what the deeds in front of it at that step give, every
+  flag and datum its own gate reads — and a dialogue
   option the path takes that completes no objective is a `choose` step
   (`flow::Flow::story_debts`: the path performs every act the flags it reads,
   and its selection's choice, come from; `flow::Flow::item_debts`: every item
@@ -4267,8 +4269,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `DW0204` naming the step and the item, on the critical path and on every
   story world's path); a world whose deed
   has no bundle function to mock it by, or changes nothing the replay can name,
-  and a world whose run is incoherent or fires no ending, carries `path: null` and
-  its `path_reason`; a
+  a world that performs an act whose numeric gate nothing opens (the reason names
+  the act and the term), and a world whose run is incoherent or fires no ending,
+  carries `path: null` and its `path_reason`; a
   declared branch no world realizes is named in `branches_unrealized` — after the
   branch search has run every participation of the acts its flags turn on, its
   cost stated on every validate as the `branch search binding: …` line

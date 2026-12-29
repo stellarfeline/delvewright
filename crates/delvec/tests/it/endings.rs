@@ -1420,3 +1420,260 @@ fn a_census_deed_is_performed_by_putting_one_body_in_the_box() {
         "fixture premise: one world lets a villager in and one does not ({performed}/{skipped})"
     );
 }
+
+// ---------------------------------------------------------------------------
+// The numeric gate of an act a world performs.
+// ---------------------------------------------------------------------------
+
+/// Build `tests/fixtures/ending-runs` with `patch` applied to its quests
+/// content, and hand back the build's log, its branch plan rows and, per row,
+/// its path where it exports one.
+fn stall(tag: &str, patch: impl FnOnce(&mut Value)) -> (String, Vec<(Value, Option<Value>)>) {
+    let dir =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("endings-stall-{tag}"));
+    let out = dir.with_extension("out");
+    for d in [&dir, &out] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+    common::copy_dir_all(&common::compiler_fixtures_dir().join("ending-runs"), &dir);
+    common::patch_file(&dir.join("quests.json"), |q| patch(&mut q["content"]));
+    let (code, log) = delvec_run(&[
+        "build",
+        dir.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+        "--prefabs",
+        common::prefabs_dir().to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{log}");
+    let read = |file: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(out.join("validation").join(file)).unwrap())
+            .unwrap()
+    };
+    let rows = read("branch-plan.json")["branches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r.clone(), r["path"].as_str().map(read)))
+        .collect();
+    (log, rows)
+}
+
+const CANDLE: &str = "shop/stall/offer-0";
+const GREET: &str = "shop/stall/offer-1";
+
+/// The stall sells its candle only while `state/mood` is 3, and its second
+/// offer, which nothing else asks for, writes `to` there.
+fn moody(content: &mut Value, to: i64) {
+    content["state"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "state/mood", "scope": "party"}));
+    let offers = content["shops"][0]["offers"].as_array_mut().unwrap();
+    offers[0]["requires_state"] = json!([{"state": "state/mood", "op": "equals", "value": 3}]);
+    offers.push(json!({
+        "label": "Greet the seller",
+        "effects": [{"type": "set-state", "state": "state/mood", "value": to}],
+    }));
+}
+
+/// The entry deeds of a plan row, by act, in order.
+fn deeds_of(row: &Value) -> Vec<&str> {
+    row["entry_deeds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["act"].as_str().unwrap())
+        .collect()
+}
+
+/// The deed gate binding line of a build's log.
+fn deed_gate_line(log: &str) -> &str {
+    log.lines()
+        .find(|l| l.contains("deed gate binding:"))
+        .unwrap_or_else(|| panic!("no deed gate line: {log}"))
+}
+
+/// A world that buys the candle needs the mood only the greeting writes: it
+/// gains the greeting, performed in front of the purchase, and the purchase
+/// waits for what the greeting gives. A world that buys nothing greets nobody.
+#[test]
+fn a_world_gains_the_act_that_opens_the_numeric_gate_of_one_it_performs() {
+    let (log, rows) = stall("gains", |c| moody(c, 3));
+    let buyers: Vec<_> = rows
+        .iter()
+        .filter(|(r, _)| deeds_of(r).contains(&CANDLE))
+        .collect();
+    assert_eq!(buyers.len(), 2, "{rows:#?}");
+    for (row, path) in &buyers {
+        let deeds: Vec<&str> = deeds_of(row)
+            .into_iter()
+            .filter(|a| a.starts_with("shop/"))
+            .collect();
+        assert_eq!(deeds, [GREET, CANDLE], "{row:#}");
+        assert!(
+            row["participation"]["performs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a == GREET),
+            "{row:#}"
+        );
+        let path = path.as_ref().expect("a buying world exports its path");
+        let mocks: Vec<&Value> = path["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["action"] == "mock")
+            .collect();
+        let acts: Vec<&str> = mocks.iter().map(|m| m["act"].as_str().unwrap()).collect();
+        assert_eq!(acts, [GREET, CANDLE], "{path:#}");
+        let mood = json!({"objective": "dw.s_mood", "holder": "#party", "min": 3, "max": 3,
+                          "negate": false});
+        assert!(
+            mocks[0]["after"].as_array().unwrap().contains(&mood),
+            "{mocks:#?}"
+        );
+        assert!(
+            mocks[1]["before"].as_array().unwrap().contains(&mood),
+            "{mocks:#?}"
+        );
+        // The bell's tally is no term of the candle's gate, so it is not one
+        // the purchase waits for.
+        assert!(
+            !mocks[1]["before"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["objective"] == "dw.s_rings"),
+            "{mocks:#?}"
+        );
+    }
+    for (row, _) in rows.iter().filter(|(r, _)| !deeds_of(r).contains(&CANDLE)) {
+        assert!(!deeds_of(row).contains(&GREET), "{row:#}");
+    }
+    let line = deed_gate_line(&log);
+    assert!(line.contains("2 numeric term(s)"), "{line}");
+    assert!(line.contains("2 decided, 0 on a datum"), "{line}");
+}
+
+/// No act writes the mood the candle is sold at: the buying worlds export no
+/// path, each says which act and which term, and the build goes on.
+#[test]
+fn a_world_whose_acts_gate_nothing_opens_exports_no_path_and_says_why() {
+    let (_, rows) = stall("unmet", |c| moody(c, 2));
+    let buyers: Vec<_> = rows
+        .iter()
+        .filter(|(r, _)| {
+            r["participation"]["performs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a == CANDLE)
+        })
+        .collect();
+    assert!(!buyers.is_empty(), "{rows:#?}");
+    for (row, path) in &buyers {
+        assert!(path.is_none(), "{row:#}");
+        let why = row["path_reason"].as_str().unwrap();
+        assert!(why.contains("whose gate never opens"), "{why}");
+        assert!(why.contains(CANDLE), "{why}");
+        assert!(why.contains("`state/mood` equals 3"), "{why}");
+    }
+    assert!(
+        rows.iter().any(|(_, p)| p.is_some()),
+        "a world that buys nothing is still walked: {rows:#?}"
+    );
+}
+
+/// A datum a repeatable act moves by an amount has no value a walk can name:
+/// the worlds that read it are exported still, and the build names the act and
+/// the term with the number of worlds.
+#[test]
+fn a_gate_no_walk_can_date_is_named_with_a_count() {
+    let (log, rows) = stall("undated", |c| {
+        moody(c, 3);
+        c["shops"][0]["offers"][1]["effects"] =
+            json!([{"type": "add-state", "state": "state/mood", "amount": 1}]);
+    });
+    assert!(rows.iter().all(|(_, p)| p.is_some()), "{rows:#?}");
+    let n = rows
+        .iter()
+        .filter(|(r, _)| deeds_of(r).contains(&CANDLE))
+        .count();
+    assert!(n > 0, "{rows:#?}");
+    let line = deed_gate_line(&log);
+    assert!(
+        line.contains(&format!("0 decided, {n} on a datum")),
+        "{line}"
+    );
+    assert!(
+        line.contains(&format!(
+            "`{CANDLE}` reads `state/mood` equals 3 in {n} world(s)"
+        )),
+        "{line}"
+    );
+}
+
+/// The mood is written by the bell every path rings for a flag it owes: the
+/// gate is decided from that press, and no world gains or loses anything by it.
+#[test]
+fn a_trigger_pressed_for_a_flag_dates_the_state_it_writes() {
+    let (log, rows) = stall("pressed", |c| {
+        moody(c, 3);
+        c["shops"][0]["offers"].as_array_mut().unwrap().pop();
+        c["triggers"][0]["effects"] = json!([
+            {"type": "set-flag", "flag": "flag/struck"},
+            {"type": "set-state", "state": "state/mood", "value": 3}
+        ]);
+        // The bell is behind the door, so it is rung once the door is open.
+        c["triggers"][0]["requires_flags"] = json!(["flag/open"]);
+        c["quests"][0]["on_complete"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type": "set-flag", "flag": "flag/open"}));
+        let end = &mut c["quests"][1];
+        end["objectives"][0]["requires_flags"] = json!(["flag/struck"]);
+        end["on_complete"].as_array_mut().unwrap().remove(1);
+        end["on_complete"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("when");
+        c["state"].as_array_mut().unwrap().remove(0);
+    });
+    assert!(rows.iter().all(|(_, p)| p.is_some()), "{rows:#?}");
+    let buyers = rows.iter().filter(|(r, _)| deeds_of(r) == [CANDLE]).count();
+    assert!(buyers > 0, "{rows:#?}");
+    let line = deed_gate_line(&log);
+    assert!(
+        line.contains(&format!("{buyers} decided, 0 on a datum")),
+        "{line}"
+    );
+}
+
+/// Two acts write the mood: a second trigger, declared first, and the
+/// greeting. The world gains the one performed from where the party stands,
+/// since nothing in the flow model proves a walk to the other.
+#[test]
+fn a_world_gains_an_act_that_needs_no_walk_before_a_trigger() {
+    let (_, rows) = stall("rank", |c| {
+        moody(c, 3);
+        let mut again = c["triggers"][0].clone();
+        again["id"] = json!("trigger/again");
+        again["at"] = json!("anchor/keeper-stand");
+        again["on"] = json!({"on": "enter", "radius": 1});
+        again.as_object_mut().unwrap().remove("prop");
+        again.as_object_mut().unwrap().remove("answers");
+        again["effects"] = json!([{"type": "set-state", "state": "state/mood", "value": 3}]);
+        c["triggers"].as_array_mut().unwrap().push(again);
+    });
+    let buyers: Vec<_> = rows
+        .iter()
+        .filter(|(r, _)| deeds_of(r).contains(&CANDLE))
+        .collect();
+    assert!(!buyers.is_empty(), "{rows:#?}");
+    for (r, _) in buyers {
+        assert!(deeds_of(r).contains(&GREET), "{r:#}");
+        assert!(!deeds_of(r).contains(&"trigger/again"), "{r:#}");
+    }
+}

@@ -712,6 +712,7 @@ fn d_branches(r: &Reads, s: &mut Sink) -> Verdict {
     let (findings, binding) = crate::compiler::branch::check_branches_bound(campaign(r));
     s.examined(binding.line());
     s.examined(binding.search.line());
+    s.examined(binding.deed_gates.line());
     s.warn_all(findings);
     Ok(())
 }
