@@ -21,4 +21,4 @@
 
 [engine]
 repo = "stellarfeline/delvewright"
-ref = "delvec--v1.19.2"
+ref = "delvec--v1.20.0"

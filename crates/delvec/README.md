@@ -115,7 +115,7 @@ behind the verbs above, and `grammar`, `sculpt`, `schem`, `admit`,
 
 ```toml
 [dependencies]
-delvec = "1.19"
+delvec = "1.20"
 ```
 
 ```rust
