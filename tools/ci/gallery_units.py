@@ -311,6 +311,13 @@ class Binder:
             return node, None
         return target, name
 
+    def _takes_a_list(self, schema: dict, hops: int = 0) -> bool:
+        """Whether `schema`, or a union branch at any depth of it, is an array."""
+        node, _ = self._resolve(schema)
+        if isinstance(node.get("items"), dict):
+            return True
+        return hops < 8 and any(self._takes_a_list(b, hops + 1) for b in self._branches(node))
+
     def walk(self, stage_schema: dict, doc, label: str) -> None:
         root = {k: v for k, v in stage_schema.items() if k != "$defs"}
         title = stage_schema.get("title") or "Envelope"
@@ -333,10 +340,11 @@ class Binder:
             # the schema itself has no `items`. Without this the whole
             # `CastPlacement` surface reads as unbound on exactly the campaigns
             # that took the diagnostic's advice.
+            # The array branch may sit a union deeper: `where` is
+            # `Option<Where>`, whose one branch is itself the union.
             if hops < 8:
                 for branch in self._branches(schema):
-                    b, _ = self._resolve(branch)
-                    if isinstance(b.get("items"), dict):
+                    if self._takes_a_list(branch):
                         self._value(branch, owner, value, ptr, hops + 1)
                         return
             return

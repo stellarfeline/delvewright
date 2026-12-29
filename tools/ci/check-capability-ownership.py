@@ -271,14 +271,9 @@ MODIFIER_HOLES = {
         "`interact` happens at; a `kill` names its wave, a `talk-to` its NPC, a "
         "`when` its condition (spec-0145 §5.2), each of which is its own place."
     ),
-    ("Objective", "compass"): (
-        "ACCEPTED — spec-0145 §5.2: a `when` has no anchor for a compass to "
-        "point at."
-    ),
     ("Objective", "highlight"): (
         "ACCEPTED — a highlight lights the body a task is done on; a "
-        "`reach-anchor` is done at a place, not on a body, and a `when` has "
-        "neither (spec-0145 §5.2)."
+        "`reach-anchor` is done at a place, not on a body."
     ),
     ("Objective", "stealth"): (
         "ACCEPTED — spec-0145 §5.2: a `when` has no leg of its own to walk "

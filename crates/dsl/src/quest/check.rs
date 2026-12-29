@@ -1354,7 +1354,11 @@ pub(crate) fn quest_reference_checks(
                 }
                 Objective::TalkTo { .. } | Objective::ReachAnchor { .. } => {}
                 // spec-0145 §1: the condition a `when` waits on is declared.
-                Objective::When { condition, .. } => {
+                Objective::When {
+                    condition,
+                    whereabouts,
+                    ..
+                } => {
                     if !quests.conditions.iter().any(|cd| cd.id == *condition) {
                         d.push(Diagnostic::new(
                             codes::DANGLING_REF,
@@ -1366,6 +1370,62 @@ pub(crate) fn quest_reference_checks(
                                 obj.id()
                             ),
                         ));
+                    }
+                    for (key, p) in whereabouts.iter().flat_map(crate::Where::places) {
+                        let at = &p.place;
+                        let field = format!("where{key}");
+                        let site = format!("/content/quests/{i}/objectives/{j}/{field}");
+                        if let Some(a) = at.anchor() {
+                            anchor_resolves(
+                                &providers,
+                                set,
+                                a,
+                                i,
+                                j,
+                                &format!("{field}/anchor"),
+                                d,
+                            );
+                        }
+                        if let Some(n) = at.npc()
+                            && !c.npcs.content.npcs.iter().any(|x| x.id == *n)
+                        {
+                            d.push(Diagnostic::new(
+                                codes::DANGLING_REF,
+                                "quests",
+                                format!("{site}/npc"),
+                                format!(
+                                    "`when` objective `{}` says it happens with `{n}`, an npc \
+                                     stage 2 never declares. Declare it, or fix the id",
+                                    obj.id()
+                                ),
+                            ));
+                        }
+                        for (key, w) in at.waves() {
+                            let (code, why) = if !declared_waves.contains(w.as_str()) {
+                                (
+                                    codes::WAVE_UNKNOWN,
+                                    "which the stage-5 `waves` list never declares. Declare it, \
+                                     or fix the id",
+                                )
+                            } else if !spawned_waves.contains(w.as_str()) {
+                                (
+                                    WAVE_NEVER_SPAWNED,
+                                    "which no `spawn-wave` effect spawns, so the compass would \
+                                     never find a member of it. Spawn it, or name another",
+                                )
+                            } else {
+                                continue;
+                            };
+                            d.push(Diagnostic::new(
+                                code,
+                                "quests",
+                                format!("{site}/{key}"),
+                                format!(
+                                    "`when` objective `{}` says it happens among `{w}`, {why}",
+                                    obj.id()
+                                ),
+                            ));
+                        }
                     }
                 }
             }

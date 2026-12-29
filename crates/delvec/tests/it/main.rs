@@ -377,6 +377,7 @@ mod wave_lethal;
 mod wave_machinery;
 mod when_fights;
 mod when_objective;
+mod when_place;
 mod when_trigger;
 mod wipe_trigger;
 mod world_difficulty;

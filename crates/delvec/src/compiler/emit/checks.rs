@@ -290,6 +290,12 @@ check!(
 );
 check!(E_PACKTEST, "tree/packtest", e_packtest, []);
 check!(
+    E_COMPASS_TARGETS,
+    "tree/compass-targets",
+    e_compass_targets,
+    []
+);
+check!(
     E_CLICK_AGREEMENT,
     "tree/click-agreement",
     e_click_agreement,
@@ -946,6 +952,13 @@ fn e_stealth_judge(r: &Reads, s: &mut Sink) -> Verdict {
         return Err(BuildFailure::Diagnostic { code, message });
     }
     s.put_json("validation/stealth-judge.json", &audit.ledger());
+    Ok(())
+}
+
+/// spec-0154: every followed objective the compass has nothing to point at
+/// for, listed and never refused.
+fn e_compass_targets(r: &Reads, s: &mut Sink) -> Verdict {
+    s.line(r.get(GUIDE).targets_line());
     Ok(())
 }
 

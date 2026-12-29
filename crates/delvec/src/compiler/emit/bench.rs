@@ -160,6 +160,7 @@ pub static REGISTRY: &[&Check] = &[
     &checks::E_PLACEMENTS_LEDGER,
     &checks::E_ATTACHED_WRITES,
     &checks::E_STEALTH_JUDGE,
+    &checks::E_COMPASS_TARGETS,
     &checks::E_PACKTEST,
     &checks::E_CLICK_AGREEMENT,
     &checks::E_CRITICAL_PATH,

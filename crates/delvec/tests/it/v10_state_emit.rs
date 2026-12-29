@@ -28,11 +28,11 @@ use std::path::{Path, PathBuf};
 
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{self, BuildOutput};
-use delvec::compiler::load::load_campaign_dir;
+use delvec::compiler::load::{load_campaign_dir, parse_raw};
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::{FullEntityRegistry, FullItemRegistry, PrefabRegistry};
 use delvewright_dsl::gate::{GateConsumer, for_each_gate};
-use delvewright_dsl::{parse_campaign, validate_campaign_with};
+use delvewright_dsl::validate_campaign_with;
 use std::sync::LazyLock;
 
 const NS: &str = "cast-ledger";
@@ -133,6 +133,11 @@ static QUESTS: LazyLock<String> = LazyLock::new(|| {
       { "id": "state/nerve", "scope": "player", "initial": 2,
         "note": "how much of your own nerve is left" }
     ],
+    "guidance": { "compass": "shown", "announcements": "shown" },
+    "conditions": [
+      { "id": "condition/paid", "subject": "party",
+        "test": ["if score {{score:state/toll}} matches ..0"] }
+    ],
     "shops": [
       {
         "id": "shop/keeper-wares",
@@ -185,7 +190,8 @@ static QUESTS: LazyLock<String> = LazyLock::new(|| {
       {
         "id": "quest/ask",
         "trigger": { "type": "campaign-start" },
-        "objectives": [ { "type": "talk-to", "id": "obj/talk", "npc": "npc/keeper" } ],
+        "objectives": [ { "type": "talk-to", "id": "obj/talk", "npc": "npc/keeper",
+          "title": "Ask the keeper", "hint": "He bars the door." } ],
         "on_objective_complete": {
           "obj/talk": [
             { "type": "set-state", "state": "state/toll", "value": 0 },
@@ -213,7 +219,16 @@ static QUESTS: LazyLock<String> = LazyLock::new(|| {
         "id": "quest/leave",
         "trigger": { "type": "quest-complete", "quest": "quest/ask" },
         "objectives": [
+          { "type": "when", "id": "obj/hush", "condition": "condition/paid",
+            "title": "Hear the keep fall quiet", "hint": "The toll is paid.",
+            "happening": { "text": "the keep falls quiet", "verb": "learns" },
+            "where": [
+              { "anchor": "anchor/exit",
+                "when": { "requires_state": [ { "state": "state/toll", "op": "at-most", "value": 1 } ] } },
+              { "anchor": "anchor/latch" }
+            ] },
           { "type": "reach-anchor", "id": "obj/exit", "anchor": "anchor/exit", "radius": 2,
+            "title": "Leave by the door", "hint": "The bolt is back.",
             "requires_state": [ { "state": "state/toll", "op": "at-most", "value": 0 } ] }
         ],
         "on_complete": [
@@ -292,7 +307,7 @@ static CORRIDOR: LazyLock<(BuildOutput, BTreeMap<&'static str, usize>)> = LazyLo
     let prefab_dir =
         common::corridor::gallery_prefabs("v10-state", &common::corridor::Cuts::default());
     let loaded = load_campaign_dir(&dir).unwrap();
-    let campaign = parse_campaign(&loaded.raw).expect("long-gallery parses");
+    let campaign = parse_raw(&loaded.raw).expect("long-gallery parses");
     let prefabs = PrefabRegistry::load_dir(&prefab_dir).unwrap();
     let diags = validate_campaign_with(
         &campaign,
@@ -341,7 +356,7 @@ fn build_from(who: &str, quests: &str) -> (BuildOutput, delvewright_dsl::GateBin
 
     let prefab_dir = patched_prefabs();
     let loaded = load_campaign_dir(&dir).unwrap();
-    let campaign = parse_campaign(&loaded.raw).expect("v10-state parses");
+    let campaign = parse_raw(&loaded.raw).expect("v10-state parses");
     let prefabs = PrefabRegistry::load_dir(&prefab_dir).unwrap();
     let items = FullItemRegistry::v1_21_11();
     let entities = FullEntityRegistry::v1_21_11();
@@ -583,6 +598,17 @@ fn the_comparison_reaches_every_consumers_guard() {
                  #pulse_the_hum dw.sys 0"
             ),
         "a pulse's beat and its clearing line must carry the comparison:\n{hum}"
+    );
+
+    // 12. a place of a `where` list — which place the compass points at
+    //     (spec-0154), a party predicate.
+    let aim = body(&out, "compass_aim_first_hush");
+    assert!(
+        aim.starts_with(
+            "execute if score #party dw.s_toll matches ..1 run return run function \
+             cast-ledger:compass_aim {"
+        ),
+        "a guided place's gate must carry the comparison:\n{aim}"
     );
 }
 

@@ -116,10 +116,10 @@ pub(super) enum Target {
     Cell([i32; 3]),
     /// A body's entity tag; read live.
     Body(String),
-    /// A wave: the living body of its tag nearest the player holding the
-    /// compass, read live; its anchor while none is alive.
+    /// A wave, or several: the living body of any of their tags nearest the
+    /// player holding the compass, read live; the anchor while none is alive.
     Wave {
-        tag: String,
+        tags: Vec<String>,
         anchor: Option<[i32; 3]>,
     },
     /// An objective that declares a race its `course` (spec-0139 §4): while
@@ -138,6 +138,44 @@ pub(super) enum Target {
         /// once it is over.
         then: Box<Option<Target>>,
     },
+    /// The places of a `where` list (spec-0154), in order: the first whose
+    /// gate holds, re-read live; nothing while none does.
+    First(Vec<Place>),
+}
+
+/// One place of a [`Target::First`].
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(super) struct Place {
+    /// Its gate, as a run of ` if …`/` unless …` clauses; empty when ungated.
+    pub gate: String,
+    /// What the needle points at under it.
+    pub target: Option<Target>,
+}
+
+/// What the needle follows for one place of a `where` (spec-0154).
+fn whereabouts_target(
+    plan: &Plan,
+    q: &delvewright_dsl::Quest,
+    at: &delvewright_dsl::Whereabouts,
+) -> Option<Target> {
+    let place = crate::compiler::promise::whereabouts_place(plan, q, at);
+    if let Some(npc) = at.npc() {
+        return Some(Target::Body(format!(
+            "dw_npc_{}",
+            plan::safe_local(npc.as_str())
+        )));
+    }
+    let waves = at.waves();
+    if waves.is_empty() {
+        return place.map(Target::Cell);
+    }
+    Some(Target::Wave {
+        tags: waves
+            .iter()
+            .map(|(_, w)| plan::wave_tag(w.as_str()))
+            .collect(),
+        anchor: place,
+    })
 }
 
 /// The checkpoint centres the compass of an objective running race `r`
@@ -163,6 +201,10 @@ fn course_target(plan: &Plan, race: &delvewright_dsl::Race, then: Option<Target>
 
 /// The tag a wave's nearest living body carries for the length of one aim.
 const WAVE_AIM_TAG: &str = "dw_caim";
+
+/// The tag every living body of several waves carries for the length of one
+/// aim that asks which of them is nearest.
+const WAVES_AIM_TAG: &str = "dw_caimw";
 
 /// What one highlight lights (§7.2).
 #[derive(Clone, Debug, serde::Serialize)]
@@ -258,6 +300,41 @@ impl Guide {
     /// The objectives the journal keeps once settled, in document order.
     pub fn journaled(&self) -> impl Iterator<Item = &Watched> {
         self.watched.iter().filter(|w| w.journaled)
+    }
+
+    /// **The `compass targets:` line** (spec-0154): how many objectives the
+    /// compass follows; by id each one it has nothing to point at for, its
+    /// needle spinning while a player follows it; and by id each one whose
+    /// `where` has every place under a gate, its needle spinning while none
+    /// holds. An objective whose `compass` is `hidden` is followed by nobody
+    /// and is not among them. Zeroes included; a report, never a refusal.
+    pub fn targets_line(&self) -> String {
+        let named = |pred: &dyn Fn(&Watched) -> bool, say: &str| {
+            let ids: Vec<&str> = self
+                .tracked()
+                .filter(|w| pred(w))
+                .map(|w| w.id.as_str())
+                .collect();
+            let of = if ids.is_empty() {
+                String::new()
+            } else {
+                format!(" — {say}", say = say.replace("{}", &ids.join(", ")))
+            };
+            (ids.len(), of)
+        };
+        let (bare, bare_of) = named(
+            &|w| w.target.is_none(),
+            "the needle spins on {}: state `where` on each, or `compass: hidden`",
+        );
+        let (gated, gated_of) = named(
+            &|w| matches!(&w.target, Some(Target::First(p)) if p.iter().all(|p| !p.gate.is_empty())),
+            "the needle spins on {} while no gate holds: end each `where` with a place under none",
+        );
+        format!(
+            "compass targets: {} objective(s) followed, {bare} with nothing to point at{bare_of}; \
+             {gated} whose every place is gated{gated_of}",
+            self.tracked().count(),
+        )
     }
 
     /// Whether any guidance machinery is emitted at all.
@@ -409,9 +486,28 @@ pub(super) fn guide(
                         plan::safe_local(npc.as_str())
                     ))),
                     Objective::Kill { wave, .. } => Some(Target::Wave {
-                        tag: plan::wave_tag(wave.as_str()),
+                        tags: vec![plan::wave_tag(wave.as_str())],
                         anchor: crate::compiler::promise::objective_place(plan, q, o),
                     }),
+                    // spec-0154: where a `when` says it happens.
+                    Objective::When {
+                        whereabouts: Some(at),
+                        ..
+                    } => match at.always() {
+                        Some(w) => whereabouts_target(plan, q, w),
+                        None => Some(Target::First(
+                            at.places()
+                                .map(|(_, p)| Place {
+                                    gate: plan
+                                        .gate_terms(p.gate())
+                                        .iter()
+                                        .map(|t| format!(" {}", t.clause(false)))
+                                        .collect(),
+                                    target: whereabouts_target(plan, q, &p.place),
+                                })
+                                .collect(),
+                        )),
+                    },
                     _ => crate::compiler::promise::objective_place(plan, q, o).map(Target::Cell),
                 }
             } else {
@@ -629,6 +725,22 @@ fn highlight_acts(
             Objective::Kill { wave, .. } => HlBody::Bodies {
                 tag: plan::wave_tag(wave.as_str()),
                 npc: false,
+            },
+            // spec-0154: the body a `when` says it is about. `DW1016` refuses
+            // the forms that name no one body.
+            Objective::When {
+                whereabouts: Some(delvewright_dsl::Where::One(at)),
+                ..
+            } => match (at.place.npc(), at.place.waves().as_slice()) {
+                (Some(npc), _) => HlBody::Bodies {
+                    tag: format!("dw_npc_{}", plan::safe_local(npc.as_str())),
+                    npc: true,
+                },
+                (None, [(_, wave)]) => HlBody::Bodies {
+                    tag: plan::wave_tag(wave.as_str()),
+                    npc: false,
+                },
+                _ => continue,
             },
             _ => continue,
         };
@@ -1182,7 +1294,12 @@ pub(super) fn tick_lines(g: &Guide, ns: &str) -> Vec<String> {
         if g.tracked().any(|w| {
             matches!(
                 w.target,
-                Some(Target::Body(_) | Target::Wave { .. } | Target::Course { .. })
+                Some(
+                    Target::Body(_)
+                        | Target::Wave { .. }
+                        | Target::Course { .. }
+                        | Target::First(_)
+                )
             )
         }) {
             v.push(format!(
@@ -1614,10 +1731,10 @@ fn aim_call(
             ));
             format!("function {ns}:compass_aim_body_{safe}")
         }
-        Some(Target::Wave { tag, anchor }) => {
+        Some(Target::Wave { tags, anchor }) => {
             fns.push((
                 format!("compass_aim_wave_{safe}"),
-                lines(&wave_aim_lines(ns, tag, *anchor)),
+                lines(&wave_aim_lines(ns, tags, *anchor)),
             ));
             format!("function {ns}:compass_aim_wave_{safe}")
         }
@@ -1654,6 +1771,26 @@ fn aim_call(
             body.push(then_call);
             fns.push((format!("compass_aim_course_{safe}"), lines(&body)));
             format!("function {ns}:compass_aim_course_{safe}")
+        }
+        // spec-0154: the first place whose gate holds, and a spinning needle
+        // while none does.
+        Some(Target::First(places)) => {
+            let mut body = Vec::new();
+            let mut settled = false;
+            for (i, p) in places.iter().enumerate() {
+                let call = aim_call(ns, &format!("{safe}.{i}"), p.target.as_ref(), fns);
+                if p.gate.is_empty() {
+                    body.push(call);
+                    settled = true;
+                    break;
+                }
+                body.push(format!("execute{} run return run {call}", p.gate));
+            }
+            if !settled {
+                body.push(format!("function {ns}:compass_spin"));
+            }
+            fns.push((format!("compass_aim_first_{safe}"), lines(&body)));
+            format!("function {ns}:compass_aim_first_{safe}")
         }
         None => format!("function {ns}:compass_spin"),
     }
@@ -1794,7 +1931,7 @@ fn compass_functions(
         // A target read live is re-aimed on the twenty-tick clock.
         if matches!(
             w.target,
-            Some(Target::Body(_) | Target::Wave { .. } | Target::Course { .. })
+            Some(Target::Body(_) | Target::Wave { .. } | Target::Course { .. } | Target::First(_))
         ) {
             aim.push(format!(
                 "execute if score @s {TRACK} matches {k} run scoreboard players set @s {ON_BODY} 1"
@@ -1899,22 +2036,39 @@ fn compass_functions(
     fns
 }
 
-/// The aim at a followed `kill` (spec-0104 §6.3), run as the player holding
-/// the compass: the living body carrying the wave's `tag` nearest that player
+/// The aim at a followed `kill`, or at the waves a `when` says it happens
+/// among (spec-0104 §6.3, spec-0154), run as the player holding the compass:
+/// the living body carrying one of the waves' `tags` nearest that player
 /// (`@e` selects only living entities, so a body in its death animation is
 /// never picked: `docs/reference/compiler.md`, the `compass` row), its
 /// position read into the macro's storage; while no body of the wave is
 /// alive, the wave's `anchor` (spin when it has none).
-pub(super) fn wave_aim_lines(ns: &str, tag: &str, anchor: Option<[i32; 3]>) -> Vec<String> {
-    let alive = format!("@e[tag={tag}]");
+pub(super) fn wave_aim_lines(ns: &str, tags: &[String], anchor: Option<[i32; 3]>) -> Vec<String> {
     let picked = format!("@e[tag={WAVE_AIM_TAG},limit=1]");
-    let mut v = vec![
-        format!("tag @e[tag={WAVE_AIM_TAG}] remove {WAVE_AIM_TAG}"),
-        format!(
-            "execute at @s run tag {} add {WAVE_AIM_TAG}",
-            alive.replace(']', ",sort=nearest,limit=1]")
-        ),
-    ];
+    let mut v = vec![format!("tag @e[tag={WAVE_AIM_TAG}] remove {WAVE_AIM_TAG}")];
+    // One wave is asked by its own tag. A selector names no union of tags, so
+    // the bodies of several take one tag for the length of the aim.
+    let among = match tags {
+        [one] => one.as_str(),
+        _ => {
+            v.push(format!(
+                "tag @e[tag={WAVES_AIM_TAG}] remove {WAVES_AIM_TAG}"
+            ));
+            v.extend(
+                tags.iter()
+                    .map(|t| format!("tag @e[tag={t}] add {WAVES_AIM_TAG}")),
+            );
+            WAVES_AIM_TAG
+        }
+    };
+    v.push(format!(
+        "execute at @s run tag @e[tag={among},sort=nearest,limit=1] add {WAVE_AIM_TAG}"
+    ));
+    if tags.len() != 1 {
+        v.push(format!(
+            "tag @e[tag={WAVES_AIM_TAG}] remove {WAVES_AIM_TAG}"
+        ));
+    }
     for (i, axis) in ["x", "y", "z"].iter().enumerate() {
         v.push(format!(
             "execute store result storage {ns}:guide aim.{axis} int 1 run data get entity {picked} Pos[{i}]"
