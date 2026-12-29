@@ -1059,28 +1059,30 @@ impl<'a> Flow<'a> {
         }
     }
 
-    /// Pay `flag` at `o`, in front of path step `at`: the first payer whose
-    /// gate holds, else the first whose gate's missing flags can themselves be
-    /// paid (to [`MAX_DEBT_DEPTH`]). The payments, innermost first, each with
-    /// the flag it pays.
-    /// Which payer a chain that may gain an act tries first: one the world
-    /// performs anyway, then an act the path performs by mock, then a trigger.
+    /// Which payer a chain that may gain an act tries first, as a key: an act
+    /// of the world's own participation before one beside it, and among
+    /// either's elective acts one the path performs by mock before a trigger.
     /// A mock is made from where the party stands; a trigger is walked to, and
     /// nothing here proves a way from where the acts before it left the party.
     /// Where a trigger reads what is paid, a trigger comes first: the path
     /// performs the triggers of a step before its mocks.
-    fn beside_rank(&self, p: &Payer, reach: Reach<'_>, reader: Option<&str>) -> u8 {
+    fn beside_rank(&self, p: &Payer, reach: Reach<'_>, reader: Option<&str>) -> (bool, bool) {
         match p {
-            Payer::Trigger(a) | Payer::Act(a)
-                if self.acts().elective_ids.contains(a) && !reach.performs.contains(a) =>
-            {
+            Payer::Trigger(a) | Payer::Act(a) if self.acts().elective_ids.contains(a) => {
                 let read_by_trigger = reader.is_some_and(|r| self.is_trigger(r));
-                1 + u8::from(self.is_trigger(a) != read_by_trigger)
+                (
+                    !reach.performs.contains(a),
+                    self.is_trigger(a) != read_by_trigger,
+                )
             }
-            _ => 0,
+            _ => (false, false),
         }
     }
 
+    /// Pay `flag` at `o`, in front of path step `at`: the first payer whose
+    /// gate holds, else the first whose gate's missing flags can themselves be
+    /// paid (to [`MAX_DEBT_DEPTH`]). The payments, innermost first, each with
+    /// the flag it pays.
     fn pay(
         &self,
         o: &Owing,

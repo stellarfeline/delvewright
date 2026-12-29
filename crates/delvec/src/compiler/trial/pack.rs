@@ -65,26 +65,25 @@ pub const CONTROL_TICKS: u32 = 20;
 /// The margin a test's timeout carries over the sum its phases declare.
 pub const MARGIN_TICKS: u32 = 100;
 
-/// The margin the settle carries over the longest scheduled chain in front
-/// of the play — the one the campaign mechanism test's ending rule uses.
+/// The settle where nothing in front of the play starts anything that runs on.
 pub const SETTLE_MARGIN_TICKS: u32 = 20;
 
 /// **The settle** (spec-0149 §3, phase 3): the establishment runs every
 /// drive in one tick, so the body is free of everything it started once the
-/// latest of the bundles it fires (`plan::bundles_of_path`, over the steps in
-/// front of the play) has run out, by `settled`; plus the margin.
+/// longest of what the steps in front of the play start has run out
+/// ([`plan::run_out`], which the exported path states to the bot as
+/// `runs_out`).
 pub fn settle_ticks(
     c: &Campaign,
     steps: &[Step],
     at: usize,
     settled: &dyn Fn(&[delvewright_dsl::QuestEffect]) -> u32,
 ) -> u32 {
-    plan::bundles_of_path(c, steps, at)
+    plan::run_out(c, steps, at, settled)
         .into_iter()
-        .map(settled)
+        .map(|(_, ticks)| ticks)
         .max()
-        .unwrap_or(0)
-        + SETTLE_MARGIN_TICKS
+        .unwrap_or(SETTLE_MARGIN_TICKS)
 }
 
 /// **Whether the body rides `on`**, read into `#ride_<j>`: 1 when its

@@ -165,7 +165,7 @@ impl DeathPlanGate {
 /// this effect contain" — rather than matching on the variants that happen to nest
 /// today. A hand-rolled descent here would be the three-of-five defect in a new
 /// place: it would silently stop counting the moment a later verb grew a body.
-fn deep_effects(effs: &[QuestEffect]) -> Vec<&QuestEffect> {
+pub(super) fn deep_effects(effs: &[QuestEffect]) -> Vec<&QuestEffect> {
     let mut out: Vec<&QuestEffect> = Vec::new();
     let mut stack: Vec<&[QuestEffect]> = vec![effs];
     while let Some(list) = stack.pop() {

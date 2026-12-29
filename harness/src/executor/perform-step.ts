@@ -8,7 +8,7 @@
 // on a seat held between performs. Nothing here says what an input is for.
 
 import type { PerformStep, Step, Vec3Tuple } from "../critical-path.ts";
-import { censusOf, stepObjective } from "../critical-path.ts";
+import { censusOf, stepLabelOf, stepObjective } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import { freshState, type Input, type PerformerState } from "../input.ts";
 import { performLabel, runPerform, type PerformHost, type PerformRecord } from "../performance.ts";
@@ -279,6 +279,7 @@ export const methods = {
       expiredAt: (o) => this.expiredObjectives.get(o),
       waitFor: (pred, ms) => this.waitFor(pred, ms, SCORE_POLL_MS),
       gameTick: async () => (await this.readGameTime(`${label}: a reading of the outcome`)).tick,
+      endedAt: (i) => this.endedSteps.get(i),
       atStance: () => this.atStance(),
       fight: (s, met) => this.fightWhile(s, label, met),
       afterInputs: () => this.ridersCensus(step),
@@ -316,6 +317,12 @@ export const methods = {
       throw new Error(`${label}: ${record.finding?.class ?? "failed"} — ${record.finding?.says ?? "no finding"}`);
     }
     await delay(EFFECT_SETTLE_MS);
+  },
+
+  /** Sequencer hook: step `index` has ended; the game tick it ended at. */
+  async stepEnded(this: MineflayerExecutor, index: number, step: Step): Promise<void> {
+    const { tick } = await this.readGameTime(`step ${index}: the tick it ended at`);
+    this.endedSteps.set(index, { tick, label: stepLabelOf(step) });
   },
 
   /** Hold the seat the performer's state names: forced looks while aboard, released off it. */

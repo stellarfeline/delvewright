@@ -1557,6 +1557,77 @@ fn a_world_gains_the_act_that_opens_the_numeric_gate_of_one_it_performs() {
     assert!(line.contains("2 decided, 0 on a datum"), "{line}");
 }
 
+/// **A datum an act overwrites is asked only to hold something else before
+/// it**; one its gate, a `when` of its bundle or an addition answers to is
+/// asked by its value. A party that died on the way holds another value of a
+/// datum a death writes, and the act overwrites that as well.
+/// Perturbations, each red: every datum stated by its value; the gate's
+/// stated as an overwritten one; the `when`'s and the addition's likewise.
+#[test]
+fn a_mock_states_what_an_overwritten_datum_must_not_yet_hold() {
+    let (_, rows) = stall("overwritten", |c| {
+        // The candle reads the mood and the talk; the greeting writes both,
+        // once, and adds to the tally the last scene reads.
+        moody(c, 3);
+        for id in ["open", "talk"] {
+            c["state"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id": format!("state/{id}"), "scope": "party"}));
+        }
+        let offers = c["shops"][0]["offers"].as_array_mut().unwrap();
+        offers[0]["requires_state"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"state": "state/talk", "op": "equals", "value": 5}));
+        offers[1]["requires_state"] = json!([{"state": "state/open", "op": "equals", "value": 0}]);
+        offers[1]["effects"].as_array_mut().unwrap().extend([
+            json!({"type": "set-state", "state": "state/talk", "value": 5,
+                   "when": {"requires_state": [{"state": "state/talk", "op": "equals", "value": 0}]}}),
+            json!({"type": "add-state", "state": "state/rings", "amount": 2}),
+            json!({"type": "set-state", "state": "state/open", "value": 1}),
+        ]);
+    });
+    let mut judged = 0;
+    for path in rows.iter().filter_map(|(_, p)| p.as_ref()) {
+        for step in path["steps"].as_array().unwrap() {
+            if step["action"] != "mock" || step["act"] != GREET {
+                continue;
+            }
+            judged += 1;
+            let term = |list: &str, score: &str| {
+                let t = step[list]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|t| t["objective"] == score)
+                    .unwrap_or_else(|| panic!("`{list}` reads `{score}`: {step:#}"));
+                assert_eq!(t["min"], t["max"], "{t:#}");
+                (t["min"].as_i64().unwrap(), t["negate"].as_bool().unwrap())
+            };
+            for (score, before, after) in [
+                ("dw.s_mood", (3, true), 3),
+                ("dw.s_open", (0, false), 1),
+                ("dw.s_talk", (0, false), 5),
+            ] {
+                assert_eq!(term("before", score), before, "before {score}: {step:#}");
+                assert_eq!(
+                    term("after", score),
+                    (after, false),
+                    "after {score}: {step:#}"
+                );
+            }
+            let (tally, turned) = term("before", "dw.s_rings");
+            assert!(
+                !turned,
+                "an addition answers to the value before it: {step:#}"
+            );
+            assert_eq!(term("after", "dw.s_rings"), (tally + 2, false), "{step:#}");
+        }
+    }
+    assert!(judged > 0, "{rows:#?}");
+}
+
 /// No act writes the mood the candle is sold at: the buying worlds export no
 /// path, each says which act and which term, and the build goes on.
 #[test]

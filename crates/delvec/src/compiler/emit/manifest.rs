@@ -214,6 +214,7 @@ fn laid_out(
     steps: Vec<Value>,
     witnesses: &[(String, Vec<Value>)],
     rest_presses: &BTreeMap<usize, Value>,
+    runs_out: &dyn Fn(usize) -> Vec<(usize, u32)>,
 ) -> Vec<Value> {
     let mut steps: Vec<Option<Value>> = steps.into_iter().map(Some).collect();
     let mut out: Vec<Value> = Vec::with_capacity(layout.entries.len());
@@ -257,6 +258,13 @@ fn laid_out(
             plan::Exported::Play(i) => {
                 let mut slot = json!({ "action": "play" });
                 slot[crate::compiler::play::record::SLOT] = json!(i);
+                let started: Vec<Value> = runs_out(*i)
+                    .into_iter()
+                    .map(|(k, ticks)| json!({ "step": layout.step(k), "ticks": ticks }))
+                    .collect();
+                if !started.is_empty() {
+                    slot[crate::compiler::play::record::RUNS_OUT] = json!(started);
+                }
                 out.push(slot);
             }
             plan::Exported::Witness { assembly, k } => {
@@ -1040,7 +1048,11 @@ pub(super) fn critical_path_json(
             _ => {}
         }
     }
-    let steps = laid_out(plan, layout, steps, witnesses, &rest_presses);
+    let steps = laid_out(plan, layout, steps, witnesses, &rest_presses, &|at| {
+        plan::run_out(plan.campaign, walked, at, &|b| {
+            settled_tail(b, moves, actor_moves)
+        })
+    });
     Ok((
         json!({
             // Campaign-derived (not the compiler's max supported version): a v0.2
