@@ -29,6 +29,11 @@ pub const LEDGER: &str = "validation/plays.json";
 /// The key a slot left in an exported path carries until [`fill`] writes it.
 pub const SLOT: &str = "play_slot";
 
+/// The key of a play's step that names what the steps in front of it start
+/// and may still run: `[{step, ticks}]`, `step` an exported index, `ticks`
+/// counted from its end ([`crate::compiler::plan::run_out`]).
+pub const RUNS_OUT: &str = "runs_out";
+
 /// The SHA-256 of `bytes`, as hex.
 fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -519,8 +524,8 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
 }
 
 /// **Fill every play slot of an exported path** (`path`, the parsed file):
-/// the slot at walked step `at` gets `rows[at]`, keeping the `pursuers` the
-/// layout gave it. `Err` names a slot no performance fills, or a performance
+/// the slot at walked step `at` gets `rows[at]`, keeping the `pursuers` and
+/// the [`RUNS_OUT`] the layout gave it. `Err` names a slot no performance fills, or a performance
 /// no slot takes — either is the path builder's fault.
 pub fn fill(path: &mut Value, rows: &BTreeMap<usize, Value>) -> Result<usize, String> {
     let mut filled = 0;
@@ -539,6 +544,9 @@ pub fn fill(path: &mut Value, rows: &BTreeMap<usize, Value>) -> Result<usize, St
         let pursuers = step.get("pursuers").cloned().unwrap_or_else(|| json!([]));
         let mut v = row.clone();
         v["pursuers"] = pursuers;
+        if let Some(started) = step.get(RUNS_OUT) {
+            v[RUNS_OUT] = started.clone();
+        }
         *step = v;
         seen.insert(at);
         filled += 1;

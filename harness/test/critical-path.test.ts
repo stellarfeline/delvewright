@@ -1325,6 +1325,30 @@ test("the path names the harness's tag, and `once` is a `when` step's alone", ()
   refused(waiting("when", false), "/steps/2/passes/0/once");
 });
 
+test("a play's `runs_out` names steps in front of it, and is a play's alone", () => {
+  const file = "critical-path-format-25-play.json";
+  const withRows = (runs_out: unknown) => {
+    const raw = fixture(file);
+    (raw["steps"] as Record<string, unknown>[])[2]!["runs_out"] = runs_out;
+    return raw;
+  };
+  const play = parseStrict(withRows([{ step: 1, ticks: 96 }])).steps[2]!;
+  assert.deepEqual(play.action === "perform" && play.runsOut, [{ step: 1, ticks: 96 }]);
+  const refused = (raw: Record<string, unknown>, pointer: string) =>
+    assert.throws(
+      () => parseStrict(raw),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === pointer,
+      pointer,
+    );
+  refused(withRows([]), "/steps/2/runs_out");
+  refused(withRows([{ step: 2, ticks: 96 }]), "/steps/2/runs_out/0/step");
+  refused(withRows([{ step: 1, ticks: 0 }]), "/steps/2/runs_out/0/ticks");
+  const verb = fixture(file);
+  const at = (verb["steps"] as Record<string, unknown>[]).findIndex((s) => "verb" in ((s["of"] ?? {}) as object));
+  (verb["steps"] as Record<string, unknown>[])[at]!["runs_out"] = [{ step: 1, ticks: 96 }];
+  refused(verb, `/steps/${at}/runs_out`);
+});
+
 test("a verb's step carries the `given` a timeline still has to give it", () => {
   const given = [{ objective: "dw.f_slipped", holder: "#party", min: 1, max: 1, negate: false }];
   const path = parseCriticalPath(withStep({ ...performRaw("reach", "obj/exit", [8, 65, 24]), given }));

@@ -173,6 +173,8 @@ export class MineflayerExecutor implements StepExecutor {
   seatKindLeft: string | undefined;
   /** The marker count a play took of the trigger it is for, owed to the step that waits on it (spec-0150 §4). */
   readonly owedArrivals = new Map<string, number>();
+  /** The game tick each step a later play waits for ended at, and the step's name. */
+  readonly endedSteps = new Map<number, { readonly tick: number; readonly label: string }>();
   /** How a walk's leg is keyed to its goal: by `to`, or, for a perform step's stance, by the last waypoint. */
   walkLegBy: "to" | "end" = "to";
   /** Set for a carry's landing walk off a boat's hull: that one walk admits liquid (spec-0135 §6). */

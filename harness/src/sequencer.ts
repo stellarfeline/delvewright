@@ -138,6 +138,12 @@ export interface StepExecutor {
    */
   afterStep?(index: number, step: Step): Promise<void>;
   /**
+   * Optional: step `index` has ended, and a later play waits for what it
+   * started (`PerformStep.runsOut`): read the game tick. A path that names a
+   * step so against an executor without it is a hard error.
+   */
+  stepEnded?(index: number, step: Step): Promise<void>;
+  /**
    * Optional (spec-0132 §5): walk a step the compiler says is walked beside a
    * loose `outrun` body. `act` performs the step exactly as every other is
    * performed; the executor reads every pursuer while it runs and once after,
@@ -369,6 +375,10 @@ export async function runSequence(
   validateStepOrder(path.steps);
   let deathRetryUsed = false;
   const completionDueIndex = completionDue(path.steps);
+  const timed = new Set(path.steps.flatMap((s) => (s.action === "perform" ? (s.runsOut ?? []) : [])).map((r) => r.step));
+  if (timed.size > 0 && !executor.stepEnded) {
+    throw new Error(`a play on the path waits for what step(s) ${[...timed].join(", ")} start, and this executor cannot read when a step ends`);
+  }
 
   for (let i = 0; i < path.steps.length; i++) {
     const step = path.steps[i]!;
@@ -421,6 +431,7 @@ export async function runSequence(
         if (cutscene !== undefined && executor.awaitCutscene) {
           await executor.awaitCutscene(cutscene);
         }
+        if (timed.has(i)) await executor.stepEnded!(i, step);
         break;
       } catch (cause) {
         // spec-0132 §5.2: a death on a pursued step is a measurement. The bot
