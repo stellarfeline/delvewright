@@ -462,6 +462,7 @@ fn a_happy_ghast_is_drawn_in_hq_and_a_bat_is_still_refused() {
             served: None,
             reach: None,
             sea: None,
+            stage: None,
         },
         None,
     )
@@ -522,6 +523,7 @@ fn the_sea_plane_changes_an_hq_far_frame_over_a_sea() {
                 served: None,
                 reach: None,
                 sea,
+                stage: None,
             },
             None,
         )

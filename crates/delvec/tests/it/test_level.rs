@@ -190,13 +190,14 @@ fn record(camp: &Path, cam: serde_json::Value) {
     .unwrap();
 }
 
-/// **A test level's camera answers no approved image.** Its row states no
-/// `answers` and names what it frames in `note`, with a stated sky: the build
-/// passes with no `design.json`, and `delvec cameras` draws it quick. The
-/// same row on a campaign that is not a test level is refused `DW0721`, by the
-/// build and by `delvec cameras`, naming the camera.
+/// **A camera may answer no approved image where the campaign has none**
+/// (spec-0155 §4). With no `design.json`, a row that states no `answers`,
+/// names what it frames in `note` and states its own sky is built and drawn,
+/// on a test level and on any other campaign alike. Beside a `design.json` the
+/// same row is refused `DW0721`, by the build and by `delvec cameras`, naming
+/// the camera; and so is a row that answers an image where there is none.
 #[test]
-fn a_test_levels_camera_answers_no_row_and_is_drawn() {
+fn a_camera_answers_no_row_only_where_there_is_no_design_record() {
     let tmp = tmp("cameras");
     let plain = tmp.join("plain");
     campaign_at(&plain, Some(true));
@@ -207,55 +208,59 @@ fn a_test_levels_camera_answers_no_row_and_is_drawn() {
         "pitch": 10.0, "pos": proven_eye(&built), "source": "estimated",
         "sky": {"time": "noon", "weather": "clear"}, "spp": 16, "width": 160, "yaw": 0.0
     });
+    let draw = |campaign: &Path, shots: &Path| {
+        delvec(&[
+            "cameras",
+            built.to_str().unwrap(),
+            "--campaign",
+            campaign.to_str().unwrap(),
+            "-o",
+            shots.to_str().unwrap(),
+            "--prefabs",
+            common::prefabs_dir().to_str().unwrap(),
+        ])
+    };
 
-    let test = tmp.join("test");
-    campaign_at(&test, Some(true));
-    record(&test, cam.clone());
-    let test_out = tmp.join("test.out");
-    let r = build_out(&test, &test_out);
-    assert!(r.status.success(), "{}", log(&r));
-    let shots = tmp.join("shots");
-    let r = delvec(&[
-        "cameras",
-        test_out.to_str().unwrap(),
-        "--campaign",
-        test.to_str().unwrap(),
-        "-o",
-        shots.to_str().unwrap(),
-        "--prefabs",
-        common::prefabs_dir().to_str().unwrap(),
-    ]);
-    let said = log(&r);
-    assert_eq!(r.status.code(), Some(0), "{said}");
-    assert!(said.contains("previewed 1 camera frame(s)"), "{said}");
-    assert!(said.contains("sky: hero noon+clear stated"), "{said}");
+    for (name, level) in [("test", Some(true)), ("campaign", None)] {
+        let camp = tmp.join(name);
+        campaign_at(&camp, level);
+        record(&camp, cam.clone());
+        let r = build_out(&camp, &tmp.join(format!("{name}.out")));
+        assert!(r.status.success(), "{name}: {}", log(&r));
+        let r = draw(&camp, &tmp.join(format!("{name}.shots")));
+        let said = log(&r);
+        assert_eq!(r.status.code(), Some(0), "{name}: {said}");
+        for line in [
+            "previewed 1 camera frame(s)",
+            "sky: hero noon+clear stated",
+            "1 camera(s) answer no approved image",
+        ] {
+            assert!(said.contains(line), "{name}: {said}");
+        }
+    }
 
-    // Not a test level: refused, by the build and by the camera command.
-    let campaign = tmp.join("campaign");
-    campaign_at(&campaign, None);
-    record(&campaign, cam);
-    let r = build_out(&campaign, &tmp.join("campaign.out"));
-    let said = log(&r);
-    assert_eq!(r.status.code(), Some(3), "{said}");
-    assert!(
-        said.contains("DW0721") && said.contains("camera `hero` states no `answers`"),
-        "{said}"
-    );
-    design_record(&campaign);
-    let r = delvec(&[
-        "cameras",
-        test_out.to_str().unwrap(),
-        "--campaign",
-        campaign.to_str().unwrap(),
-        "-o",
-        tmp.join("shots-campaign").to_str().unwrap(),
-        "--prefabs",
-        common::prefabs_dir().to_str().unwrap(),
-    ]);
-    let said = log(&r);
-    assert_eq!(r.status.code(), Some(2), "{said}");
-    assert!(
-        said.contains("DW0721") && said.contains("camera `hero` states no `answers`"),
-        "{said}"
-    );
+    // The same campaign with an approved image, and one whose camera answers
+    // an image it does not have.
+    let approved = tmp.join("approved");
+    campaign_at(&approved, None);
+    record(&approved, cam.clone());
+    design_record(&approved);
+    let stray = tmp.join("stray");
+    campaign_at(&stray, None);
+    let mut lost = cam;
+    lost["answers"] = serde_json::json!("concept/keep");
+    record(&stray, lost);
+    for (camp, why) in [
+        (&approved, "camera `hero` states no `answers`"),
+        (&stray, "camera `hero` answers `concept/keep`"),
+    ] {
+        let r = build_out(camp, &camp.with_extension("out"));
+        let said = log(&r);
+        assert_eq!(r.status.code(), Some(3), "{said}");
+        assert!(said.contains("DW0721") && said.contains(why), "{said}");
+        let r = draw(camp, &camp.with_extension("shots"));
+        let said = log(&r);
+        assert_eq!(r.status.code(), Some(2), "{said}");
+        assert!(said.contains("DW0721") && said.contains(why), "{said}");
+    }
 }

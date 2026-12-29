@@ -747,6 +747,7 @@ fn run_panorama(
             served: None,
             reach: None,
             sea: pano.sea,
+            stage: None,
         },
         draw.threads,
     ) {
@@ -1074,13 +1075,13 @@ pub fn run_place_camera(
             Ok(w) => w,
             Err(d) => return fail(d, json, exit::INPUT),
         };
-    let (approved, test_level) = match camera::rows_of(campaign) {
+    let (approved, recorded) = match camera::rows_of(campaign) {
         Ok(r) => r,
         Err(d) => return fail(d, json, exit::INPUT),
     };
     let rows: Vec<String> = approved.iter().map(|r| r.name.clone()).collect();
     let answers = camera::tally(&written, &rows);
-    if let Some(why) = camera::unbound_refusal(&answers, test_level) {
+    if let Some(why) = camera::unbound_refusal(&answers, recorded) {
         return fail(Diagnostic::new(DW_INPUT, why), json, exit::INPUT);
     }
     if let Some((name, a)) = answers.stray.first() {
@@ -1240,7 +1241,7 @@ pub fn run_cameras(
             Ok(s) => s,
             Err(d) => return fail(d, json, exit::INPUT),
         };
-    let (rows, test_level) = match camera::rows_of(campaign) {
+    let (rows, recorded) = match camera::rows_of(campaign) {
         Ok(r) => r,
         Err(d) => return fail(d, json, exit::INPUT),
     };
@@ -1269,7 +1270,7 @@ pub fn run_cameras(
         eprintln!("{}", r.line());
     }
     eprintln!("{}", skies.summary());
-    if let Some(why) = camera::unbound_refusal(&answers, test_level) {
+    if let Some(why) = camera::unbound_refusal(&answers, recorded) {
         return fail(
             Diagnostic::new(camera::DW_RECORD_AT_BUILD.id(), why),
             json,
@@ -1452,7 +1453,83 @@ pub fn run_cameras(
         frames.len(),
         stood.watchers.len()
     );
-    let packs = frameset::build_packs(build_dir);
+    let mut packs = frameset::build_packs(build_dir);
+    // **What each picture is staged with** (spec-0155), every one of them made
+    // ready in the world its camera stands in before a frame is drawn.
+    let mut stages: Vec<Option<crate::compiler::view::stage::Set>> = Vec::new();
+    let mut unset: Vec<String> = Vec::new();
+    for f in &frames {
+        let Some(stage) = &f.camera.stage else {
+            stages.push(None);
+            continue;
+        };
+        let key = key_of(f);
+        let none = crate::compiler::blockstate::BlockMap::new();
+        let blocks = stood
+            .stands
+            .worlds
+            .iter()
+            .find(|(k, _)| Some(k.as_str()) == key.as_deref())
+            .map_or(&none, |(_, b)| b);
+        let mut why = Vec::new();
+        if f.sky.weather != delvewright_dsl::WorldWeather::Clear
+            && (stage.atmosphere.is_some() || stage.fog || stage.clouds.is_some())
+        {
+            why.push(
+                "`atmosphere`, `clouds` and `fog` are drawn of a clear sky only: the renderer \
+                 draws no rain"
+                    .to_string(),
+            );
+        }
+        match stage.set(&crate::compiler::view::stage::Wardrobe {
+            campaign,
+            namespace: &stood.namespace,
+            atmospheres: &stood.atmospheres,
+            rigs: &stood.rigs,
+            blocks,
+        }) {
+            Ok(set) => {
+                eprintln!(
+                    "staged: {} is a staged picture: {} bod(ies) placed for it, {} row(s) leave \
+                     the world's out",
+                    f.camera.name,
+                    set.bodies.len(),
+                    set.hide.len()
+                );
+                stages.push(Some(set));
+            }
+            Err(w) => why.extend(w),
+        }
+        unset.extend(
+            why.into_iter()
+                .map(|w| format!("camera `{}`: {w}", f.camera.name)),
+        );
+    }
+    if !unset.is_empty() {
+        return fail(
+            Diagnostic::new(
+                crate::compiler::view::stage::DW_STAGE.id(),
+                format!("{}: {}", camera::CAMERAS_FILE, unset.join("; ")),
+            ),
+            json,
+            exit::INPUT,
+        );
+    }
+    match crate::compiler::view::stage::write_pack(stages.iter().flatten(), &out.join("stage-pack"))
+    {
+        Ok(p) => packs.extend(p),
+        Err(e) => {
+            return fail(
+                Diagnostic::new(DW_OUTPUT, format!("write the stage's skins: {e}")),
+                json,
+                exit::OUTPUT,
+            );
+        }
+    }
+    // An atmosphere's biome is the datapack's.
+    if stages.iter().flatten().any(|s| s.biome.is_some()) {
+        packs.push(build_dir.join("datapack"));
+    }
     if let Some(line) = traced_line(
         "cameras",
         pass,
@@ -1558,6 +1635,12 @@ pub fn run_cameras(
             }
             None => (loaded, None),
         };
+        let staged = stages[fi].as_ref();
+        let bodies: Vec<_> = bodies
+            .iter()
+            .filter(|b| !staged.is_some_and(|s| s.hide.iter().any(|h| h.takes(&b.kind, b.pos))))
+            .cloned()
+            .collect();
         let drawn = match frameset::draw_frame(
             &crate::compiler::view::frames::FrameRequest {
                 world: world_dir,
@@ -1577,6 +1660,7 @@ pub fn run_cameras(
                 served: None,
                 reach,
                 sea: crate::compiler::view::frames::sea_plane_at(stood.maker.surface),
+                stage: staged,
             },
             draw.threads,
         ) {
@@ -1593,7 +1677,7 @@ pub fn run_cameras(
         // picture that misses what the world holds. A preview names it; an hq
         // frame, the picture an author approves, is not written.
         let missing = frameset::undrawn_in_frame(
-            bodies,
+            &bodies,
             &drawn.stats,
             &f.frame.view(),
             (width, height),
@@ -1616,6 +1700,19 @@ pub fn run_cameras(
                 },
                 crate::compiler::view::frames::renderer(),
                 missing.join("; ")
+            );
+            eprintln!("{}: {line}", frameset::DW_FRAME_SKIPS_A_BODY.id());
+            undrawn.push(line);
+            if !preview {
+                continue;
+            }
+        }
+        if !drawn.stats.missing.is_empty() {
+            let line = format!(
+                "camera `{}` draws magenta and black what neither the game nor the build's \
+                 resource pack has: {}",
+                f.camera.name,
+                drawn.stats.missing.join(", ")
             );
             eprintln!("{}: {line}", frameset::DW_FRAME_SKIPS_A_BODY.id());
             undrawn.push(line);
@@ -1661,6 +1758,8 @@ pub fn run_cameras(
                 "weather": f.sky.weather.keyword(),
             },
             "mode": mode.keyword(),
+            // Written out whole, so a staged picture says that it is one.
+            "stage": f.camera.stage,
         "frame": {
                 "featureless": crate::compiler::view::detect::is_featureless(
                     &drawn.rgba,

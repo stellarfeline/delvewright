@@ -1,0 +1,13 @@
+{
+  "code": "DW1197",
+  "patch": [
+    {
+      "doc": "design/cameras.json",
+      "op": "replace",
+      "path": "/cameras/9/stage/bodies/2/swing",
+      "value": 1.5
+    }
+  ],
+  "units": [],
+  "why": "The staged camera `the-sentinel-strikes` holds a zombie part of the way through a swing, and the probe asks for one and a half swings. Nothing else moves: the camera, its picture, its sky and every other body stand as they stood, so the record's older rules are green. A swing runs from 0 to 1, and the game draws no pose past its end, so there is no picture this could mean. `DW1197` refuses it where the record is read, before anything is placed, naming the camera, the body and the number. It declares no unit: the primary binds `swing` with a value the renderer draws, so this is a refusal demonstration."
+}

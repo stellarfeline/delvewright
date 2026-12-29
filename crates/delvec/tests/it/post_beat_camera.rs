@@ -137,6 +137,7 @@ fn cam(name: &str, after: Option<&str>) -> camera::Camera {
         sky: None,
         source: camera::Source::Estimated,
         spp: 16,
+        stage: None,
         width: 160,
         yaw: 0.0,
     }
@@ -1595,5 +1596,64 @@ fn a_filled_brewing_stand_is_written_with_its_bottles() {
         at("9"),
         Some(empty),
         "a stand no fill reaches shows no bottle, though its piece wrote one"
+    );
+}
+
+/// **A picture after an `apply-edits` stands in the edited world**, the one
+/// the build writes for the same step: every cell the batch writes holds the
+/// batch's block after its beat, and not at load.
+#[test]
+fn a_camera_after_an_edit_that_waits_sees_it_laid() {
+    let camp = hello(
+        "edit-beat",
+        &[("before", None), ("after", Some("obj/talk"))],
+    );
+    let edits = common::compiler_fixtures_dir().join("v06-edits");
+    std::fs::copy(
+        edits.join("world-edits.json"),
+        camp.join("world-edits.json"),
+    )
+    .unwrap();
+    common::patch_file(&camp.join("world-edits.json"), |w| {
+        for b in w["content"]["batches"].as_array_mut().unwrap() {
+            if b["id"] == "batch/lamplight" {
+                b["applied"] = serde_json::json!("by-effect");
+            }
+        }
+    });
+    common::patch_file(&camp.join("quests.json"), |q| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(
+                serde_json::json!({"type": "apply-edits", "batch": "batch/lamplight",
+                "happening": {"text": "the keep is lit", "verb": "learns"}}),
+            );
+    });
+    let out = built("edit-beat", &camp);
+    let shots = tmp("edit-beat-shots");
+    let (code, log) = cameras(&out, &camp, &shots, &[]);
+    assert_eq!(code, 0, "{log}");
+    let load = read_back(&shots.join("worlds/at-load"));
+    let after = read_back(&shots.join("worlds/after-obj-talk"));
+    let edit = std::fs::read_to_string(
+        out.join("datapack/data/hello-world/function/edit_lamplight.mcfunction"),
+    )
+    .unwrap();
+    let mut held = 0;
+    for l in edit.lines().filter(|l| l.starts_with("setblock ")) {
+        let w: Vec<&str> = l.split(' ').collect();
+        let cell = format!("{},{},{}", w[1], w[2], w[3]);
+        let id = w[4].split('[').next().unwrap();
+        let at = |m: &BTreeMap<String, String>| m.get(&cell).is_some_and(|b| b.starts_with(id));
+        assert!(at(&after), "`{l}` is not in the picture's world");
+        assert!(!at(&load), "`{l}` is in the world at load");
+        held += 1;
+    }
+    assert!(held > 0, "the batch wrote no block: {edit}");
+    let built = read_back(&out.join("validation/worlds/after-obj-talk"));
+    assert_eq!(
+        built, after,
+        "the build and the camera command write one world"
     );
 }

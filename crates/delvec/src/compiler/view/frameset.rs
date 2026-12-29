@@ -554,6 +554,7 @@ pub fn run_frames(build_dir: &Path, opts: &FramesOptions, json: bool) -> ExitCod
                 served: None,
                 reach: None,
                 sea,
+                stage: None,
             },
             opened.get(&shot.world),
             opts.draw.threads,

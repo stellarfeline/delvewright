@@ -552,6 +552,15 @@ draws every chunk its scene loads, and the served view distance (`DW0956`)
 judges only what a player is promised — the plan's views, its sightlines and
 its cutscene shots.
 
+`the-sentinel-strikes`, in the same record, is a STAGED picture: its `stage`
+places a swordsman mid-step, a zombie down, one half through a swing, someone
+seated with a drink and an allay in the air, holds the sentinel at a tick of its
+strike in place of the one the world holds there, and takes the air of
+`atmosphere/frost-hall`. None of it is in the build: the datapack and the server
+tree are the same bytes with the stage and without it. The probe
+`a-swing-past-its-end` asks one of those bodies for more than a whole swing, and
+`DW1197` refuses it.
+
 ## The broken flight, and what a way costs to declare
 
 The far half of the hall carries a **mezzanine**: a solid dais three courses

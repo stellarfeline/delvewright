@@ -706,9 +706,7 @@ pub fn answered(c: &Campaign, files: &DesignFiles) -> Vec<Diagnostic> {
         }
     };
     let mut d = Vec::new();
-    if let Some(why) =
-        crate::compiler::view::camera::unbound_refusal(&a, c.world.content.test_level)
-    {
+    if let Some(why) = crate::compiler::view::camera::unbound_refusal(&a, c.design.is_some()) {
         d.push(Diagnostic::new(
             crate::compiler::view::camera::DW_RECORD_AT_BUILD,
             "design",

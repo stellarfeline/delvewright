@@ -152,6 +152,127 @@
       "spp": 300,
       "width": 1600,
       "yaw": 180.0
+    },
+    {
+      "answers": "concept/noon-hall",
+      "fov": 56.0,
+      "height": 900,
+      "name": "the-sentinel-strikes",
+      "pitch": 5.0,
+      "pos": [
+        18.6,
+        68.3,
+        8.6
+      ],
+      "sky": {
+        "time": "midnight",
+        "weather": "clear"
+      },
+      "source": "estimated",
+      "spp": 768,
+      "stage": {
+        "assemblies": [
+          {
+            "clip": "strike",
+            "facing": "west",
+            "pos": [
+              23.5,
+              67.0,
+              12.5
+            ],
+            "rig": "rig/gallery-sentinel",
+            "tick": 1.0
+          }
+        ],
+        "atmosphere": "atmosphere/frost-hall",
+        "bodies": [
+          {
+            "entity": "minecraft:mannequin",
+            "head_yaw": -58.0,
+            "joints": {
+              "right_arm": [
+                -140.0,
+                0.0,
+                14.0
+              ]
+            },
+            "nbt": "{equipment:{mainhand:{id:\"minecraft:iron_sword\",count:1}}}",
+            "pitch": -6.0,
+            "pos": [
+              20.7,
+              67.0,
+              10.9
+            ],
+            "skin": "curator",
+            "walk": {
+              "at": 2.0,
+              "width": 0.6
+            },
+            "yaw": -62.0
+          },
+          {
+            "dying": 20.0,
+            "entity": "minecraft:zombie",
+            "pos": [
+              22.3,
+              67.0,
+              9.9
+            ],
+            "yaw": 100.0
+          },
+          {
+            "angry": true,
+            "entity": "minecraft:zombie",
+            "pos": [
+              21.4,
+              67.0,
+              8.6
+            ],
+            "swing": 0.4,
+            "yaw": 20.0
+          },
+          {
+            "entity": "minecraft:mannequin",
+            "nbt": "{equipment:{mainhand:{id:\"minecraft:honey_bottle\",count:1}}}",
+            "pos": [
+              22.4,
+              67.0,
+              7.4
+            ],
+            "riding": true,
+            "skin": "curator",
+            "using": 12.0,
+            "yaw": 80.0
+          },
+          {
+            "aloft": true,
+            "entity": "minecraft:allay",
+            "pos": [
+              21.6,
+              68.9,
+              9.6
+            ],
+            "yaw": 70.0
+          }
+        ],
+        "candle_flames": true,
+        "clouds": 3000.0,
+        "fog": true,
+        "hide": [
+          {
+            "entity": "minecraft:block_display",
+            "pos": [
+              23.5,
+              67.0,
+              12.5
+            ],
+            "radius": 2.0
+          }
+        ],
+        "lamp_face": 2.0
+      },
+      "width": 1600,
+      "yaw": -55.0
     }
   ],
   "campaign_id": "gallery"

@@ -663,7 +663,7 @@ Envelope (every stage): `{ dsl_version, campaign_id, stage, content }`,
 | `textures[] {id,replaces,license}` (opt) | spec-0084: the vanilla textures this delve replaces. Each row names one texture the pinned client ships (`replaces`, a `minecraft:` resource location without `textures/` and `.png`, resolved against the census `crates/delvec/data/textures-1.21.11.json`) and the campaign's image for it, `textures/<id>.png` (with an optional `textures/<id>.png.mcmeta` animation sidecar), under a `license` recorded in `LicenseEvidence` — the catalog card's shape, `delvewright_dsl::license`. The build copies the bytes verbatim into `resourcepack.zip` at `assets/minecraft/textures/<path>.png` (and `.png.mcmeta`), through `emit`'s one pack funnel; the files are manifest inputs. Refusals: `DW0190` (id malformed or duplicated), `DW0939` (a path off the census, or two rows replacing one texture), `DW0940` (not an image that texture can be replaced by), `DW0741` (the licence), `DW0309` (no file), and — where the replaced texture is one a humanoid entity model is drawn with in the model-part table — `DW0978` (paint no box of that model samples) and `DW0979` (paint only on faces nobody standing level with it sees) — all at `delvec validate`, and again at build over the same bytes. See [A delve wears its own textures](#a-delve-wears-its-own-textures) and [a sheet is drawn to its own model's boxes](delvec/compiler/skinparts.md#dw0978dw0979dw0980--a-sheet-is-drawn-to-its-own-models-boxes-compilerskinparts--dslnpc-error). | 0.35 |
 | `require_resource_pack` (opt, bool) | spec-0084 §11: `true` writes `require-resource-pack=true` into `server/server.properties` (absent/`false` writes nothing, so a campaign that does not declare it is byte-identical). Every server honours the file: the playtest server copies it, and the delve image's entrypoint exports itzg's `RESOURCE_PACK_ENFORCE=TRUE` from it unless the operator named `RESOURCE_PACK_ENFORCE`, which is obeyed in either direction. A player who declines a required pack is disconnected by the server. | 0.35 |
 | `intents` (opt) | spec-0151 §8: the members of the engine's vocabulary of intents (`delvewright_dsl::Intent`, kebab-case: `play-in-light`, `tasks-findable`, …) the campaign declares. A finding under a `report` code naming a declared intent refuses; one naming an undeclared intent is a row of `validation/craft-report.json`. Absent or empty: every such finding reports. A declared intent whose checks judge zero objects passes and the build prints its zero. A new campaign is handed `play-in-light` and `tasks-findable` (`Intent::handed_by_default`) | 0.94 |
-| `test_level` (opt, bool) | spec-0122 §7.2: `true` declares a **test level** — a level built to try something, with no approved design record. Written to `manifest.json` as `test_level: true`; absent/`false` writes nothing, and nothing emitted moves either way. A test level's `design/cameras.json` rows may omit `answers` and name what they frame in `note` (each then states its own `sky`); `delvec cameras` draws the record with no `design.json`, and a camera with no `answers` on any other campaign is `DW0721`. A test level that also carries `design.json` is `DW1061` (validation tier): a level with an approved design is not a test level. `tools/creator/staging-gate.py` measures the design-record rows (`drill3-01`, `drill3-03`) zero over a test level, as over every campaign carrying no design record, and refuses a source and a build that disagree about the key. | 0.63 |
+| `test_level` (opt, bool) | spec-0122 §7.2: `true` declares a **test level** — a level built to try something, with no approved design record. Written to `manifest.json` as `test_level: true`; absent/`false` writes nothing, and nothing emitted moves either way. Its cameras answer no approved image, as on every campaign that carries no `design.json` (§7, `delvec cameras`). A test level that also carries `design.json` is `DW1061` (validation tier): a level with an approved design is not a test level. `tools/creator/staging-gate.py` measures the design-record rows (`drill3-01`, `drill3-03`) zero over a test level, as over every campaign carrying no design record, and refuses a source and a build that disagree about the key. | 0.63 |
 
 #### Celestial time (spec-0081)
 
@@ -5286,7 +5286,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   leaned toward `visual/sunrise_sunset_color` on the sun's side by the look's
   dot with the sun's side times the colour's alpha, then toward the sky colour
   the weather darkens by `1 − Mth.clampedLerp(min(512 / 16, 12) / 32, 0.25,
-  1)^0.25` = 0.146 at the client's default render distance, since the renderer
+  1)^0.25` = 0.146 at 12 chunks, the render-distance option's own default, and 0 from 32 chunks on, taken at
+  the served distance or at the distance the frame draws to, never under
+  those 12 nor past the option's 32 (`view::frames::render_chunks`, [`client-render-distance.md`](client-render-distance.md)), since the renderer
   draws a stated fog as given —
   and the sun's direction is `frames::sun_direction` over `scene::sun_at`, the
   pinned day timeline's `visual/sun_angle` eased as the client eases it (minecraft.wiki's
@@ -5296,7 +5298,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   draws none. **Under a clear sky the statement stands at the frame's clock**
   (`frames::stated_sky`: `StatedTick` at `day × 24000 + daytime`, the day
   `scene::frame_day` reads — a celestial statement's phase, else the world's —
-  with `SkyLook::ByTime` at the client's render distance), so in both modes the
+  with `SkyLook::ByTime` at that render distance), so in both modes the
   renderer draws what the client derives from the tick alone, the sunrise and
   sunset fan, the moon at the clock's phase and the stars, from the pinned jar;
   a rain or thunder frame stands at no clock, because the game's look draws no
@@ -8070,15 +8072,17 @@ required: `campaign_id` — the campaign the record belongs to, held equal to th
 build's, so a record cannot silently place cameras in another world — and
 `cameras`. Per camera: `name`, `answers` (a `design.json` row), `pos` (the lens,
 world blocks), `yaw`/`pitch` in the `--camera` convention above, vertical `fov`,
-`width`, `height`, `source` (`estimated` or `hand`), `spp`, and two
-optional fields: `sky` — an object of `time` and `weather`, both required
+`width`, `height`, `source` (`estimated` or `hand`), `spp`, and three
+optional fields: `stage` — what this picture alone is staged with, below; `sky` — an object of `time` and `weather`, both required
 when the object is present, typed by the hour and weather enums `world.json` uses — the
 sky the picture is taken under when it is not the sky of the row the camera
 answers; and `after` — an object of `step`, required, and `path`, optional — the
 step of an exported path the picture is taken after (spec-0089): `step` an
 objective id (`obj/<id>`) or a trigger id (`trigger/<id>`), never an index, and
 `path` a branch id `validation/branch-plan.json` declares, absent for the
-critical path. **Every other field is required**: the reader denies unknown fields and
+critical path. The world after a step holds what the story has
+written by then as the build dates it: the region writes, the campaign's own
+functions' and every `apply-edits` batch's (`emit::with_story_writes`). **Every other field is required**: the reader denies unknown fields and
 serde refuses a missing one, both as `DW0721`, naming the camera and the row it
 answers. Keys are alphabetical, so the
 record a tool writes is already canonical. This list is not hand-kept:
@@ -8090,12 +8094,38 @@ its row and the remedy — remove the field, and light a dark room where it is
 designed; `delvec build` raises it before anything is placed. The record is not a stage document
 and reaches neither the datapack nor the plan's shots; `delvec build` reads it
 as a hashed input, proves every camera in it (`DW0724`, above) and holds it to
-`design.json` in both directions — every camera answers a row (`DW0721`) and
+`design.json` in both directions — every camera answers a row (`DW0721`; a
+campaign that carries no `design.json` has no row to answer, so its cameras omit
+`answers`, name what they frame in `note` and state their own `sky`, spec-0155 §4) and
 every row is answered (`DW0900`) — so the only bytes of the build it moves are
 `manifest.json`'s input hash, `render-plan.json`'s `camera_eye_proof.showcase`
 and `validation/design-record.json`'s three camera keys. `delvec schema --stage
 cameras` exports the record's JSON Schema (`camera::record_schema`), naming the
 file it lives at under `x-delvewright-file`; it is not part of `--stage all`.
+
+**What a picture is staged with** (spec-0155; `view::stage`). A camera's `stage`
+places bodies for that one picture, leaves bodies of the world out of it, and
+names the air it is taken in. It emits nothing: no function, no written world
+and no proof reads it, `delvec build` reads it only to refuse it, and the
+frame's manifest writes it out whole, so a staged picture says that it is one.
+Every field is optional.
+
+| Field | What it states |
+|---|---|
+| `bodies` | Each one `entity`, `pos` (its feet) and `yaw`, and as wanted `pitch`, `head_yaw`, `nbt` (the rest of the body as the game writes it, SNBT: `equipment`, `VillagerData`), `skin` (a `.png` of `design/stage-skins/`, which no build ships, or of `skins/`; a mannequin's only) and the moment it is caught in: `walk` (`at` in the stride, `width` of the step), `swing` (0 to 1), `using` (ticks), `dying` (ticks), `angry`, `riding` (it sits), and `joints` — parts of its model by name, in degrees about x, y and z, which win over all of these. `aloft` states that nothing need stand under it. A `block_display` or an `item_display` is a body too, all in its `nbt`: it hangs where it is put, and has no joints. |
+| `assemblies` | Each one a `rig` of the library held at `tick` of a `clip`, at `pos`, turned to `facing`; between two frames it is held between them |
+| `hide` | The world's bodies within `radius` of `pos`, of one `entity` when it is named |
+| `atmosphere` | The campaign's `atmosphere/<name>`, or a biome of the game, whose sky, light and fog the picture takes. **Path traced (`--hq`, `--draft`), its sky is the one of a client that draws 12 chunks, however far the picture shows**: a coloured glow at the horizon is widest there and narrows with the distance. A quick frame takes the distance it draws to, so its glow is narrower than the delivered picture's ([`client-render-distance.md`](client-render-distance.md)) |
+| `clouds` | The game's clouds, this many ticks into their drift (`--hq`) |
+| `fog` | The game's environmental fog (`--hq`) |
+| `candle_flames` | The flame over every lit candle |
+| `lamp_face` | How bright the lens sees a lamp's own face, apart from the light it casts (`--hq`) |
+
+`DW1197` ([`compiler::view::stage`](delvec/compiler/view/stage.md)) refuses what
+cannot be set. A number out of its range is refused wherever the record is read;
+what only the camera's world can answer is refused by `delvec cameras` before it
+draws any frame. The renderer names every texture and model it lacks, and a
+picture holding one is refused with `DW1100`.
 
 **The moment a camera stands in** (spec-0089 §4; `view::beat`, `view::moment`).
 A camera with no `after` stands at load: arrival at the critical path's first
