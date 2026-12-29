@@ -31,7 +31,7 @@ import {
 import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
 import { parseCriticalPathJson, stepObjective, stepTrigger } from "./critical-path.ts";
-import { performanceSections } from "./performance.ts";
+import { overtakenFindings, overtakenLine, performanceSections } from "./performance.ts";
 import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
 import { MEMBERS, crossingLandings, partyFromEnv, scheduleParty } from "./party.ts";
 import { PartyRun, readPartyTeleports, type PartyResult } from "./party-live.ts";
@@ -719,6 +719,7 @@ async function main(): Promise<number> {
     const legFailures = legBindingFailures(provenLegs, executor.legCursor, pathFailure === undefined);
     for (const f of legFailures) process.stderr.write(`[leg] FAIL ${f}\n`);
     process.stderr.write(`${floodedLegLine(executor.floodedLegs)}\n`);
+    process.stderr.write(`${overtakenLine(executor.overtakenPlays)}\n`);
     report.recordSmallSurfaces(executor.censusResults);
     report.recordLoadWindows(executor.loadWindows());
     for (const w of executor.loadWindows()) {
@@ -840,7 +841,11 @@ async function main(): Promise<number> {
         cueFailures.length === 0 &&
         journalFails.length === 0 &&
         shotFailures.length === 0,
-      findings: [...report.musterFindings(), ...floodedLegFindings(executor.floodedLegs)],
+      findings: [
+        ...report.musterFindings(),
+        ...floodedLegFindings(executor.floodedLegs),
+        ...overtakenFindings(executor.overtakenPlays),
+      ],
       failures: [
         ...(pathFailure === undefined ? [] : [describe(pathFailure)]),
         ...legFailures,
@@ -1096,6 +1101,7 @@ async function main(): Promise<number> {
       `${driven === undefined ? "critical path" : `branch ${driven.id}`} ` +
         `'${criticalPath.campaignId}' PASSED (${criticalPath.steps.length} steps` +
         `${handed > 0 ? `, handed, not performed: ${handed} of ${gathered.length} gathered act(s)` : ""}` +
+        `, ${executor.overtakenPlays.length} play(s) passed over` +
         `${cases.length > 0 ? `, ${cases.length} scripted death(s) survived` : ""}` +
         `${report.findings().length > 0 ? `, ${report.findings().length} advisory finding(s)` : ""})\n`,
     );

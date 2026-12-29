@@ -12,6 +12,7 @@
 
 import type { Bot } from "mineflayer";
 import type { FloodedLegRow } from "./flooded-leg.ts";
+import type { OvertakenPlay } from "./performance.ts";
 import type { KeepOut, Vec3Tuple } from "./critical-path.ts";
 import type { ServerMove } from "./loop-cross.ts";
 import type { StepExecutor } from "./sequencer.ts";
@@ -706,6 +707,8 @@ export class MineflayerExecutor implements StepExecutor {
    * — e.g. the cave entry the player returns to — never grabs the wrong leg's route.
    */
   legCursor = 0;
+  /** Every play passed over because what it is for had come about before it. */
+  readonly overtakenPlays: OvertakenPlay[] = [];
   /** Every leg proven dry that water stood on when it was walked. */
   readonly floodedLegs: FloodedLegRow[] = [];
   /**
