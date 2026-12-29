@@ -248,6 +248,13 @@ pub fn reserved(out: &BuildOutput) -> Reserved {
     let table = WriteTable::pinned();
     let authored = crate::compiler::finished::Authored::of(out);
     let mut r = Reserved::default();
+    // The suite's hand-back takes back what play wrote, the content's stores
+    // included: it names them and owns none, and the engine's own are named by
+    // the lines that write them.
+    let quiet = format!(
+        "/function/{}.mcfunction",
+        crate::compiler::handback::QUIET_FN
+    );
     for (path, bytes) in out {
         // The condition tick writes the engine's `dw.c_` scores and tests what
         // the author's clauses name (spec-0145 §3): a name it reads is the
@@ -260,6 +267,7 @@ pub fn reserved(out: &BuildOutput) -> Reserved {
             || Tier::of(path).is_none()
             || authored.file(path).is_some()
             || path.ends_with(&tick)
+            || path.ends_with(&quiet)
         {
             continue;
         }
@@ -289,6 +297,23 @@ mod tests {
             lines.join("\n").into_bytes(),
         );
         out
+    }
+
+    /// The hand-back forgets a mark of the content's: naming it does not make
+    /// it the engine's.
+    #[test]
+    fn a_name_only_the_hand_back_takes_back_is_the_contents() {
+        let mut out = tree_of(&["scoreboard players set #run dw.sys 1"]);
+        out.insert(
+            "packtest-datapack/data/isle/function/pt_quiet.mcfunction".to_string(),
+            b"scoreboard players reset falls own.score\nkill @e[tag=own_body]\n".to_vec(),
+        );
+        let r = reserved(&out);
+        assert_eq!(
+            r.engines(Held::Store(StoreKind::Objective), "own.score"),
+            None
+        );
+        assert_eq!(r.engines(Held::Store(StoreKind::Tag), "own_body"), None);
     }
 
     #[test]

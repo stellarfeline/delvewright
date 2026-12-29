@@ -12,7 +12,7 @@
 //! which a sibling that runs after it reads the effect's block, and the same
 //! bytes would give a red or a green by order alone.
 //!
-//! Two leftovers, and one rule for each, both read off the finished tree so
+//! Two rules, both read off the finished tree so
 //! they reach templates not yet written:
 //!
 //! - **What was written.** Per function of play that writes blocks, the suite
@@ -23,12 +23,19 @@
 //!   reached through `schedule` and through the root `tick` too. A
 //!   pressable's cell a template's own lines write is laid back from
 //!   [`crate::compiler::pressable::props`], the list `setup_finish` lays.
-//! - **What was scheduled.** A drive that calls `schedule` leaves a write to
-//!   come after the template has ended. A template whose drive reaches a
-//!   `schedule` ends with `pt_quiet`: every function play schedules is cleared,
-//!   and the engine's own marks such a function had still to clear (a walk
-//!   running, a scene live) are forgotten with it. The clocks the load itself
-//!   starts keep running.
+//! - **What was left standing.** A drive leaves more than blocks: a write on
+//!   the schedule, the engine's and the content's marks (a scene live, a
+//!   trigger that has fired, a count), a body it summoned. A template that may
+//!   leave any of them ends with `pt_quiet` ([`quiet`]), which makes all of
+//!   them what the load makes them: every function play schedules is cleared,
+//!   every named score a function of play writes is forgotten, or set as the
+//!   load sets it, and every body only play summons is gone. The clocks the
+//!   load itself starts keep running.
+//!
+//! What stays, and why no sibling meets it: the party's scores and a body's own
+//! scores and tags (each template establishes the first, and the body goes with
+//! its test), a bossbar, a biome, the time, the storage a macro is called from
+//! (written by the same function that reads it).
 //!
 //! A template that lets the server tick runs in a batch of its own
 //! (`crate::compiler::solo`), so no sibling's leftovers run in its ticks and
@@ -47,7 +54,7 @@ use crate::compiler::batchstate::dispatch_target;
 const BACK_DIR: &str = "pt_back";
 
 /// The function that leaves nothing of play scheduled.
-const QUIET_FN: &str = "pt_quiet";
+pub const QUIET_FN: &str = "pt_quiet";
 
 /// How many templates were examined, and what each hands back.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -58,8 +65,8 @@ pub struct HandbackBinding {
     pub cells: usize,
     /// Functions of play whose writes the suite can lay back.
     pub writers: usize,
-    /// Functions of play that `pt_quiet` clears from the schedule.
-    pub scheduled: usize,
+    /// What `pt_quiet` does.
+    pub quiet: Quiet,
     /// `(template, pressables laid back, functions laid back)` per template
     /// that may have written the world.
     pub handed: Vec<(String, usize, usize)>,
@@ -74,7 +81,15 @@ impl HandbackBinding {
             "templates": self.templates,
             "pressable_cells": self.cells,
             "writers": self.writers,
-            "scheduled": self.scheduled,
+            "quiet": {
+                "scheduled": self.quiet.scheduled,
+                "marks_forgotten": self.quiet.forgotten,
+                "marks_reloaded": self.quiet.reloaded,
+                "marks_kept": self.quiet.kept,
+                "bodies": self.quiet.bodies,
+                "body_kills": self.quiet.kills,
+                "bodies_the_load_gives_too": self.quiet.shared,
+            },
             "handing_back": self.handed.len(),
             "handed": self.handed.iter().map(|(t, n, f)| json!({"template": t, "cells": n, "functions": f})).collect::<Vec<_>>(),
             "quieted": self.quieted,
@@ -84,13 +99,17 @@ impl HandbackBinding {
     /// The build line.
     pub fn line(&self) -> String {
         format!(
-            "packtest hand-back binding: {} of {} template(s) may write the world ({} pressable cell(s), {} function(s) of play that write blocks) and lay it back when they end; {} end with none of {} function(s) left scheduled",
+            "packtest hand-back binding: {} of {} template(s) may write the world ({} pressable cell(s), {} function(s) of play that write blocks) and lay it back when they end; {} end with the load's state: none of {} function(s) left scheduled, {} mark(s) of play forgotten, {} set as the load sets them and {} kept, {} kind(s) of body only play summons gone",
             self.handed.len(),
             self.templates,
             self.cells,
             self.writers,
             self.quieted.len(),
-            self.scheduled
+            self.quiet.scheduled,
+            self.quiet.forgotten,
+            self.quiet.reloaded,
+            self.quiet.kept.len(),
+            self.quiet.bodies
         )
     }
 }
@@ -257,28 +276,100 @@ fn reached(
     seen
 }
 
-/// The engine's own marks a body writes: `#<name>` on `dw.sys`.
-fn marks(body: &str) -> BTreeSet<&str> {
+/// The mark a line writes, `(holder, objective)`: a score of a name, the
+/// engine's or the campaign's, set by a verb or by an `execute store`. The
+/// party's own is each template's to establish (`crate::compiler::batchstate`),
+/// and a selector's goes with its body.
+fn marks_of(line: &str) -> Vec<(&str, &str)> {
+    let line = line.trim().trim_start_matches('$');
+    let Some((chain, payload)) = command(line) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    if let Some(rest) = payload.strip_prefix("scoreboard players ") {
+        let mut t = rest.split_whitespace();
+        if let (Some("set" | "add" | "remove" | "reset" | "operation"), Some(h), Some(o)) =
+            (t.next(), t.next(), t.next())
+        {
+            found.push((h, o));
+        }
+    }
+    let words: Vec<&str> = chain.split_whitespace().collect();
+    for w in words.windows(5) {
+        if let ["store", "result" | "success", "score", h, o] = w {
+            found.push((h, o));
+        }
+    }
+    found.retain(|(h, _)| {
+        !h.starts_with(['@', '*']) && !h.contains("$(") && *h != crate::compiler::plan::PARTY
+    });
+    found
+}
+
+/// Every mark a body writes.
+fn marks(body: &str) -> BTreeSet<(&str, &str)> {
+    body.lines().flat_map(marks_of).collect()
+}
+
+/// How a line writes the mark: the verb and the value, or `store`.
+fn write_of<'a>(line: &'a str, mark: (&str, &str)) -> Option<(&'a str, &'a str)> {
+    if !marks_of(line).contains(&mark) {
+        return None;
+    }
+    if command(line)?.0.contains(" store ") {
+        return Some(("store", ""));
+    }
+    let mut t = command(line)?
+        .1
+        .strip_prefix("scoreboard players ")?
+        .split_whitespace();
+    let verb = t.next()?;
+    Some((verb, t.nth(2).unwrap_or_default()))
+}
+
+/// The tags of each body a function summons, a passenger's apart from its
+/// vehicle's: one set per `Tags` list.
+fn bodies(body: &str) -> Vec<BTreeSet<&str>> {
     body.lines()
-        .filter_map(|l| {
-            let mut t = command(l)?
-                .1
-                .strip_prefix("scoreboard players ")?
-                .split_whitespace();
-            let verb = t.next()?;
-            let holder = t.next()?;
-            (matches!(verb, "set" | "add" | "remove" | "reset" | "operation")
-                && holder.starts_with('#')
-                && t.next() == Some("dw.sys"))
-            .then_some(holder)
+        .filter(|l| command(l).is_some_and(|(_, p)| p.starts_with("summon ")))
+        .flat_map(|l| l.split("Tags:[").skip(1))
+        .filter_map(|rest| rest.split_once(']'))
+        .map(|(list, _)| {
+            list.split(',')
+                .map(|t| t.trim().trim_matches('"'))
+                .filter(|t| !t.is_empty())
+                .collect()
         })
         .collect()
 }
 
-/// `pt_quiet`: every function play schedules cleared, and every mark one of
-/// them would have written forgotten, but the clocks the load starts and the
-/// marks it writes. Returns the text and how many functions it clears.
-fn quiet(ns: &str, fns: &BTreeMap<String, String>) -> (String, usize) {
+/// What `pt_quiet` does, counted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Quiet {
+    /// Functions of play it clears from the schedule.
+    pub scheduled: usize,
+    /// Marks of play it forgets, the load writing none of them.
+    pub forgotten: usize,
+    /// Marks of play it sets to the one value the load gives them.
+    pub reloaded: usize,
+    /// Marks the load writes in a way no one line repeats, `holder objective`:
+    /// they stay as play leaves them.
+    pub kept: Vec<String>,
+    /// Bodies play summons and the load does not, by their `Tags` lists.
+    pub bodies: usize,
+    /// The selections that kill them.
+    pub kills: usize,
+    /// `Tags` lists the load gives a body too, which stay.
+    pub shared: usize,
+}
+
+/// `pt_quiet`: the state the load leaves, but for the blocks. Every function
+/// play schedules is cleared; every mark a function of play writes is what the
+/// load makes it, which is nothing where the load writes none; every body only
+/// play summons is gone. A mark left standing decides a sibling: a cutscene is
+/// refused while its run mark stands, a trigger that has fired fires no more.
+/// The clocks the load starts keep running.
+fn quiet(ns: &str, fns: &BTreeMap<String, String>) -> (String, Quiet) {
     let load = reached(
         ns,
         fns,
@@ -296,24 +387,76 @@ fn quiet(ns: &str, fns: &BTreeMap<String, String>) -> (String, usize) {
         .into_iter()
         .filter(|f| !started.contains(f) && !load.contains(f))
         .collect();
-    let of = |set: &BTreeSet<String>| -> BTreeSet<&str> {
-        set.iter()
-            .filter_map(|f| fns.get(f))
-            .flat_map(|b| marks(b))
-            .collect()
+    let play = || {
+        fns.iter()
+            .filter(|(f, _)| !load.contains(*f))
+            .map(|(_, b)| b)
     };
-    let mut forgotten = of(&clear);
-    for kept in of(&load).into_iter().chain(of(&started)) {
-        forgotten.remove(kept);
-    }
+    let mut q = Quiet {
+        scheduled: clear.len(),
+        ..Quiet::default()
+    };
     let mut text = String::new();
     for f in &clear {
         text.push_str(&format!("schedule clear {ns}:{f}\n"));
     }
-    for m in forgotten {
-        text.push_str(&format!("scoreboard players reset {m} dw.sys\n"));
+    // The marks. A score a line gives 0 more of is 0 where it was not.
+    let loaded: BTreeSet<(&str, &str)> = load.iter().flat_map(|f| marks(&fns[f])).collect();
+    for mark in play().flat_map(|b| marks(b)).collect::<BTreeSet<_>>() {
+        let (holder, objective) = mark;
+        if !loaded.contains(&mark) {
+            text.push_str(&format!("scoreboard players reset {holder} {objective}\n"));
+            q.forgotten += 1;
+            continue;
+        }
+        let writes: BTreeSet<(&str, &str)> = load
+            .iter()
+            .flat_map(|f| fns[f].lines().filter_map(|l| write_of(l, mark)))
+            .collect();
+        let one = writes.iter().next().filter(|_| writes.len() == 1);
+        match one {
+            Some(("set", v)) | Some(("add", v @ "0")) => {
+                text.push_str(&format!(
+                    "scoreboard players set {holder} {objective} {v}\n"
+                ));
+                q.reloaded += 1;
+            }
+            _ => q.kept.push(format!("{holder} {objective}")),
+        }
     }
-    (text, clear.len())
+    // The bodies, by the fewest tags that reach them all; a clock the load
+    // starts summons as the load does.
+    let clocks = reached(ns, fns, started.into_iter().collect(), false);
+    let stays: BTreeSet<&str> = load
+        .iter()
+        .chain(&clocks)
+        .flat_map(|f| bodies(&fns[f]))
+        .flatten()
+        .collect();
+    let mut left: BTreeSet<BTreeSet<&str>> = BTreeSet::new();
+    for mut tags in play().flat_map(|b| bodies(b)) {
+        tags.retain(|t| !stays.contains(t) && !t.contains("$("));
+        if tags.is_empty() {
+            q.shared += 1;
+        } else {
+            left.insert(tags);
+        }
+    }
+    q.bodies = left.len();
+    while !left.is_empty() {
+        let mut reach: BTreeMap<&str, usize> = BTreeMap::new();
+        for t in left.iter().flatten() {
+            *reach.entry(t).or_default() += 1;
+        }
+        let most = reach.values().copied().max().unwrap_or_default();
+        let Some(tag) = reach.iter().find(|(_, n)| **n == most).map(|(t, _)| *t) else {
+            break;
+        };
+        text.push_str(&format!("kill @e[type=!minecraft:player,tag={tag}]\n"));
+        q.kills += 1;
+        left.retain(|b| !b.contains(tag));
+    }
+    (text, q)
 }
 
 /// Of `asked`, each `(function, cell)` whose function writes the cell, itself
@@ -357,15 +500,19 @@ pub fn hand_back(
     let test_prefix = format!("packtest-datapack/data/{ns}/test/");
     let fn_prefix = format!("packtest-datapack/data/{ns}/function/");
     let templates = files(out, &test_prefix);
-    let (quiet, cleared) = quiet(ns, &fns);
+    let (quiet, does) = quiet(ns, &fns);
     let mut binding = HandbackBinding {
         templates: templates.len(),
         cells: props.len(),
         writers: back.len(),
-        scheduled: cleared,
+        quiet: does,
         ..HandbackBinding::default()
     };
-    let schedules = |b: &str| b.lines().any(|l| scheduled(ns, l).is_some());
+    let moves = |b: &str| {
+        b.lines().any(|l| scheduled(ns, l).is_some())
+            || !marks(b).is_empty()
+            || !bodies(b).is_empty()
+    };
     let mut used: BTreeSet<&String> = BTreeSet::new();
     for (name, body) in &templates {
         let waits = body.lines().any(|l| l.trim_start().starts_with("await "));
@@ -390,7 +537,7 @@ pub fn hand_back(
             .filter(|p| own.iter().any(|b| holds(b, p.pos)))
             .collect();
         let laid: Vec<&String> = back.keys().filter(|f| run.contains(*f)).collect();
-        let quiets = waits || schedules(body) || run.iter().any(|f| schedules(&fns[f]));
+        let quiets = waits || moves(body) || run.iter().any(|f| moves(&fns[f]));
         if pressed.is_empty() && laid.is_empty() && !quiets {
             continue;
         }
@@ -399,7 +546,9 @@ pub fn hand_back(
             text.push('\n');
         }
         if quiets {
-            text.push_str("# Nothing this template's drive scheduled runs after it.\n");
+            text.push_str(
+                "# What this template's drive left, but blocks, as the load leaves it.\n",
+            );
             text.push_str(&format!("function {ns}:{QUIET_FN}\n"));
             binding.quieted.push(name.clone());
         }
@@ -512,7 +661,9 @@ mod tests {
         let mut out = tree(&[
             (
                 "datapack/data/n/function/setup.mcfunction",
-                "scoreboard players set #placed dw.sys 0\n",
+                "scoreboard players set #placed dw.sys 0\n\
+                 scoreboard players set #asked dw.sys 0\nscoreboard players set #asked dw.sys 1\n\
+                 summon minecraft:marker ~ ~ ~ {Tags:[\"keeper\"]}\n",
             ),
             (
                 "datapack/data/n/function/setup_finish.mcfunction",
@@ -524,11 +675,20 @@ mod tests {
             ),
             (
                 "datapack/data/n/function/fire.mcfunction",
-                "scoreboard players set #run dw.sys 1\nschedule function n:ruin 20t\n",
+                "scoreboard players set #run dw.sys 1\nschedule function n:ruin 20t\n\
+                 execute store result score #hp dw.sys run data get entity @s Health\n\
+                 summon minecraft:marker ~ ~ ~ {Tags:[\"seat\",\"dust\"],Passengers:[{id:\"minecraft:pig\",Tags:[\"rider\",\"dust\"]}]}\n\
+                 summon minecraft:marker ~ ~ ~ {Tags:[\"keeper\"]}\n",
             ),
             (
                 "datapack/data/n/function/ruin.mcfunction",
-                "scoreboard players set #run dw.sys 0\nfill 0 60 1 3 60 1 minecraft:dead_bush\n",
+                "fill 0 60 1 3 60 1 minecraft:dead_bush\nfunction n:ruined\n",
+            ),
+            (
+                "datapack/data/n/function/ruined.mcfunction",
+                "scoreboard players set #run dw.sys 0\nscoreboard players add falls town 1\n\
+                 scoreboard players set #party dw.f_fallen 1\nscoreboard players set #placed dw.sys 1\n\
+                 scoreboard players add #asked dw.sys 1\nscoreboard players add @s town 1\n",
             ),
             (
                 "packtest-datapack/data/n/test/fires.mcfunction",
@@ -537,6 +697,18 @@ mod tests {
             (
                 "packtest-datapack/data/n/test/waits.mcfunction",
                 "#> waits\n# @dummy\nfunction n:fire\nawait score #run dw.sys matches 0\n",
+            ),
+            (
+                "datapack/data/n/function/spend.mcfunction",
+                "scoreboard players set #spent dw.sys 1\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/spends.mcfunction",
+                "#> spends\n# @dummy\nfunction n:spend\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/reads.mcfunction",
+                "#> reads\n# @dummy\nassert score #party dw.f_fallen matches 0\n",
             ),
         ]);
         let load = ["setup".to_string(), "setup_finish".to_string()];
@@ -555,7 +727,7 @@ mod tests {
         );
         assert_eq!(back.len(), 1, "the load's own writes are the load");
         let b = hand_back("n", &[], &back, &mut out);
-        assert_eq!(b.quieted, vec!["fires".to_string(), "waits".to_string()]);
+        assert_eq!(b.quieted, ["fires", "spends", "waits"].map(str::to_string));
         assert_eq!(b.handed, vec![("waits".to_string(), 0, 1)]);
         let read = |p: &str| std::str::from_utf8(&out[p]).unwrap().to_string();
         assert!(
@@ -573,8 +745,23 @@ mod tests {
         );
         assert_eq!(
             read("packtest-datapack/data/n/function/pt_quiet.mcfunction"),
-            "schedule clear n:ruin\nscoreboard players reset #run dw.sys\n",
-            "the clock the load starts keeps running"
+            "schedule clear n:ruin\nscoreboard players reset #hp dw.sys\n\
+             scoreboard players set #placed dw.sys 0\nscoreboard players reset #run dw.sys\n\
+             scoreboard players reset #spent dw.sys\nscoreboard players reset falls town\n\
+             kill @e[type=!minecraft:player,tag=dust]\n",
+            "the clock the load starts keeps running, every mark and body is the load's"
+        );
+        assert_eq!(
+            b.quiet,
+            Quiet {
+                scheduled: 1,
+                forgotten: 4,
+                reloaded: 1,
+                kept: vec!["#asked dw.sys".to_string()],
+                bodies: 2,
+                kills: 1,
+                shared: 1,
+            }
         );
     }
 }

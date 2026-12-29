@@ -2689,17 +2689,25 @@ CI-enforced over every fixture family by `tests/it/packtest_batch.rs`):
   and a template ends with a call per such function its drive reaches: in its own
   tick, and, where it `await`s, through `schedule` and the root `tick` too. A
   pressable's cell its own lines write is laid back with the block `setup_finish`
-  lays. **What it scheduled** is cleared: a template whose drive reaches a
-  `schedule` ends with `pt_quiet`, which clears every function play schedules and
-  forgets the engine's marks (`#<name>` on `dw.sys`) one of them had still to
-  write; the clocks the load starts keep running. Both come after every assertion
+  lays. **What it left standing** is made what the load makes it: a template
+  whose drive may schedule a function, write a score of a name or summon a body
+  ends with `pt_quiet`. It clears every function play schedules; it forgets every
+  named score a function of play writes, the engine's and the content's (a
+  cutscene is refused while its run mark stands, a trigger that has fired fires no
+  more), or sets it where the load gives it one value; it kills every body whose
+  `Tags` the load gives none. The party's scores are each template's to establish
+  (`DW0807`), a body's own scores and tags go with it, and the clocks the load
+  starts keep running. A mark the load writes in more than one way is kept and
+  named in the record. Both come after every assertion
   and `await`, so a template that fails stops before them: behind a red one, and
   only there, a later template may meet its leftovers. A write by `clone`, `place
   template`, a macro or an unplaced relative coordinate is not laid back, nor is
   what a block held beyond its state. The build prints `packtest hand-back
   binding: H of T template(s) may write the world (C pressable cell(s), W
   function(s) of play that write blocks) and lay it back when they end; Q end with
-  none of F function(s) left scheduled` and writes
+  the load's state: none of F function(s) left scheduled, M mark(s) of play
+  forgotten, R set as the load sets them and K kept, B kind(s) of body only play
+  summons gone` and writes
   `validation/packtest-handback.json`. `v04_prop` and `v04_interact_window` lay
   the blocks they read first as well, the first by running `setup_finish`. The
   window template's subject is the first boxed interact whose completion leaves
