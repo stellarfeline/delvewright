@@ -3776,7 +3776,11 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   are the `GateTerm` rows (the death plan's shape) of every flag and datum the act
   changes, read off the world without the act walked up to it, against that state
   once the act's own bundle has fired (`Walk::performed_alone`). `before` also
-  names what a deed performed in front of the act gives its gate, so it reads
+  names what a deed performed in front of the act gives its gate. A datum the
+  act's bundle sets outright, and neither adds to nor reads in a gate or a `when`,
+  stands in `before` as not holding the value `after` states: what the party did
+  beside the path (a death that writes the datum) may have left it at any other
+  value, and the act gives the same. `before` reads
   every score `after` asserts and may read more; the harness refuses a step whose
   `after` asserts a score `before` does not read. Once every `before` term holds, the bot runs `execute as @s at @s run function <function>`
   in a reply bracket judged by the shared rejection rule. A function whose gate is
