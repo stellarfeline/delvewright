@@ -107,6 +107,28 @@ export interface PerformHost {
 }
 
 /** A perform step as its log and its failures name it. */
+/** A play passed over: what it is for had come about before it was made. */
+export interface OvertakenPlay {
+  readonly play: string;
+  readonly step: number;
+  /** The objective or the trigger it is for. */
+  readonly wanted: string;
+  /** The step of this run during which that came about. */
+  readonly at: number;
+}
+
+/** The run's one line on such plays (pure), zero included. */
+export function overtakenLine(plays: readonly OvertakenPlay[]): string {
+  return `overtaken plays: ${plays.length} passed over, what each is for having come about before it was made`;
+}
+
+/** One finding per play passed over (pure). */
+export function overtakenFindings(plays: readonly OvertakenPlay[]): string[] {
+  return plays.map(
+    (p) => `${p.play} (step ${p.step}) was not performed: ${p.wanted}, which it is for, had come about during step ${p.at}; this run proves none of its inputs`,
+  );
+}
+
 export function performLabel(step: PerformStep): string {
   return "play" in step.of ? step.of.play : `${step.of.verb} ${step.of.id}`;
 }

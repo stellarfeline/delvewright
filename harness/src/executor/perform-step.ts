@@ -7,7 +7,7 @@
 // world its client holds, and the three inputs made aboard (`executor/aboard.ts`)
 // on a seat held between performs. Nothing here says what an input is for.
 
-import type { PerformStep, Step, Vec3Tuple } from "../critical-path.ts";
+import type { Oracle, PerformStep, Step, Vec3Tuple } from "../critical-path.ts";
 import { censusOf, stepLabelOf, stepObjective } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import { freshState, type Input, type PerformerState } from "../input.ts";
@@ -21,6 +21,7 @@ import { EFFECT_SETTLE_MS, expireWindowMs, objectiveWait } from "./objective.ts"
 import { heldInput, perform, type AboardSeam, type PerformContext, type TrackedBody } from "./perform.ts";
 import { LEDGER_POLL_MS, SCORE_POLL_MS, SCORE_TRACK_TIMEOUT_MS } from "./score.ts";
 import { SceneSettledError } from "./walk.ts";
+import { nextLegWaypoints } from "../waypoints.ts";
 
 /** Where {@link MineflayerExecutor.readRide} parks its answer (harness-owned). */
 const RIDE_READ_STORAGE = "dw_harness:ride_read";
@@ -317,6 +318,34 @@ export const methods = {
       throw new Error(`${label}: ${record.finding?.class ?? "failed"} — ${record.finding?.says ?? "no finding"}`);
     }
     await delay(EFFECT_SETTLE_MS);
+  },
+
+  /**
+   * Sequencer hook: whether what a play is for came about before it — its
+   * objective completed, or its once-only trigger's marker heard, earlier in
+   * this run, during a step the bot performed: never before the first step, and
+   * never during a mock, which states an act instead of making it. The play is
+   * then not performed; the proven legs its `go` inputs
+   * would walk are taken off the path, so the walks after it keep their own.
+   */
+  overtaken(this: MineflayerExecutor, index: number, step: PerformStep, wanted: Oracle, mocks: ReadonlySet<number>): boolean {
+    const what = "complete" in wanted ? wanted.complete : "fired" in wanted && wanted.once === true ? wanted.fired : undefined;
+    // The step the first marker of it was heard during, a trigger's as an objective's.
+    const at = what === undefined ? undefined : this.completedObjectives.get(what);
+    if (what === undefined || at === undefined || at < 0 || at >= index || mocks.has(at)) return false;
+    let legs = 0;
+    for (const input of step.steps) {
+      if (input.do !== "go" || input.stand === undefined || !this.waypoints) continue;
+      const match = nextLegWaypoints(this.waypoints.legs, this.legCursor, input.stand, undefined, "end");
+      if (match.matched) legs += 1;
+      this.legCursor = match.cursor;
+    }
+    this.overtakenPlays.push({ play: performLabel(step), step: index, wanted: what, at });
+    process.stderr.write(
+      `[perform] ${performLabel(step)}: passed over — ${what}, which it is for, came about during step ${at}; ` +
+        `${legs} proven leg(s) of it not walked\n`,
+    );
+    return true;
   },
 
   /** Sequencer hook: step `index` has ended; the game tick it ended at. */
