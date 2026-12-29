@@ -803,6 +803,7 @@ fn every_press_question_site_is_held_by_an_agreement_case() {
             "check_bodies_can_leave",
             "press reach",
         ),
+        ("compiler/nav/play.rs", "go_stance", "stances"),
         ("compiler/nav/play.rs", "perform", "stances"),
         ("compiler/nav/route/leg.rs", "eye_within", "stances"),
         (
