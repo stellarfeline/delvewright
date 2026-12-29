@@ -8106,7 +8106,7 @@ Every field is optional.
 
 | Field | What it states |
 |---|---|
-| `bodies` | Each one `entity`, `pos` (its feet) and `yaw`, and as wanted `pitch`, `head_yaw`, `nbt` (the rest of the body as the game writes it, SNBT: `equipment`, `VillagerData`), `skin` (a `.png` of `design/stage-skins/`, which no build ships, or of `skins/`; a mannequin's only) and the moment it is caught in: `walk` (`at` in the stride, `width` of the step), `swing` (0 to 1), `using` (ticks), `dying` (ticks), `angry`, `riding` (it sits), and `joints` — parts of its model by name, in degrees about x, y and z, which win over all of these. `aloft` states that nothing need stand under it. |
+| `bodies` | Each one `entity`, `pos` (its feet) and `yaw`, and as wanted `pitch`, `head_yaw`, `nbt` (the rest of the body as the game writes it, SNBT: `equipment`, `VillagerData`), `skin` (a `.png` of `design/stage-skins/`, which no build ships, or of `skins/`; a mannequin's only) and the moment it is caught in: `walk` (`at` in the stride, `width` of the step), `swing` (0 to 1), `using` (ticks), `dying` (ticks), `angry`, `riding` (it sits), and `joints` — parts of its model by name, in degrees about x, y and z, which win over all of these. `aloft` states that nothing need stand under it. A `block_display` or an `item_display` is a body too, all in its `nbt`: it hangs where it is put, and has no joints. |
 | `assemblies` | Each one a `rig` of the library held at `tick` of a `clip`, at `pos`, turned to `facing`; between two frames it is held between them |
 | `hide` | The world's bodies within `radius` of `pos`, of one `entity` when it is named |
 | `atmosphere` | The campaign's `atmosphere/<name>`, or a biome of the game, whose sky, light and fog the picture takes |

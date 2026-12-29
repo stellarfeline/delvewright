@@ -12,7 +12,7 @@
 
 ## 2. What it states
 
-- **`bodies`**: a kind, its feet and its yaw; the rest of the body in the game's own words (`nbt`); a mannequin's `skin`; and the moment it is caught in, which no save holds: a stride, a swing, an item in use, anger, dying, sitting, or parts of its model turned by hand (`joints`).
+- **`bodies`**: a kind, its feet and its yaw; the rest of the body in the game's own words (`nbt`); a mannequin's `skin`; and the moment it is caught in, which no save holds: a stride, a swing, an item in use, anger, dying, sitting, or parts of its model turned by hand (`joints`). A block or item display is a body too, all in the game's own words: a creature a campaign builds of displays and moves by its functions is no rig, and a picture holds it as its parts.
 - **`assemblies`**: a rig of the library at a tick of a clip, held between two frames as the client draws it on the way.
 - **`hide`**: the world's bodies left out, by place, reach and kind.
 - **`atmosphere`**, **`clouds`**, **`fog`**: the air. An atmosphere is the campaign's or the game's, and the renderer reads its biome at the frame's clock.

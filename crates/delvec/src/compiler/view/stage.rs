@@ -45,6 +45,10 @@ pub const STAGE_SKINS: &str = "design/stage-skins";
 /// or a stair's half, and no more.
 const FOOTING: f64 = 0.55;
 
+/// The kinds that are a block or an item hung in the world: they have no model
+/// of their own, no joints and no feet.
+const DISPLAYS: [&str; 2] = ["minecraft:block_display", "minecraft:item_display"];
+
 /// What one picture is staged with. Every field is optional; an empty stage is
 /// the world as it stands.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -91,7 +95,9 @@ pub struct StagedBody {
     /// Ticks since it died (`0..=20`): it lies on its side at 20.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dying: Option<f32>,
-    /// Its kind: `minecraft:mannequin` for a person, or any living kind.
+    /// Its kind: `minecraft:mannequin` for a person, any living kind, or a
+    /// `block_display` or `item_display`, which hangs where it is put and is
+    /// all in its `nbt`.
     pub entity: String,
     /// Where its head faces, a world yaw. Absent: where the body does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -397,7 +403,13 @@ impl StagedBody {
                 )),
             }
         }
+        let display = DISPLAYS.contains(&kind.as_str());
         match models().part_names(&kind) {
+            None if display => {
+                for j in self.joints.keys() {
+                    why.push(format!("it has no joint `{j}`: a display is one piece"));
+                }
+            }
             None => why.push("the renderer has no body for this kind".to_string()),
             Some(parts) => {
                 for j in self.joints.keys().filter(|j| !parts.contains(&j.as_str())) {
@@ -408,7 +420,9 @@ impl StagedBody {
                 }
             }
         }
-        why.extend(self.footing(&kind, w.blocks));
+        if !display {
+            why.extend(self.footing(&kind, w.blocks));
+        }
         c.insert("id".to_string(), fastnbt::Value::String(kind));
         c.insert(
             "Pos".to_string(),
@@ -861,6 +875,44 @@ mod tests {
         ] {
             assert!(set("stage-aloft", person(more.clone())).is_ok(), "{more}");
         }
+    }
+
+    /// A display is staged as the game writes it, wherever it is put, in a wall
+    /// too, and turned both ways; a part of a creature a campaign builds of
+    /// displays and moves by its functions.
+    #[test]
+    fn a_display_hangs_where_it_is_put() {
+        let d = |more: serde_json::Value| {
+            person(more)["bodies"][0]
+                .as_object()
+                .map(|b| {
+                    let mut b = b.clone();
+                    b.insert("entity".into(), "block_display".into());
+                    b.insert(
+                        "nbt".into(),
+                        "{block_state:{Name:\"minecraft:stone\"}}".into(),
+                    );
+                    serde_json::json!({ "bodies": [b] })
+                })
+                .unwrap()
+        };
+        for pos in [[0.5, 90.0, 0.5], [5.5, 64.0, 0.5]] {
+            let s = set(
+                "stage-display",
+                d(serde_json::json!({"pos": pos, "pitch": -24.0})),
+            )
+            .unwrap();
+            let e = &s.bodies[0];
+            assert_eq!((e.pos, e.yaw, e.pitch), (pos, 90.0, -24.0));
+            assert!(e.nbt.contains_key("block_state"));
+        }
+        let why = set(
+            "stage-display-joint",
+            d(serde_json::json!({"joints": {"head": [0.0, 0.0, 0.0]}})),
+        )
+        .err()
+        .unwrap();
+        assert!(why.contains("a display is one piece"), "{why}");
     }
 
     /// A row leaves out the bodies within its reach, of its kind when it names one.
