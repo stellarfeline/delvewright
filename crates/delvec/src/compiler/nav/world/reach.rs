@@ -3838,8 +3838,7 @@ impl World {
                 let chunk = self.left_to_fly(&memo, &held, chunk, &|c| {
                     flown.get(&c).copied().unwrap_or(0)
                 });
-                let out: Vec<Arc<NodeEdges>> =
-                    par_map(&chunk, |(c, q)| self.flown(&memo, &params, *c, *q));
+                let out: Vec<Arc<NodeEdges>> = self.flown_all(&memo, &params, &chunk);
                 let mut next: Vec<[i32; 3]> = Vec::new();
                 for ((c, q), e) in chunk.iter().zip(out) {
                     *flown.entry(*c).or_insert(0) |= *q;
@@ -4534,7 +4533,9 @@ impl World {
 
     /// The launches of the standing or holding node `c` serving `q`, flown:
     /// from this graph's memo, the lineage, the bank, or flown here and
-    /// banked. Every reader of a node's launches asks here.
+    /// banked. Every reader of a node's launches asks here or
+    /// [`World::flown_all`]. A node another worker is flying is waited for
+    /// ([`World::flown_or`]).
     fn flown(
         &self,
         memo: &GraphMemo,
@@ -4542,38 +4543,107 @@ impl World {
         c: [i32; 3],
         q: Quadrants,
     ) -> Arc<NodeEdges> {
+        self.flown_or(memo, params, c, q, true)
+            .expect("a node is given up only where it is not waited for")
+    }
+
+    /// [`World::flown`] of each of `nodes`, in order. **Closures over nearly
+    /// one world taken beside each other share the flights**: they ask for the
+    /// same nodes in the same order, so a node another worker is flying is
+    /// passed over and the next one flown, and what was passed over is
+    /// collected from the bank once the rest are done.
+    fn flown_all(
+        &self,
+        memo: &GraphMemo,
+        params: &ReachParams,
+        nodes: &[FlownKey],
+    ) -> Vec<Arc<NodeEdges>> {
+        let mut out: Vec<Option<Arc<NodeEdges>>> =
+            par_map(nodes, |(c, q)| self.flown_or(memo, params, *c, *q, false));
+        let passed: Vec<usize> = (0..nodes.len()).filter(|&i| out[i].is_none()).collect();
+        let late = par_map(&passed, |&i| {
+            self.flown(memo, params, nodes[i].0, nodes[i].1)
+        });
+        for (i, e) in passed.into_iter().zip(late) {
+            out[i] = Some(e);
+        }
+        out.into_iter()
+            .map(|e| e.expect("one answer per node"))
+            .collect()
+    }
+
+    /// The launches of `c` serving `q`. The node is claimed while it is flown
+    /// ([`bank::Claim`]), so two worlds that hold it alike fly it once; where
+    /// another worker holds the claim, `None` when not to `wait`, else that
+    /// flight waited for and the bank asked again. A flight is a pure function
+    /// of the world and the node, so who flew it moves no answer and no count.
+    fn flown_or(
+        &self,
+        memo: &GraphMemo,
+        params: &ReachParams,
+        c: [i32; 3],
+        q: Quadrants,
+        wait: bool,
+    ) -> Option<Arc<NodeEdges>> {
         let key = (c, q);
         if let Some(e) = memo.flown_at(&key) {
-            return e;
+            return Some(e);
         }
         let volumes = |b| self.volumes_near(b);
         let jumps = self.jumps_from(c);
-        let e = memo
-            .inherited(&key)
-            .or_else(|| {
-                memo.bank
-                    .find(&key, &memo.dense, &memo.extra, &jumps, &volumes)
-            })
-            .unwrap_or_else(|| {
-                let x = memo.bank.expansion(
-                    &key,
-                    &memo.dense,
-                    &memo.extra,
-                    &self.node_boxes(c),
-                    &jumps,
-                    &volumes,
-                );
-                let e = Arc::new(self.expand(memo, params, c, q, Some(&x)));
-                if let Some(b) = e.read {
-                    memo.bank
-                        .keep(key, x, &memo.extra, jumps, self.volumes_near(b), &e);
+        let e = match memo.inherited(&key) {
+            Some(e) => e,
+            None => {
+                let mut waited: Option<Vec<u64>> = None;
+                loop {
+                    let seen =
+                        match memo
+                            .bank
+                            .find(&key, &memo.dense, &memo.extra, &jumps, &volumes)
+                        {
+                            bank::Found::Edges(e) => break e,
+                            bank::Found::Among(seen) => seen,
+                        };
+                    // A flight waited for that left nothing new in the bank
+                    // (past its cap, or a panic) will leave nothing for the
+                    // next to ask either: fly the node here, claimed or not.
+                    let alone = waited.as_ref() == Some(&seen);
+                    let claim = match memo.bank.claim(&key) {
+                        Ok(claim) => Some(claim),
+                        Err(_) if alone => None,
+                        Err(_) if !wait => return None,
+                        Err(flight) => {
+                            flight.wait();
+                            waited = Some(seen);
+                            continue;
+                        }
+                    };
+                    // One kept between the look and the claim is looked at.
+                    if !alone && memo.bank.digests(&key) != seen {
+                        continue;
+                    }
+                    let x = memo.bank.expansion(
+                        &key,
+                        &memo.dense,
+                        &memo.extra,
+                        &self.node_boxes(c),
+                        &jumps,
+                        &volumes,
+                    );
+                    let e = Arc::new(self.expand(memo, params, c, q, Some(&x)));
+                    if let Some(b) = e.read {
+                        memo.bank
+                            .keep(key, x, &memo.extra, jumps, self.volumes_near(b), &e);
+                    }
+                    drop(claim);
+                    break e;
                 }
-                e
-            });
+            }
+        };
         let (_, kept) = memo
             .flown
             .find_or_push(c, |(k, _)| *k == q, (q, (*e).clone()));
-        Arc::new(kept)
+        Some(Arc::new(kept))
     }
 
     /// Fly `cells` and close over what they reach: the growth a reader asks
@@ -4661,8 +4731,7 @@ impl World {
         for group in groups {
             let batch: Vec<([i32; 3], Quadrants)> =
                 group.iter().flat_map(|(_, v)| v.iter().copied()).collect();
-            let flown: Vec<Arc<NodeEdges>> =
-                par_map(&batch, |(c, q)| self.flown(memo, params, *c, *q));
+            let flown: Vec<Arc<NodeEdges>> = self.flown_all(memo, params, &batch);
             let mut flown = flown.into_iter();
             for (k, v) in &group {
                 visits.visit(*k);

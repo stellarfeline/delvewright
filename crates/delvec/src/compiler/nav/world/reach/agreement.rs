@@ -832,7 +832,7 @@ type Table = Vec<([i32; 3], Vec<(super::Quadrants, super::NodeEdges)>)>;
 /// state's successors and predecessors in order, the flags and the counts —
 /// and the node tables of the graph it was taken over.
 #[derive(Debug, PartialEq, serde::Serialize)]
-struct Answered {
+pub(super) struct Answered {
     states: Vec<([i32; 3], super::RestKind)>,
     succ: Vec<Vec<super::Edge>>,
     preds: Vec<Vec<([i32; 3], super::Edge)>>,
@@ -847,6 +847,13 @@ struct Answered {
     flown: Table,
 }
 
+impl Answered {
+    /// How many nodes' launches the graph's table holds.
+    pub(super) fn flown_nodes(&self) -> usize {
+        self.flown.iter().map(|(_, l)| l.len()).sum()
+    }
+}
+
 /// What `w`'s closure from `roots` answers, grown by every launch of every
 /// standing and holding state until none is left unflown (a copy taken to
 /// grow, [`World::fly_cells`]), taken with new lists at chunk side `side`.
@@ -854,7 +861,7 @@ struct Answered {
 /// sides: a graph's memo is shared by every test that asks for the world at
 /// that side, and one that flew a node this reading had not would otherwise
 /// show in the tables of one side and not the other.
-fn answered(w: &World, roots: &[[i32; 3]], side: i32) -> Answered {
+pub(super) fn answered(w: &World, roots: &[[i32; 3]], side: i32) -> Answered {
     super::chunks::at_side(side, || {
         let mut r = w.body_reach(roots);
         loop {

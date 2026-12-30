@@ -526,11 +526,79 @@ pub(super) struct Bank {
     spill: Mutex<Option<super::spill::Spill>>,
     /// Runs taken as written, for the agreement test's binding.
     reused: std::sync::atomic::AtomicU64,
+    /// The nodes being flown now, each with the [`Claim`] of the worker that
+    /// flies it.
+    flying: Mutex<HashMap<super::FlownKey, Arc<Flying>>>,
+    /// Expansions begun over the bank's life, for the agreement test's
+    /// binding.
+    begun: AtomicU64,
     /// The bank's key, which names its file ([`super::persist`]).
     key: String,
     /// Whether the variants kept changed since the bank was read from its
     /// file: a bank that did not is not written back.
     changed: std::sync::atomic::AtomicBool,
+}
+
+/// One node being flown: whether its flight is over, and who waits for that.
+#[derive(Default)]
+struct Flying {
+    over: Mutex<bool>,
+    landed: std::sync::Condvar,
+}
+
+/// **A node claimed for flying** ([`Bank::claim`]): until it is dropped — by a
+/// panic too — no other worker claims the node. It is held over one expansion
+/// and its keeping, which claim nothing and wait for no claim, so a claim is
+/// always the last thing waited for and no two waits can close a circle.
+pub(super) struct Claim<'a> {
+    bank: &'a Bank,
+    key: super::FlownKey,
+    flying: Arc<Flying>,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        // The node is free before its waiters are told, so one that wakes
+        // may claim it.
+        self.bank.flying().remove(&self.key);
+        *self
+            .flying
+            .over
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        self.flying.landed.notify_all();
+    }
+}
+
+/// A node another worker is flying ([`Bank::claim`]).
+pub(super) struct Claimed(Arc<Flying>);
+
+impl Claimed {
+    /// Wait until that flight is over, this worker's place in the thread
+    /// budget lent meanwhile ([`crate::par::waiting`]).
+    pub(super) fn wait(self) {
+        crate::par::waiting(|| {
+            let mut over = self
+                .0
+                .over
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            while !*over {
+                over = self
+                    .0
+                    .landed
+                    .wait(over)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+        });
+    }
+}
+
+/// What [`Bank::find`] says of a node: its edges in this world, or, where no
+/// variant kept holds here, the digests of the variants it looked at.
+pub(super) enum Found {
+    Edges(Arc<NodeEdges>),
+    Among(Vec<u64>),
 }
 
 /// How many variants of one node the bank keeps: a bound on its memory, never
@@ -625,6 +693,8 @@ impl Bank {
             nodes: Mutex::new(HashMap::new()),
             spill: Mutex::new(super::spill::Spill::open("bank").ok()),
             reused: Default::default(),
+            flying: Mutex::new(HashMap::new()),
+            begun: AtomicU64::new(0),
             key,
             changed: Default::default(),
         };
@@ -684,12 +754,49 @@ impl Bank {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    fn flying(&self) -> std::sync::MutexGuard<'_, HashMap<super::FlownKey, Arc<Flying>>> {
+        self.flying
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Claim `key` for flying, or name the flight of it under way.
+    pub(super) fn claim(&self, key: &super::FlownKey) -> Result<Claim<'_>, Claimed> {
+        use std::collections::hash_map::Entry;
+        match self.flying().entry(*key) {
+            Entry::Occupied(o) => Err(Claimed(Arc::clone(o.get()))),
+            Entry::Vacant(v) => {
+                let flying = Arc::clone(v.insert(Arc::default()));
+                Ok(Claim {
+                    bank: self,
+                    key: *key,
+                    flying,
+                })
+            }
+        }
+    }
+
+    /// The digests of the variants kept under `key` now.
+    pub(super) fn digests(&self, key: &super::FlownKey) -> Vec<u64> {
+        self.nodes
+            .lock()
+            .expect("bank")
+            .get(key)
+            .map_or_else(Vec::new, |s| s.iter().map(Slot::digest).collect())
+    }
+
     /// Every variant kept under `key`, read back; none for a node never kept.
     fn variants(&self, key: &super::FlownKey) -> Vec<Arc<Variant>> {
+        self.slots_and_variants(key).1
+    }
+
+    /// [`Bank::variants`], with their digests, in the same order.
+    fn slots_and_variants(&self, key: &super::FlownKey) -> (Vec<u64>, Vec<Arc<Variant>>) {
         let slots = match self.nodes.lock().expect("bank").get(key) {
             Some(s) => s.clone(),
-            None => return Vec::new(),
+            None => return (Vec::new(), Vec::new()),
         };
+        let digests = slots.iter().map(Slot::digest).collect();
         let mut out = Vec::with_capacity(slots.len());
         for s in slots {
             match s {
@@ -707,7 +814,7 @@ impl Bank {
                 }
             }
         }
-        out
+        (digests, out)
     }
 
     /// The edges a recorded expansion of `key` gives a world whose snapshot is
@@ -720,16 +827,17 @@ impl Bank {
         raw: &Raw,
         jumps: &[[i32; 3]],
         volumes: &dyn Fn(Box3) -> Volumes,
-    ) -> Option<Arc<NodeEdges>> {
-        let variants = self.variants(key);
-        variants.iter().find_map(|v| {
+    ) -> Found {
+        let (digests, variants) = self.slots_and_variants(key);
+        let found = variants.iter().find_map(|v| {
             let held = v.jumps == jumps
                 && v.deps.iter().all(|&(i, code, x, _)| {
                     dense.cells.get(i as usize) == code && raw.at(i as usize) == x
                 });
             (held && v.edges.read.is_some_and(|b| volumes(b) == v.volumes))
                 .then(|| Arc::clone(&v.edges))
-        })
+        });
+        found.map_or(Found::Among(digests), Found::Edges)
     }
 
     /// A new expansion of `key`, taking runs from the recorded variant that
@@ -745,6 +853,7 @@ impl Bank {
         jumps: &[[i32; 3]],
         volumes: &dyn Fn(Box3) -> Volumes,
     ) -> Expansion<'a> {
+        self.begun.fetch_add(1, Ordering::Relaxed);
         let variants = self.variants(key);
         let mut best: Option<Prior> = None;
         for v in variants {
@@ -868,6 +977,12 @@ impl Bank {
     #[cfg(test)]
     pub(super) fn reused_runs(&self) -> u64 {
         self.reused.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// How many expansions were begun over its life.
+    #[cfg(test)]
+    pub(super) fn begun(&self) -> u64 {
+        self.begun.load(Ordering::Relaxed)
     }
 
     /// How many nodes it holds two or more variants of.
@@ -1064,5 +1179,34 @@ mod tests {
             1,
             "a read outside an expansion is noted"
         );
+    }
+
+    /// A claim keeps every other worker off its node and no other node, and
+    /// is let go by a panic too, its waiters told.
+    #[test]
+    fn a_claim_is_let_go_by_a_panic_and_its_waiters_go_on() {
+        let bank = Bank::holding(Vec::new());
+        let (a, b): (super::super::FlownKey, super::super::FlownKey) =
+            (([0, 0, 0], 1), ([1, 0, 0], 1));
+        let (claimed, standing) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+        crate::par::with_threads(2, || {
+            std::thread::scope(|s| {
+                let flier = s.spawn(|| {
+                    let _claim = bank.claim(&a).ok().expect("the node is free");
+                    claimed.wait();
+                    standing.wait();
+                    panic!("planted");
+                });
+                claimed.wait();
+                let held = bank.claim(&a).err().expect("the node is being flown");
+                assert!(bank.claim(&b).is_ok(), "another node is free");
+                standing.wait();
+                held.wait();
+                assert!(flier.join().is_err());
+            });
+            assert!(bank.claim(&a).is_ok(), "the node is free again");
+            assert_eq!(crate::par::this_budget().free(), 1);
+        });
+        assert!(bank.flying().is_empty());
     }
 }

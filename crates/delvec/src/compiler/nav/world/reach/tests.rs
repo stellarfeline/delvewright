@@ -731,7 +731,9 @@ fn a_bank_read_back_from_its_file_answers_what_flying_gives() {
     for key in flown {
         let volumes = |bx| opened.volumes_near(bx);
         let jumps = opened.jumps_from(key.0);
-        let Some(e) = back.find(&key, &memo.dense, &memo.extra, &jumps, &volumes) else {
+        let super::bank::Found::Edges(e) =
+            back.find(&key, &memo.dense, &memo.extra, &jumps, &volumes)
+        else {
             continue;
         };
         answered += 1;
@@ -838,11 +840,11 @@ fn bank_against_an_edit(
         if was.edges != fresh.edges {
             changed += 1;
             assert!(
-                hit.is_none(),
+                matches!(hit, super::bank::Found::Among(_)),
                 "{key:?}: the edit moved its edges and the bank answered"
             );
         }
-        if let Some(e) = hit {
+        if let super::bank::Found::Edges(e) = hit {
             hits += 1;
             assert_eq!(fresh.kind, e.kind, "{key:?}");
             assert_eq!(fresh.edges, e.edges, "{key:?}");
@@ -1758,4 +1760,57 @@ fn a_touchdown_on_a_leaf_that_tips_is_no_landing() {
         landing_cells(&memo.dense, &body, feet),
         Vec::<[i32; 3]>::new()
     );
+}
+
+/// **Closures taken beside each other share their flights and answer what
+/// each answers alone** ([`World::flown_all`], [`bank::Claim`]): the Bell yard
+/// and seven yards with one block set in it, no two alike, closed one after
+/// another on one thread and then all at once on 2, 4 and 14, every thread
+/// count over a bank and graphs of its own (a chunk side no other test
+/// takes). Every answer and count of every closure, the variants the bank
+/// keeps with their bytes, and **the number of flights begun** are the same
+/// at every thread count: red where an answer moves with the schedule, and
+/// red where two workers fly one node of worlds that hold it alike. The
+/// budget is whole after each. Bound: closures taken at once find nodes of
+/// each other's.
+#[test]
+fn closures_beside_each_other_fly_a_node_once_and_answer_as_they_do_alone() {
+    let root = [[5, 1, 5]];
+    let mut worlds = vec![bell_yard()];
+    // As many as the bank keeps variants of a node, so none is past the cap,
+    // where which variants it keeps would follow the schedule.
+    for i in 1..super::bank::VARIANTS as i32 {
+        let mut b = bell_yard_build();
+        assert!(b.solid.insert([1 + i, 1, 11]), "yard {i} is another yard");
+        worlds.push(b.world(Ambient::Void, Vec::new()));
+    }
+    let params = ReachParams::shipped(worlds[0].unbounded_fall);
+    let at = |threads: usize, side: i32| {
+        crate::par::with_threads(threads, || {
+            let answers = crate::par::map(&worlds, |w| super::agreement::answered(w, &root, side));
+            let bank =
+                super::chunks::at_side(side, || Arc::clone(&worlds[0].graph_memo(&params).bank));
+            let free = crate::par::this_budget().free();
+            assert_eq!(free, threads as isize - 1, "no place is lost");
+            (answers, bank.census(), bank.begun())
+        })
+    };
+    let alone = at(1, 11);
+    for (threads, side) in [(2, 13), (4, 17), (14, 19)] {
+        let beside = at(threads, side);
+        for (i, (a, b)) in alone.0.iter().zip(&beside.0).enumerate() {
+            assert_eq!(a, b, "yard {i} answers otherwise at {threads} thread(s)");
+        }
+        assert_eq!(alone.1, beside.1, "the bank's census at {threads}");
+        assert_eq!(alone.2, beside.2, "the flights begun at {threads}");
+    }
+    let nodes: usize = alone.0.iter().map(|a| a.flown_nodes()).sum();
+    eprintln!(
+        "shared flights: {} yard(s), {nodes} node(s) asked for, {} flight(s) begun at 1, 2, 4 \
+         and 14 threads; the bank keeps {:?} (variants, bytes)",
+        worlds.len(),
+        alone.2,
+        alone.1
+    );
+    assert!(alone.2 > 0 && alone.2 < nodes as u64, "nothing was shared");
 }
