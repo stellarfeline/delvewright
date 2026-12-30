@@ -1510,7 +1510,7 @@ pub struct Flow<'a> {
     /// built on first use ([`Self::acts`]).
     acts: std::sync::OnceLock<story::Acts<'a>>,
     /// The story worlds (spec-0108 §4) — built on first use ([`Self::story`]).
-    story: std::sync::OnceLock<story::StoryModel>,
+    story: std::sync::OnceLock<std::sync::Arc<story::StoryModel>>,
     /// The `when` triggers that are consequences (spec-0145 §5.3,
     /// [`crate::compiler::condition::consequences`]): performed by nobody,
     /// credited by every walk wherever their gate holds.
