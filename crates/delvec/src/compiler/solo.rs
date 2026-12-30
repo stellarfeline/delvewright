@@ -57,6 +57,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::compiler::emit::CS_LIVE;
+
 /// The binding: how many templates were examined and which were made solo,
 /// each with the line that took the bodies.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -195,8 +197,13 @@ pub const ALONE_TAG: &str = "dw_pt_alone";
 /// template's own dummy leaves (PackTest's `dummy <player> leave`). A
 /// `# @dummy` template's dummy is `@s` at entry, so it is tagged around the
 /// dismissal; a template with no dummy of its own dismisses every player.
-pub fn dismissal(has_dummy: bool) -> Vec<String> {
-    if has_dummy {
+///
+/// Where the pack `plays_scenes`, no scene is running either: a dummy an
+/// earlier batch left beside a scene's trigger sets the scene off again between
+/// two batches, and its count holds the conditions, the questions and the
+/// respawn clocks of whoever comes next.
+pub fn dismissal(has_dummy: bool, plays_scenes: bool) -> Vec<String> {
+    let mut out = if has_dummy {
         vec![
             format!("tag @s add {ALONE_TAG}"),
             format!("execute as @a[tag=!{ALONE_TAG}] run dummy @s leave"),
@@ -204,7 +211,11 @@ pub fn dismissal(has_dummy: bool) -> Vec<String> {
         ]
     } else {
         vec!["execute as @a run dummy @s leave".to_string()]
+    };
+    if plays_scenes {
+        out.push(format!("scoreboard players reset {CS_LIVE} dw.sys"));
     }
+    out
 }
 
 /// Make every body-taking template solo, in place, and return the binding.
@@ -223,6 +234,9 @@ pub fn isolate(ns: &str, out: &mut BTreeMap<String, Vec<u8>>) -> SoloBinding {
     }
     let test_prefix = format!("packtest-datapack/data/{ns}/test/");
     let templates = collect(out, &test_prefix);
+
+    let begins = format!("scoreboard players add {CS_LIVE} dw.sys 1");
+    let plays_scenes = fns.values().any(|b| b.lines().any(|l| l == begins));
 
     let mut binding = SoloBinding {
         templates: templates.len(),
@@ -268,7 +282,7 @@ pub fn isolate(ns: &str, out: &mut BTreeMap<String, Vec<u8>>) -> SoloBinding {
             .position(|l| !l.trim().is_empty() && !l.starts_with('#'))
             .unwrap_or(lines.len());
         let has_dummy = lines[..first].iter().any(|l| l.trim() == "# @dummy");
-        let dismiss = dismissal(has_dummy);
+        let dismiss = dismissal(has_dummy, plays_scenes);
         for (k, l) in dismiss.iter().enumerate() {
             lines.insert(first + k, l);
         }

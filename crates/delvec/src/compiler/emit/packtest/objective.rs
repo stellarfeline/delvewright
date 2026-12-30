@@ -1605,9 +1605,10 @@ pub(super) fn condition_drive(
 ) -> Vec<String> {
     let party = plan::PARTY;
     // The condition tick holds every value still while a member is held in a
-    // cutscene (spec-0145 §3), and a sibling template's dummy can be left so
-    // held: no member is, while the tick is asked to judge.
-    let mut p = vec![format!("tag @a remove {}", super::super::condition::HELD)];
+    // cutscene (spec-0145 §3), and a sibling template's dummy, or a scene this
+    // template's own tick began, can leave it so: nothing holds it while the
+    // tick is asked to judge.
+    let mut p = super::super::condition::let_go(plan);
     for f in &terms.requires_flags {
         p.push(format!(
             "scoreboard players set {party} {} {}",

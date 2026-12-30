@@ -89,13 +89,29 @@ fn in_play(clause: &str) -> String {
     crate::compiler::observer::without_watchers(clause)
 }
 
+/// Whether a running cutscene holds a `party` condition by its own count, and
+/// not by the tag on its members.
+fn held_by_the_scene(plan: &Plan) -> bool {
+    respawn::respawn_wait(plan).is_some() && campaign_has_cutscene(plan.campaign)
+}
+
+/// The lines after which nothing [`party_front`] reads holds a condition
+/// still: what a generated test runs before it asks the tick to judge.
+pub(super) fn let_go(plan: &Plan) -> Vec<String> {
+    let mut out = vec![format!("tag @a remove {HELD}")];
+    if held_by_the_scene(plan) {
+        out.push(format!("scoreboard players set {CS_LIVE} dw.sys 0"));
+    }
+    out
+}
+
 /// What a `party` condition is asked under: outside a cutscene, and, where a
 /// fallen member can wait among the living, with somebody in play.
 fn party_front(plan: &Plan) -> String {
     if respawn::respawn_wait(plan).is_none() {
         return format!("execute unless entity @a[tag={HELD}]");
     }
-    let cutscene = if campaign_has_cutscene(plan.campaign) {
+    let cutscene = if held_by_the_scene(plan) {
         format!("unless score {CS_LIVE} dw.sys matches 1.. ")
     } else {
         String::new()
