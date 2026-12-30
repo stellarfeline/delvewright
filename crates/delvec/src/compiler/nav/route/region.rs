@@ -166,6 +166,26 @@ pub(in crate::compiler::nav) enum FillShape {
     Tips,
 }
 
+/// What a block a fill lays is to a body and to an eye.
+#[derive(Clone, Copy)]
+struct Laying {
+    footprint: delvewright_dsl::blockshape::Footprint16,
+    hides: bool,
+    shape: Option<FillShape>,
+    waterlogged: bool,
+}
+
+impl Laying {
+    fn of(block: &str) -> Laying {
+        Laying {
+            footprint: delvewright_dsl::blockshape::server_footprint(block),
+            hides: delvewright_dsl::blockshape::hides(block),
+            shape: FillShape::of(block),
+            waterlogged: crate::compiler::assembled::is_waterlogged(block),
+        }
+    }
+}
+
 impl FillShape {
     /// The shape of `block`, or `None` for a full cube.
     fn of(block: &str) -> Option<FillShape> {
@@ -219,7 +239,7 @@ type UnforcedBox = (([i32; 3], [i32; 3]), String);
 /// it leaves, whether the party is forced to cause it, and the beat to blame if they
 /// are not. Forcedness travels WITH the winner, so latest-write-wins needs no special
 /// case for a forced write landing on top of an unforced one.
-type LatestWrite = (Fired, RegionWrite, bool, String, Option<String>, bool, bool);
+type LatestWrite<'e> = (Fired, &'e RegionEvent);
 
 /// **When a write lands**: the path step that fires it, and its place among
 /// the writes of that step ([`Turn`]). [`Fired::NEVER_PAST`] is a write the
@@ -266,13 +286,64 @@ impl RegionState {
     /// the two differ, if at all, in what is armed — a staged lethal volume, a
     /// completion volume kept out of — and never in the ground.
     pub(in crate::compiler::nav) fn same_ground(&self, other: &RegionState) -> bool {
-        let ground = |st: &RegionState| RegionState {
-            lethal: BTreeSet::new(),
-            lethal_regions: Vec::new(),
-            keep_out: Vec::new(),
-            ..st.clone()
-        };
-        ground(self) == ground(other)
+        // Every field named, so one added is judged here or named as armed.
+        let RegionState {
+            solid,
+            cleared,
+            flooded,
+            flood_regions,
+            flood_unswum,
+            flood_lava,
+            undone,
+            logged,
+            unforced,
+            unforced_regions,
+            held,
+            held_regions,
+            framed,
+            quiet,
+            flow_framed,
+            framed_fluid,
+            framed_regions,
+            framed_floors,
+            floors_laid,
+            may_open,
+            may_drain,
+            laid,
+            laid_steps,
+            fill_footprints,
+            fill_shapes,
+            fill_hides,
+            lethal: _,
+            lethal_regions: _,
+            keep_out: _,
+        } = self;
+        *solid == other.solid
+            && *cleared == other.cleared
+            && *flooded == other.flooded
+            && *flood_regions == other.flood_regions
+            && *flood_unswum == other.flood_unswum
+            && *flood_lava == other.flood_lava
+            && *undone == other.undone
+            && *logged == other.logged
+            && *unforced == other.unforced
+            && *unforced_regions == other.unforced_regions
+            && *held == other.held
+            && *held_regions == other.held_regions
+            && *framed == other.framed
+            && *quiet == other.quiet
+            && *flow_framed == other.flow_framed
+            && *framed_fluid == other.framed_fluid
+            && *framed_regions == other.framed_regions
+            && *framed_floors == other.framed_floors
+            && *floors_laid == other.floors_laid
+            && *may_open == other.may_open
+            && *may_drain == other.may_drain
+            && *laid == other.laid
+            && *laid_steps == other.laid_steps
+            && *fill_footprints == other.fill_footprints
+            && *fill_shapes == other.fill_shapes
+            && *fill_hides == other.fill_hides
     }
 
     /// This state with `cells` opened: taken out of every fill and laid as a
@@ -668,7 +739,7 @@ impl World {
                     .collect()
             })
             .unwrap_or_default();
-        for ev in world_load.into_iter().chain(region_events.iter().cloned()) {
+        for ev in world_load.iter().chain(region_events.iter()) {
             let by_path = path_ordered.contains(&ev.region)
                 && performed.is_some_and(|last| ev.fire_step <= last);
             if by_path || ancestor(ev.fire_step, arrival) {
@@ -676,18 +747,15 @@ impl World {
                     step: ev.fire_step,
                     turn: ev.turn().cloned(),
                 };
-                let key = (
-                    at,
-                    ev.write,
-                    ev.is_forced(),
-                    ev.blame().to_string(),
-                    ev.block().map(str::to_string),
-                    ev.is_pressed(),
-                    ev.is_quiet(),
-                );
-                let e = latest.entry(ev.region).or_insert_with(|| key.clone());
-                if !e.0.is_after(&key.0) {
-                    *e = key;
+                match latest.entry(ev.region) {
+                    std::collections::btree_map::Entry::Vacant(v) => {
+                        v.insert((at, ev));
+                    }
+                    std::collections::btree_map::Entry::Occupied(mut o) => {
+                        if !o.get().0.is_after(&at) {
+                            o.insert((at, ev));
+                        }
+                    }
                 }
             }
         }
@@ -703,7 +771,12 @@ impl World {
         let mut logged_at: BTreeMap<[i32; 3], Vec<Rc<Fired>>> = BTreeMap::new();
         // The last forced fill of each cell, whose block it holds.
         let mut filled_at: BTreeMap<[i32; 3], Rc<Fired>> = BTreeMap::new();
-        for (region, (at, write, forced, blame, block, pressed, quiet)) in latest {
+        // What each block laid is to a body and an eye, read off the tables
+        // once a block.
+        let mut read: BTreeMap<&str, Laying> = BTreeMap::new();
+        for (region, (at, ev)) in latest {
+            let (write, forced, block) = (ev.write, ev.is_forced(), ev.block());
+            let (pressed, quiet) = (ev.is_pressed(), ev.is_quiet());
             let at = Rc::new(at);
             let step = at.step;
             if quiet && matches!(write, RegionWrite::Clear | RegionWrite::Pass) {
@@ -728,7 +801,7 @@ impl World {
                     }
                     RegionWrite::Fill | RegionWrite::Flood | RegionWrite::Pass => {
                         if block.is_some() {
-                            st.laid.push((region, block.clone()));
+                            st.laid.push((region, block.map(str::to_string)));
                             st.laid_steps.0.push(step);
                         }
                     }
@@ -747,26 +820,27 @@ impl World {
             if write == RegionWrite::Fill {
                 // The fill's footprint: the block the command lays, or — for a
                 // world-load seal, whose block the bytes hold — the bytes'.
-                match block.as_deref() {
+                match block {
                     Some(b) => {
                         let mut dry = true;
+                        let whole = *read.entry(b).or_insert_with(|| Laying::of(b));
                         // Each cell's own block (`region_fill`).
                         for (c, s) in crate::compiler::region_fill::cells(region, b) {
-                            let fp = delvewright_dsl::blockshape::server_footprint(&s);
-                            if fp != delvewright_dsl::blockshape::FULL_FOOTPRINT {
-                                st.fill_footprints.insert(c, fp);
+                            let is = if *s == *b { whole } else { Laying::of(&s) };
+                            if is.footprint != delvewright_dsl::blockshape::FULL_FOOTPRINT {
+                                st.fill_footprints.insert(c, is.footprint);
                             }
-                            if delvewright_dsl::blockshape::hides(&s) {
+                            if is.hides {
                                 st.fill_hides.insert(c);
                             }
                             if forced && filled_at.get(&c).is_none_or(|f| !f.is_after(&at)) {
                                 filled_at.insert(c, at.clone());
-                                match FillShape::of(&s) {
+                                match is.shape {
                                     Some(shape) => st.fill_shapes.insert(c, shape),
                                     None => st.fill_shapes.remove(&c),
                                 };
                             }
-                            if crate::compiler::assembled::is_waterlogged(&s) {
+                            if is.waterlogged {
                                 dry = false;
                                 let at = if forced && !pressed {
                                     at.clone()
@@ -792,7 +866,7 @@ impl World {
             }
             let into = match write {
                 RegionWrite::Fill if !forced => {
-                    st.unforced_regions.push((region, blame));
+                    st.unforced_regions.push((region, ev.blame().to_string()));
                     &mut st.unforced
                 }
                 RegionWrite::Fill => &mut st.solid,
@@ -800,9 +874,7 @@ impl World {
                 RegionWrite::Clear | RegionWrite::Pass => &mut st.cleared,
                 RegionWrite::Flood => {
                     st.flood_regions.push(region);
-                    let lava = block
-                        .as_deref()
-                        .is_some_and(crate::compiler::assembled::is_lava);
+                    let lava = block.is_some_and(crate::compiler::assembled::is_lava);
                     if lava || !forced || block.is_none() {
                         st.flood_unswum
                             .extend(crate::compiler::assembled::region_cells(region.0, region.1));
@@ -864,8 +936,10 @@ impl World {
         // dated cause at every step, one a write causes once that write has
         // fired, by the rule every write above takes — at its worst for a walk.
         let mut walled: BTreeSet<[i32; 3]> = BTreeSet::new();
-        let fired =
-            crate::compiler::plan::FiredWrites::of(region_events, &|step| ancestor(step, arrival));
+        let before = |step| ancestor(step, arrival);
+        let fired = crate::compiler::plan::FiredWrites::of(region_events, &before);
+        // The thin floor a frame's block makes, read off the table once a block.
+        let mut thin: BTreeMap<&str, Option<u8>> = BTreeMap::new();
         for f in &region_events.frames {
             if !f.stands(&fired) {
                 continue;
@@ -873,7 +947,11 @@ impl World {
             if let Some(top) = f
                 .blocks
                 .iter()
-                .filter_map(|b| delvewright_dsl::blockshape::measured_thin_floor_16(b))
+                .filter_map(|b| {
+                    *thin
+                        .entry(b.as_str())
+                        .or_insert_with(|| delvewright_dsl::blockshape::measured_thin_floor_16(b))
+                })
                 .min()
             {
                 for c in f.cells() {
