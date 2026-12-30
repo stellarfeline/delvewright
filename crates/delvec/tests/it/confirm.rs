@@ -202,6 +202,58 @@ fn the_exported_path_names_each_question_and_its_answer() {
     }
 }
 
+/// An offer no step kind drives is taken by a `mock` step: the path that takes it
+/// says yes at that step, and the path that never does says no.
+#[test]
+fn an_offer_a_mock_step_takes_is_answered_yes() {
+    let fixture = crate::common::compiler_fixtures_dir().join("ending-runs");
+    let files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&fixture)
+        .unwrap()
+        .map(|e| {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_str().unwrap().to_string();
+            let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+            if name == "quests.json" {
+                v["content"]["confirms"] = json!([
+                    {"id": "confirm/the-candle", "question": "Buy the candle?", "yes": "Buy it",
+                     "no": "Leave it"},
+                ]);
+                v["content"]["shops"][0]["offers"][0]["confirm"] = json!("confirm/the-candle");
+            }
+            (name, serde_json::to_vec_pretty(&v).unwrap())
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice()))
+        .collect();
+    let dir = campaign("confirm-mock-offer", &files);
+    let out = dir.with_extension("out");
+    let _ = std::fs::remove_dir_all(&out);
+    let o = build(&dir, &out);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
+    let t = tree(&out);
+    let (mut taken, mut left) = (0, 0);
+    for (name, bytes) in t.iter().filter(|(p, _)| p.ends_with(".json")) {
+        let Ok(path) = serde_json::from_slice::<Value>(bytes) else {
+            continue;
+        };
+        let (Some(steps), Some(rows)) = (path["steps"].as_array(), path["confirms"].as_array())
+        else {
+            continue;
+        };
+        let at: Vec<usize> = (0..steps.len())
+            .filter(|i| steps[*i]["act"] == "shop/stall/offer-0")
+            .collect();
+        assert_eq!(rows.len(), 1, "{name}");
+        assert_eq!(rows[0]["steps"], json!(at), "{name}: {}", rows[0]);
+        let says = if at.is_empty() { "no" } else { "yes" };
+        assert_eq!(rows[0]["says"], says, "{name}: {}", rows[0]);
+        *(if at.is_empty() { &mut left } else { &mut taken }) += 1;
+    }
+    assert!(taken >= 2 && left >= 2, "{taken} taken, {left} left");
+}
+
 /// Four templates per act, each alone on its server; and a template that makes
 /// a confirmed act on the way to something else answers its question.
 #[test]

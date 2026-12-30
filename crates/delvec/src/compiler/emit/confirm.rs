@@ -634,7 +634,12 @@ pub(super) fn path_confirms(
                     }
                     ActRef::Trigger { id } => names(s, "fired", id),
                     ActRef::Option { .. } => command.as_deref().is_some_and(|c| s["command"] == c),
-                    ActRef::Offer { .. } => false,
+                    // No step kind drives an offer: a path that takes one runs its
+                    // function in a `mock` step, under the story's name for it.
+                    ActRef::Offer { shop, offer } => {
+                        s["action"] == "mock"
+                            && s["act"] == delvewright_dsl::producers::offer_act(shop, *offer)
+                    }
                 })
                 .map(|(i, _)| i)
                 .collect();
