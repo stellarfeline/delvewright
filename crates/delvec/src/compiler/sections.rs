@@ -27,7 +27,8 @@
 //! and the section index stay resident: a section's cost in memory while it
 //! is given up is its palette. What a store answers never depends on what is
 //! resident. **The stated need** is measured from what the walks have had to
-//! hold: an array read back within one turnover of the resident arrays —
+//! hold, and never states more than every array alive would take: an array
+//! read back within one turnover of the resident arrays —
 //! fewer arrays, over every store, having come resident since it was given up
 //! (made, or read back: [`arrivals`]) than the stores hold resident or the
 //! need states, whichever is more — and given up under the need now stated,
@@ -560,6 +561,28 @@ impl Store {
         let Some(mut pages) = pages else {
             return 0;
         };
+        Store::give(&mut pages, want, only)
+    }
+
+    /// **The stores' own relief** over every store: waits its turn, judges
+    /// the need, and gives up what is wanted then ([`budget::wanted`]), never
+    /// what was wanted before. Reliefs queue here, and one judgement may
+    /// double the need: giving up what an older total or a smaller need asked
+    /// for would empty the walk the need was just raised for, and its reload
+    /// would raise the need again.
+    fn relief(&self) -> usize {
+        let Ok(mut pages) = self.pages.lock() else {
+            return 0;
+        };
+        if Store::wanted() == 0 {
+            return 0;
+        }
+        Store::judge();
+        Store::give(&mut pages, Store::wanted(), None)
+    }
+
+    /// Give up `want` bytes of the arrays listed, as [`Store::evict`] says.
+    fn give(pages: &mut Vec<Listed>, want: usize, only: Option<&Arc<Tally>>) -> usize {
         pages.retain(|l| l.page.strong_count() > 0);
         #[cfg(test)]
         if let Some(t) = only {
@@ -590,9 +613,6 @@ impl Store {
             .map(|p| (p.used.load(Ordering::Relaxed), p))
             .collect();
         order.sort_unstable_by_key(|(used, _)| *used);
-        if wait {
-            Store::judge();
-        }
         let mut freed = 0;
         for (_, p) in order {
             if freed >= want {
@@ -601,6 +621,11 @@ impl Store {
             freed += p.give_up();
         }
         freed
+    }
+
+    /// What the stores give up as the total and their need now stand.
+    fn wanted() -> usize {
+        budget::wanted(HELD.load(Ordering::Relaxed), NEED.bytes())
     }
 
     /// **Measure the need** (the module docs): over the read-backs since the
@@ -622,7 +647,14 @@ impl Store {
         READ_BACK_JUDGED.store(read, Ordering::Relaxed);
         THRASHED_JUDGED.store(thrashed, Ordering::Relaxed);
         if found_thrashing(read_since, thrashed_since) {
-            NEED.raise(NEED.bytes().saturating_mul(2));
+            let (was, to) = (
+                NEED.bytes(),
+                raised(NEED.bytes(), ARRAYS.load(Ordering::Relaxed)),
+            );
+            if to <= was {
+                return;
+            }
+            NEED.raise(to);
             RAISED.fetch_add(1, Ordering::Relaxed);
             // Said as it happens, so the stage lines around it name the walk
             // whose working set the need now states.
@@ -642,6 +674,17 @@ impl Store {
 /// docs): what doubles the need.
 fn found_thrashing(read_since: u64, thrashed_since: u64) -> bool {
     read_since >= SAMPLE && thrashed_since.saturating_mul(2) >= read_since
+}
+
+/// The need a walk found thrashing raises `need` to: twice it, and no more
+/// than the `arrays` alive take at the wide index. No walk holds more than
+/// every array, and the budget is shared: what the stores state and cannot
+/// fill, the reach graph's lists fill.
+fn raised(need: usize, arrays: u64) -> usize {
+    let all = usize::try_from(arrays)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(2 * CELLS);
+    need.saturating_mul(2).min(all).max(need)
 }
 
 impl budget::Pageable for Store {
@@ -673,7 +716,7 @@ fn relieve(tally: &Arc<Tally>) {
         budget::id_of(&**s),
         HELD.load(Ordering::Relaxed),
         NEED.bytes(),
-        |want| s.evict(want, true, None),
+        |_| s.relief(),
     );
 }
 
@@ -2006,6 +2049,16 @@ mod tests {
         );
         assert!(sec.palette.len() <= NARROW_PALETTE);
         assert_eq!(s.bytes(), CELLS + sec.palette.len() * 4);
+    }
+
+    /// **The need is raised to twice what it was, and never past what every
+    /// array alive takes**; one already past it stands.
+    #[test]
+    fn a_need_is_never_raised_past_every_array_alive() {
+        assert_eq!(raised(FLOOR, 1000), 2 * FLOOR);
+        assert_eq!(raised(5 * 2 * CELLS, 8), 8 * 2 * CELLS);
+        assert_eq!(raised(8 * 2 * CELLS, 8), 8 * 2 * CELLS);
+        assert_eq!(raised(9 * 2 * CELLS, 8), 9 * 2 * CELLS);
     }
 
     /// **A store's stated bytes are what it stores**: a store and a copy of

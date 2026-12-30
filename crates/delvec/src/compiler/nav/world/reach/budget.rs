@@ -191,6 +191,23 @@ fn asked(over: usize, held: usize, need: usize) -> usize {
     over.min(spare(held, need))
 }
 
+/// **What a structure holding `held` bytes over a need of `need` gives up as
+/// the total and the budget now stand**: nothing while the total is within
+/// the budget, else its part of what brings the total to three quarters of
+/// it. A relief that waited for its turn, or that raised a need, asks this
+/// again before it gives anything up: what it was asked for before belongs to
+/// a total another relief has since brought down, or to a budget since raised.
+pub(crate) fn wanted(held: usize, need: usize) -> usize {
+    wanted_of(resident(), budget(), held, need)
+}
+
+fn wanted_of(total: usize, budget: usize, held: usize, need: usize) -> usize {
+    if total <= budget {
+        return 0;
+    }
+    asked(total - budget / 4 * 3, held, need)
+}
+
 /// A registered structure: its identity, which [`relieve`] skips when asking
 /// the others.
 pub(crate) type Id = usize;
@@ -228,17 +245,17 @@ pub(crate) fn relieve(me: Id, held: usize, need: usize, mut own: impl FnMut(usiz
         }
         return;
     }
-    let b = budget();
-    let over = |b: usize| resident().saturating_sub(b);
-    if over(b) == 0 {
+    if resident() <= budget() {
         return;
     }
-    let target = b / 4 * 3;
-    let want = asked(over(target), held, need);
+    let want = wanted(held, need);
     if want > 0 {
         own(want);
     }
-    if over(target) == 0 {
+    // Read again: a relief of its own may have raised the need, and the
+    // budget with it.
+    let over = || resident().saturating_sub(budget() / 4 * 3);
+    if over() == 0 {
         return;
     }
     let others: Vec<std::sync::Arc<dyn Pageable>> = registry()
@@ -249,7 +266,7 @@ pub(crate) fn relieve(me: Id, held: usize, need: usize, mut own: impl FnMut(usiz
         .filter_map(|(_, w)| w.upgrade())
         .collect();
     for o in others {
-        let want = over(target);
+        let want = over();
         if want == 0 {
             break;
         }
@@ -274,5 +291,19 @@ mod tests {
         assert_eq!(asked(10, 100, 80), 10);
         assert_eq!(asked(1_000_000, 60, 80), 0);
         assert_eq!(asked(1_000_000, 100, 0), 100);
+    }
+
+    /// **A relief asks for what is over now**: nothing once the total is
+    /// within the budget — another relief brought it there, or a raised need
+    /// raised the budget — and its own part of the excess while it is not.
+    #[test]
+    fn a_relief_asks_for_nothing_once_the_total_is_within_the_budget() {
+        // 100 held against a need of 80 and a budget of 80: down to 60.
+        assert_eq!(wanted_of(100, 80, 100, 80), 40);
+        // The need doubled, and the budget with it.
+        assert_eq!(wanted_of(100, 160, 100, 160), 0);
+        // Another relief brought the total down first.
+        assert_eq!(wanted_of(60, 80, 60, 80), 0);
+        assert_eq!(wanted_of(75, 80, 75, 80), 0);
     }
 }

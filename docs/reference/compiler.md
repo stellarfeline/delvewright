@@ -499,7 +499,9 @@ come resident (made or read back) since it was given up than the need states
 — and given up under the need now stated, was given up while a walk was still
 using it, and each time the stores are brought under the budget, a sample of
 64 read-backs of which half or more were such re-references doubles the need,
-until the walk's working set stays (an array given up long before is read
+until the walk's working set stays or the need covers every array alive (a
+relief works out what it gives up after it has judged the need, so a need just
+raised is not answered with a give-up counted under the smaller one; an array given up long before is read
 back cold however few of its cells the walk touches, so a sliver written into
 a section placed long before, a second sequential pass, a store another
 stage's growth pushed out, a copy's first read of a record it shares, and an
