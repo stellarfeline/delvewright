@@ -99,6 +99,13 @@ impl World {
         let memo = self.graph_memo(&params);
         let mut out: BTreeMap<[i32; 3], Held> = BTreeMap::new();
         for patch in &patches {
+            // A bar with no room over it is no way in: no body drops from
+            // over it or walks along it, so none is launched at it either.
+            let patch: &BTreeSet<[i32; 3]> = &patch
+                .iter()
+                .filter(|s| self.room_over(**s))
+                .copied()
+                .collect();
             let over = self.gets_over(&memo, patch, reached);
             // Dropped over every half cell of the bars it gets over: the gaps
             // between bars lie on the lines between their cells.
@@ -159,6 +166,12 @@ impl World {
         top
     }
 
+    /// Whether a body has room to stand over the stack `s` is in.
+    fn room_over(&self, s: [i32; 3]) -> bool {
+        let top = self.bars_top(s);
+        (1..=2).all(|k| !self.is_occupied([top[0], top[1] + k, top[2]]))
+    }
+
     /// Whether every cell the body of `st` has a part in is free of blocks.
     fn clear_for(&self, st: &State) -> bool {
         let half = Attributes::PLAYER.width / 2.0;
@@ -173,8 +186,8 @@ impl World {
     /// The bars of `patch` a body of `reached` gets over, each with the cell
     /// of `reached` it does so from: from beside them at their top or higher
     /// with nothing between, by a sprinting jump that comes down among them,
-    /// and along their tops from any of those, where a body has room over
-    /// them.
+    /// and along their tops from any of those. A body has room over each bar of
+    /// `patch`.
     fn gets_over(
         &self,
         memo: &GraphMemo,
@@ -267,20 +280,15 @@ impl World {
     }
 
     /// Carry `over` along the tops of `patch`, to every bar beside one of
-    /// them that a body has room over.
+    /// them.
     fn along_the_tops(&self, patch: &BTreeSet<[i32; 3]>, over: &mut BTreeMap<[i32; 3], [i32; 3]>) {
-        let room = |s: &[i32; 3]| {
-            let top = self.bars_top(*s);
-            (1..=2).all(|k| !self.is_occupied([top[0], top[1] + k, top[2]]))
-        };
-        let mut queue: Vec<[i32; 3]> = over.keys().filter(|s| room(s)).copied().collect();
+        let mut queue: Vec<[i32; 3]> = over.keys().copied().collect();
         while let Some(s) = queue.pop() {
             let from = over[&s];
             for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 let n = [s[0] + dx, s[1], s[2] + dz];
                 if patch.contains(&n)
                     && self.bars_top(n)[1] == self.bars_top(s)[1]
-                    && room(&n)
                     && !over.contains_key(&n)
                 {
                     over.insert(n, from);
