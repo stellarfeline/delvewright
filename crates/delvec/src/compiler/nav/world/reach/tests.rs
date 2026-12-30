@@ -981,7 +981,7 @@ fn a_taller_block_keeps_the_window() {
     assert_eq!((ma.dense.lo, ma.dense.dims), (mb.dense.lo, mb.dense.dims));
     assert!(Arc::ptr_eq(&ma.bank, &mb.bank), "one bank");
     let (base, diff) = mb.lineage.as_ref().expect("the low yard is the lineage");
-    assert!(Arc::ptr_eq(base, &ma));
+    assert!(std::ptr::eq(base.as_ptr(), Arc::as_ptr(&ma)));
     assert_eq!(diff, &vec![[3, 4, 14]]);
 }
 

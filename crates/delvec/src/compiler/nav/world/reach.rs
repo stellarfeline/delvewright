@@ -2196,6 +2196,27 @@ pub fn reach_cache_cold() {
 type Graphs = Mutex<HashMap<([u8; 32], String), Arc<crate::par::Once<Arc<GraphMemo>>>>>;
 static GRAPHS: OnceLock<Graphs> = OnceLock::new();
 
+/// **Let the graphs of `worlds` go** ([`World::reach_key`]): every graph kept
+/// over one, with its node tables and the closures taken over it, is freed
+/// once nothing else holds it. For a world no later stage asks about — one an
+/// edit batch leaves; one that is asked again is built again and answers the
+/// same, its nodes taken from the bank. Each is still counted among the run's
+/// graphs.
+pub(crate) fn let_graphs_go(worlds: &[[u8; 32]]) {
+    let Some(graphs) = GRAPHS.get() else {
+        return;
+    };
+    let gone: Vec<_> = graphs
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter_mut()
+        .filter(|((w, _), _)| worlds.contains(w))
+        .map(|(_, cell)| std::mem::take(cell))
+        .collect();
+    // Freed outside the lock.
+    drop(gone);
+}
+
 /// How many graphs the process has memoised — one per distinct (world,
 /// parameters) a closure was asked of — and over how many distinct worlds and
 /// parameter sets: the configurations, as built, with the premise variants and
@@ -2282,8 +2303,10 @@ pub(in crate::compiler::nav) struct GraphMemo {
     /// killing volumes or furniture differ in. A node of that graph whose
     /// launches read none of those cells is this graph's node too: a quest
     /// configuration that differs from another by a gate re-flies only the
-    /// nodes beside the gate (spec-0113 §7).
-    lineage: Option<(Arc<GraphMemo>, Vec<[i32; 3]>)>,
+    /// nodes beside the gate (spec-0113 §7). Held weakly: a graph let go
+    /// ([`let_graphs_go`]) is not kept by the ones built after it, and its
+    /// nodes are then taken from the bank, which holds the same.
+    lineage: Option<(std::sync::Weak<GraphMemo>, Vec<[i32; 3]>)>,
     /// The killing volumes' and furniture's cells, for a later graph's diff.
     premise_cells: BTreeSet<[i32; 3]>,
     /// Every leaf's cell and ordinal, for a later graph's diff: a leaf is
@@ -2339,7 +2362,7 @@ impl GraphMemo {
     /// A node of the lineage's graph whose read box this world leaves alone.
     fn inherited(&self, key: &FlownKey) -> Option<Arc<NodeEdges>> {
         let (base, diff) = self.lineage.as_ref()?;
-        let e = base.flown_at(key)?;
+        let e = base.upgrade()?.flown_at(key)?;
         let (lo, hi) = e.read?;
         read_clear(diff, lo, hi).then_some(e)
     }
@@ -2423,70 +2446,108 @@ impl Since {
 /// applied), and the lowest cell that stops a fall (a shape, water or lava),
 /// `None` for a column that holds nothing at all.
 struct Columns {
+    /// The columns in runs of [`COLUMN_RUN`], in column order; a run that
+    /// reads as the lineage's does is the lineage's.
+    runs: Vec<Arc<ColumnRun>>,
+    /// The rest cells of every column.
+    rest_cells: usize,
+    /// Some cell of the window holds slime, which throws a body further than
+    /// any launch: the envelope proves nothing and every node is flown.
+    slime: bool,
+}
+
+/// How many columns one [`ColumnRun`] holds.
+const COLUMN_RUN: usize = 1024;
+
+/// A run of columns of the envelope index.
+#[derive(PartialEq, Eq)]
+struct ColumnRun {
     /// Every column's heights, column after column ([`Columns::rest`]).
     heights: Vec<i32>,
     /// Where each column's heights start in `heights`, and where the last
     /// ends.
     starts: Vec<u32>,
     lowest: Vec<Option<i32>>,
-    /// Some cell of the window holds slime, which throws a body further than
-    /// any launch: the envelope proves nothing and every node is flown.
-    slime: bool,
 }
 
 impl Columns {
     /// The heights of every cell of column `col` a body could rest in, from
     /// the bottom.
+    #[inline]
     fn rest(&self, col: usize) -> &[i32] {
-        &self.heights[self.starts[col] as usize..self.starts[col + 1] as usize]
+        let (r, c) = (&self.runs[col / COLUMN_RUN], col % COLUMN_RUN);
+        &r.heights[r.starts[c] as usize..r.starts[c + 1] as usize]
     }
 
-    fn of(d: &Dense) -> Columns {
+    /// The lowest cell of column `col` that stops a fall.
+    #[inline]
+    fn lowest(&self, col: usize) -> Option<i32> {
+        self.runs[col / COLUMN_RUN].lowest[col % COLUMN_RUN]
+    }
+
+    /// The columns of `d`, sharing each run `like` holds alike.
+    fn of(d: &Dense, like: Option<&Columns>) -> Columns {
         let n = (d.dims[0].max(0) * d.dims[2].max(0)) as usize;
+        let runs: Vec<usize> = (0..n.div_ceil(COLUMN_RUN)).collect();
+        let runs = par_map(&runs, |&r| {
+            let (run, slime) = ColumnRun::of(d, r * COLUMN_RUN..((r + 1) * COLUMN_RUN).min(n));
+            let kept = like.and_then(|l| l.runs.get(r)).filter(|k| ***k == run);
+            (kept.map_or_else(|| Arc::new(run), Arc::clone), slime)
+        });
+        Columns {
+            rest_cells: runs.iter().map(|(r, _)| r.heights.len()).sum(),
+            slime: runs.iter().any(|(_, s)| *s),
+            runs: runs.into_iter().map(|(r, _)| r).collect(),
+        }
+    }
+}
+
+impl ColumnRun {
+    /// The columns `cols` of `d`, and whether one holds slime.
+    fn of(d: &Dense, cols: std::ops::Range<usize>) -> (ColumnRun, bool) {
         let mut heights: Vec<i32> = Vec::new();
-        let mut starts: Vec<u32> = Vec::with_capacity(n + 1);
-        let mut lowest: Vec<Option<i32>> = vec![None; n];
+        let mut starts: Vec<u32> = Vec::with_capacity(cols.len() + 1);
+        let mut lowest: Vec<Option<i32>> = vec![None; cols.len()];
         let mut slime = false;
-        for x in 0..d.dims[0] {
-            for z in 0..d.dims[2] {
-                let col = (x * d.dims[2] + z) as usize;
-                debug_assert_eq!(col, starts.len());
-                starts.push(u32::try_from(heights.len()).expect("under 4 G rest cells"));
-                let mut below: Code = match d.outside {
-                    Outside::Void => 0,
-                    Outside::Ocean { .. } => 16,
-                };
-                for y in 0..d.dims[1] {
-                    let c = [d.lo[0] + x, d.lo[1] + y, d.lo[2] + z];
-                    let v = d.code(c);
-                    if v & (SHAPE | WATER | LAVA) != 0 && lowest[col].is_none() {
-                        lowest[col] = Some(c[1]);
-                    }
-                    if material_of_code(v) == Material::Slime {
-                        slime = true;
-                    }
-                    let open = v & SHAPE == 0;
-                    // A body stands with two cells of room; water and a climb
-                    // hold it in one.
-                    let head = d.code([c[0], c[1] + 1, c[2]]) & SHAPE == 0;
-                    if open && (v & (WATER | CLIMB) != 0 || (head && top_of(below).is_some())) {
-                        heights.push(c[1]);
-                    }
-                    // A barrier's top stands a body in the cell over the one
-                    // above it as well; a cell under a barrier is a rest cell
-                    // for nothing.
-                    below = v;
+        for (at, col) in cols.enumerate() {
+            let (x, z) = (col as i32 / d.dims[2], col as i32 % d.dims[2]);
+            starts.push(u32::try_from(heights.len()).expect("under 4 G rest cells"));
+            let mut below: Code = match d.outside {
+                Outside::Void => 0,
+                Outside::Ocean { .. } => 16,
+            };
+            for y in 0..d.dims[1] {
+                let c = [d.lo[0] + x, d.lo[1] + y, d.lo[2] + z];
+                let v = d.code(c);
+                if v & (SHAPE | WATER | LAVA) != 0 && lowest[at].is_none() {
+                    lowest[at] = Some(c[1]);
                 }
+                if material_of_code(v) == Material::Slime {
+                    slime = true;
+                }
+                let open = v & SHAPE == 0;
+                // A body stands with two cells of room; water and a climb
+                // hold it in one.
+                let head = d.code([c[0], c[1] + 1, c[2]]) & SHAPE == 0;
+                if open && (v & (WATER | CLIMB) != 0 || (head && top_of(below).is_some())) {
+                    heights.push(c[1]);
+                }
+                // A barrier's top stands a body in the cell over the one
+                // above it as well; a cell under a barrier is a rest cell
+                // for nothing.
+                below = v;
             }
         }
         starts.push(u32::try_from(heights.len()).expect("under 4 G rest cells"));
         heights.shrink_to_fit();
-        Columns {
-            heights,
-            starts,
-            lowest,
+        (
+            ColumnRun {
+                heights,
+                starts,
+                lowest,
+            },
             slime,
-        }
+        )
     }
 }
 
@@ -2803,6 +2864,11 @@ impl World {
         Arc::clone(cell.get_or_init(|| self.build_graph(params)))
     }
 
+    /// What this world's reach graphs are kept under ([`let_graphs_go`]).
+    pub(crate) fn reach_key(&self) -> [u8; 32] {
+        self.fingerprint()
+    }
+
     /// A new graph memo over this world at `params`, with the latest graph of
     /// its window as its lineage; it becomes the next one's.
     fn build_graph(&self, params: &ReachParams) -> Arc<GraphMemo> {
@@ -2844,6 +2910,7 @@ impl World {
             let diff = diff_against(&dense, &premise_cells, &leaf_cells, &base);
             (base, diff)
         });
+        let columns = Columns::of(&dense, lineage.as_ref().map(|(b, _)| &b.columns));
         // The bank's key: the lineage's, and what a node's flights and world
         // queries read that no window cell carries — the world outside the
         // window, whether any cell is wet, whether any climb or leaf stands,
@@ -2855,13 +2922,13 @@ impl World {
             self.bank_digest(&dense)
         ));
         let g = Arc::new(GraphMemo {
-            columns: Columns::of(&dense),
+            columns,
             extra,
             bank,
             dense,
             nodes: chunks::Table::default(),
             flown: chunks::Table::default(),
-            lineage,
+            lineage: lineage.map(|(b, d)| (Arc::downgrade(&b), d)),
             premise_cells,
             leaf_cells,
             closures: Mutex::new(Vec::new()),
@@ -4380,7 +4447,7 @@ impl World {
     ) -> Arc<Reach> {
         let memo = self.graph_memo(params);
         let ceiling = Ceiling {
-            rest_cells: memo.columns.heights.len() as u64,
+            rest_cells: memo.columns.rest_cells as u64,
             per_node: params.per_node(),
         };
         let budget = params.budget.unwrap_or_else(|| ceiling.work());
@@ -4989,7 +5056,7 @@ impl World {
                     continue;
                 }
                 let col = (x * d.dims[2] + z) as usize;
-                if void && memo.columns.lowest[col].is_none_or(|y| y > c[1]) {
+                if void && memo.columns.lowest(col).is_none_or(|y| y > c[1]) {
                     q |= bit;
                     continue;
                 }

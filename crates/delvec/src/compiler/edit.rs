@@ -59,6 +59,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use delvewright_dsl::{Diagnostic, EditFrame, MorphOp, PaletteRecipe, RegionShape, WorldEdit};
 
 use crate::compiler::assembled::{self, Assembled};
+use crate::compiler::nav::World;
 use crate::compiler::plan::{Plan, ResolvedAnchor};
 use crate::compiler::solver::stream_seed;
 use crate::shared::Shared;
@@ -1224,6 +1225,21 @@ pub(crate) fn name_the_maker(
     }
 }
 
+/// The worlds of one judgement whose reach graphs are let go when it ends,
+/// however it ends ([`crate::compiler::nav::let_graphs_go`]); never `kept`,
+/// the world other judgements read too.
+struct LetGo {
+    kept: Option<[u8; 32]>,
+    worlds: Vec<[u8; 32]>,
+}
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.worlds.retain(|w| Some(*w) != self.kept);
+        crate::compiler::nav::let_graphs_go(&self.worlds);
+    }
+}
+
 /// Re-prove the post-edit invariants over the assembled world, `said` before
 /// the words of any failure. Every proof is judged, whatever one before it
 /// only reports ([`Judging`]). Mirrors the final build's pass order: relight first
@@ -1259,6 +1275,14 @@ fn check_world_invariants(
     for d in &relight.diagnostics {
         judging.take(Err(ctx(d.clone())))?;
     }
+    // This world's graphs are let go when its judgement ends: no other batch
+    // and no later stage asks about it. The world before the batch is every
+    // other batch's too, and stays.
+    let kept = since.as_ref().map(World::reach_key);
+    let mut going = LetGo {
+        kept,
+        worlds: vec![geometry.reach_key()],
+    };
     // Every premise the campaign states about this world (`nav::Premises`), not
     // the subset this call site happened to think of. The batch checks below are
     // the SAME proofs the final build runs — `check_critical_path`,
@@ -1275,6 +1299,7 @@ fn check_world_invariants(
     // as the final build derives them over its own.
     let with_fixtures = crate::compiler::light::lit_world(assembled, &relight, geometry, premises)
         .with_rest_seats(plan);
+    going.worlds.push(with_fixtures.reach_key());
     // Each act's stance over this batch's world, derived once for every proof
     // of the batch (spec-0151 §2), as the build derives the final world's.
     let stanced = plan.act_stances.is_none().then(|| {
