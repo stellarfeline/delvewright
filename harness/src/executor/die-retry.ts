@@ -256,8 +256,18 @@ export const methods = {
           const respawn = await this.respawnAndRearm();
           deathCase.respawnPos = respawn.pos;
           deathCase.kitKept = respawn.kitKept;
+          // A member who waits to respawn is seated as the wait ends, and only
+          // watches until then: that seat is the respawn this case judges.
+          const waited = await respawn.waits;
+          if (waited) {
+            deathCase.waited = true;
+            await this.awaitDeathScene(`die-retry ${step.wave} death ${attempt}`);
+            const b = bot.entity.position;
+            deathCase.givenBackAt = [Math.floor(b.x), Math.floor(b.y), Math.floor(b.z)];
+          }
+          const seated = waited ? deathCase.givenBackAt : deathCase.respawnPos;
           deathCase.atCheckpoint = respawnedAtEncounterSeat(
-            deathCase.respawnPos ?? [0, 0, 0],
+            seated ?? [0, 0, 0],
             enc,
             clearedBeforeDeath,
             this.deathPlan?.seats,
@@ -267,8 +277,8 @@ export const methods = {
               ? `the seat(s) in force after step ${enc.step}, which ${enc.objective} completed before the death`
               : `the governing checkpoint ${enc.checkpoint?.join(",") ?? "(none)"}`;
           process.stderr.write(
-            `[die-retry] ${step.wave} death ${attempt}: respawned at ` +
-              `${deathCase.respawnPos ? deathCase.respawnPos.join(",") : "an unknown position"}` +
+            `[die-retry] ${step.wave} death ${attempt}: ${waited ? "seated after the respawn wait" : "respawned"} at ` +
+              `${seated ? seated.join(",") : "an unknown position"}` +
               `${deathCase.atCheckpoint ? (clearedBeforeDeath ? ` — ${governing}` : "") : ` — NOT ${governing}`}\n`,
           );
           // Fidelity is read HERE, at the event it guards: the re-seat has just
