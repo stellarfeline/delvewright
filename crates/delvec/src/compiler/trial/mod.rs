@@ -357,7 +357,7 @@ mod tests {
             StepKind::ALL.len(),
             refused.len()
         );
-        assert_eq!(StepKind::ALL.len(), 13);
+        assert_eq!(StepKind::ALL.len(), 14);
         assert_eq!(cases, performed + refused.len());
         assert_eq!(
             refused,
