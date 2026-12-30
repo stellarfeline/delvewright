@@ -5495,6 +5495,12 @@ impl Reach {
             .collect()
     }
 
+    /// Whether a body stands at `c` in it: a member of [`Self::standing`],
+    /// asked without listing them.
+    pub fn stands_at(&self, c: [i32; 3]) -> bool {
+        self.states.get(&c) == Some(&RestKind::Standing)
+    }
+
     /// The successors of `c`, open-sea states joined to one another.
     pub fn next(&self, c: [i32; 3]) -> impl Iterator<Item = [i32; 3]> + '_ {
         let sea = self.open_sea.contains(&c);
