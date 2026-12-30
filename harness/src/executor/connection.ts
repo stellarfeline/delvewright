@@ -5,6 +5,7 @@ import type { Entity } from "prismarine-entity";
 import { componentText, lodestoneTarget, nbtPlain } from "../heard.ts";
 import type { StageName } from "../report.ts";
 import { respawnReseats } from "../combat.ts";
+import { answerQuestions, unasked } from "../confirm.ts";
 import { createHarnessBot, type HarnessBot } from "../client-loaded.ts";
 import type { PackPush } from "../resource-pack.ts";
 import { traceLoadWindows, type LoadWindowRecord, type TracedBot } from "../load-window.ts";
@@ -155,6 +156,11 @@ export const methods = {
     this.bot = bot;
     this.clientLoaded = loaded;
     this.packState = pack;
+    // A question asked before an act takes hold is answered as it is asked,
+    // whatever the bot is doing (spec-0156).
+    this.answered = answerQuestions(bot as never, this.confirms, (line) =>
+      process.stderr.write(`[confirm] ${line} during step ${this.currentStep}\n`),
+    );
     // Every gamemode change is written down with where the body is and which
     // step is under way: a cutscene's control window is otherwise invisible
     // in a run's log, and a stranding reads as a path failure.
@@ -586,6 +592,12 @@ export const methods = {
   useCampaign(this: MineflayerExecutor, campaignId: string, harnessTag?: string): void {
     this.campaignId = campaignId;
     this.harnessTag = harnessTag;
+  },
+
+  /** Sequencer hook: step `index` is done, and if it asks first it was asked. */
+  assertAsked(this: MineflayerExecutor, index: number): void {
+    const why = unasked(this.confirms, this.answered, index);
+    if (why !== undefined) throw new Error(why);
   },
 
   /** Sequencer hook: the run has moved on to step `index`. Attribution only. */

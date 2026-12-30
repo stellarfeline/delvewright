@@ -475,6 +475,8 @@ pub(super) fn emit_dialogs(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec
             }
         }
     }
+    // spec-0156: the question an option or an offer asks in its own place.
+    dialogs.extend(super::confirm::confirm_dialogs(plan));
     dialogs
 }
 
@@ -603,6 +605,14 @@ pub(super) fn dialog_handler_fns(
             for clause in condition_clauses(plan, &opt.unleaned, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
+            // spec-0156: an option that asks first stops here; what it does is
+            // `cf_do_<n>`, run as this player once everybody has said yes.
+            let asks = super::confirm::option_number(plan, npc, opt);
+            if let Some(n) = asks {
+                body.push(format!("function {ns}:{}", super::confirm::ask_fn(n)));
+                fns.push((format!("dlg_{}_{}", npc.safe, opt.n), lines(&body)));
+                body = Vec::new();
+            }
             // v0.4: set any flags this option declares (dialogue `set-flag`).
             for f in &opt.sets_flags {
                 body.push(format!(
@@ -669,7 +679,13 @@ pub(super) fn dialog_handler_fns(
             if let Some(next) = &opt.next {
                 body.push(show_node_cmd(plan, npc, next));
             }
-            fns.push((format!("dlg_{}_{}", npc.safe, opt.n), lines(&body)));
+            fns.push((
+                asks.map_or_else(
+                    || format!("dlg_{}_{}", npc.safe, opt.n),
+                    super::confirm::do_fn,
+                ),
+                lines(&body),
+            ));
         }
         // keeper interaction reward: consume the interaction record, then show
         // whatever the cast ledger says this NPC's right-click offers right now

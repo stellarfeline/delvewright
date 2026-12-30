@@ -215,10 +215,26 @@ chrome! {
     /// The line a party reads when the story fails an objective it was told
     /// of (`fail-objective`). `%s` is its title.
     LIMIT_FAILED = 31, "delvewright.ui.limit.failed", 1, "Objective failed: %s";
+    /// The line a player reads above the hotbar while a question waits for
+    /// their answer (spec-0156 §4). `%s` is the bound chat key.
+    CONFIRM_HOW = 32, "delvewright.ui.confirm.how", 1, "Open the chat (%s) and click your answer.";
+    /// The line they read once they have answered. `%s` names who has not.
+    CONFIRM_WAITING = 33, "delvewright.ui.confirm.waiting", 1, "Waiting for %s";
+    /// What the party reads when a question is answered no. `%s` is who said it.
+    CONFIRM_REFUSED = 34, "delvewright.ui.confirm.refused", 1, "%s said no.";
+    /// What the party reads when a question runs out of time.
+    CONFIRM_EXPIRED = 35, "delvewright.ui.confirm.expired", 0,
+        "Not everyone answered in time. Nothing has happened.";
+    /// What the party reads when the act a question was about can no longer
+    /// happen, and what an answer to a closed question is told.
+    CONFIRM_CLOSED = 36, "delvewright.ui.confirm.closed", 0, "That question is closed.";
+    /// What a player reads who acts on a second question while one is open.
+    CONFIRM_BUSY = 37, "delvewright.ui.confirm.busy", 0,
+        "Another question is being answered first.";
 }
 
 /// One language's rendition of [`ALL`], in slot order.
-type Table = [&'static str; 32];
+type Table = [&'static str; 38];
 
 // --- the tables ------------------------------------------------------------
 // Slot order is ALL's: objective.new, objective.complete, campaign.complete,
@@ -228,7 +244,9 @@ type Table = [&'static str; 32];
 // compass.nothing, journal.title, journal.compass.heading,
 // journal.compass.follows, journal.compass.switch, journal.compass.spin,
 // journal.compass.pages, journal.open, journal.done, journal.following,
-// compass.choose, limit.countdown, limit.expired, limit.lapsed, limit.failed.
+// compass.choose, limit.countdown, limit.expired, limit.lapsed, limit.failed,
+// confirm.how, confirm.waiting, confirm.refused, confirm.expired,
+// confirm.closed, confirm.busy.
 
 const ZH_HANS: Table = [
     "新目标：%s",
@@ -263,6 +281,12 @@ const ZH_HANS: Table = [
     "目标超时：%s",
     "目标已作罢：%s",
     "目标失败：%s",
+    "打开聊天栏（%s），点击你的回答。",
+    "正在等待：%s",
+    "%s 说了不。",
+    "没有等到所有人回答，什么都没有发生。",
+    "这个问题已经结束。",
+    "另一个问题还在等待回答。",
 ];
 
 const ZH_HANT: Table = [
@@ -298,6 +322,12 @@ const ZH_HANT: Table = [
     "目標超時：%s",
     "目標已作罷：%s",
     "目標失敗：%s",
+    "開啟聊天欄（%s），點擊你的回答。",
+    "正在等待：%s",
+    "%s 說了不。",
+    "沒有等到所有人回答，什麼都沒有發生。",
+    "這個問題已經結束。",
+    "另一個問題還在等待回答。",
 ];
 
 const JA: Table = [
@@ -333,6 +363,12 @@ const JA: Table = [
     "目標の期限切れ：%s",
     "目標は不要になった：%s",
     "目標失敗：%s",
+    "チャットを開き（%s）、答えをクリック。",
+    "待っています: %s",
+    "%s が「いいえ」と答えた。",
+    "全員の答えがそろわなかった。何も起きていない。",
+    "その問いはもう終わっている。",
+    "別の問いへの答えを待っている。",
 ];
 
 const KO: Table = [
@@ -368,6 +404,12 @@ const KO: Table = [
     "목표 시간 초과: %s",
     "목표가 필요 없어짐: %s",
     "목표 실패: %s",
+    "채팅을 열고(%s) 답을 클릭하세요.",
+    "기다리는 중: %s",
+    "%s 님이 거절했다.",
+    "모두가 제때 답하지 않았다. 아무 일도 일어나지 않았다.",
+    "그 질문은 이미 끝났다.",
+    "다른 질문이 아직 답을 기다리고 있다.",
 ];
 
 const DE: Table = [
@@ -403,6 +445,12 @@ const DE: Table = [
     "Ziel abgelaufen: %s",
     "Ziel entfallen: %s",
     "Ziel gescheitert: %s",
+    "Öffne den Chat (%s) und klicke auf deine Antwort.",
+    "Warten auf %s",
+    "%s hat Nein gesagt.",
+    "Nicht alle haben rechtzeitig geantwortet. Nichts ist geschehen.",
+    "Diese Frage ist geschlossen.",
+    "Eine andere Frage ist noch offen.",
 ];
 
 const FR: Table = [
@@ -438,6 +486,12 @@ const FR: Table = [
     "Objectif expiré : %s",
     "Objectif abandonné : %s",
     "Objectif manqué : %s",
+    "Ouvrez le chat (%s) et cliquez sur votre réponse.",
+    "En attente de %s",
+    "%s a dit non.",
+    "Tout le monde n'a pas répondu à temps. Rien ne s'est passé.",
+    "Cette question est close.",
+    "Une autre question attend encore sa réponse.",
 ];
 
 const ES: Table = [
@@ -473,6 +527,12 @@ const ES: Table = [
     "Objetivo expirado: %s",
     "Objetivo descartado: %s",
     "Objetivo fallido: %s",
+    "Abre el chat (%s) y haz clic en tu respuesta.",
+    "Esperando a %s",
+    "%s ha dicho que no.",
+    "No todos respondieron a tiempo. No ha pasado nada.",
+    "Esa pregunta está cerrada.",
+    "Otra pregunta sigue abierta.",
 ];
 
 const PT_BR: Table = [
@@ -508,6 +568,12 @@ const PT_BR: Table = [
     "Objetivo expirado: %s",
     "Objetivo dispensado: %s",
     "Objetivo fracassado: %s",
+    "Abra o chat (%s) e clique na sua resposta.",
+    "Aguardando %s",
+    "%s disse não.",
+    "Nem todos responderam a tempo. Nada aconteceu.",
+    "Essa pergunta está encerrada.",
+    "Outra pergunta ainda está em aberto.",
 ];
 
 const PT_PT: Table = [
@@ -543,6 +609,12 @@ const PT_PT: Table = [
     "Objetivo expirado: %s",
     "Objetivo dispensado: %s",
     "Objetivo falhado: %s",
+    "Abre o chat (%s) e clica na tua resposta.",
+    "À espera de %s",
+    "%s disse que não.",
+    "Nem todos responderam a tempo. Nada aconteceu.",
+    "Essa pergunta está encerrada.",
+    "Outra pergunta ainda está em aberto.",
 ];
 
 const RU: Table = [
@@ -578,6 +650,12 @@ const RU: Table = [
     "Срок цели истёк: %s",
     "Цель больше не нужна: %s",
     "Цель провалена: %s",
+    "Откройте чат (%s) и щёлкните свой ответ.",
+    "Ждём: %s",
+    "%s отвечает «нет».",
+    "Не все ответили вовремя. Ничего не произошло.",
+    "Этот вопрос уже закрыт.",
+    "Другой вопрос ещё ждёт ответа.",
 ];
 
 const IT: Table = [
@@ -613,6 +691,12 @@ const IT: Table = [
     "Obiettivo scaduto: %s",
     "Obiettivo decaduto: %s",
     "Obiettivo fallito: %s",
+    "Apri la chat (%s) e clicca sulla tua risposta.",
+    "In attesa di %s",
+    "%s ha detto di no.",
+    "Non tutti hanno risposto in tempo. Non è successo nulla.",
+    "Quella domanda è chiusa.",
+    "Un'altra domanda è ancora aperta.",
 ];
 
 const NL: Table = [
@@ -648,6 +732,12 @@ const NL: Table = [
     "Doel verlopen: %s",
     "Doel vervallen: %s",
     "Doel mislukt: %s",
+    "Open de chat (%s) en klik op je antwoord.",
+    "Wachten op %s",
+    "%s zei nee.",
+    "Niet iedereen heeft op tijd geantwoord. Er is niets gebeurd.",
+    "Die vraag is gesloten.",
+    "Er staat nog een andere vraag open.",
 ];
 
 const PL: Table = [
@@ -683,6 +773,12 @@ const PL: Table = [
     "Cel wygasł: %s",
     "Cel przestał być potrzebny: %s",
     "Cel nieudany: %s",
+    "Otwórz czat (%s) i kliknij swoją odpowiedź.",
+    "Czekamy na: %s",
+    "%s mówi „nie”.",
+    "Nie wszyscy odpowiedzieli na czas. Nic się nie stało.",
+    "To pytanie jest już zamknięte.",
+    "Inne pytanie wciąż czeka na odpowiedź.",
 ];
 
 const TR: Table = [
@@ -718,6 +814,12 @@ const TR: Table = [
     "Görevin süresi doldu: %s",
     "Görev artık gerekmiyor: %s",
     "Görev başarısız: %s",
+    "Sohbeti aç (%s) ve yanıtına tıkla.",
+    "Bekleniyor: %s",
+    "%s hayır dedi.",
+    "Herkes zamanında yanıtlamadı. Hiçbir şey olmadı.",
+    "Bu soru kapandı.",
+    "Başka bir soru hâlâ yanıt bekliyor.",
 ];
 
 const UK: Table = [
@@ -753,6 +855,12 @@ const UK: Table = [
     "Термін цілі минув: %s",
     "Ціль більше не потрібна: %s",
     "Ціль провалено: %s",
+    "Відкрийте чат (%s) і клацніть свою відповідь.",
+    "Чекаємо: %s",
+    "%s відповідає «ні».",
+    "Не всі відповіли вчасно. Нічого не сталося.",
+    "Це питання вже закрите.",
+    "Інше питання ще чекає на відповідь.",
 ];
 
 const CS: Table = [
@@ -788,6 +896,12 @@ const CS: Table = [
     "Cíl vypršel: %s",
     "Cíl odpadl: %s",
     "Cíl selhal: %s",
+    "Otevři chat (%s) a klikni na svou odpověď.",
+    "Čeká se na: %s",
+    "%s říká ne.",
+    "Ne všichni odpověděli včas. Nic se nestalo.",
+    "Tato otázka je uzavřena.",
+    "Jiná otázka je stále otevřená.",
 ];
 
 const SK: Table = [
@@ -823,6 +937,12 @@ const SK: Table = [
     "Cieľ vypršal: %s",
     "Cieľ odpadol: %s",
     "Cieľ zlyhal: %s",
+    "Otvor čet (%s) a klikni na svoju odpoveď.",
+    "Čaká sa na: %s",
+    "%s hovorí nie.",
+    "Nie všetci odpovedali včas. Nič sa nestalo.",
+    "Táto otázka je uzavretá.",
+    "Iná otázka je stále otvorená.",
 ];
 
 const SV: Table = [
@@ -858,6 +978,12 @@ const SV: Table = [
     "Målet har gått ut: %s",
     "Målet har bortfallit: %s",
     "Målet misslyckades: %s",
+    "Öppna chatten (%s) och klicka på ditt svar.",
+    "Väntar på %s",
+    "%s sa nej.",
+    "Alla svarade inte i tid. Ingenting har hänt.",
+    "Den frågan är stängd.",
+    "En annan fråga är fortfarande öppen.",
 ];
 
 const DA: Table = [
@@ -893,6 +1019,12 @@ const DA: Table = [
     "Mål udløbet: %s",
     "Mål bortfaldet: %s",
     "Mål mislykket: %s",
+    "Åbn chatten (%s), og klik på dit svar.",
+    "Venter på %s",
+    "%s sagde nej.",
+    "Ikke alle svarede i tide. Intet er sket.",
+    "Det spørgsmål er lukket.",
+    "Et andet spørgsmål er stadig åbent.",
 ];
 
 const NB: Table = [
@@ -928,6 +1060,12 @@ const NB: Table = [
     "Mål utløpt: %s",
     "Mål bortfalt: %s",
     "Mål mislyktes: %s",
+    "Åpne chatten (%s) og klikk på svaret ditt.",
+    "Venter på %s",
+    "%s sa nei.",
+    "Ikke alle svarte i tide. Ingenting har skjedd.",
+    "Det spørsmålet er lukket.",
+    "Et annet spørsmål er fortsatt åpent.",
 ];
 
 const FI: Table = [
@@ -963,6 +1101,12 @@ const FI: Table = [
     "Tavoite vanheni: %s",
     "Tavoite raukesi: %s",
     "Tavoite epäonnistui: %s",
+    "Avaa keskustelu (%s) ja napsauta vastaustasi.",
+    "Odotetaan: %s",
+    "%s vastasi ei.",
+    "Kaikki eivät vastanneet ajoissa. Mitään ei tapahtunut.",
+    "Se kysymys on suljettu.",
+    "Toinen kysymys on vielä auki.",
 ];
 
 const HU: Table = [
@@ -998,6 +1142,12 @@ const HU: Table = [
     "Lejárt cél: %s",
     "Okafogyott cél: %s",
     "Sikertelen cél: %s",
+    "Nyisd meg a csevegést (%s), és kattints a válaszodra.",
+    "Várakozás: %s",
+    "%s nemet mondott.",
+    "Nem mindenki válaszolt időben. Nem történt semmi.",
+    "Ez a kérdés lezárult.",
+    "Egy másik kérdés még nyitva van.",
 ];
 
 const RO: Table = [
@@ -1033,6 +1183,12 @@ const RO: Table = [
     "Obiectiv expirat: %s",
     "Obiectiv renunțat: %s",
     "Obiectiv ratat: %s",
+    "Deschide chatul (%s) și apasă pe răspunsul tău.",
+    "Se așteaptă: %s",
+    "%s a spus nu.",
+    "Nu toți au răspuns la timp. Nu s-a întâmplat nimic.",
+    "Întrebarea aceea este închisă.",
+    "O altă întrebare este încă deschisă.",
 ];
 
 const EL: Table = [
@@ -1068,6 +1224,12 @@ const EL: Table = [
     "Ο στόχος έληξε: %s",
     "Ο στόχος δεν χρειάζεται πια: %s",
     "Ο στόχος απέτυχε: %s",
+    "Άνοιξε τη συνομιλία (%s) και κάνε κλικ στην απάντησή σου.",
+    "Αναμονή για: %s",
+    "%s: η απάντηση ήταν όχι.",
+    "Δεν απάντησαν όλοι εγκαίρως. Δεν συνέβη τίποτα.",
+    "Αυτή η ερώτηση έκλεισε.",
+    "Μια άλλη ερώτηση είναι ακόμη ανοιχτή.",
 ];
 
 const BG: Table = [
@@ -1103,6 +1265,12 @@ const BG: Table = [
     "Целта изтече: %s",
     "Целта отпадна: %s",
     "Целта е провалена: %s",
+    "Отворете чата (%s) и щракнете върху отговора си.",
+    "Изчакваме: %s",
+    "%s отговаря с „не“.",
+    "Не всички отговориха навреме. Нищо не се случи.",
+    "Този въпрос е приключен.",
+    "Друг въпрос все още чака отговор.",
 ];
 
 const TH: Table = [
@@ -1138,6 +1306,12 @@ const TH: Table = [
     "วัตถุประสงค์หมดเวลา: %s",
     "วัตถุประสงค์ไม่จำเป็นแล้ว: %s",
     "วัตถุประสงค์ล้มเหลว: %s",
+    "เปิดแชต (%s) แล้วคลิกคำตอบของคุณ",
+    "กำลังรอ: %s",
+    "%s ตอบว่าไม่",
+    "ทุกคนตอบไม่ทันเวลา ไม่มีอะไรเกิดขึ้น",
+    "คำถามนั้นปิดไปแล้ว",
+    "ยังมีอีกคำถามรอคำตอบอยู่",
 ];
 
 const VI: Table = [
@@ -1173,6 +1347,12 @@ const VI: Table = [
     "Mục tiêu đã hết hạn: %s",
     "Mục tiêu không còn cần: %s",
     "Mục tiêu thất bại: %s",
+    "Mở khung trò chuyện (%s) và bấm vào câu trả lời của bạn.",
+    "Đang chờ: %s",
+    "%s đã nói không.",
+    "Không phải ai cũng trả lời kịp. Chưa có gì xảy ra.",
+    "Câu hỏi đó đã đóng.",
+    "Một câu hỏi khác vẫn đang chờ trả lời.",
 ];
 
 const ID: Table = [
@@ -1208,6 +1388,12 @@ const ID: Table = [
     "Tujuan kedaluwarsa: %s",
     "Tujuan tidak diperlukan lagi: %s",
     "Tujuan gagal: %s",
+    "Buka obrolan (%s) dan klik jawabanmu.",
+    "Menunggu %s",
+    "%s berkata tidak.",
+    "Tidak semua orang menjawab tepat waktu. Tidak ada yang terjadi.",
+    "Pertanyaan itu sudah ditutup.",
+    "Pertanyaan lain masih terbuka.",
 ];
 
 const MS: Table = [
@@ -1243,6 +1429,12 @@ const MS: Table = [
     "Objektif tamat tempoh: %s",
     "Objektif tidak diperlukan lagi: %s",
     "Objektif gagal: %s",
+    "Buka sembang (%s) dan klik jawapan anda.",
+    "Menunggu %s",
+    "%s berkata tidak.",
+    "Tidak semua orang menjawab tepat pada masanya. Tiada apa-apa berlaku.",
+    "Soalan itu sudah ditutup.",
+    "Soalan lain masih terbuka.",
 ];
 
 const AR: Table = [
@@ -1278,6 +1470,12 @@ const AR: Table = [
     "انتهت مهلة الهدف: %s",
     "لم يعد الهدف مطلوبًا: %s",
     "فشل الهدف: %s",
+    "افتح الدردشة (%s) وانقر على إجابتك.",
+    "في انتظار: %s",
+    "أجاب %s بلا.",
+    "لم يجب الجميع في الوقت المحدد. لم يحدث شيء.",
+    "أُغلق ذلك السؤال.",
+    "سؤال آخر ما زال مفتوحًا.",
 ];
 
 const HE: Table = [
@@ -1313,6 +1511,12 @@ const HE: Table = [
     "זמן המטרה פג: %s",
     "המטרה כבר לא נדרשת: %s",
     "המטרה נכשלה: %s",
+    "פתחו את הצ'אט (%s) ולחצו על התשובה שלכם.",
+    "ממתינים ל: %s",
+    "התשובה של %s היא לא.",
+    "לא כולם ענו בזמן. שום דבר לא קרה.",
+    "השאלה הזאת נסגרה.",
+    "שאלה אחרת עדיין פתוחה.",
 ];
 
 const HI: Table = [
@@ -1348,6 +1552,12 @@ const HI: Table = [
     "उद्देश्य का समय समाप्त: %s",
     "उद्देश्य की अब ज़रूरत नहीं: %s",
     "उद्देश्य विफल: %s",
+    "चैट खोलें (%s) और अपने उत्तर पर क्लिक करें।",
+    "प्रतीक्षा: %s",
+    "%s ने मना कर दिया।",
+    "सबने समय पर उत्तर नहीं दिया। कुछ नहीं हुआ।",
+    "वह सवाल बंद हो चुका है।",
+    "एक और सवाल अभी खुला है।",
 ];
 
 const CA: Table = [
@@ -1383,6 +1593,12 @@ const CA: Table = [
     "Objectiu caducat: %s",
     "Objectiu descartat: %s",
     "Objectiu fallit: %s",
+    "Obre el xat (%s) i fes clic a la teva resposta.",
+    "Esperant %s",
+    "%s ha dit que no.",
+    "No tothom ha respost a temps. No ha passat res.",
+    "Aquesta pregunta està tancada.",
+    "Una altra pregunta encara està oberta.",
 ];
 
 const FIL: Table = [
@@ -1418,6 +1634,12 @@ const FIL: Table = [
     "Nag-expire ang layunin: %s",
     "Hindi na kailangan ang layunin: %s",
     "Nabigo ang layunin: %s",
+    "Buksan ang chat (%s) at i-click ang sagot mo.",
+    "Hinihintay si %s",
+    "Tumanggi si %s.",
+    "Hindi nakasagot ang lahat sa oras. Walang nangyari.",
+    "Sarado na ang tanong na iyon.",
+    "May isa pang tanong na hindi pa nasasagot.",
 ];
 
 /// Which Minecraft language file gets which table. Keyed on the client's own file
@@ -1660,7 +1882,7 @@ mod tests {
             );
             assert!(seen.insert(c.key), "duplicate chrome key `{}`", c.key);
         }
-        assert_eq!(ALL.len(), 32, "the chrome inventory changed size");
+        assert_eq!(ALL.len(), 38, "the chrome inventory changed size");
     }
 
     /// **The binding that makes `%s` safe.** Every language table renders every
@@ -1705,7 +1927,7 @@ mod tests {
     /// Chinese story is the exact defect this module exists to close.
     #[test]
     fn zh_cn_is_complete() {
-        assert_eq!(coverage("zh_cn"), (32, 32));
+        assert_eq!(coverage("zh_cn"), (38, 38));
         assert_eq!(lang_entries("zh_cn")[CLASS_TITLE.key], "选择你的职业");
     }
 
@@ -1713,9 +1935,9 @@ mod tests {
     /// masquerading as a translation.
     #[test]
     fn untabled_language_ships_no_chrome() {
-        assert_eq!(coverage("tlh_aa"), (0, 32));
+        assert_eq!(coverage("tlh_aa"), (0, 38));
         assert!(lang_entries("en_us").is_empty());
-        assert_eq!(english_entries().len(), 32);
+        assert_eq!(english_entries().len(), 38);
     }
 
     /// The multi-language build puts English on the component (the pack carries the

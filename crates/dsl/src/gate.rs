@@ -568,6 +568,16 @@ impl crate::Pulse {
     }
 }
 
+impl crate::RespawnWait {
+    /// The wait's whole gate, as one value (spec-0157) — the [`Guard`] under
+    /// `when`, or the always-open gate when it declares none.
+    ///
+    /// [`Guard`]: crate::Guard
+    pub fn gate(&self) -> Gate<'_> {
+        self.when.as_ref().map_or(Gate::OPEN, crate::Guard::gate)
+    }
+}
+
 impl crate::Play {
     /// This play's whole gate, as one value (spec-0147 §1) — the [`Guard`]
     /// under `given`, or the always-open gate when it declares none.
@@ -626,12 +636,16 @@ pub enum GateConsumer {
     /// decides whether the compass points there. Read against the party: where
     /// a step of the story happens is one answer for everyone in it.
     GuidedPlace,
+    /// The stage-1 `respawn_wait` (spec-0157) — the gate decides whether a
+    /// player who comes back waits. Read against the party, once, at that
+    /// moment: the part of the story the party is in is one value.
+    RespawnWait,
 }
 
 impl GateConsumer {
     /// Every consumer class, in enumeration order (= visit order in
     /// [`for_each_gate`]).
-    pub const ALL: [GateConsumer; 12] = [
+    pub const ALL: [GateConsumer; 13] = [
         GateConsumer::Objective,
         GateConsumer::Effect,
         GateConsumer::Trigger,
@@ -644,6 +658,7 @@ impl GateConsumer {
         GateConsumer::Pulse,
         GateConsumer::Play,
         GateConsumer::GuidedPlace,
+        GateConsumer::RespawnWait,
     ];
 
     /// How many consumer classes there are.
@@ -664,6 +679,7 @@ impl GateConsumer {
             GateConsumer::Pulse => "pulse",
             GateConsumer::Play => "play",
             GateConsumer::GuidedPlace => "place of a `where`",
+            GateConsumer::RespawnWait => "respawn wait",
         }
     }
 
@@ -709,7 +725,8 @@ impl GateConsumer {
             | GateConsumer::LethalVolume
             | GateConsumer::Pulse
             | GateConsumer::Play
-            | GateConsumer::GuidedPlace => Some(false),
+            | GateConsumer::GuidedPlace
+            | GateConsumer::RespawnWait => Some(false),
             // Ask the root (and then the seams inside the bundle).
             GateConsumer::Effect => None,
         }
@@ -732,7 +749,8 @@ impl GateConsumer {
             | GateConsumer::Loop
             | GateConsumer::LethalVolume
             | GateConsumer::Pulse
-            | GateConsumer::GuidedPlace => true,
+            | GateConsumer::GuidedPlace
+            | GateConsumer::RespawnWait => true,
         }
     }
 
@@ -753,6 +771,8 @@ impl GateConsumer {
             // off dialogue once; the site's own path says which.
             GateConsumer::Effect => "quests",
             GateConsumer::DialogueOption => "dialogue",
+            // The one gate the world document carries.
+            GateConsumer::RespawnWait => "world",
         }
     }
 }
@@ -814,7 +834,8 @@ impl GateBinding {
 /// [`crate::for_each_campaign_effect`], which inherits the single effect-root
 /// enumeration and descends nesting); every trigger; every trap; every dialogue
 /// option; every cast placement; every shop offer; every loop; every lethal
-/// volume; every pulse; every play's `given`; every place of a `where`.
+/// volume; every pulse; every play's `given`; every place of a `where`; the
+/// respawn wait's `when`.
 ///
 /// Returns the [`GateBinding`] ledger.
 ///
@@ -839,6 +860,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
         (GateConsumer::Pulse, 0usize),
         (GateConsumer::Play, 0usize),
         (GateConsumer::GuidedPlace, 0usize),
+        (GateConsumer::RespawnWait, 0usize),
     ];
     debug_assert_eq!(
         sites.map(|(k, _)| k),
@@ -1040,6 +1062,20 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
                 );
             }
         }
+    }
+
+    // C13 the respawn wait (spec-0157): one per campaign, in the world
+    // document. The pointer names the `when` object.
+    enumerated[slot_of(GateConsumer::RespawnWait)] = true;
+    if let Some(w) = &c.world.content.respawn_wait {
+        visit(
+            GateConsumer::RespawnWait,
+            "/content/respawn_wait/when".to_string(),
+            w.gate(),
+            &mut sites,
+            &mut gated,
+            &mut terms,
+        );
     }
 
     let missed: Vec<&str> = GateConsumer::ALL

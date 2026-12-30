@@ -408,6 +408,7 @@ fn a_member_waiting_out_a_respawn_is_not_moved() {
     c.world.content.respawn_wait = Some(RespawnWait {
         seconds: 5,
         alone: false,
+        when: None,
     });
     let out = try_build(&dir, &c).expect("builds");
     let (_, body) = party_fn(&out);

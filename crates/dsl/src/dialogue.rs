@@ -158,6 +158,14 @@ pub struct DialogueOption {
     /// declares. Default empty: no condition term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_conditions: Vec<crate::ConditionId>,
+    /// **The question asked first** (spec-0156): a `confirm/<kebab>` the
+    /// stage-5 `confirms` list declares. Choosing the option closes the
+    /// conversation and asks; its effects run once everybody present has said
+    /// yes. Refused beside `next` (`DW1199`): the screen it opens would come up
+    /// long after the choice.
+    /// Absent = the act happens at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<crate::ConfirmId>,
     /// Effects fired when this option is chosen.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<DialogueEffect>,

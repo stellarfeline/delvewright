@@ -229,6 +229,11 @@ prefixed_id!(
     /// function, its latch holder, its PackTest templates and its ledger row.
     PulseId, "pulse");
 prefixed_id!(
+    /// Confirmation id: `confirm/<kebab>` (stage-5 `confirms` section,
+    /// spec-0156). Unique within the stage-5 confirmation namespace; it is
+    /// what an act names to be asked about first.
+    ConfirmId, "confirm");
+prefixed_id!(
     /// Shop id: `shop/<kebab>` (stage-5 `shops` section, DSL v0.10, spec-0032).
     /// Unique within the stage-5 shop namespace; it names the shop's interaction
     /// affordance, its dialog, its `/trigger` routing value and its l10n keys.

@@ -249,6 +249,9 @@ pub(super) fn emit_functions(
     // spec-0032: the economy's objectives and constants. Empty for a campaign that
     // declares neither a shop nor a stake → byte-identical.
     setup.extend(economy_setup(plan));
+    // spec-0156: the answer channel and the open question's state. Empty for a
+    // campaign that declares no confirmation → byte-identical.
+    setup.extend(super::confirm::confirm_setup(plan));
     // spec-0133: each limited objective's expired and settled scores. Empty for a
     // campaign with no limit → byte-identical.
     setup.extend(limit_setup_lines(plan));
@@ -1001,6 +1004,8 @@ pub(super) fn emit_functions(
     }
     // spec-0104 §6.4: the compass menu's answer channel.
     tick.extend(guidance::enable_lines(guide));
+    // spec-0156: the answers to an open question.
+    tick.extend(super::confirm::confirm_enable(plan));
     // The lobby (spec-0018 `world.min_players`). A design that genuinely needs n
     // players declares it, and the delve refuses to START below n: the class
     // dialog stays shut and the waiting players get a live party-count actionbar.
@@ -1223,6 +1228,18 @@ pub(super) fn emit_functions(
                     // the race's end completes it wherever the party stands. A
                     // party still on the course when the grace runs out is not
                     // owed a ride to the line before the story goes on.
+                    if let Some(n) = super::confirm::objective_number(plan, q.id.as_str(), o) {
+                        tick.extend(super::confirm::objective_poll(
+                            plan,
+                            n,
+                            &format!(
+                                "{}{}",
+                                pending_guard(plan, o, &qa),
+                                super::confirm::objective_level(plan, q.id.as_str(), o)
+                            ),
+                        ));
+                        continue;
+                    }
                     if o.course().is_some() {
                         tick.push(format!(
                             "execute as @a{} run function {ns}:complete_{}",
@@ -1267,9 +1284,9 @@ pub(super) fn emit_functions(
                     // The trigger is set by the bot's chat command or the
                     // interaction advancement's reward; the guard applies uniformly.
                     tick.push(format!(
-                        "execute as @a[scores={{{trigger}=1..}}]{}{item_guard} run function {ns}:complete_{}",
+                        "execute as @a[scores={{{trigger}=1..}}]{}{item_guard} run {}",
                         pending_guard(plan, o, &qa),
-                        safe_obj_fn(id.as_str())
+                        super::confirm::objective_call(plan, q.id.as_str(), o)
                     ));
                     // spec-0117: the empty-hand answer is the `missing_item` answer
                     // trigger, dispatched as the presser on the press itself.
@@ -1320,6 +1337,18 @@ pub(super) fn emit_functions(
                 // or, for a `player` condition, on the member, who is the
                 // first to complete it and its completing player.
                 Objective::When { id, condition, .. } => {
+                    if let Some(n) = super::confirm::objective_number(plan, q.id.as_str(), o) {
+                        tick.extend(super::confirm::objective_poll(
+                            plan,
+                            n,
+                            &format!(
+                                "{}{}",
+                                pending_guard(plan, o, &qa),
+                                super::confirm::objective_level(plan, q.id.as_str(), o)
+                            ),
+                        ));
+                        continue;
+                    }
                     let terms: String = plan::condition_gate_terms(c, condition.as_str())
                         .iter()
                         .map(|t| format!(" {}", t.clause(false)))
@@ -1373,6 +1402,10 @@ pub(super) fn emit_functions(
     // spec-0153 §2: `wipe` triggers, after the respawn edge. Empty for a
     // campaign that declares none → byte-identical.
     tick.extend(wipe_trigger_tick(plan));
+    // spec-0156: the answers and the open question, after the respawn wait has
+    // shut a waiting player's channels. Empty for a campaign that declares no
+    // confirmation → byte-identical.
+    tick.extend(super::confirm::confirm_tick(plan));
     // spec-0031: lethal volumes. One driver line per declared volume; empty for a
     // campaign that declares none → byte-identical.
     tick.extend(lethal_tick(plan));
@@ -1474,6 +1507,8 @@ pub(super) fn emit_functions(
     // --- spec-0032 trade and recovery-stake functions ---
     fns.extend(emit_shop_functions(plan));
     fns.extend(emit_stake_functions(plan, stake_table));
+    // --- spec-0156 confirmation functions ---
+    fns.extend(super::confirm::confirm_fns(plan, chrome));
     fns.extend(emit_named_state_functions(plan));
 
     // --- cs_repair: rejoin-after-cutscene repair (see the `tick` driver above) ---

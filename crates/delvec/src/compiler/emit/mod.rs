@@ -52,6 +52,7 @@ mod checks;
 pub(crate) use checks::{judges_world, names_a_batch};
 mod class;
 mod condition;
+mod confirm;
 mod document;
 mod facts;
 mod player;

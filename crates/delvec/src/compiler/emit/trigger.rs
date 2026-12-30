@@ -76,9 +76,14 @@ pub fn press_criterion(on: &delvewright_dsl::TriggerOn) -> Option<&'static str> 
     }
 }
 
-/// Whether this trigger's effect tree reaches an `unleash-actor` — the only reason
-/// to capture the striker at all. Campaigns that never unleash from a click stay
-/// byte-identical.
+/// Whether the player whose click fired this trigger is captured: its effect
+/// tree reaches an `unleash-actor`, the only reason to. Campaigns that never
+/// unleash from a click stay byte-identical.
+pub(super) fn trigger_captures(t: &delvewright_dsl::EnvTrigger) -> bool {
+    trigger_is_click(t) && trigger_unleashes(t)
+}
+
+/// Whether a trigger's bundle unleashes an actor, at any depth.
 pub(super) fn trigger_unleashes(t: &delvewright_dsl::EnvTrigger) -> bool {
     let mut all = Vec::new();
     for e in &t.effects {
@@ -379,6 +384,23 @@ pub(super) fn click_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) -
     let (once_guard, forbid_guard, flag_guard) = trigger_poll_guards(plan, t);
     let rec = trigger_record(t);
     let carrier = trigger_carrier_tag(t);
+    if let Some(n) = super::confirm::trigger_number(plan, t) {
+        // spec-0156: the question is the clicking player's, whom the record
+        // names: `on attacker` for a blow, `on target` for a use.
+        let who = if rec == "attack" {
+            "attacker"
+        } else {
+            "target"
+        };
+        return (
+            format!(
+                "execute {once_guard}{forbid_guard}{flag_guard}as @e[tag={carrier},nbt={{{rec}:{{}}}}] \
+                 on {who} run function {ns}:{}",
+                super::confirm::ask_fn(n)
+            ),
+            format!("execute as @e[tag={carrier}] run data remove entity @s {rec}"),
+        );
+    }
     (
         format!(
             "execute {once_guard}{forbid_guard}if entity @e[tag={carrier},nbt={{{rec}:{{}}}}] {flag_guard}run function {ns}:trig_{id}"
@@ -466,6 +488,27 @@ pub(super) fn env_trigger_tick(plan: &Plan, chrome: &delvewright_dsl::Chrome) ->
             }
             TriggerOn::Approach { range } => {
                 if let Some(p) = t.at_anchor().and_then(|at| anchor_point_any(plan, at)) {
+                    // spec-0156: an approach that asks does so once per
+                    // approach: its latch comes down when nobody is in range.
+                    if let Some(n) = super::confirm::trigger_number(plan, t) {
+                        let near = format!("entity @a[distance=..{range}{}]", observer_guard(plan));
+                        let latch = super::confirm::approach_latch(n);
+                        out.push(format!(
+                            "execute positioned {} {} {} unless {near} run scoreboard players set \
+                             {latch} 0",
+                            p[0], p[1], p[2]
+                        ));
+                        out.push(format!(
+                            "execute {once_guard}{forbid_guard}{}unless score {latch} matches 1 \
+                             positioned {} {} {} if {near} {flag_guard}run function {ns}:{}",
+                            super::confirm::free_guard(plan, t),
+                            p[0],
+                            p[1],
+                            p[2],
+                            super::confirm::ask_fn(n)
+                        ));
+                        continue;
+                    }
                     // The proximity test stays per-player (`@a[distance=…]` — SOME
                     // party member walked in); the flag gate is a party read
                     // alongside it, no longer merged into the selector.
@@ -522,9 +565,10 @@ pub(super) fn step_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
         return Vec::new();
     };
     let sel = step_cell_terms(c);
+    let free = super::confirm::free_guard(plan, t);
     if t.addresses_presser() {
         return vec![
-            format!("execute as @a[{sel},tag=!{STEP_TAG}{id}] run function {ns}:step_{id}"),
+            format!("execute {free}as @a[{sel},tag=!{STEP_TAG}{id}] run function {ns}:step_{id}"),
             format!(
                 "execute as @a[tag={STEP_TAG}{id}] unless entity @s[{}] run tag @s remove \
                  {STEP_TAG}{id}",
@@ -535,8 +579,8 @@ pub(super) fn step_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
     let (once_guard, forbid_guard, flag_guard) = trigger_poll_guards(plan, t);
     vec![
         format!(
-            "execute {once_guard}{forbid_guard}unless score #stp_{id} dw.sys matches 1 if entity \
-             @a[{sel}] {flag_guard}run function {ns}:step_{id}"
+            "execute {free}{once_guard}{forbid_guard}unless score #stp_{id} dw.sys matches 1 if \
+             entity @a[{sel}] {flag_guard}run function {ns}:step_{id}"
         ),
         format!("execute unless entity @a[{sel}] run scoreboard players set #stp_{id} dw.sys 0"),
     ]
@@ -578,6 +622,7 @@ pub(super) fn when_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
         .map(|g| format!(" {}", g.clause(false)))
         .collect();
     let (once_guard, forbid_guard, flag_guard) = trigger_poll_guards(plan, t);
+    let free = super::confirm::free_guard(plan, t);
     if plan::condition_is_party(plan.campaign, condition.as_str()) {
         let now = format!("#whn_{id} dw.sys");
         let latch = format!("#wh_{id} dw.sys");
@@ -586,8 +631,8 @@ pub(super) fn when_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
             format!("execute{terms} run scoreboard players set {now} 1"),
             format!("execute if score {now} matches 0 run scoreboard players set {latch} 0"),
             format!(
-                "execute {once_guard}{forbid_guard}unless score {latch} matches 1 if score {now} \
-                 matches 1 {flag_guard}run function {ns}:when_{id}"
+                "execute {free}{once_guard}{forbid_guard}unless score {latch} matches 1 if score \
+                 {now} matches 1 {flag_guard}run function {ns}:when_{id}"
             ),
         ];
     }
@@ -598,7 +643,7 @@ pub(super) fn when_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
         format!("execute as @a{terms} run tag @s add {now}"),
         format!("tag @a[tag=!{now}] remove {latch}"),
         format!(
-            "execute as @a[tag={now},tag=!{latch}] {once_guard}{forbid_guard}{flag_guard}run \
+            "execute {free}as @a[tag={now},tag=!{latch}] {once_guard}{forbid_guard}{flag_guard}run \
              function {ns}:when_{id}"
         ),
     ]
@@ -613,7 +658,6 @@ pub(super) fn when_dispatch_fn(
     t: &delvewright_dsl::EnvTrigger,
     id: &str,
 ) -> (String, String) {
-    let ns = &plan.namespace;
     let party =
         t.on.when_condition()
             .is_none_or(|k| plan::condition_is_party(plan.campaign, k.as_str()));
@@ -624,7 +668,7 @@ pub(super) fn when_dispatch_fn(
     };
     (
         format!("when_{id}"),
-        lines(&[latch, format!("function {ns}:trig_{id}")]),
+        lines(&[latch, super::confirm::trigger_call(plan, t)]),
     )
 }
 
@@ -640,13 +684,13 @@ pub(super) fn step_dispatch_fn(
     t: &delvewright_dsl::EnvTrigger,
     id: &str,
 ) -> (String, String) {
-    let ns = &plan.namespace;
+    let call = super::confirm::trigger_call(plan, t);
     if !t.addresses_presser() {
         return (
             format!("step_{id}"),
             lines(&[
                 format!("scoreboard players set #stp_{id} dw.sys 1"),
-                format!("function {ns}:trig_{id}"),
+                super::confirm::trigger_call(plan, t),
             ]),
         );
     }
@@ -654,9 +698,9 @@ pub(super) fn step_dispatch_fn(
     let conds = format!("{once_guard}{forbid_guard}{}", flag_guard.trim_start());
     let conds = conds.trim_end();
     let dispatch = if conds.is_empty() {
-        format!("function {ns}:trig_{id}")
+        call
     } else {
-        format!("execute {conds} run function {ns}:trig_{id}")
+        format!("execute {conds} run {call}")
     };
     let mut body = vec![format!("tag @s add {STEP_TAG}{id}")];
     if let Some((prelude, _)) = super::press::answer_guard(plan, t) {
@@ -728,8 +772,10 @@ pub(super) fn env_trigger_fns(
         // UUID is knowable. Parked in storage rather than passed as an argument
         // because `unleash-actor` may sit behind any amount of nesting inside this
         // bundle, and removed again below so it can never leak into a later beat.
-        let capture = trigger_is_click(t) && trigger_unleashes(t);
-        if capture {
+        let capture = trigger_captures(t);
+        // A trigger that asked first is reached after the record is gone:
+        // `cf_do_<n>` has parked the player who began it (spec-0156).
+        if capture && t.confirm.is_none() {
             let rec = trigger_record(t);
             body.push(format!(
                 "data modify storage {STRIKER_STORAGE} {STRIKER_PATH} set from entity @e[tag={},limit=1] {rec}.player",
@@ -816,10 +862,11 @@ pub(super) fn press_dispatch_fn(
     // calls its bundle outright. `execute run function …` is legal and would
     // work, but a conditionless `execute` in shipped output reads as a guard
     // somebody deleted.
+    let call = super::confirm::trigger_call(plan, t);
     let dispatch = if once_guard.is_empty() && forbid_guard.is_empty() && flag_guard.is_empty() {
-        format!("function {ns}:trig_{id}")
+        call
     } else {
-        format!("execute {once_guard}{forbid_guard}{flag_guard}run function {ns}:trig_{id}")
+        format!("execute {once_guard}{forbid_guard}{flag_guard}run {call}")
     };
     let mut body = vec![format!("advancement revoke @s only {ns}:press_{id}")];
     // An answer reads its owner's state, computed as the presser, first.

@@ -302,6 +302,7 @@ async function main(): Promise<number> {
   // Scope the completion oracle to this campaign: only markers naming it count
   // (AUDIT-P0). Comes from the contract, never inferred.
   executor.useCampaign(criticalPath.campaignId, criticalPath.harnessTag);
+  executor.confirms = criticalPath.confirms;
   // spec-0086 §6: the loops this path exercises, so a plain walk that meets one
   // still holding fails naming it.
   executor.useLoops(criticalPath.steps);
@@ -583,6 +584,7 @@ async function main(): Promise<number> {
               schedule: partySchedule,
               seats: deathPlan?.seats ?? [],
               steps: criticalPath.steps,
+              confirms: criticalPath.confirms,
               transports: crossingLandings(criticalPath.steps),
               teleports: await readPartyTeleports(nodePath.join(nodePath.dirname(pathArg), "datapack")),
               ask: (commands) => executor.bracketed(commands),

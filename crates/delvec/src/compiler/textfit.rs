@@ -83,7 +83,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{
     Campaign, Diagnostic, L10nDoc, NarrateStyle, OptionLabel, bonfire_option_labels,
-    dialogue_option_labels, on_screen_narrates,
+    confirm_labels, dialogue_option_labels, on_screen_narrates,
 };
 
 use crate::compiler::atmos::{ART_GLYPH_ADVANCE, ART_SPACE_ADVANCE};
@@ -423,6 +423,7 @@ pub fn check_option_labels(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -
     let labels: Vec<OptionLabel> = dialogue_option_labels(c)
         .into_iter()
         .chain(bonfire_option_labels(c))
+        .chain(confirm_labels(c))
         .collect();
     for l in &labels {
         if let Some(diag) = label_over_budget(l.stage, l.path.clone(), &l.text) {

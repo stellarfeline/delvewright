@@ -190,6 +190,10 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("ShopOffer", "label", Inventoried),
     ("ShopOffer", "tooltip", Inventoried),
     ("Stake", "collected_message", Inventoried),
+    // spec-0156: the question asked before an act, and its two answers.
+    ("Confirm", "question", Inventoried),
+    ("Confirm", "yes", Inventoried),
+    ("Confirm", "no", Inventoried),
     // spec-0104 §8.1: the journal's manual, read in the book.
     ("Manual", "title", Inventoried),
     ("Manual", "pages", Inventoried),

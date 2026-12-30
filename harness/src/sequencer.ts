@@ -48,6 +48,9 @@ export interface StepExecutor {
    * fakes keep compiling; a path carrying one against an executor without it is
    * a hard failure, never a silent skip. */
   witnessStrike?(step: WitnessStrikeStep): Promise<void>;
+  /** Refuse step `index` when it makes an act that asks everybody present first
+   * and this player was never asked (`confirm.ts`). */
+  assertAsked?(index: number): void;
   /** Exercise a loop (spec-0086 §6): cross its slab until `times` forced moves
    * of exactly its offset are seen. Proves no objective. Optional so existing
    * fakes keep compiling; a path carrying a `loop` step against an executor
@@ -451,6 +454,7 @@ export async function runSequence(
         } else {
           await walked();
         }
+        executor.assertAsked?.(i);
         // Endgame discipline (AUDIT-P0): the campaign must not already be complete
         // while objective steps remain. Checked before the transport/cutscene waits
         // so an incoherent path fails at the step that revealed it, not later.

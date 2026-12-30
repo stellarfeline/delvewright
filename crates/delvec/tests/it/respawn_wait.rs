@@ -30,7 +30,11 @@ fn fixture() -> Campaign {
 
 fn with_wait(seconds: u16, alone: bool) -> Campaign {
     let mut c = fixture();
-    c.world.content.respawn_wait = Some(RespawnWait { seconds, alone });
+    c.world.content.respawn_wait = Some(RespawnWait {
+        seconds,
+        alone,
+        when: None,
+    });
     c
 }
 
@@ -336,6 +340,7 @@ fn dw0925_refuses_a_wait_with_no_checkpoint() {
     c.world.content.respawn_wait = Some(RespawnWait {
         seconds: 10,
         alone: false,
+        when: None,
     });
     let with: Vec<String> = codes(&c);
     assert_eq!(

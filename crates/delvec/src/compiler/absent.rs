@@ -209,6 +209,15 @@ pub const SERVED: &[Site] = &[
         matches: |name, _| name.starts_with("cross_"),
     },
     Site {
+        site: "confirmation",
+        rule: "who an open question waits for and who began it are written anew on every tick \
+               it is open (`cf_tick`), and who may not ask again is taken off a member who was \
+               away on their first tick back (`cf_back`, off their count of leaving); no line \
+               reads any of it while no question is open but the ask of a place or a condition, \
+               which that same first tick has put right (spec-0156)",
+        matches: |name, line| name.starts_with("cf_") && command(line).starts_with("tag @"),
+    },
+    Site {
         site: "limit countdown",
         rule: "a limited objective's countdown bar is given its players on every redraw \
                (`limit_show_<obj>`, once a second while the clock runs): a member who joins \

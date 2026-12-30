@@ -173,6 +173,7 @@ export async function runHatchStand(criticalPathFile: string): Promise<number> {
   const criticalPath = parseCriticalPathJson(await readFile(criticalPathFile, "utf8"));
   const executor = new MineflayerExecutor(botConfigFromEnv());
   executor.useCampaign(criticalPath.campaignId, criticalPath.harnessTag);
+  executor.confirms = criticalPath.confirms;
   // A body that falls through a gate takes fall damage, and the executor's
   // damage handler asks which kinds are never a combat target: the delve's own
   // statement, handed over as the critical-path run hands it.

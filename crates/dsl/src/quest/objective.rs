@@ -234,6 +234,12 @@ pub enum Objective {
         /// `at_least` of its members are done.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         after: Vec<AfterTerm>,
+        /// **The question asked first** (spec-0156): a `confirm/<kebab>` the
+        /// stage-5 `confirms` list declares. The act that would complete the
+        /// objective asks; it completes once everybody present has said yes.
+        /// Absent = it completes at once.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<crate::ConfirmId>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<FlagId>")]
@@ -718,6 +724,12 @@ pub enum Objective {
         /// Prerequisite objectives.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         after: Vec<AfterTerm>,
+        /// **The question asked first** (spec-0156): a `confirm/<kebab>` the
+        /// stage-5 `confirms` list declares. The act that would complete the
+        /// objective asks; it completes once everybody present has said yes.
+        /// Absent = it completes at once.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<crate::ConfirmId>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<FlagId>")]
@@ -829,6 +841,12 @@ pub enum Objective {
         /// Prerequisite objectives.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         after: Vec<AfterTerm>,
+        /// **The question asked first** (spec-0156): a `confirm/<kebab>` the
+        /// stage-5 `confirms` list declares. The act that would complete the
+        /// objective asks; it completes once everybody present has said yes.
+        /// Absent = it completes at once.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<crate::ConfirmId>,
         /// Flags that must be set before this objective activates.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<FlagId>")]
@@ -1532,6 +1550,18 @@ impl Objective {
     /// (spec-0117 §3a); `false` for every other objective.
     pub fn release(&self) -> bool {
         matches!(self, Objective::Interact { release: true, .. })
+    }
+
+    /// The question asked before the act that would complete this objective
+    /// takes hold (spec-0156). A `talk-to` is completed by an option, which
+    /// carries its own; a `kill` and a `collect` are no choice.
+    pub fn confirm(&self) -> Option<&crate::ConfirmId> {
+        match self {
+            Objective::ReachAnchor { confirm, .. }
+            | Objective::Interact { confirm, .. }
+            | Objective::When { confirm, .. } => confirm.as_ref(),
+            Objective::TalkTo { .. } | Objective::Kill { .. } | Objective::Collect { .. } => None,
+        }
     }
 
     /// The condition a `when` objective completes on (spec-0145 §5.2); `None`

@@ -50,25 +50,16 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 
 The entry leaves out documentation, tests and release machinery, which change nothing in what a creator does.
 
-## delvewright-dsl 0.95.0
+## delvewright-dsl 0.96.0
 
 ### Highlights
 
-- The format can say that the party has fallen and stands again, and how large a body is.
+- The format can say that an act is confirmed by everybody present before it takes hold.
 
 ### Added
 
-- `on: wipe` for a trigger: it fires once every fallen member is back.
-- `attributes.scale` and `attributes.knockback_resistance` on wave mobs, actors and mounts.
-- `where` on a `when` objective: an anchor, an NPC, waves, or an ordered list of these with gates.
-- `name_plate: hidden` on an NPC.
-- The `sitting` pose, for a body whose kind can sit.
-
-### Changed
-
-- A step down asks for the same head room as a step up: both columns must hold a body standing at the higher floor.
-
-The entry leaves out the Rust API's internal moves, which change no document.
+- `confirms` in the quests document, and `confirm` on a dialogue option, a shop offer, a trigger and an `interact`, `reach-anchor` or `when` objective: the act asks first, and happens when nobody present is left who has not said yes.
+- `respawn_wait.when`: the part of the story in which a fallen player waits.
 
 ## delvewright 1.20.0
 

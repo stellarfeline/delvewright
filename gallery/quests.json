@@ -660,6 +660,27 @@
         ]
       }
     ],
+    "confirms": [
+      {
+        "id": "confirm/the-lid",
+        "no": "Leave it shut",
+        "question": "Lift the reliquary's lid? What is under it is what the hall was built to hide.",
+        "yes": "Lift it"
+      },
+      {
+        "id": "confirm/your-answer",
+        "no": "Hold back",
+        "question": "Give the Marshal that answer? It is the one that will be written down.",
+        "yes": "Say it"
+      },
+      {
+        "id": "confirm/no-going-back",
+        "no": "Not yet",
+        "question": "This will not be undone. Go on?",
+        "seconds": 30,
+        "yes": "Go on"
+      }
+    ],
     "containers": {
       "decoration_notice": {
         "sound": "minecraft:block.chest.close",
@@ -4891,6 +4912,7 @@
               "done": "Empty. What it held is gone.",
               "not_yet": "The lid will not lift while the bay door is barred."
             },
+            "confirm": "confirm/the-lid",
             "happening": {
               "subject": "anchor/reliquary-chest",
               "text": "The reliquary chest opens on nothing.",
@@ -5357,6 +5379,7 @@
             ],
             "compass": "hidden",
             "condition": "condition/works-plate-pressed",
+            "confirm": "confirm/no-going-back",
             "happening": {
               "text": "the party stands on the works' stone plate",
               "verb": "learns"
@@ -5459,6 +5482,7 @@
               "obj/read-the-tide-mark"
             ],
             "anchor": "anchor/cistern-basin-floor",
+            "confirm": "confirm/no-going-back",
             "happening": {
               "text": "the party steps down onto the floor of the basin that stood full",
               "verb": "arrives"
@@ -5891,6 +5915,7 @@
         "id": "shop/counter",
         "offers": [
           {
+            "confirm": "confirm/no-going-back",
             "effects": [
               {
                 "text": "The Factor turns the key over once and puts it back. Four tokens, he says.",
@@ -7218,6 +7243,7 @@
           "not_yet": "The sluice lever is chained to its post."
         },
         "at": "anchor/sluice-lever",
+        "confirm": "confirm/no-going-back",
         "effects": [
           {
             "style": "actionbar",
@@ -8026,6 +8052,6 @@
       }
     ]
   },
-  "dsl_version": "0.95.0",
+  "dsl_version": "0.96.0",
   "stage": "quests"
 }
