@@ -1095,9 +1095,11 @@ impl<V: Copy + Eq> Section<V> {
     }
 
     /// Bytes this section holds: its indices (resident or in the file) and
-    /// its palette.
+    /// the values its palette stores. The room the palette's allocation keeps
+    /// past them is not counted: a copy keeps none, so a store's stated bytes
+    /// would say which copy was written.
     fn bytes(&self) -> usize {
-        self.idx.bytes() + self.palette.capacity() * std::mem::size_of::<V>()
+        self.idx.bytes() + self.palette.len() * std::mem::size_of::<V>()
     }
 }
 
@@ -2003,7 +2005,31 @@ mod tests {
             "one live value keeps a narrow index"
         );
         assert!(sec.palette.len() <= NARROW_PALETTE);
-        assert_eq!(s.bytes(), CELLS + sec.palette.capacity() * 4);
+        assert_eq!(s.bytes(), CELLS + sec.palette.len() * 4);
+    }
+
+    /// **A store's stated bytes are what it stores**: a store and a copy of
+    /// it, given the same writes, state the same bytes, though their palettes
+    /// were allocated in other steps.
+    #[test]
+    fn a_copy_given_the_same_writes_states_the_same_bytes() {
+        let mut s: SectionMap<u32> = SectionMap::new();
+        for v in 0..5u32 {
+            s.insert([v as i32, 0, 0], v);
+        }
+        let mut copy = s.clone();
+        assert_eq!(s.bytes(), copy.bytes());
+        for v in 5..7u32 {
+            s.insert([v as i32, 0, 0], v);
+            copy.insert([v as i32, 0, 0], v);
+        }
+        let room = |s: &SectionMap<u32>| {
+            let sec = s.sections.values().next().expect("one section");
+            sec.palette.capacity()
+        };
+        assert_ne!(room(&s), room(&copy), "the case binds two allocations");
+        assert_eq!(s.bytes(), copy.bytes());
+        assert_eq!(s.bytes(), CELLS + 7 * 4);
     }
 
     /// An array given up is read back as it was written, in both forms, and
