@@ -478,7 +478,10 @@ impl<'a> Analysis<'a> {
         let tree = Tree {
             ns,
             campaign: collect(&format!("datapack/data/{ns}/function/")),
-            helper: collect(&format!("packtest-datapack/data/{ns}/function/")),
+            helper: collect(&format!("packtest-datapack/data/{ns}/function/"))
+                .into_iter()
+                .filter(|(f, _)| !crate::compiler::handback::hands_back(f))
+                .collect(),
         };
         if tree.campaign.is_empty() {
             // No campaign functions: nothing dispatches, so nothing can be gated.
@@ -834,6 +837,43 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<BatchStat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a template hands back by is no part of what decides it: it runs
+    /// after every assertion, and is not read into the template.
+    #[test]
+    fn the_hand_back_is_not_read_into_the_template() {
+        let out = tree(&[
+            ("datapack/data/n/function/tick.mcfunction", "say t\n"),
+            (
+                "packtest-datapack/data/n/function/pt_quiet.mcfunction",
+                "scoreboard players reset #a dw.sys\n",
+            ),
+            (
+                "packtest-datapack/data/n/function/pt_bodies.mcfunction",
+                "function n:tick\n",
+            ),
+            (
+                "packtest-datapack/data/n/function/pt_back/ruin.mcfunction",
+                "setblock 1 2 3 minecraft:air strict\n",
+            ),
+            (
+                "packtest-datapack/data/n/function/pt_camp_run_0.mcfunction",
+                "say run\n",
+            ),
+        ]);
+        let a = Analysis::new("n", &out).unwrap();
+        let body = "function n:pt_camp_run_0\nfunction n:pt_quiet\n\
+                    function n:pt_bodies\nfunction n:pt_back/ruin\n";
+        assert_eq!(
+            a.tree.flatten(body),
+            [
+                "say run",
+                "function n:pt_quiet",
+                "function n:pt_bodies",
+                "function n:pt_back/ruin"
+            ]
+        );
+    }
 
     fn tree(entries: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
         entries

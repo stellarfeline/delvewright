@@ -63,6 +63,17 @@ pub const QUIET_FN: &str = "pt_quiet";
 /// The function that gives the load's bodies again.
 const BODIES_FN: &str = "pt_bodies";
 
+/// Whether a function of the suite is one a template hands its world back by.
+/// It runs after every assertion, so it decides none, and it is thousands of
+/// lines long: a reading of what decides a template's outcome leaves it out.
+pub fn hands_back(function: &str) -> bool {
+    function == QUIET_FN
+        || function == BODIES_FN
+        || function
+            .strip_prefix(BACK_DIR)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// How many templates were examined, and what each hands back.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HandbackBinding {
