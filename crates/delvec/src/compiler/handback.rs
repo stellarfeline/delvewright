@@ -60,6 +60,15 @@ const BACK_DIR: &str = "pt_back";
 /// The function that leaves nothing of play scheduled.
 pub const QUIET_FN: &str = "pt_quiet";
 
+/// The remark that opens each part of a hand-back, in the order the parts
+/// stand in a template: the marks and bodies play left, the load's bodies, the
+/// blocks. A template's own lines end before the first of them.
+pub const REMARKS: [&str; 3] = [
+    "# What this template's drive left, but blocks, as the load leaves it.",
+    "# The load's bodies this template's drive may have touched, given again.",
+    "# The world this template's drive may have written, laid back.",
+];
+
 /// The function that gives the load's bodies again.
 const BODIES_FN: &str = "pt_bodies";
 
@@ -640,21 +649,15 @@ pub fn hand_back(
             text.push('\n');
         }
         if quiets {
-            text.push_str(
-                "# What this template's drive left, but blocks, as the load leaves it.\n",
-            );
-            text.push_str(&format!("function {ns}:{QUIET_FN}\n"));
+            text.push_str(&format!("{}\nfunction {ns}:{QUIET_FN}\n", REMARKS[0]));
             binding.quieted.push(name.clone());
         }
         if bodied {
-            text.push_str(
-                "# The load's bodies this template's drive may have touched, given again.\n",
-            );
-            text.push_str(&format!("function {ns}:{BODIES_FN}\n"));
+            text.push_str(&format!("{}\nfunction {ns}:{BODIES_FN}\n", REMARKS[1]));
             binding.bodied.push(name.clone());
         }
         if !pressed.is_empty() || !laid.is_empty() {
-            text.push_str("# The world this template's drive may have written, laid back.\n");
+            text.push_str(&format!("{}\n", REMARKS[2]));
             for f in &laid {
                 text.push_str(&format!("function {ns}:{BACK_DIR}/{f}\n"));
             }
