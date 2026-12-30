@@ -420,6 +420,15 @@ pub(super) fn objective_poll(plan: &Plan, n: usize, conds: &str) -> Vec<String> 
     ]
 }
 
+/// The players a question is asked of (every player who has taken a class,
+/// where the campaign has classes), narrowed by `terms`.
+fn asked(plan: &Plan, terms: &str) -> String {
+    match grant::owed_players(plan).strip_suffix(']') {
+        Some(open) => format!("{open},{terms}]"),
+        None => format!("@a[{terms}]"),
+    }
+}
+
 /// The holder of the pause a polled act keeps after a no: its place or
 /// condition still holds, so nothing else would let it ask again.
 fn rest(n: usize) -> String {
@@ -475,7 +484,7 @@ pub(super) fn confirm_enable(plan: &Plan) -> Vec<String> {
     if acts(plan).is_empty() {
         return Vec::new();
     }
-    let party = "@a[scores={dw.classed=1}]";
+    let party = grant::owed_players(plan);
     vec![
         // A score nobody has written is not zero: every comparison against it
         // is false. Written here, a player who joins has both from their
@@ -501,9 +510,10 @@ pub(super) fn confirm_tick(plan: &Plan) -> Vec<String> {
     for a in acts.iter().filter(|a| !a.unlatch.is_empty()) {
         out.push(format!(
             "execute if score {0} matches 1.. unless score {CF_OPEN} dw.sys matches 1.. if entity \
-             @a[scores={{dw.classed=1}}] run function {ns}:cf_rest_{1}",
+             {2} run function {ns}:cf_rest_{1}",
             rest(a.n),
-            a.n
+            a.n,
+            grant::owed_players(plan)
         ));
     }
     let held = if campaign_has_cutscene(plan.campaign) {
@@ -670,7 +680,7 @@ pub(super) fn confirm_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<
     let mut fns: Vec<(String, String)> = Vec::new();
     let by = format!("if score @s {CF_BY} = {CF_N} dw.sys");
     let said_yes = format!("if score @s {CF_YES} = {CF_N} dw.sys");
-    let party = "@a[scores={dw.classed=1}]";
+    let party = grant::owed_players(plan);
     let in_play = format!("tag=!{CUTSCENE_TAG},nbt=!{{Health:0.0f}}");
     let gray = |s: delvewright_dsl::ChromeString| {
         tr_with(&chrome.get(s), &[("color", json!("gray"))]).to_string()
@@ -805,8 +815,8 @@ pub(super) fn confirm_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<
         lines(&[
             format!("title @a[tag={CF_WAIT},{in_play}] actionbar {how}"),
             format!(
-                "execute if entity @a[tag={CF_WAIT}] run title \
-                 @a[scores={{dw.classed=1}},tag=!{CF_WAIT},{in_play}] actionbar {waiting}"
+                "execute if entity @a[tag={CF_WAIT}] run title {} actionbar {waiting}",
+                asked(plan, &format!("tag=!{CF_WAIT},{in_play}"))
             ),
         ]),
     ));
@@ -896,9 +906,7 @@ pub(super) fn confirm_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<
             a.n
         ));
     }
-    close.push(format!(
-        "title @a[scores={{dw.classed=1}},{in_play}] actionbar \"\""
-    ));
+    close.push(format!("title {} actionbar \"\"", asked(plan, &in_play)));
     close.push(format!("tag @a remove {CF_WAIT}"));
     close.push(format!("scoreboard players set {CF_OPEN} dw.sys 0"));
     fns.push(("cf_close".to_string(), lines(&close)));
