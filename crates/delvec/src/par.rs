@@ -453,6 +453,32 @@ pub fn give_back() {
     }
 }
 
+/// **One allocator arena a worker** (spec-0152 §7, §11): the program calls it
+/// once, with [`threads`], before its first map.
+///
+/// glibc opens up to eight arenas a core, and a map's workers are new threads:
+/// memory freed into one arena serves no allocation in another, so what a
+/// worker leaves behind stands beside what the next one takes. As many arenas
+/// as threads run at once leave each worker its own and let the next worker
+/// use what the last one freed. A count the caller set in `MALLOC_ARENA_MAX`
+/// stands. It moves no value and no byte of output. Returns whether the count
+/// was set; elsewhere than on glibc there is nothing to set.
+pub fn arenas(workers: usize) -> bool {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let n = i32::try_from(workers.max(1)).unwrap_or(i32::MAX);
+        // SAFETY: `mallopt` takes two integers and sets a limit the allocator
+        // reads when it next opens an arena.
+        std::env::var_os("MALLOC_ARENA_MAX").is_none()
+            && unsafe { libc::mallopt(libc::M_ARENA_MAX, n) } == 1
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    {
+        let _ = workers;
+        false
+    }
+}
+
 /// How often [`give_back`] ran, the nanoseconds it took, and the resident
 /// pages it gave back, over the process.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -754,6 +780,14 @@ mod tests {
                 assert_eq!(super::this_budget().free(), n as isize - 1, "at {n}");
             });
         }
+    }
+
+    /// The allocator takes the arena count on the systems that have one.
+    #[test]
+    fn the_arena_count_is_taken_where_there_is_one() {
+        let glibc = cfg!(all(target_os = "linux", target_env = "gnu"));
+        let stated = std::env::var_os("MALLOC_ARENA_MAX").is_some();
+        assert_eq!(super::arenas(64), glibc && !stated);
     }
 
     /// **An overdrawn budget is paid by a helper at its next item**, and the

@@ -381,6 +381,7 @@ fn main() -> ExitCode {
         return ExitCode::from(EXIT_INTERNAL);
     };
 
+    delvec::par::arenas(delvec::par::threads());
     let status = match command {
         Command::Validate { campaign_dir } => run_validate(campaign_dir, &cli.prefabs, cli.json),
         Command::Analyze { campaign_dir } => run_analyze(campaign_dir, &cli.prefabs, cli.json),
