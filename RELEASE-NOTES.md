@@ -18,7 +18,7 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 ### Added
 
 - `confirms` in the quests document and `confirm` on the act: a dialogue option, a shop offer, a trigger, or an `interact`, `reach-anchor` or `when` objective. The question stands in the chat with two answers to click, a line above the hotbar says how to answer and who is still waited for, and a player alone is asked once more. `DW1198` and `DW1199` refuse a question that cannot be asked as written.
-- `answer`, an input of a play: yes or no to the question the act before it asked. The bot answers for every member of its party, and generated tests hold each question to a yes, a no, a player who leaves and the end of its time.
+- `answer`, an input of a play: yes or no to the question the act before it asked. The bot answers for every member of its party, and generated tests hold a question to a yes, a no, a player who leaves and the end of its time; an act behind a condition of your own content is named as untested, and a play is how you cover it.
 - `respawn_wait.when`: the flags under which a fallen player waits.
 - The leave proof prints what became of every fall it found no landing for, as `DW0921 falls:`.
 
