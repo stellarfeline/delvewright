@@ -121,6 +121,9 @@ pub struct Input {
     /// An act: the blocks its ray crosses whose outline is not their cell
     /// ([`Ctx::crosses`]).
     pub crosses: Option<Value>,
+    /// An `answer`: the confirmation, the answer, and the commands a click on
+    /// that answer runs, one for each act that asks it.
+    pub answer: Option<(String, &'static str, Vec<String>)>,
     /// A `go` that is a carry's landing: a position of the path with no
     /// walked leg into it (spec-0150 §3, §5's `ride` row).
     pub landing: bool,
@@ -198,6 +201,11 @@ impl Input {
         put("vehicle_kind", self.vehicle_kind.map(|k| json!(k)));
         put("body", self.body.as_ref().map(|c| json!(c)));
         put("crosses", self.crosses.clone());
+        if let Some((confirm, says, commands)) = &self.answer {
+            put("confirm", Some(json!(confirm)));
+            put("says", Some(json!(says)));
+            put("commands", Some(json!(commands)));
+        }
         put("landing", self.landing.then_some(json!(true)));
         Value::Object(m)
     }

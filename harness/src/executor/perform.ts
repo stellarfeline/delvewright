@@ -1,7 +1,7 @@
 // spec-0150 §2: the performer — one input, made the way a player's client makes it.
 //
 // One function makes every input of the alphabet, for a play and for a verb alike.
-// It knows the thirteen kinds and no step kind of the path, no objective and no
+// It knows the fourteen kinds and no step kind of the path, no objective and no
 // trigger. It walks to the stance by the walker it is handed, turns to the aim,
 // sets the hand, casts the client's own pick, sends the one packet the kind names
 // with every field the step states, and takes the reading that says whether the
@@ -153,6 +153,8 @@ export interface PerformContext<I = unknown> {
   world(): PerformWorld;
   readonly walker: Walker;
   readonly aboard: AboardSeam;
+  /** Whether this perform's next question of `confirm` came and was answered `says` (`confirm.ts`), waited for. */
+  answered(confirm: string, says: "yes" | "no"): Promise<boolean>;
 }
 
 /** How far around a body's exported feet a tracked body of its kind is looked for (§2.1). */
@@ -919,6 +921,12 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     case "wait": {
       await ctx.channel.waitForGameTicks(input.for!, "a wait");
       return { do: "wait", ends: word, reading: `${input.for} game ticks passed on the server's clock` };
+    }
+    case "answer": {
+      if (!(await ctx.answered(input.confirm!, input.says!))) {
+        fail("input", `no question of ${input.confirm} came to answer ${input.says}`);
+      }
+      return { do: "answer", ends: word, reading: `asked ${input.confirm}, said ${input.says}` };
     }
     case "mount":
     case "dismount":

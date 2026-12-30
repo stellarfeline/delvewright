@@ -57,6 +57,7 @@ mod document;
 mod facts;
 mod player;
 pub(crate) use condition::CONDITION_TICK_FN;
+pub(crate) use confirm::{CF_OPEN, confirm_answers};
 mod coords;
 mod cutscene;
 mod dialogue;

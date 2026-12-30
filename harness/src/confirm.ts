@@ -62,6 +62,12 @@ export interface Answered {
   readonly said: "yes" | "no";
 }
 
+/** What a play states it answers, taken in order before the path's own row (spec-0156). */
+export interface Stated {
+  readonly confirm: string;
+  readonly says: "yes" | "no";
+}
+
 /** The narrow slice of a mineflayer bot the answering reads and writes. */
 export interface AskedBot {
   readonly _client?: { on?: (event: string, listener: (packet: unknown) => void) => unknown };
@@ -69,13 +75,15 @@ export interface AskedBot {
 }
 
 /**
- * Have `bot` answer every question it is asked by its row. Returns the live
- * list of what it answered.
+ * Have `bot` answer every question it is asked: by the next answer `stated`
+ * holds for its confirmation, which is taken off the list, else by its row.
+ * Returns the live list of what it answered.
  */
 export function answerQuestions(
   bot: AskedBot,
   rows: readonly ConfirmRow[],
   log: (line: string) => void,
+  stated: Stated[] = [],
 ): readonly Answered[] {
   const answered: Answered[] = [];
   if (rows.length === 0) return answered;
@@ -84,9 +92,11 @@ export function answerQuestions(
     if (p?.content === undefined || p.isActionBar === true) return;
     const row = askedBy(rows, nbtPlain(p.content));
     if (row === undefined) return;
-    log(`asked ${row.id} for ${row.act}: says ${row.says}`);
-    bot.chat(row.says === "yes" ? row.yes : row.no);
-    answered.push({ row, said: row.says });
+    const k = stated.findIndex((s) => s.confirm === row.id);
+    const said = k < 0 ? row.says : stated.splice(k, 1)[0]!.says;
+    log(`asked ${row.id} for ${row.act}: says ${said}`);
+    bot.chat(said === "yes" ? row.yes : row.no);
+    answered.push({ row, said });
   });
   return answered;
 }

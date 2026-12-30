@@ -28,7 +28,7 @@ pub(super) const CF_LEFT: &str = "dw.cf_left";
 /// The function a player who came back runs on their first tick.
 const BACK_FN: &str = "cf_back";
 /// The number of the act whose question is open, 0 for none.
-pub(super) const CF_OPEN: &str = "#cf_open";
+pub(crate) const CF_OPEN: &str = "#cf_open";
 /// The serial of the last question asked.
 pub(super) const CF_N: &str = "#cf_n";
 /// The ticks the open question has left.
@@ -643,6 +643,27 @@ pub(super) fn path_confirms(
     Some(Value::Array(rows))
 }
 
+/// **How the question of the confirmation `id` is answered `says`**: for each
+/// act that asks it, the act's number, which [`CF_OPEN`] holds while it asks,
+/// and the command a click on that answer runs.
+pub(crate) fn confirm_answers(
+    plan: &Plan,
+    id: &str,
+    says: delvewright_dsl::Says,
+) -> Vec<(usize, String)> {
+    acts(plan)
+        .iter()
+        .filter(|a| a.confirm.id.as_str() == id)
+        .map(|a| {
+            let v = match says {
+                delvewright_dsl::Says::Yes => yes_value(a.n),
+                delvewright_dsl::Says::No => no_value(a.n),
+            };
+            (a.n, format!("trigger {CF_TRIGGER} set {v}"))
+        })
+        .collect()
+}
+
 /// One answer as a word in chat that runs its `/trigger` when it is clicked.
 fn chat_answer(text: &str, color: &str, value: usize) -> Value {
     json!({
@@ -1031,7 +1052,7 @@ const CF_ACTOR_TAG: &str = "dw_cf_by";
 /// The scratch an answer is compared in.
 const CF_VALUE: &str = "#cf_v";
 /// The act a question that passed lets happen.
-const CF_GO: &str = "#cf_go";
+pub(super) const CF_GO: &str = "#cf_go";
 /// The constant [`LINE_EVERY`] is divided by.
 const CF_EVERY: &str = "#cf_e";
 /// The scratch holding where in [`LINE_EVERY`] the clock stands.

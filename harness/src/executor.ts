@@ -10,7 +10,7 @@
 // select-class / talk-to therefore just send `step.command`; talk-to walks to the
 // NPC first (realism + reach mechanics that some dialogs gate on).
 
-import type { Answered, ConfirmRow } from "./confirm.ts";
+import type { Answered, ConfirmRow, Stated } from "./confirm.ts";
 import type { Bot } from "mineflayer";
 import type { FloodedLegRow } from "./flooded-leg.ts";
 import type { OvertakenPlay } from "./performance.ts";
@@ -135,6 +135,8 @@ export class MineflayerExecutor implements StepExecutor {
   confirms: readonly ConfirmRow[] = [];
   /** What this bot was asked and said, in order. */
   answered: readonly Answered[] = [];
+  /** What the play under way states it answers, not yet asked. */
+  readonly toSay: Stated[] = [];
   /** Enrolments asked on this connection; numbers each one's line. */
   enrolments = 0;
   /**

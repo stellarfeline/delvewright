@@ -33,6 +33,7 @@ export const INPUT_KINDS = [
   "jump",
   "drop",
   "wait",
+  "answer",
 ] as const;
 export type InputKind = (typeof INPUT_KINDS)[number];
 
@@ -93,6 +94,10 @@ export interface Input {
   readonly aboard?: string;
   readonly held?: boolean;
   readonly all?: boolean;
+  /** An `answer` (spec-0156): the confirmation, the answer, and the commands a click on it runs. */
+  readonly confirm?: string;
+  readonly says?: "yes" | "no";
+  readonly commands?: readonly string[];
   readonly yields?: InputYield;
   /** The point the click meets, a world point. */
   readonly aim?: Vec3Like;
@@ -169,6 +174,7 @@ export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonl
   jump: { required: [], optional: ["aboard"] },
   drop: { required: ["item", "match"], optional: ["all", "facing", "aboard"] },
   wait: { required: ["for"], optional: ["aboard"] },
+  answer: { required: ["confirm", "says", "commands"], optional: ["aboard"] },
 };
 
 /** The kinds that stand somewhere on foot and are made from the seat, with no stance, aboard (§2). */
@@ -325,6 +331,17 @@ export function parseInput(value: unknown, pointer: string): Input {
   if (aboard !== undefined) out.aboard = aboard;
   if (o["held"] !== undefined) out.held = bool(o["held"], `${pointer}/held`);
   if (o["all"] !== undefined) out.all = bool(o["all"], `${pointer}/all`);
+  if (o["confirm"] !== undefined) out.confirm = str(o["confirm"], `${pointer}/confirm`);
+  if (o["says"] !== undefined) {
+    const says = o["says"];
+    if (says !== "yes" && says !== "no") throw new InputParseError(`${pointer}/says`, `must be yes or no, got ${JSON.stringify(says)}`);
+    out.says = says;
+  }
+  if (o["commands"] !== undefined) {
+    const w = o["commands"];
+    if (!Array.isArray(w) || w.length === 0) throw new InputParseError(`${pointer}/commands`, "must be a non-empty list of commands");
+    out.commands = w.map((c, i) => str(c, `${pointer}/commands/${i}`));
+  }
   if (o["yields"] !== undefined) out.yields = yieldOf(o["yields"], `${pointer}/yields`);
   if (o["aim"] !== undefined) out.aim = vecOf(o["aim"], `${pointer}/aim`);
   if (o["face"] !== undefined) {

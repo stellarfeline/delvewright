@@ -77,12 +77,12 @@ test("every case of every kind is made or refused by name, and only a jump and a
   );
   assert.equal(cases.length, made.length + refused.length);
   assert.equal(kinds.size, INPUT_KINDS.length);
-  assert.equal(INPUT_KINDS.length, 13);
+  assert.equal(INPUT_KINDS.length, 14);
   assert.deepEqual(refused.sort(), ["jump aboard", "sneak aboard"]);
   assert.match(refusalOf({ do: "mount", granted: false } as Input, { sneaking: true, aboard: undefined }) ?? "", /mount made while a sneak is held/);
 });
 
-test("every kind is answered by the performer: thirteen of thirteen", async () => {
+test("every kind is answered by the performer: fourteen of fourteen", async () => {
   const answered = new Set<InputKind>();
   const samples: Record<InputKind, Record<string, unknown>> = {
     go: { do: "go", granted: false, stand: [1, 64, 0] },
@@ -98,9 +98,10 @@ test("every kind is answered by the performer: thirteen of thirteen", async () =
     jump: { do: "jump", granted: false },
     drop: { do: "drop", granted: false, item: "minecraft:stick", match: "minecraft:stick" },
     wait: { do: "wait", granted: false, for: 5 },
+    answer: { do: "answer", granted: false, confirm: "confirm/the-lid", says: "no", commands: ["/trigger dw.cf set 11"] },
   };
   for (const k of INPUT_KINDS) {
-    const r = rig({ blocks: k === "use-block" ? [[2, 64, 0]] : [], bodies: [pig()] });
+    const r = rig({ blocks: k === "use-block" ? [[2, 64, 0]] : [], bodies: [pig()], asked: ["confirm/the-lid no"] });
     r.server.hotbar[0] = { item: "minecraft:stick", count: 3 };
     const result = await run(r, samples[k]);
     assert.notEqual(result.ends, "failed", `${k}: ${JSON.stringify(result.finding)}`);
@@ -108,7 +109,14 @@ test("every kind is answered by the performer: thirteen of thirteen", async () =
     answered.add(k);
   }
   process.stdout.write(`kinds answered by the performer: ${answered.size} of ${INPUT_KINDS.length}\n`);
-  assert.equal(answered.size, 13);
+  assert.equal(answered.size, 14);
+});
+
+test("an answer to a question that never came is a failed input", async () => {
+  const says = { do: "answer", granted: false, confirm: "confirm/the-lid", says: "yes", commands: ["/trigger dw.cf set 10"] };
+  const result = await run(rig({ asked: ["confirm/the-lid no"] }), says);
+  assert.equal(result.ends, "failed");
+  assert.match(result.finding!.says, /no question of confirm\/the-lid came/);
 });
 
 // ---------------------------------------------------------------------------

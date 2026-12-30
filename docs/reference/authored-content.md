@@ -169,7 +169,7 @@ A **play** states what the campaign's own content does: what a player does, in t
 
 **When to write one.** Where a task or a flag the story needs rests on what a script does — a `when` objective, or a `when` trigger whose flag a task reads, waiting on an opaque condition — state the play that brings the condition about. Take every place, body and item from `delvec names` and the documents.
 
-**The thirteen inputs.** A step is `{"do": <kind>, …}`, one input each:
+**The fourteen inputs.** A step is `{"do": <kind>, …}`, one input each:
 
 | `do` | Fields | The input |
 |---|---|---|
@@ -186,6 +186,7 @@ A **play** states what the campaign's own content does: what a player does, in t
 | `jump` | | jump where the body stands |
 | `drop` | `item`, `all?` | drop one, or the whole stack |
 | `wait` | `ticks` | let the game run |
+| `answer` | `confirm`: a `confirm/<id>`, `says`: `yes` or `no` | answer the question the act before it asked; a question nobody asked fails the step |
 
 A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A door, trapdoor or fence gate the play presses is opened by its presses alone: the walk stops in front of it and goes through it only where nothing else leads to a step, which the build's `play leaves:` line names. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
 
@@ -1003,7 +1004,7 @@ A step of a play is one input a player's client sends (`dsl::play::STEP_KINDS`).
 | `moving` | where the body is and which way it looks | `go`, `look`, `sneak`, `jump`, `dismount`; sprinting is how fast a `go` is made and is no step |
 | `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
 | `screen` | a click, a choice or a typed value in a container, trade, crafting, enchanting, beacon, book, sign or recipe screen | nothing: a screen is a second alphabet whose answer is Holdings |
-| `words` | a typed line, a command, a dialog's button | nothing: talk is the engine's own surface |
+| `words` | a typed line, a command, a dialog's button, a click on a line of the chat | the answer to a question an act asks first; nothing else: talk is the engine's own surface |
 | `tool` | picking a block, and the tools of creative mode, an operator and a spectator | nothing: a delve's player is none of them |
 | `session` | the connection's own traffic: acknowledgements, keep-alives, settings, resource packs | nothing: no content reads them |
 
@@ -1042,7 +1043,7 @@ The third column of a row names the kinds of the alphabet the packet carries, or
 | `update_sign` | screen | nothing |
 | `window_click` | screen | nothing |
 | `chat_command_signed` | words | nothing |
-| `chat_command` | words | nothing |
+| `chat_command` | words | `answer` |
 | `chat_message` | words | nothing |
 | `chat_session_update` | words | nothing |
 | `custom_click_action` | words | nothing |

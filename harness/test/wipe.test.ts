@@ -148,7 +148,7 @@ const select = { action: "select-class", class: "class/a", command: "/trigger dw
 const end = { action: "assert-complete", scoreboard: { objective: "dw.campaign", value: 1 }, pursuers: [] };
 const wipe = { action: "wipe", trigger: TRIGGER, seat: SEAT, pursuers: [] };
 
-test("the format-25 path carries a wipe step, and a path of another format is refused", () => {
+test("the format-26 path carries a wipe step, and a path of another format is refused", () => {
   const path = parseCriticalPath(raw([select, wipe, end]));
   assert.deepEqual(path.steps[1], step);
   assert.throws(() => parseCriticalPath(raw([select, wipe, end], 24)), CriticalPathParseError);

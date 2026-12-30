@@ -20,9 +20,9 @@ import { performanceSections, runPerform, type PerformHost, type PerformRecord }
 import { rig, type Server } from "./perform-rig.ts";
 
 const FIXTURES = [
-  "critical-path-format-25-built.json",
-  "world-path-1-format-25-built.json",
-  "critical-path-format-25-play.json",
+  "critical-path-format-26-built.json",
+  "world-path-1-format-26-built.json",
+  "critical-path-format-26-play.json",
 ] as const;
 
 function load(name: string): readonly Step[] {
@@ -156,7 +156,7 @@ test("round 3's built paths, walked over a scripted server: every perform step p
 
 /** The play fixture's own play, failed by a plant. */
 async function playFailed(plant: Plant): Promise<PerformRecord> {
-  const steps = load("critical-path-format-25-play.json");
+  const steps = load("critical-path-format-26-play.json");
   const records = await scriptedRun(steps, plant).walk();
   const play = records.find((r) => "play" in r.of)!;
   return play;
@@ -198,7 +198,7 @@ test("a play fails by name: given, leg, yield and outcome, each red on its plant
 });
 
 test("a use whose yield the server never hands fails as yield, naming the step", async () => {
-  const steps = load("critical-path-format-25-built.json");
+  const steps = load("critical-path-format-26-built.json");
   const records = await scriptedRun(steps, { noYield: true }).walk();
   const scoop = records.find((r) => "verb" in r.of && r.of.verb === "collect")!;
   assert.equal(scoop.verdict, "failed");
@@ -209,7 +209,7 @@ test("a use whose yield the server never hands fails as yield, naming the step",
 });
 
 test("a shot's look and held use are made again until its oracle passes, up to its tries", async () => {
-  const steps = load("critical-path-format-25-built.json");
+  const steps = load("critical-path-format-26-built.json");
   const shot = steps.find((s): s is PerformStep => s.action === "perform" && s.tries > 1)!;
   assert.equal(shot.tries, 20);
   const made: string[] = [];
@@ -325,7 +325,7 @@ test("a fired oracle is owed the arrivals the play in front of it brought, and a
 });
 
 test("the report's records are counted from the path's own steps; a step the run never reached counts its inputs not made", async () => {
-  const steps = load("critical-path-format-25-play.json");
+  const steps = load("critical-path-format-26-play.json");
   const records = await scriptedRun(steps).walk();
   const all = performanceSections(steps, records);
   assert.equal(all.plays.on_path, 1);
@@ -502,7 +502,7 @@ test("the run times the end of each step a later play waits for, after its scene
         },
       },
     ) as never;
-  const path = { version: "0.0.0", formatVersion: 25, campaignId: "c", nonCombatants: { kinds: [], examined: 0, ambiguous: [], unbound: false }, steps } as never;
+  const path = { version: "0.0.0", formatVersion: 26, campaignId: "c", nonCombatants: { kinds: [], examined: 0, ambiguous: [], unbound: false }, steps } as never;
   await runSequence(path, executor(true));
   assert.deepEqual(calls.filter((c) => c.startsWith("ended")), ["ended 1"]);
   assert.ok(calls.indexOf("awaitCutscene") < calls.indexOf("ended 1"));

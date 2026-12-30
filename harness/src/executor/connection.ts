@@ -160,6 +160,7 @@ export const methods = {
     // whatever the bot is doing (spec-0156).
     this.answered = answerQuestions(bot as never, this.confirms, (line) =>
       process.stderr.write(`[confirm] ${line} during step ${this.currentStep}\n`),
+      this.toSay,
     );
     // Every gamemode change is written down with where the body is and which
     // step is under way: a cutscene's control window is otherwise invisible

@@ -1367,11 +1367,14 @@ mod tests {
     }
 
     /// Every consumer names a stage and a label, and the stages are exactly the
-    /// two stage documents gates live in.
+    /// three stage documents gates live in.
     #[test]
     fn every_consumer_names_its_stage() {
         for k in GateConsumer::ALL {
-            assert!(matches!(k.stage(), "quests" | "dialogue"), "{k:?}");
+            assert!(
+                matches!(k.stage(), "quests" | "dialogue" | "world"),
+                "{k:?}"
+            );
             assert!(!k.label().is_empty(), "{k:?}");
         }
     }
