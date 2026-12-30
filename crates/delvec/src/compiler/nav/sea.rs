@@ -275,9 +275,20 @@ pub fn measure_sea_seepage(world: &World, reachable: &BTreeSet<[i32; 3]>) -> Sea
 
     // Every block cell dams water, exactly as `occupancy_of` has it. `flooded` is
     // deliberately absent: authored water is water, and the sea flows through it.
-    let mut barriers: BTreeSet<[i32; 3]> = BTreeSet::new();
+    // One bit a cell over the built volume and its skin: a town holds millions,
+    // and a tree of them would be the largest thing its judgement keeps.
+    let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+    for (_, (a, b)) in &world.built {
+        for i in 0..3 {
+            lo[i] = lo[i].min(a[i] - 1);
+            hi[i] = hi[i].max(b[i] + 1);
+        }
+    }
+    let mut barriers = crate::compiler::cellset::CellSet::builder(lo, hi);
     for set in [&world.solid, &world.tall, &world.use_gates] {
-        barriers.extend(set.iter());
+        for c in set.iter() {
+            barriers.insert(c);
+        }
     }
     // Confinement (model step 3): the one-cell skin of NON-built cells around the
     // built volume becomes barrier, so the flow cannot leave the content. Without
@@ -302,6 +313,8 @@ pub fn measure_sea_seepage(world: &World, reachable: &BTreeSet<[i32; 3]>) -> Sea
             }
         }
     }
+
+    let barriers = barriers.finish();
 
     // Seeds, set 1 (model step 1a): the contact face — inside the built volume,
     // inside the sea's own band, open, and touching ambient sea water.
@@ -357,7 +370,7 @@ pub fn measure_sea_seepage(world: &World, reachable: &BTreeSet<[i32; 3]>) -> Sea
     // Flow (model step 2), through the block map's own flood — never a second
     // physics.
     let mut wet = crate::compiler::assembled::flood(
-        &crate::compiler::cellset::CellSet::from(barriers.clone()),
+        &barriers,
         &crate::compiler::cellset::CellSet::from(seeds),
     );
     wet.retain(|c| !barriers.contains(c) && world.is_built(*c));
