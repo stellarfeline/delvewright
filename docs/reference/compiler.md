@@ -5973,7 +5973,9 @@ footprint of every solid cell that is short of its cell (`Occupancy::footprints`
 and for a world-load seal `GateSeal::open_footprints`, measured from the bytes;
 for a runtime fill, its block's) and derives from them, on every view, the
 **sieve** (`World::resieve`): a sieve cell stops a body walking into it, is never
-a floor, and a falling body passes it. The direction: a block read at its least
+a floor, and a falling body passes it. Bars standing right under a sieve are
+asked in their own course alone, from the top of the stack down: a body through
+the bars over them goes on between them to the floor they stand on. The direction: a block read at its least
 can only report a gap the server closes (a 2×1 row of bars the server joins with
 arms is read as a gap), never close one it leaves open. A seal whose
 footprint covers the cell is a full cube. **A fill holds its block's own shape**

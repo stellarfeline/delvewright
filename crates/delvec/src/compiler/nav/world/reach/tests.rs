@@ -1814,3 +1814,113 @@ fn closures_beside_each_other_fly_a_node_once_and_answer_as_they_do_alone() {
     );
     assert!(alone.2 > 0 && alone.2 < nodes as u64, "nothing was shared");
 }
+
+/// A yard with two pits two deep under bars, moved `at` along `x`, a stone
+/// set on its floor where `extra` says: a body falls between the bars of the
+/// first and does not get out, and out of the second it walks from under them
+/// onto a step.
+fn barred_yard(at: i32, extra: i32) -> World {
+    let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+    for (x, z) in (0..14).flat_map(|x| (0..14).map(move |z| (x, z))) {
+        let shut = (3..=4).contains(&x) && (3..=4).contains(&z);
+        let stepped = (8..=10).contains(&x) && (3..=4).contains(&z);
+        cells.push(([at + x, -2, z], "minecraft:stone"));
+        if !(shut || stepped) || (stepped && x == 10) {
+            cells.push(([at + x, -1, z], "minecraft:stone"));
+        }
+        if shut || (stepped && x == 8) {
+            cells.push(([at + x, 0, z], "minecraft:iron_bars"));
+        } else if !stepped {
+            cells.push(([at + x, 0, z], "minecraft:stone"));
+        }
+    }
+    cells.push(([at + 1 + extra, 1, 11], "minecraft:stone"));
+    crate::compiler::nav::testkit::blocks_world(&cells)
+}
+
+/// **What is judged among bars is the same however the closures it rests on
+/// were taken** ([`World::held_places`], [`World::unrested_falls`]): yards no
+/// two alike judged one after another and at once on 4 and 14 threads, each
+/// over a bank of its own (the yards stand elsewhere, so the window is
+/// another), over arrays given up and read back under a budget of one byte,
+/// and once more over the bank the first runs filled, their graphs let go.
+/// The bodies flown among the bars begin no expansion of a node, so they hold
+/// no claim a closure waits for; and the second judging begins none at all.
+#[test]
+fn places_among_bars_are_judged_alike_on_every_thread_count_and_over_a_kept_bank() {
+    type Said = (
+        BTreeSet<[i32; 3]>,
+        Vec<super::held::Held>,
+        super::super::Unrested,
+        Vec<Vec<[i32; 3]>>,
+    );
+    let judge = |w: &World, at: i32, solo: bool| -> (Said, u64) {
+        let bank = Arc::clone(&w.graph_memo(&ReachParams::shipped(w.unbounded_fall)).bank);
+        let here = |c: [i32; 3]| [c[0] - at, c[1], c[2]];
+        let root = [at + 1, 1, 1];
+        let ways = BTreeSet::from([root]);
+        let reached = w.trapped_places(&[root], &ways, None).reached;
+        let begun = bank.begun();
+        let held = w.held_places(&reached);
+        let falls = w.unrested_falls(&reached);
+        // Only where nothing else is flying is the count this yard's own.
+        let among = if solo { bank.begun() - begun } else { 0 };
+        let pockets = held
+            .iter()
+            .flat_map(|h| &h.exits)
+            .flat_map(|e| w.trapped_places(&[*e], &ways, None).pockets)
+            .map(|p| p.into_iter().map(here).collect())
+            .collect();
+        let held = held
+            .into_iter()
+            .map(|h| super::held::Held {
+                feet: here(h.feet),
+                from: here(h.from),
+                exits: h.exits.into_iter().map(here).collect(),
+            })
+            .collect();
+        (
+            (
+                reached.into_iter().map(here).collect(),
+                held,
+                falls,
+                pockets,
+            ),
+            among,
+        )
+    };
+    let run = |threads: usize, at: i32, budget: usize| {
+        let worlds: Vec<World> = (0..3).map(|i| barred_yard(at, i)).collect();
+        crate::par::with_threads(threads, || {
+            let said = super::budget::with_budget(budget, || {
+                crate::par::map(&worlds, |w| judge(w, at, threads == 1))
+            });
+            let params = ReachParams::shipped(worlds[0].unbounded_fall);
+            let begun = worlds[0].graph_memo(&params).bank.begun();
+            assert_eq!(crate::par::this_budget().free(), threads as isize - 1);
+            let gone: Vec<[u8; 32]> = worlds.iter().map(World::reach_key).collect();
+            super::let_graphs_go(&gone);
+            (said, begun)
+        })
+    };
+    let (alone, begun) = run(1, 4096, 0);
+    for ((_, held, falls, _), among) in &alone {
+        assert_eq!(*among, 0, "a body among bars began a node's expansion");
+        assert!(falls.held > 0, "{falls:?}");
+        let out = held.iter().filter(|h| !h.exits.is_empty()).count();
+        assert!(out > 0 && out < held.len(), "{held:?}");
+    }
+    let of = |s: &[(Said, u64)]| s.iter().map(|(a, _)| a.clone()).collect::<Vec<_>>();
+    for (threads, at, budget) in [(4, 8192, 0), (14, 12288, 0), (1, 16384, 1)] {
+        let (said, _) = run(threads, at, budget);
+        assert_eq!(
+            of(&alone),
+            of(&said),
+            "{threads} thread(s), budget {budget}"
+        );
+    }
+    let (warm, after) = run(14, 4096, 0);
+    assert_eq!(of(&alone), of(&warm), "over the kept bank");
+    assert_eq!(begun, after, "the kept bank was flown again");
+    assert!(begun > 0);
+}
