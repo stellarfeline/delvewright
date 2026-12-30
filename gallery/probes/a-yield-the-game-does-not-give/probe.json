@@ -4,7 +4,7 @@
     {
       "doc": "quests.json",
       "op": "add",
-      "path": "/content/plays/1/steps/6/yields",
+      "path": "/content/plays/1/steps/11/yields",
       "value": {
         "count": 1,
         "item": "minecraft:stone"
@@ -13,7 +13,7 @@
   ],
   "trial": {
     "arm": "a stated yields was not held in its window",
-    "step": 6
+    "step": 11
   },
   "units": [],
   "why": "A hand on the canopy stone said to yield a stone. Nothing in the game or the content answers a bare hand on stone, so the trial is red at the step: the stated stack was never in the hand."

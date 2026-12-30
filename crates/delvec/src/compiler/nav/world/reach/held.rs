@@ -99,44 +99,45 @@ impl World {
         let memo = self.graph_memo(&params);
         let mut out: BTreeMap<[i32; 3], Held> = BTreeMap::new();
         for patch in &patches {
-            // Dropped over every half cell of the patch: the gaps between bars
-            // lie on the lines between their cells.
-            let mut spots: BTreeMap<[i64; 3], State> = BTreeMap::new();
-            for s in patch {
+            let over = self.gets_over(&memo, patch, reached);
+            // Dropped over every half cell of the bars it gets over: the gaps
+            // between bars lie on the lines between their cells.
+            let mut spots: BTreeMap<[i64; 3], (State, [i32; 3])> = BTreeMap::new();
+            for (s, from) in &over {
+                let top = self.bars_top(*s);
                 for (hx, hz) in (0..3).flat_map(|x| (0..3).map(move |z| (x, z))) {
                     // Not over the post itself, which a stack of bars goes on
                     // up through.
                     if (hx, hz) == (1, 1) {
                         continue;
                     }
-                    let over = State {
+                    let start = State {
                         on_ground: false,
                         ..State::standing(
                             [
                                 f64::from(s[0]) + f64::from(hx) * 0.5,
-                                f64::from(s[1]) + 1.0,
+                                f64::from(top[1]) + 1.0,
                                 f64::from(s[2]) + f64::from(hz) * 0.5,
                             ],
                             &Attributes::PLAYER,
                         )
                     };
-                    self.fly(&memo, over, &Input::default(), &mut |at| {
+                    // A body stands in no block: under a low ceiling, or half
+                    // a cell over in a walled column, there is none to drop.
+                    if !self.clear_for(&start) {
+                        continue;
+                    }
+                    self.fly(&memo, start, &Input::default(), &mut |at| {
                         if let At::Among(st) = at
                             && st.pos[1] < f64::from(s[1]) + 1.0 - TOUCH
                         {
-                            spots.entry(eighths(st)).or_insert(*st);
+                            spots.entry(eighths(st)).or_insert((*st, *from));
                         }
                         true
                     });
                 }
             }
-            if spots.is_empty() {
-                continue;
-            }
-            let Some(from) = self.gets_onto(&memo, patch, reached) else {
-                continue;
-            };
-            for st in spots.into_values() {
+            for (st, from) in spots.into_values() {
                 let feet = cell_of(st.pos);
                 if out.contains_key(&feet) {
                     continue;
@@ -148,15 +149,38 @@ impl World {
         out.into_values().collect()
     }
 
-    /// A cell of `reached` a body gets over `patch` from: beside it at the
-    /// bars' top or higher, with nothing between, or one a sprinting jump
-    /// leaves to come down between its bars.
-    fn gets_onto(
+    /// The highest bars of the stack `s` is in: a body gets over the stack,
+    /// and falls between all of it.
+    fn bars_top(&self, s: [i32; 3]) -> [i32; 3] {
+        let mut top = s;
+        while self.is_bars([top[0], top[1] + 1, top[2]]) {
+            top[1] += 1;
+        }
+        top
+    }
+
+    /// Whether every cell the body of `st` has a part in is free of blocks.
+    fn clear_for(&self, st: &State) -> bool {
+        let half = Attributes::PLAYER.width / 2.0;
+        let (lo, hi) = (
+            cell_of([st.pos[0] - half, st.pos[1], st.pos[2] - half]),
+            cell_of([st.pos[0] + half, st.pos[1] + 1.0, st.pos[2] + half]),
+        );
+        (lo[0]..=hi[0])
+            .all(|x| (lo[1]..=hi[1]).all(|y| (lo[2]..=hi[2]).all(|z| !self.is_occupied([x, y, z]))))
+    }
+
+    /// The bars of `patch` a body of `reached` gets over, each with the cell
+    /// of `reached` it does so from: from beside them at their top or higher
+    /// with nothing between, by a sprinting jump that comes down among them,
+    /// and along their tops from any of those, where a body has room over
+    /// them.
+    fn gets_over(
         &self,
         memo: &GraphMemo,
         patch: &BTreeSet<[i32; 3]>,
         reached: &BTreeSet<[i32; 3]>,
-    ) -> Option<[i32; 3]> {
+    ) -> BTreeMap<[i32; 3], [i32; 3]> {
         let fp = Footprint::player();
         let deepest = unarmoured_survivable_fall_blocks() as i32;
         let lands = |c: &[i32; 3]| {
@@ -165,58 +189,105 @@ impl World {
                 Some(RestKind::Standing | RestKind::Holding)
             )
         };
+        let mut over: BTreeMap<[i32; 3], [i32; 3]> = BTreeMap::new();
         for s in patch {
-            let mut y = s[1] + 1;
-            while y <= s[1] + deepest && !self.is_occupied([s[0], y, s[2]]) {
+            let top = self.bars_top(*s)[1];
+            'up: for y in top + 1..=s[1] + deepest {
+                if self.is_occupied([s[0], y, s[2]]) {
+                    break;
+                }
                 for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                     let c = [s[0] + dx, y, s[2] + dz];
                     if reached.contains(&c)
                         && lands(&c)
                         && self.fall_beside(c, (-dx, -dz), &fp).is_some()
                     {
-                        return Some(c);
+                        over.insert(*s, c);
+                        break 'up;
                     }
                 }
-                y += 1;
             }
         }
-        let lo = patch.first()?;
-        let (mut a, mut b) = (*lo, *lo);
-        for s in patch {
-            for i in [0, 2] {
-                a[i] = a[i].min(s[i]);
-                b[i] = b[i].max(s[i]);
-            }
-        }
-        let near: Vec<[i32; 3]> = (a[0] - LAUNCH_COLUMNS..=b[0] + LAUNCH_COLUMNS)
-            .flat_map(|x| {
-                reached
-                    .range([x, lo[1], i32::MIN]..=[x, lo[1] + deepest, i32::MAX])
-                    .copied()
-            })
-            .filter(|c| c[2] >= a[2] - LAUNCH_COLUMNS && c[2] <= b[2] + LAUNCH_COLUMNS)
-            .filter(lands)
+        self.along_the_tops(patch, &mut over);
+        let left: Vec<[i32; 3]> = patch
+            .iter()
+            .filter(|s| !over.contains_key(*s))
+            .copied()
             .collect();
+        if left.is_empty() {
+            return over;
+        }
+        let mut near: BTreeSet<[i32; 3]> = BTreeSet::new();
+        for s in &left {
+            for x in s[0] - LAUNCH_COLUMNS..=s[0] + LAUNCH_COLUMNS {
+                near.extend(
+                    reached
+                        .range([x, s[1], i32::MIN]..=[x, s[1] + deepest, i32::MAX])
+                        .filter(|c| (c[2] - s[2]).abs() <= LAUNCH_COLUMNS && lands(c)),
+                );
+            }
+        }
+        let near: Vec<[i32; 3]> = near.into_iter().collect();
         let hits = par_map(&near, |c| {
+            let mut hit: BTreeSet<[i32; 3]> = BTreeSet::new();
             let Some(feet) = feet_of(&memo.dense, *c) else {
-                return false;
+                return hit;
             };
             let st = State::standing(
                 [f64::from(c[0]) + 0.5, feet, f64::from(c[2]) + 0.5],
                 &Attributes::PLAYER,
             );
-            inputs().any(|i| {
-                let mut hit = false;
+            for i in inputs() {
                 self.fly(memo, st, &i, &mut |at| {
-                    hit = matches!(at, At::Among(st)
-                        if patch.contains(&cell_of(st.pos))
-                            || patch.contains(&cell_of([st.pos[0], st.pos[1] + 1.0, st.pos[2]])));
-                    hit
+                    if let At::Among(st) = at {
+                        let feet = cell_of(st.pos);
+                        let head = cell_of([st.pos[0], st.pos[1] + 1.0, st.pos[2]]);
+                        // Every bar of the patch in a column the body has a
+                        // part in, at or under it: a stack holds it higher.
+                        for [x, y, z] in [feet, head] {
+                            hit.extend(
+                                patch
+                                    .range([x, i32::MIN, z]..=[x, y, z])
+                                    .filter(|b| b[2] == z && self.bars_top(**b)[1] >= y),
+                            );
+                        }
+                    }
+                    false
                 });
-                hit
-            })
+            }
+            hit
         });
-        near.iter().zip(hits).find_map(|(c, hit)| hit.then_some(*c))
+        for (c, hit) in near.iter().zip(hits) {
+            for s in hit {
+                over.entry(s).or_insert(*c);
+            }
+        }
+        self.along_the_tops(patch, &mut over);
+        over
+    }
+
+    /// Carry `over` along the tops of `patch`, to every bar beside one of
+    /// them that a body has room over.
+    fn along_the_tops(&self, patch: &BTreeSet<[i32; 3]>, over: &mut BTreeMap<[i32; 3], [i32; 3]>) {
+        let room = |s: &[i32; 3]| {
+            let top = self.bars_top(*s);
+            (1..=2).all(|k| !self.is_occupied([top[0], top[1] + k, top[2]]))
+        };
+        let mut queue: Vec<[i32; 3]> = over.keys().filter(|s| room(s)).copied().collect();
+        while let Some(s) = queue.pop() {
+            let from = over[&s];
+            for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let n = [s[0] + dx, s[1], s[2] + dz];
+                if patch.contains(&n)
+                    && self.bars_top(n)[1] == self.bars_top(s)[1]
+                    && room(&n)
+                    && !over.contains_key(&n)
+                {
+                    over.insert(n, from);
+                    queue.push(n);
+                }
+            }
+        }
     }
 
     /// The rest states a body at rest among bars gets out to: walked and

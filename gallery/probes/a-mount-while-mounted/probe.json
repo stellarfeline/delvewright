@@ -4,7 +4,7 @@
     {
       "doc": "quests.json",
       "op": "add",
-      "path": "/content/plays/0/steps/3",
+      "path": "/content/plays/0/steps/5",
       "value": {
         "do": "mount",
         "vehicle": "vehicle/yard-skiff"

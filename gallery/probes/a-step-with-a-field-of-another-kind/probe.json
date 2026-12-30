@@ -4,7 +4,7 @@
     {
       "doc": "quests.json",
       "op": "add",
-      "path": "/content/plays/0/steps/3/with",
+      "path": "/content/plays/0/steps/5/with",
       "value": "minecraft:iron_sword"
     }
   ],

@@ -460,12 +460,11 @@ fn verify_bodies_can_leave(
             for place in pockets_of(&kept_in.keys().copied().collect()) {
                 let from = kept_in[&place[0]];
                 described.push(format!(
-                    "{} cell(s) around {:?} ({when}): a body gets in from {from:?} by a fall of {} \
-                     block(s) between bars, onto a floor so close under them that they stand round \
-                     its body, and no walk or jump takes it from between them",
+                    "{} cell(s) around {:?} ({when}): a body gets over the bars there from {from:?} \
+                     and falls between them, onto a floor so close under them that they stand \
+                     round its body, and no walk or jump takes it from between them",
                     place.len(),
-                    place[0],
-                    from[1] - place[0][1]
+                    place[0]
                 ));
             }
             let falls = w.unrested_falls(reached);
@@ -475,7 +474,7 @@ fn verify_bodies_can_leave(
                 seeds.len(),
                 reached.len(),
                 (afloat, perched),
-                trapped.len(),
+                trapped.len() + kept_in.len(),
                 described,
                 link_exits,
                 rb,
@@ -1014,9 +1013,14 @@ mod leave_tests {
             let err = verdict.expect_err("a pit under bars");
             assert_eq!(err.code.id(), "DW0921", "{depth}");
             assert_eq!(b.pockets, 1, "{depth}: {}", err.message);
+            assert!(b.trapped > 0, "{depth}: {}", b.line());
             if depth == 2 {
                 assert!(b.held > 0 && b.falls.held > 0, "{}", b.falls_line());
-                assert!(err.message.contains("between bars"), "{}", err.message);
+                assert!(
+                    err.message.contains("gets over the bars"),
+                    "{}",
+                    err.message
+                );
             } else {
                 assert_eq!(b.held, 0, "{depth}: the cell relation lands it");
             }
@@ -1040,6 +1044,59 @@ mod leave_tests {
             &[[1, 1, 1]],
         );
         assert!(verdict.is_err() && b.held > 0, "{}", b.falls_line());
+        // Bars over one side of a pit with a step up out of the other: a body
+        // comes down among them, walks from under them and climbs out.
+        for (step, holds) in [(true, false), (false, true)] {
+            let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+            for (x, z) in (0..8).flat_map(|x| (0..8).map(move |z| (x, z))) {
+                let pit = (3..=5).contains(&x) && (3..=4).contains(&z);
+                cells.push(([x, -2, z], "minecraft:stone"));
+                if !pit || (step && x == 5) {
+                    cells.push(([x, -1, z], "minecraft:stone"));
+                }
+                if !pit {
+                    cells.push(([x, 0, z], "minecraft:stone"));
+                } else if x == 3 {
+                    cells.push(([x, 0, z], "minecraft:iron_bars"));
+                }
+            }
+            let (b, verdict) = judge(
+                &crate::compiler::nav::testkit::blocks_world(&cells),
+                &[[1, 1, 1]],
+            );
+            assert!(b.falls.held > 0, "{step}: {}", b.falls_line());
+            assert_eq!(verdict.is_err(), holds, "{step}: {verdict:?}");
+        }
+        // A chain across a hearth under a low lintel, two over the hearth's
+        // floor, is walked under and never rested on.
+        let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+        for (x, z) in (0..9).flat_map(|x| (0..8).map(move |z| (x, z))) {
+            cells.push(([x, 0, z], "minecraft:stone"));
+            let back = z == 1 || (z == 2 && (x == 1 || x == 7));
+            for y in 1..=6 {
+                if back || ((2..=3).contains(&z) && (1..=7).contains(&x) && y >= 5) {
+                    cells.push(([x, y, z], "minecraft:stone"));
+                } else if z == 2 && (2..=6).contains(&x) && y == 3 {
+                    cells.push(([x, y, z], "minecraft:iron_chain[axis=x]"));
+                }
+            }
+        }
+        for x in 3..=5 {
+            cells.push(([x, 1, 2], "minecraft:campfire[lit=false]"));
+        }
+        cells.push(([4, 2, 2], "minecraft:cauldron"));
+        // Steps in front of it, for a body to jump at the chain from.
+        for x in 2..=6 {
+            cells.push(([x, 1, 5], "minecraft:stone"));
+            cells.push(([x, 1, 6], "minecraft:stone"));
+            cells.push(([x, 2, 6], "minecraft:stone"));
+        }
+        let (b, verdict) = judge(
+            &crate::compiler::nav::testkit::blocks_world(&cells),
+            &[[1, 1, 4]],
+        );
+        assert!(verdict.is_ok(), "{verdict:?}");
+        assert_eq!(b.pockets, 0, "{}", b.falls_line());
         for (hatch, depth, holds) in [
             (bars, 1, false),
             (None, 2, true),
