@@ -239,6 +239,22 @@ fn a_gated_wait_reads_its_gate_once_on_the_way_back() {
         [&format!("datapack/data/{NS}/function/rw_begin.mcfunction")],
         "the gate is read in one place"
     );
+    // Its generated test states the gate it is played under, then the gate shut.
+    let test = |out: &BuildOutput| -> String {
+        let p = format!("packtest-datapack/data/{NS}/test/v06_checkpoint_wait.mcfunction");
+        String::from_utf8(out[&p].clone()).unwrap()
+    };
+    let score = delvec::compiler::plan::flag_score(&flag);
+    let states = |v: u8| format!("scoreboard players set #party {score} {v}\n");
+    let t = test(&gated);
+    let plays: Vec<usize> = t
+        .match_indices(":cp_respawn_check")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(plays.len(), 2, "{t}");
+    assert!(t[..plays[0]].contains(&states(0)), "{t}");
+    assert!(t[plays[0]..plays[1]].contains(&states(1)), "{t}");
+    assert_eq!(test(&plain).matches(":cp_respawn_check").count(), 1);
     let begin = fn_body(&gated, "rw_begin");
     let first = begin.lines().next().unwrap();
     assert!(

@@ -195,7 +195,7 @@ pub(super) fn emit_packtest(
 
     // v0.6: checkpoint respawn contract + stealth kill/spare judge (spec-0012 /
     // spec-0014). Emits nothing when the campaign uses neither.
-    checkpoint::emit_v06_packtests(plan, out);
+    checkpoint::emit_v06_packtests(plan, out, &mut skips);
 
     // spec-0031 lethal volumes: the runtime half — per volume its kill and
     // wording templates, and a staged volume's shut half.
