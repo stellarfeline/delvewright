@@ -856,9 +856,9 @@ fn packtest_suite_is_a_real_test() {
             continue;
         }
         let name = path
-            .rsplit('/')
-            .next()
+            .split_once("/function/")
             .unwrap()
+            .1
             .trim_end_matches(".mcfunction");
         assert!(
             templates.contains(&format!("hello-world:{name}")),

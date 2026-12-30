@@ -517,6 +517,7 @@ fn a_celestial_camera_renders_its_positions_sun_and_its_days_moon() {
         sky: Some(sky),
         source: Source::Estimated,
         spp: 16,
+        stage: None,
         width: 160,
         yaw: 30.0,
     };

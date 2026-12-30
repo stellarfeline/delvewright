@@ -526,9 +526,14 @@ pub fn weather_darken(c: [u8; 3], weather: WorldWeather) -> [u8; 3] {
     c.map(|v| v as u8)
 }
 
-/// The client's default render distance, in chunks (`options.renderDistance`).
-/// **Cited.**
+/// The render-distance option's own default, in chunks. A new client draws 16,
+/// which its default graphics preset sets. **Cited**
+/// (`docs/reference/client-render-distance.md`).
 pub const CLIENT_RENDER_DISTANCE: f32 = 12.0;
+
+/// The farthest render distance the client's options offer, in chunks.
+/// **Cited** (`docs/reference/client-render-distance.md`).
+pub const CLIENT_RENDER_DISTANCE_MAX: f32 = 32.0;
 
 /// `visual/sky_fog_end_distance` at its registry default, in blocks. **Cited.**
 pub const SKY_FOG_END_DISTANCE: f32 = 512.0;
@@ -557,9 +562,14 @@ pub fn clear_lean(render_chunks: f32) -> f32 {
 /// is on, `−X` while it stands west — lerped toward the opaque
 /// `visual/sunrise_sunset_color` by that dot times the colour's alpha; then
 /// lerped toward the sky colour the weather darkens ([`weather_darken`]) by
-/// [`clear_lean`] at the client's default render distance. Every lerp is
-/// `ARGB.srgbLerp`, per 8-bit channel. **Cited.**
-pub fn clear_color(daytime_ticks: i64, weather: WorldWeather, look: [f64; 3]) -> [u8; 3] {
+/// [`clear_lean`] at the client's render distance, `render_chunks`. Every lerp
+/// is `ARGB.srgbLerp`, per 8-bit channel. **Cited.**
+pub fn clear_color(
+    daytime_ticks: i64,
+    weather: WorldWeather,
+    look: [f64; 3],
+    render_chunks: f32,
+) -> [u8; 3] {
     let at = sky_attributes(daytime_ticks, weather);
     let lerp = |f: f32, a: [u8; 3], b: [u8; 3]| -> [u8; 3] {
         std::array::from_fn(|i| lerp_int_f32(f, i32::from(a[i]), i32::from(b[i])) as u8)
@@ -573,11 +583,11 @@ pub fn clear_color(daytime_ticks: i64, weather: WorldWeather, look: [f64; 3]) ->
         1.0
     };
     let dot = (look[0] * side) as f32;
-    if CLIENT_RENDER_DISTANCE >= 4.0 && dot > 0.0 && alpha > 0.0 {
+    if render_chunks >= 4.0 && dot > 0.0 && alpha > 0.0 {
         fog = lerp(dot * alpha, fog, [r, g, b]);
     }
     lerp(
-        clear_lean(CLIENT_RENDER_DISTANCE),
+        clear_lean(render_chunks),
         fog,
         weather_darken(at.sky_color, weather),
     )

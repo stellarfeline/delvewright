@@ -7,6 +7,7 @@ pub(super) fn emit_campaign_packtest(
     out: &mut BuildOutput,
     moves: &[crate::compiler::nav::MovePlan],
     actor_moves: &[crate::compiler::nav::ActorMovePlan],
+    paths: &[crate::compiler::nav::ProvenPath],
 ) {
     let ns = &plan.namespace;
     let c = plan.campaign;
@@ -145,8 +146,8 @@ pub(super) fn emit_campaign_packtest(
             plan,
             out,
             &branches,
-            moves,
-            actor_moves,
+            (moves, actor_moves),
+            paths,
             (&comp_obj, comp_val),
             (&pin, &sel),
         );
@@ -376,25 +377,33 @@ fn campaign_progression_baseline(c: &delvewright_dsl::Campaign, comp_obj: &str) 
 /// check is what starts phase *i + 1*.
 ///
 /// Each phase (`pt_camp_run_<i>`) opens with the WHOLE progression re-baseline
-/// ([`campaign_progression_baseline`] — a prior phase's terminal quest would
+/// ([`campaign_progression_baseline`]: a prior phase's terminal quest would
 /// otherwise stay `dw.q_* = 1` and its completion-guarded `on_complete` never
-/// re-fire), then drives ONLY this
-/// branch's path in play order. A `talk-to` step whose branch-scripted option
-/// sets flags has those flags emulated immediately before its drive — the
-/// option handler is UI-bound, and this is where the real playthrough sets
-/// them. The phase's verdict is taken `tail + margin` ticks later
+/// re-fire) and every trigger unfired ([`trigger_baseline`]), then makes the
+/// path the build proved for this branch's story world, step after step
+/// ([`plan::stages`], the one a play's trial makes the steps in front of the
+/// play by): every act on it, a trigger, a purchase and a choice as much as an
+/// objective, and after a step that starts a scene, a walk or a late write the
+/// ticks it runs. An ending may hang on any of these: a flag a purchase sets,
+/// on offer only once a scene has ended. Nothing hurts the test's body
+/// meanwhile, which no party stands beside. A branch whose world exports no
+/// path is driven over its objectives alone, in one tick.
+///
+/// The phase's verdict is taken once its last step has run out
 /// (`pt_camp_check_<i>`): completion objective at its expected value counts the
 /// phase into `#camp_phase`, and the template's single closing `await` demands
 /// every phase counted. A missed ending leaves the count short and the await
-/// times out red — never weaker than the old assert, and now quantified over
-/// branches.
+/// times out red.
 #[allow(clippy::too_many_arguments)]
 fn emit_branch_campaign_packtest(
     plan: &Plan,
     out: &mut BuildOutput,
     branches: &[crate::compiler::branch::RealizedBranch],
-    moves: &[crate::compiler::nav::MovePlan],
-    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+    (moves, actor_moves): (
+        &[crate::compiler::nav::MovePlan],
+        &[crate::compiler::nav::ActorMovePlan],
+    ),
+    paths: &[crate::compiler::nav::ProvenPath],
     (comp_obj, comp_val): (&str, i32),
     (pin, sel): (&str, &str),
 ) {
@@ -404,38 +413,38 @@ fn emit_branch_campaign_packtest(
     let n = branches.len();
     let mut timeout: u32 = 100;
     for (i, r) in branches.iter().enumerate() {
-        let quests: BTreeSet<&str> = r.path.iter().map(|s| s.quest.as_str()).collect();
-        let tail = quests_ending_tail(c, &quests, moves, actor_moves);
-        let wait = tail + CAMPAIGN_PHASE_MARGIN_TICKS;
-        timeout += wait;
+        let stages = branch_stages(plan, r, moves, actor_moves, paths);
+        // A wait is counted from the tick after the line in front of it.
+        timeout += stages.iter().map(|s| s.wait).sum::<u32>();
+        timeout += u32::try_from(stages.len() - 1).unwrap_or(u32::MAX);
         let mut run: Vec<String> = Vec::new();
         run.push(format!(
             "# Phase {i}: branch `{}` — full progression re-baseline, then this branch's",
             r.branch.id
         ));
-        run.push(
-            "# coherent path only (its scripted dialogue choices emulated as the flags".to_string(),
-        );
-        run.push("# those options set, at their real path positions).".to_string());
+        run.push("# path only, step after step, each run out before the next.".to_string());
         run.extend(campaign_world_baseline(plan));
         run.extend(campaign_progression_baseline(c, comp_obj));
-        let drives: Vec<plan::Drive> = r
-            .path
-            .iter()
-            .map(|step| plan::Drive::Objective {
-                id: step.objective.clone(),
-                flags: step
-                    .talk_option
-                    .map(|opt| option_sets_flags(plan, &step.objective, opt).to_vec())
-                    .unwrap_or_default(),
-            })
-            .collect();
-        run.extend(plan::establish(ns, sel, &drives));
-        run.push(format!("schedule function {ns}:pt_camp_check_{i} {wait}t"));
-        out.insert(
-            format!("packtest-datapack/data/{ns}/function/pt_camp_run_{i}.mcfunction"),
-            lines(&run).into_bytes(),
-        );
+        run.extend(trigger_baseline(plan, sel));
+        let mut name = format!("pt_camp_run_{i}");
+        for (k, stage) in stages.iter().enumerate() {
+            run.push(format!(
+                "effect give {sel} minecraft:resistance infinite 100 true"
+            ));
+            run.extend(plan::establish(ns, sel, &stage.drives));
+            let next = if k + 1 < stages.len() {
+                format!("pt_camp_step_{i}_{}", k + 1)
+            } else {
+                format!("pt_camp_check_{i}")
+            };
+            run.push(format!("schedule function {ns}:{next} {}t", stage.wait));
+            out.insert(
+                format!("packtest-datapack/data/{ns}/function/{name}.mcfunction"),
+                lines(&run).into_bytes(),
+            );
+            run.clear();
+            name = next;
+        }
 
         let mut chk = vec![format!(
             "execute if score {party} {comp_obj} matches {comp_val} run \
@@ -471,6 +480,70 @@ fn emit_branch_campaign_packtest(
         format!("packtest-datapack/data/{ns}/test/campaign.mcfunction"),
         lines(&body).into_bytes(),
     );
+}
+
+/// What one branch phase makes, and the ticks it waits after each stretch: the
+/// proven path of the branch's story world, or, where that world exports none,
+/// its objectives in one tick and the ending's own tail.
+fn branch_stages(
+    plan: &Plan,
+    r: &crate::compiler::branch::RealizedBranch,
+    moves: &[crate::compiler::nav::MovePlan],
+    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+    paths: &[crate::compiler::nav::ProvenPath],
+) -> Vec<plan::Stage> {
+    let slug = r.world.map(|k| format!("world-{k}"));
+    if let Some((_, steps, _)) = paths
+        .iter()
+        .find(|(s, _, _)| Some(s.as_str()) == slug.as_deref())
+    {
+        return plan::stages(plan, steps, steps.len(), &BTreeMap::new(), &|b| {
+            super::super::manifest::settled_tail(b, moves, actor_moves)
+        });
+    }
+    let quests: BTreeSet<&str> = r.path.iter().map(|s| s.quest.as_str()).collect();
+    let tail = quests_ending_tail(plan.campaign, &quests, moves, actor_moves);
+    vec![plan::Stage {
+        drives: r
+            .path
+            .iter()
+            .map(|step| plan::Drive::Objective {
+                id: step.objective.clone(),
+                flags: step
+                    .talk_option
+                    .map(|opt| option_sets_flags(plan, &step.objective, opt).to_vec())
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        wait: tail + CAMPAIGN_PHASE_MARGIN_TICKS,
+    }]
+}
+
+/// Every trigger as a fresh delve holds it: the sentinel a `once` trigger is
+/// fired at most once by, and the latch a `when` trigger keeps while its
+/// condition holds, at no entry. A phase that performs a trigger an earlier
+/// phase performed would otherwise find it spent.
+fn trigger_baseline(plan: &Plan, sel: &str) -> Vec<String> {
+    let content = &plan.campaign.quests.content;
+    let mut b = Vec::new();
+    let ambushes = content
+        .ambushes
+        .iter()
+        .map(|a| a.to_trigger(&content.actors));
+    for t in content.triggers.iter().cloned().chain(ambushes) {
+        let id = plan::safe_local(t.id.as_str());
+        if t.once {
+            b.push(format!("scoreboard players reset #trig_{id} dw.sys"));
+        }
+        if let Some(k) = t.on.when_condition() {
+            b.push(if plan::condition_is_party(plan.campaign, k.as_str()) {
+                format!("scoreboard players reset #wh_{id} dw.sys")
+            } else {
+                format!("tag {sel} remove {}{id}", plan::WHEN_TAG)
+            });
+        }
+    }
+    b
 }
 
 /// The flags the branch-scripted dialogue option at flat index `n` (1-based, per

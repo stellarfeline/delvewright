@@ -14,6 +14,7 @@ use crate::play_proof::{CLAUSE, campaign, the_play};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use delvec::compiler::plan::RUN_OUT_MARGIN_TICKS;
 use delvec::compiler::trial::pack;
 use serde_json::{Value, json};
 
@@ -455,9 +456,9 @@ fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
         "settle: {base} with nothing scheduled; {direct} after a cutscene ending at tick {end}; \
          {later} after the same at tick 40 of a sequence"
     );
-    assert_eq!(base, pack::SETTLE_MARGIN_TICKS);
-    assert_eq!(direct, end + pack::SETTLE_MARGIN_TICKS);
-    assert_eq!(later, 40 + end + pack::SETTLE_MARGIN_TICKS);
+    assert_eq!(base, RUN_OUT_MARGIN_TICKS);
+    assert_eq!(direct, end + RUN_OUT_MARGIN_TICKS);
+    assert_eq!(later, 40 + end + RUN_OUT_MARGIN_TICKS);
     // The bot, which walks the steps in front of the play, is told the same
     // ticks, counted from the step that starts them; nothing where nothing
     // runs on.
@@ -473,6 +474,308 @@ fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
         assert!(talk < play);
         assert_eq!(rows, json!([{ "step": talk, "ticks": settle }]));
     }
+}
+
+/// **A scene the delve's own tick starts is waited out too**: it is in no
+/// step's schedule, so after each stretch the test waits until the body is out
+/// of a cutscene, before the next stretch and before the play; the test's time
+/// carries every scene the campaign declares.
+#[test]
+fn the_stage_waits_for_a_scene_the_tick_starts() {
+    let scene = json!({
+        "type": "cutscene", "subject": "landscape", "seconds": 3,
+        "path": [{"anchor": "anchor/exit", "offset": [-2, 2, 0]},
+                 {"anchor": "anchor/exit", "offset": [2, 2, 0]}],
+    });
+    let length = delvec::compiler::link::cutscene_end_offset(
+        &serde_json::from_value(scene.clone()).unwrap(),
+    )
+    .unwrap();
+    // The scene hangs on the end of the quest, which the play is in front of:
+    // no step of the establishment starts it.
+    let elsewhere = |q: &mut Value| {
+        let done = &mut q["content"]["quests"][0]["on_complete"];
+        match done.as_array_mut() {
+            Some(list) => list.push(scene),
+            None => *done = json!([scene]),
+        }
+    };
+    let text = |b: &Built| {
+        String::from_utf8(
+            b.pack("run-the-laps")["trials/run-the-laps/data/dw_trial/test/run-the-laps.mcfunction"]
+                .clone(),
+        )
+        .unwrap()
+    };
+    let timeout = |t: &str| -> u32 {
+        t.lines()
+            .find_map(|l| l.strip_prefix("# @timeout "))
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let plain = text(&green("scene-none", the_play(), |_| {}));
+    let with = text(&green("scene-elsewhere", the_play(), elsewhere));
+    assert_eq!(timeout(&with), timeout(&plain) + length);
+    let lines: Vec<&str> = with.lines().collect();
+    let stretches: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].contains("/establish_"))
+        .collect();
+    assert!(!stretches.is_empty());
+    for i in &stretches {
+        assert!(lines[i + 1].starts_with("await delay "), "{}", lines[i + 1]);
+        assert_eq!(lines[i + 2], "await entity @s[tag=!dw_cutscene]");
+    }
+    println!("{} stretch(es), each waits for the scene", stretches.len());
+}
+
+/// The tick, counted from the first stretch of the establishment, at which the
+/// test calls each of the delve's functions before the play, and the tick the
+/// last wait ends.
+fn staged(b: &Built) -> (Vec<(u32, String)>, u32) {
+    let pack = b.pack("run-the-laps");
+    let read =
+        |rel: &str| String::from_utf8(pack[&format!("trials/run-the-laps/{rel}")].clone()).unwrap();
+    let mut tick = 0;
+    let mut end = 0;
+    let mut calls = Vec::new();
+    for l in read("data/dw_trial/test/run-the-laps.mcfunction").lines() {
+        if let Some((_, name)) = l.split_once("run function dw_trial:run-the-laps/establish_") {
+            let est = read(&format!(
+                "data/dw_trial/function/run-the-laps/establish_{name}.mcfunction"
+            ));
+            calls.extend(
+                est.lines()
+                    .filter_map(|e| Some((tick, e.split_once("run function ")?.1.to_string()))),
+            );
+        } else if let Some(n) = l.strip_prefix("await delay ") {
+            tick += n.strip_suffix('t').unwrap().parse::<u32>().unwrap();
+            end = tick;
+        } else if l.contains("#setting dw.trial 0") {
+            return (calls, end);
+        }
+    }
+    panic!("the test never ends the setting of the stage");
+}
+
+/// The tick `staged` calls the completion of `obj`.
+fn done_at(calls: &[(u32, String)], obj: &str) -> u32 {
+    let want = format!(":complete_o_{obj}");
+    let at: Vec<u32> = calls
+        .iter()
+        .filter(|(_, f)| f.ends_with(&want))
+        .map(|(t, _)| *t)
+        .collect();
+    assert_eq!(at.len(), 1, "{obj}: {calls:?}");
+    at[0]
+}
+
+/// The quests document with `obj/mid` in front of the play, `limit` its
+/// window where one is given, and two writes that meet at the latch: the
+/// talk's, `after` ticks late, and `obj/mid`'s own.
+fn two_writes(after: u32, limit: Option<u32>) -> impl FnOnce(&mut Value) {
+    move |q: &mut Value| {
+        with_mid(false)(q);
+        let quest = &mut q["content"]["quests"][0];
+        if let Some(ticks) = limit {
+            quest["objectives"][1]["limit"] = json!({ "ticks": ticks });
+        }
+        let write =
+            |block: &str| json!({"type": "set-block", "anchor": "anchor/latch", "block": block});
+        let bundles = &mut quest["on_objective_complete"];
+        bundles["obj/talk"].as_array_mut().unwrap().push(json!({
+            "type": "sequence",
+            "steps": [{"at_ticks": after, "effects": [write("minecraft:light")]}],
+        }));
+        bundles["obj/mid"] = json!([write("minecraft:air")]);
+    }
+}
+
+/// **What a step starts has run out before the next step is made** (spec-0149
+/// §3): the talk writes the latch's cell late, `obj/mid` writes it at once,
+/// and the write that stands at the play is `obj/mid`'s, as in play. Where the
+/// talk writes nothing late, the two steps share a tick.
+#[test]
+fn a_step_has_run_out_before_the_next_is_made() {
+    let late = 40;
+    let (calls, end) = staged(&green("stage-late", the_play(), two_writes(late, None)));
+    let (talk, mid) = (done_at(&calls, "talk"), done_at(&calls, "mid"));
+    println!(
+        "talk at {talk}, its write at {}, mid at {mid}, the play from {end}",
+        talk + late
+    );
+    assert!(
+        mid > talk + late,
+        "the talk's late write lands on mid's: {calls:?}"
+    );
+    assert_eq!(mid, talk + late + RUN_OUT_MARGIN_TICKS);
+    assert_eq!(end, mid + RUN_OUT_MARGIN_TICKS);
+    let (calls, end) = staged(&green("stage-plain", the_play(), with_mid(false)));
+    assert_eq!(done_at(&calls, "talk"), done_at(&calls, "mid"));
+    assert_eq!(end, RUN_OUT_MARGIN_TICKS);
+}
+
+/// **A window is kept**: the wait in front of a limited objective is made
+/// where its window holds it, and where it does not, the objective is
+/// completed inside the window and what still runs is waited for after it.
+#[test]
+fn a_wait_never_outlasts_a_limited_objective() {
+    let late = 60;
+    let margin = RUN_OUT_MARGIN_TICKS;
+    let (calls, end) = staged(&green(
+        "stage-wide",
+        the_play(),
+        two_writes(late, Some(600)),
+    ));
+    let (talk, mid) = (done_at(&calls, "talk"), done_at(&calls, "mid"));
+    assert_eq!((mid - talk, end - mid), (late + margin, margin));
+    let (calls, end) = staged(&green(
+        "stage-tight",
+        the_play(),
+        two_writes(late, Some(40)),
+    ));
+    let (talk, mid) = (done_at(&calls, "talk"), done_at(&calls, "mid"));
+    println!("in a window of 40: talk at {talk}, mid at {mid}, the play from {end}");
+    assert_eq!((mid - talk, end - mid), (0, late + margin));
+}
+
+/// **Nothing hurts the body while the stage is set, and everything may once
+/// the play begins** (spec-0149 §3): the cover is given with the first
+/// stretch and again on every tick the stage is being set; the last wait ends
+/// it; it lasts a second, the control interval is a second, and the test
+/// refuses to make the first step while any of it stands. The body's death is
+/// asked at the bind and after every step.
+#[test]
+fn the_cover_is_gone_before_the_first_step() {
+    let b = green("cover", the_play(), two_writes(40, None));
+    let pack = b.pack("run-the-laps");
+    let read =
+        |rel: &str| String::from_utf8(pack[&format!("trials/run-the-laps/{rel}")].clone()).unwrap();
+    let cover = "effect give @s minecraft:resistance 1 100 true";
+    let given: Vec<&String> = pack
+        .iter()
+        .filter(|(_, v)| String::from_utf8_lossy(v).contains("minecraft:resistance 1"))
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(given.len(), 2, "{given:?}");
+    let fns = "data/dw_trial/function/run-the-laps";
+    assert!(read(&format!("{fns}/establish_0.mcfunction")).contains(cover));
+    let tick = read(&format!("{fns}/tick.mcfunction"));
+    assert!(
+        tick.contains(&format!(
+            "execute if score #setting dw.trial matches 1 as @a[tag=dw_trial_body,limit=1] run {cover}"
+        )),
+        "{tick}"
+    );
+    let test = read("data/dw_trial/test/run-the-laps.mcfunction");
+    let lines: Vec<&str> = test.lines().collect();
+    let at = |needle: &str| {
+        let hits: Vec<usize> = (0..lines.len())
+            .filter(|&i| lines[i].contains(needle))
+            .collect();
+        assert_eq!(hits.len(), 1, "{needle}: {hits:?}");
+        hits[0]
+    };
+    let ended = at("scoreboard players set #setting dw.trial 0");
+    let control = (ended..lines.len())
+        .find(|&i| lines[i] == format!("await delay {}t", pack::CONTROL_TICKS))
+        .expect("a control interval follows the stage");
+    let refused = at("the body is still covered");
+    let first = (0..lines.len())
+        .find(|&i| lines[i].contains("run tp @s "))
+        .expect("the body is stood where the play starts");
+    println!("ended at line {ended}, control {control}, refused {refused}, first step {first}");
+    assert!(ended < control && control < refused && refused < first);
+    let last_setting = lines
+        .iter()
+        .rposition(|l| l.contains("/establish_"))
+        .unwrap();
+    assert!(last_setting < ended);
+    // Each step of the play still asks after the body's death.
+    let row = b.row();
+    let died = row["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["arm"] == "the body died")
+        .count();
+    assert_eq!(died, row["steps"].as_array().unwrap().len());
+}
+
+/// **A trigger the game has fired of itself is not fired again**: while a
+/// stage waits, the delve's own tick fires a `when` trigger whose condition
+/// the story brought about. A `once` trigger's drive reads its sentinel, a
+/// repeatable `when` trigger's the latch that stands while its condition
+/// holds, for the party or for the member; a repeatable press keeps nothing.
+/// Two firings in one tick are both made.
+#[test]
+fn a_trigger_the_game_has_fired_is_not_fired_again() {
+    use delvec::compiler::plan::{Drive, Plan, Step, WhenOf, establish, stages};
+    use delvec::compiler::registry::PrefabRegistry;
+    let when = |id: &str, once: bool, condition: &str| {
+        json!({"id": id, "once": once, "on": {"on": "when", "condition": condition},
+               "effects": [{"type": "narrate", "text": "It is so."}]})
+    };
+    let mut q: Value = serde_json::from_str(&crate::content_space::quests_doc(
+        crate::content_space::OPEN,
+        "anchor/exit",
+        "",
+    ))
+    .unwrap();
+    q["content"]["conditions"] = json!([
+        {"id": "condition/ours", "subject": "party", "test": [CLAUSE]},
+        {"id": "condition/mine", "subject": "player", "test": ["if entity @s[tag=own.mark]"]},
+    ]);
+    q["content"]["triggers"] = json!([
+        when("trigger/first", true, "condition/ours"),
+        when("trigger/each", false, "condition/ours"),
+        when("trigger/own", false, "condition/mine"),
+        {"id": "trigger/press", "at": "anchor/latch", "once": false, "on": {"on": "use"},
+         "effects": [{"type": "narrate", "text": "A click."}]},
+    ]);
+    let mut c = crate::content_space::parse_hw(&q.to_string());
+    delvec::compiler::condition::install(&mut c);
+    let prefabs = PrefabRegistry::load_dir(&crate::common::prefabs_dir()).unwrap();
+    let plan = Plan::build(&c, &prefabs).unwrap();
+    let step = |id: &str| Step::When {
+        of: WhenOf::Trigger(id.to_string()),
+        place: None,
+        pos: None,
+        items: Vec::new(),
+        hand: None,
+        sets: Vec::new(),
+    };
+    let steps: Vec<Step> = [
+        "trigger/first",
+        "trigger/each",
+        "trigger/each",
+        "trigger/own",
+    ]
+    .iter()
+    .map(|t| step(t))
+    .collect();
+    let lines = |settled: u32| -> Vec<String> {
+        stages(&plan, &steps, steps.len(), &BTreeMap::new(), &|_| settled)
+            .iter()
+            .flat_map(|s| establish("ns", "@s", &s.drives))
+            .collect()
+    };
+    let first =
+        "execute as @s unless score #trig_first dw.sys matches 1 run function ns:when_first";
+    let each = "execute as @s unless score #wh_each dw.sys matches 1 run function ns:when_each";
+    let own = "execute as @s unless entity @s[tag=dw_wh_own] run function ns:when_own";
+    assert_eq!(lines(30), [first, each, each, own]);
+    assert_eq!(
+        lines(0),
+        [first, each, "execute as @s run function ns:when_each", own]
+    );
+    assert_eq!(
+        delvec::compiler::plan::trigger_drive(&c, "trigger/press", false),
+        Drive::Trigger {
+            function: "trig_press".to_string(),
+            unless_fired: None
+        }
+    );
 }
 
 /// The index of the exported path's one play step, and its `runs_out`.

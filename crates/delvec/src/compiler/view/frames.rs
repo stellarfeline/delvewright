@@ -45,8 +45,8 @@ use lumenwright::render::{BackendKind, Mode as LwMode};
 use lumenwright::scene::camera::Camera as LwCamera;
 use lumenwright::world::{Dimension, World};
 use lumenwright::{
-    ChunkRect, EntityPolicy, HqOptions, QuickOptions, QuickSkyColours, Request, RequestError, Sky,
-    SkyLook, StatedSky, StatedTick, UnknownEntities, WorldSource,
+    ChunkRect, EntityPolicy, HqOptions, HqSkyModel, QuickOptions, QuickSkyColours, Request,
+    RequestError, Sky, SkyLook, StatedSky, StatedTick, UnknownEntities, WorldSource,
 };
 
 use delvewright_dsl::{Clock, WorldWeather};
@@ -59,7 +59,7 @@ use crate::compiler::view::scene;
 /// lumenwright_version` and `crates/delvec/Cargo.toml` pin it — written on
 /// every frame manifest and on the first line of every run, so a frame's
 /// provenance is readable without the frame.
-pub const RENDERER_VERSION: &str = "0.4.1";
+pub const RENDERER_VERSION: &str = "0.5.0";
 
 /// The client's *Mipmap Levels* option at its default, the texture filtering
 /// a player who has not changed it sees.
@@ -175,8 +175,9 @@ pub fn sun_direction(daytime_ticks: i64) -> [f64; 3] {
 /// colour the client draws behind its sky disc and under the horizon for that
 /// look ([`scene::clear_color`] — the renderer draws a stated fog as given),
 /// the sun's direction (placed below the horizon under rain or thunder, where
-/// the client draws no sun) and the lightmap's sky factor.
-pub fn quick_sky(sky: FrameSky, look: [f64; 3]) -> QuickSkyColours {
+/// the client draws no sun) and the lightmap's sky factor. `render_chunks` is
+/// the client's render distance the frame stands for ([`render_chunks`]).
+pub fn quick_sky(sky: FrameSky, look: [f64; 3], render_chunks: f32) -> QuickSkyColours {
     let at = scene::sky_attributes(sky.daytime_ticks, sky.weather);
     let c = |v: [u8; 3]| Vec3::new(v[0] as f32, v[1] as f32, v[2] as f32) / 255.0;
     let sun = if sky.weather == WorldWeather::Clear {
@@ -187,7 +188,12 @@ pub fn quick_sky(sky: FrameSky, look: [f64; 3]) -> QuickSkyColours {
     };
     QuickSkyColours {
         sky: c(at.sky_color),
-        fog: c(scene::clear_color(sky.daytime_ticks, sky.weather, look)),
+        fog: c(scene::clear_color(
+            sky.daytime_ticks,
+            sky.weather,
+            look,
+            render_chunks,
+        )),
         sun_dir: sun,
         sky_factor: at.sky_light_factor as f32,
     }
@@ -232,7 +238,7 @@ pub fn hq_sky(sky: FrameSky) -> HqSky {
 /// **Under a clear sky the statement stands at the frame's clock**
 /// ([`FrameSky::day_time`], so the moon shows the clock's phase) with the
 /// game's look by the time of day ([`SkyLook::ByTime`]) at the client's render
-/// distance ([`scene::CLIENT_RENDER_DISTANCE`]): the renderer draws what the
+/// distance the frame stands for ([`render_chunks`]): the renderer draws what the
 /// client derives from the tick alone — the sunrise fan, the moon and the stars
 /// in both modes — and an hq frame is lit as the game lights the tick, Chunky's
 /// look on the client's day plateau, the game's at night and a mix by the
@@ -244,14 +250,30 @@ pub fn hq_sky(sky: FrameSky) -> HqSky {
 /// clear sky and no weather, and the client at full rain draws no sun, moon or
 /// stars, so the frame is the engine's darkened colours in quick mode and
 /// Chunky's sky scaled to the weather's light, its sun dark, in hq mode.
-pub fn stated_sky(sky: FrameSky, look: [f64; 3]) -> StatedSky {
-    let stated = StatedSky::new(quick_sky(sky, look), hq_sky(sky));
+pub fn stated_sky(sky: FrameSky, look: [f64; 3], render_chunks: f32) -> StatedSky {
+    let stated = StatedSky::new(quick_sky(sky, look, render_chunks), hq_sky(sky));
     if sky.weather != WorldWeather::Clear {
         return stated;
     }
     let mut tick = StatedTick::new(sky.day_time(), SkyLook::ByTime);
-    tick.render_distance = scene::CLIENT_RENDER_DISTANCE * 16.0;
+    tick.render_distance = render_chunks * 16.0;
     stated.at(tick)
+}
+
+/// **The client's render distance a frame stands for**, in chunks: the served
+/// distance where the frame draws one, and otherwise the distance it draws to
+/// (`reach` blocks), never under the client's default and never past the
+/// farthest it offers. The client's horizon
+/// pales with its render distance ([`scene::clear_lean`]), so a frame that
+/// draws a far shore stands under the sky of a client that draws it.
+pub fn render_chunks(served: Option<u8>, reach: f32) -> f32 {
+    match served {
+        Some(n) => f32::from(n),
+        None => (reach / 16.0).clamp(
+            scene::CLIENT_RENDER_DISTANCE,
+            scene::CLIENT_RENDER_DISTANCE_MAX,
+        ),
+    }
 }
 
 /// One frame to draw.
@@ -287,6 +309,8 @@ pub struct FrameRequest<'a> {
     /// sea out to the horizon past the loaded chunks; `None` everywhere else.
     /// A quick frame never draws it.
     pub sea: Option<f64>,
+    /// What a showcase picture is staged with; `None` for every other frame.
+    pub stage: Option<&'a crate::compiler::view::stage::Set>,
 }
 
 /// **The one rule for the sea plane**: the level Lumenwright's hq water plane
@@ -348,6 +372,9 @@ pub struct Stats {
     /// Sign lines with text, and the glyphs drawn for them.
     pub text_lines: usize,
     pub glyphs: usize,
+    /// Textures and block models drawn magenta and black because neither the
+    /// jar nor the build's pack has them.
+    pub missing: Vec<String>,
 }
 
 impl Stats {
@@ -382,6 +409,7 @@ impl Stats {
                 "text_lines": self.text_lines,
                 "glyphs": self.glyphs,
             },
+            "missing": self.missing,
         })
     }
 }
@@ -552,6 +580,9 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
                 spp,
                 exposure: HQ_EXPOSURE,
                 water_plane: req.sea,
+                clouds: req.stage.and_then(|s| s.clouds),
+                fog: req.stage.is_some_and(|s| s.fog),
+                emitter_face: req.stage.and_then(|s| s.lamp_face),
                 ..HqOptions::default()
             },
         ),
@@ -562,6 +593,11 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             path: req.world,
             dimension: Dimension::Overworld,
         },
+    };
+    let biome = req.stage.and_then(|s| s.biome.as_deref());
+    let hidden = |e: &lumenwright::world::Entity| {
+        req.stage
+            .is_some_and(|s| s.hide.iter().any(|h| h.takes(&e.id, e.pos)))
     };
     let request = Request {
         world,
@@ -584,6 +620,7 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             unknown: UnknownEntities::Skip,
             block_entities: true,
             players: false,
+            candle_flames: req.stage.is_some_and(|s| s.candle_flames),
         },
         quick: QuickOptions {
             ssaa: 1,
@@ -593,7 +630,31 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             mipmap_levels: CLIENT_MIPMAP_LEVELS,
         },
         hq,
-        sky: Sky::Stated(stated_sky(req.sky, req.camera.basis().0)),
+        // A stated atmosphere's sky is the renderer's reading of its biome at the
+        // frame's clock: the engine's own table is of the plain overworld. Traced,
+        // it is the sky of a client at the option's default distance, however far
+        // the picture shows.
+        sky: match biome {
+            Some(_) => Sky::Vanilla {
+                time: Some(req.sky.day_time()),
+                sun_dir: None,
+                hq: HqSkyModel {
+                    look: SkyLook::ByTime,
+                    render_distance: scene::CLIENT_RENDER_DISTANCE * 16.0,
+                    ..HqSkyModel::default()
+                },
+            },
+            None => Sky::Stated(stated_sky(
+                req.sky,
+                req.camera.basis().0,
+                render_chunks(req.served, reach),
+            )),
+        },
+        sky_biome: biome,
+        stage: lumenwright::Stage {
+            bodies: req.stage.map_or(&[], |s| &s.bodies),
+            hidden: Some(&hidden),
+        },
     };
     let r = lumenwright::render(&request).map_err(|e| {
         let why = match e.downcast_ref::<RequestError>() {
@@ -628,6 +689,11 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
             block_entities_skipped: short(&r.block_entity_stats.skipped),
             text_lines: r.block_entity_stats.text_lines,
             glyphs: r.block_entity_stats.glyphs,
+            missing: r
+                .missing_textures
+                .into_iter()
+                .chain(r.missing_models)
+                .collect(),
         },
     })
 }
@@ -755,6 +821,7 @@ mod tests {
                 weather: WorldWeather::Rain,
             },
             [0.0, 0.0, 1.0],
+            scene::CLIENT_RENDER_DISTANCE,
         );
         assert!(rain.sun_dir.y < 0.0);
         let noon = quick_sky(
@@ -764,6 +831,7 @@ mod tests {
                 weather: WorldWeather::Clear,
             },
             [0.0, 0.0, 1.0],
+            scene::CLIENT_RENDER_DISTANCE,
         );
         let night = quick_sky(
             FrameSky {
@@ -772,6 +840,7 @@ mod tests {
                 weather: WorldWeather::Clear,
             },
             [0.0, 0.0, 1.0],
+            scene::CLIENT_RENDER_DISTANCE,
         );
         assert!(night.sky_factor < noon.sky_factor);
         assert!(night.sky.length() < noon.sky.length());
@@ -817,7 +886,15 @@ mod tests {
         });
         assert_ne!(want, at.fog_color, "the lean moves the noon fog");
         for look in [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]] {
-            assert_eq!(scene::clear_color(6000, WorldWeather::Clear, look), want);
+            assert_eq!(
+                scene::clear_color(
+                    6000,
+                    WorldWeather::Clear,
+                    look,
+                    scene::CLIENT_RENDER_DISTANCE
+                ),
+                want
+            );
             let q = quick_sky(
                 FrameSky {
                     day: 0,
@@ -825,6 +902,7 @@ mod tests {
                     weather: WorldWeather::Clear,
                 },
                 look,
+                scene::CLIENT_RENDER_DISTANCE,
             );
             let got = (q.fog * 255.0).round();
             assert_eq!([got.x as u8, got.y as u8, got.z as u8], want);
@@ -839,8 +917,18 @@ mod tests {
             "a sunset glow at tick {t}: {:?}",
             at.sunrise
         );
-        let west = scene::clear_color(t, WorldWeather::Clear, [-1.0, 0.0, 0.0]);
-        let east = scene::clear_color(t, WorldWeather::Clear, [1.0, 0.0, 0.0]);
+        let west = scene::clear_color(
+            t,
+            WorldWeather::Clear,
+            [-1.0, 0.0, 0.0],
+            scene::CLIENT_RENDER_DISTANCE,
+        );
+        let east = scene::clear_color(
+            t,
+            WorldWeather::Clear,
+            [1.0, 0.0, 0.0],
+            scene::CLIENT_RENDER_DISTANCE,
+        );
         assert_ne!(west, east);
     }
 
@@ -856,21 +944,64 @@ mod tests {
             weather,
         };
         let look = [-0.92, 0.05, -0.38];
-        let clear = stated_sky(dusk(WorldWeather::Clear), look);
+        let clear = stated_sky(
+            dusk(WorldWeather::Clear),
+            look,
+            scene::CLIENT_RENDER_DISTANCE,
+        );
         let tick = clear.tick.expect("a clear sky stands at a tick");
         assert_eq!(tick.time, 4 * 24000 + 12782);
         assert_eq!(tick.look, SkyLook::ByTime);
         assert_eq!(tick.render_distance, 192.0);
-        let engine = quick_sky(dusk(WorldWeather::Clear), look);
+        let engine = quick_sky(
+            dusk(WorldWeather::Clear),
+            look,
+            scene::CLIENT_RENDER_DISTANCE,
+        );
         assert_eq!(clear.quick.fog, engine.fog);
         assert_eq!(clear.quick.sun_dir, engine.sun_dir);
         assert_eq!(clear.hq.sun_dir, hq_sky(dusk(WorldWeather::Clear)).sun_dir);
         for w in [WorldWeather::Rain, WorldWeather::Thunder] {
-            let wet = stated_sky(dusk(w), look);
+            let wet = stated_sky(dusk(w), look, scene::CLIENT_RENDER_DISTANCE);
             assert!(wet.tick.is_none(), "{w:?}");
-            assert_eq!(wet.quick.fog, quick_sky(dusk(w), look).fog, "{w:?}");
+            assert_eq!(
+                wet.quick.fog,
+                quick_sky(dusk(w), look, scene::CLIENT_RENDER_DISTANCE).fog,
+                "{w:?}"
+            );
             assert_eq!(wet.hq.sun_color, Vec3::ZERO, "{w:?}");
         }
+    }
+
+    /// A frame that draws far stands under the sky of a client that draws as
+    /// far: past 32 chunks the horizon is the fog colour itself, while a frame
+    /// of a small world keeps the client's default and a served frame takes
+    /// what the server sends.
+    #[test]
+    fn the_haze_is_the_haze_of_the_distance_drawn() {
+        assert_eq!(render_chunks(None, 64.0), scene::CLIENT_RENDER_DISTANCE);
+        assert_eq!(render_chunks(None, 836.0), 32.0);
+        assert_eq!(render_chunks(Some(10), 836.0), 10.0);
+        let noon = FrameSky {
+            day: 0,
+            daytime_ticks: 6000,
+            weather: WorldWeather::Clear,
+        };
+        let look = [0.0, 0.0, 1.0];
+        let fog = scene::sky_attributes(6000, WorldWeather::Clear).fog_color;
+        let far = stated_sky(noon, look, render_chunks(None, 836.0));
+        let got = (far.quick.fog * 255.0).round();
+        assert_eq!([got.x as u8, got.y as u8, got.z as u8], fog);
+        assert_eq!(far.tick.expect("clear").render_distance, 512.0);
+        assert_ne!(
+            scene::clear_color(
+                6000,
+                WorldWeather::Clear,
+                look,
+                scene::CLIENT_RENDER_DISTANCE
+            ),
+            fog
+        );
     }
 
     #[test]

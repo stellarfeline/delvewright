@@ -550,10 +550,6 @@ pub(super) const STEP_TAG: &str = "dw_stp_";
 /// condition holds this tick, suffixed with the trigger's safe id.
 pub(super) const WHEN_NOW_TAG: &str = "dw_whn_";
 
-/// The tag a `when` trigger over a `player` condition puts on a member it has
-/// fired for, held while their condition holds, suffixed with the safe id.
-pub(super) const WHEN_TAG: &str = "dw_wh_";
-
 /// **The tick clauses of a `when` trigger** (spec-0145 §5.3): polled on the
 /// tick, after the condition tick, and edge-latched, as a `step` is.
 ///
@@ -596,7 +592,7 @@ pub(super) fn when_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
         ];
     }
     let now = format!("{WHEN_NOW_TAG}{id}");
-    let latch = format!("{WHEN_TAG}{id}");
+    let latch = format!("{}{id}", plan::WHEN_TAG);
     vec![
         format!("tag @a remove {now}"),
         format!("execute as @a{terms} run tag @s add {now}"),
@@ -624,7 +620,7 @@ pub(super) fn when_dispatch_fn(
     let latch = if party {
         format!("scoreboard players set #wh_{id} dw.sys 1")
     } else {
-        format!("tag @s add {WHEN_TAG}{id}")
+        format!("tag @s add {}{id}", plan::WHEN_TAG)
     };
     (
         format!("when_{id}"),

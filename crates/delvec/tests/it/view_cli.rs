@@ -282,6 +282,46 @@ fn a_record_that_states_an_exposure_is_refused_by_the_cameras_command() {
     assert!(!out.join("hello-world_camera_gate.png").exists());
 }
 
+/// **A stage that cannot be set is refused before a frame is drawn** (`DW1197`):
+/// by the record's reader for a number out of its range, and by the camera's
+/// world for a body over air, every reason of the run at once.
+#[test]
+fn a_stage_that_cannot_be_set_is_refused_by_the_cameras_command() {
+    let dir = tmp("cameras-stage");
+    let built = hello_build(&dir);
+    let refused = |name: &str, stage: serde_json::Value| {
+        let campaign = dir.join(name);
+        let mut hall = a_camera("hall", "concept/hall");
+        hall["stage"] = stage;
+        camera_campaign(
+            &campaign,
+            serde_json::json!([a_camera("gate", "concept/gate"), hall]),
+        );
+        let out = dir.join(format!("{name}-out"));
+        let r = cameras_cmd(&built, &campaign, &out).output().unwrap();
+        let stderr = String::from_utf8_lossy(&r.stderr).into_owned();
+        assert_eq!(r.status.code(), Some(2), "{stderr}");
+        assert!(stderr.contains("DW1197"), "{stderr}");
+        assert!(stderr.contains("camera `hall`"), "{stderr}");
+        assert!(!out.join("hello-world_camera_gate_preview.png").exists());
+        stderr
+    };
+    let body = |more: serde_json::Value| {
+        let mut b = serde_json::json!({
+            "entity": "minecraft:mannequin", "pos": [0.5, 250.0, 0.5], "yaw": 0.0,
+        });
+        b.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        serde_json::json!({ "bodies": [b] })
+    };
+    let range = refused("range", body(serde_json::json!({"swing": 2.0})));
+    assert!(range.contains("`swing` 2 is outside"), "{range}");
+    let world = refused("world", body(serde_json::json!({"skin": "nobody"})));
+    assert!(world.contains("stands on air"), "{world}");
+    assert!(world.contains("is in neither"), "{world}");
+}
+
 /// `delvec cameras` emits one scene per stated camera, verbatim, names the
 /// approved images no camera answers, and with `--bracket` writes every
 /// candidate back out in the record format.

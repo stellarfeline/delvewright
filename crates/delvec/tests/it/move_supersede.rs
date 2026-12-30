@@ -1014,3 +1014,65 @@ fn the_move_actor_template_reads_the_puppet_before_its_arrival_takes_it_away() {
         sim.tps.last()
     );
 }
+
+/// A walk's arrival bundle runs in the arrival tick, after the watch is
+/// restored, and may say what the body does next: a `face` ends the watch, a
+/// `face` to the watch gives it back, and a gated one is not known here.
+/// `watch_yield_npc_keeper` reads the bundle and expects what it leaves.
+#[test]
+fn the_watch_yield_template_expects_what_the_arrival_bundle_leaves() {
+    let template = |on_arrive: &str| -> String {
+        let npcs = common::patch_doc(&read_hw("npcs.json"), |d| {
+            d["content"]["npcs"][0]["watch"] = serde_json::json!({ "who": "nearest", "within": 8 });
+        });
+        let quests = QUESTS_ONE_WALK.replacen(
+            r#"{ "type": "move-npc", "npc": "npc/keeper", "to": { "anchor": "anchor/exit" } }"#,
+            &format!(
+                r#"{{ "type": "move-npc", "npc": "npc/keeper",
+                     "to": {{ "anchor": "anchor/exit" }}, "on_arrive": [ {on_arrive} ] }}"#
+            ),
+            1,
+        );
+        let out = build_with_npcs(npcs, quests);
+        String::from_utf8(
+            out["packtest-datapack/data/hello-world/test/watch_yield_npc_keeper.mcfunction"]
+                .clone(),
+        )
+        .unwrap()
+    };
+    let face = |to: &str, when: &str| {
+        format!(r#"{{ "type": "face", "audience": {{ "npc": "npc/keeper" }}, "to": {to}{when} }}"#)
+    };
+    let narrate = r#"{ "type": "narrate", "style": "chat", "text": "Here." }"#;
+    let gate = r#", "when": { "requires_flags": ["flag/met"] }"#;
+    for (bundle, verdict) in [
+        (narrate.to_string(), Some(1)),
+        (face("90", ""), Some(0)),
+        (
+            format!("{}, {}", face("90", ""), face(r#""watch""#, "")),
+            Some(1),
+        ),
+        (
+            format!(
+                r#"{{ "type": "sequence", "steps": [
+                       {{ "at_ticks": 0, "effects": [ {} ] }},
+                       {{ "at_ticks": 20, "effects": [ {} ] }} ] }}"#,
+                face("90", ""),
+                face(r#""watch""#, "")
+            ),
+            Some(0),
+        ),
+        (face("90", gate), None),
+    ] {
+        let t = template(&bundle);
+        let read: Vec<&str> = t
+            .lines()
+            .filter(|l| l.starts_with("assert score #wyp_"))
+            .collect();
+        let expected: Vec<String> = verdict
+            .iter()
+            .map(|v| format!("assert score #wyp_0_0 dw.sys matches {v}"))
+            .collect();
+        assert_eq!(read, expected, "arrival bundle {bundle}:\n{t}");
+    }
+}

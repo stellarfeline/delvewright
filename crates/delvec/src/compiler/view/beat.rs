@@ -493,6 +493,11 @@ pub struct Stood {
     /// its body carries and its reach in blocks. A picture's lens stands in for
     /// that player ([`crate::compiler::view::moment::facing_the_lens`]).
     pub watchers: Vec<(String, u32)>,
+    /// The library's rigs, which a picture's stage builds an assembly of.
+    pub rigs: std::collections::BTreeMap<String, Result<delvewright_dsl::rig::Rig, String>>,
+    /// The campaign's datapack namespace and its atmospheres, by id.
+    pub namespace: String,
+    pub atmospheres: Vec<String>,
 }
 
 impl Stood {

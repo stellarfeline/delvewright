@@ -182,7 +182,7 @@ in it: a campaign is judged at its own release, by the engine it pins.
 
 [[pin]]
 id = "skill-page-engine"
-value = "delvec--v1.19.2"
+value = "delvec--v1.20.0"
 sites = [
     ".claude/skills/delvewright/skills/new-delve/versions.toml",
 ]
@@ -404,7 +404,7 @@ red (versions.toml [render]).
 
 [[pin]]
 id = "lumenwright-version"
-value = "0.4.1"
+value = "0.5.0"
 sites = ["crates/delvec/Cargo.toml", "versions.toml", "crates/delvec/src/compiler/view/frames.rs"]
 policy = "immutable"
 bound_by = "validation/check-versions.sh"
@@ -423,6 +423,11 @@ plateau and changes no other frame: measured on the gallery's hq cameras with
 `delvec cameras --hq` at the previous pin and at this one, the sealed hall at
 tick 6000 (lit by lanterns alone) moved, and the quay at dusk and the rampart
 in evening rain were byte-identical.
+0.5.0 adds the stage a camera states and draws bodies closer to the client
+(slim arms, a bent arm on a held item, a seated passenger, a body lit at its
+eyes), so a frame with a body or a display in it may move. The manifests of
+`hq-by-name/` moved in the renderer's version and in the two fields the engine
+now writes (`missing`, `stage`), which `tests/it/quick_by_default.rs` holds.
 """
 
 # --- misode/mcmeta data dumps, from which generated tables are extracted ------

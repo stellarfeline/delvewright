@@ -24,6 +24,11 @@
 //! @e[type=minecraft:item]`, the campaign template's world baseline) kills
 //! what a sibling spawned and is about to assert on.
 //!
+//! A template that **lets the server tick** (it `await`s) is acted on by those
+//! ticks: whatever any drive put on the schedule runs in them, its own and a
+//! sibling's, and what it ends by taking off the schedule
+//! (`crate::compiler::handback`) would be a sibling's too.
+//!
 //! A batch of its own is not yet a server of its own. PackTest dismisses a
 //! finished test's dummy only when it stands inside that test's own box; a
 //! dummy a campaign function moved out of it (a party teleport, a cutscene's
@@ -42,7 +47,7 @@
 //! written: a template is **solo** when its body, or any function it dispatches
 //! (transitively, `tick` and `schedule` included), holds a line that teleports,
 //! re-modes or makes spectate a party-wide `@a`, stores a count of one, or
-//! kills a world-wide `@e`. Each solo template gains
+//! kills a world-wide `@e`, or when its own body `await`s. Each solo template gains
 //! `# @environment <ns>:solo/<template>`, the environment
 //! `test_environment/solo/<template>.json` (an empty `all_of`, the world as it
 //! is), and [`dismissal`] as its first command. Every other template stays in
@@ -75,7 +80,7 @@ impl SoloBinding {
     /// The build line.
     pub fn line(&self) -> String {
         format!(
-            "packtest solo binding: {} of {} template(s) take every body, run in their own test environment and dismiss every other body at entry",
+            "packtest solo binding: {} of {} template(s) take every body or let the server tick, run in their own test environment and dismiss every other body at entry",
             self.solo.len(),
             self.templates
         )
@@ -172,6 +177,16 @@ fn own_take(body: &str) -> Option<&str> {
         .map(str::trim)
 }
 
+/// The line by which a template lets the server tick: its first `await`. In
+/// those ticks whatever any drive put on the schedule runs, its own and a
+/// sibling's, and the root `tick` acts on every other body.
+fn lets_ticks_pass(template: &str) -> Option<&str> {
+    template
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("await "))
+}
+
 /// The tag a solo template's own dummy wears while every other body is
 /// dismissed.
 pub const ALONE_TAG: &str = "dw_pt_alone";
@@ -239,7 +254,8 @@ pub fn isolate(ns: &str, out: &mut BTreeMap<String, Vec<u8>>) -> SoloBinding {
             }
             witness = seen
                 .iter()
-                .find_map(|f| own_take(fns.get(f)?).map(|l| format!("{f}: {l}")));
+                .find_map(|f| own_take(fns.get(f)?).map(|l| format!("{f}: {l}")))
+                .or_else(|| lets_ticks_pass(body).map(|l| format!("{name}: {l}")));
         }
         let Some(witness) = witness else {
             continue;
@@ -313,6 +329,28 @@ mod tests {
             .iter()
             .map(|(p, b)| (p.to_string(), b.as_bytes().to_vec()))
             .collect()
+    }
+
+    /// A template that lets the server tick runs alone: a sibling's scheduled
+    /// write would land in its ticks, and its own hand-back would take a
+    /// sibling's off the schedule.
+    #[test]
+    fn a_template_that_lets_the_server_tick_runs_alone() {
+        let mut out = tree(&[
+            (
+                "packtest-datapack/data/n/test/waits.mcfunction",
+                "#> waits\n# @dummy\nfunction n:setup\nawait delay 2t\n",
+            ),
+            (
+                "packtest-datapack/data/n/test/reads.mcfunction",
+                "#> reads\n# @dummy\nfunction n:setup\n",
+            ),
+        ]);
+        let b = isolate("n", &mut out);
+        assert_eq!(
+            b.solo,
+            vec![("waits".to_string(), "waits: await delay 2t".to_string())]
+        );
     }
 
     /// A template whose drive reaches a party count (a scaling wave's spawn,

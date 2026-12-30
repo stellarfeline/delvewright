@@ -62,28 +62,27 @@ const OPENED_TICKS: u32 = 2;
 /// Ticks of the control interval (spec-0149 §5).
 pub const CONTROL_TICKS: u32 = 20;
 
+/// The body stands in no cutscene.
+const OUT_OF_SCENE: &str = "entity @s[tag=!dw_cutscene]";
+
 /// The margin a test's timeout carries over the sum its phases declare.
 pub const MARGIN_TICKS: u32 = 100;
 
-/// The settle where nothing in front of the play starts anything that runs on.
-pub const SETTLE_MARGIN_TICKS: u32 = 20;
+/// **The cover's amplifier**: `minecraft:resistance` past level V takes the
+/// whole of every damage the game lets an effect lessen, and no campaign gives
+/// it this high, so what stands of the cover is told from an effect the
+/// campaign itself gave.
+const COVER_AMPLIFIER: u8 = 100;
 
-/// **The settle** (spec-0149 §3, phase 3): the establishment runs every
-/// drive in one tick, so the body is free of everything it started once the
-/// longest of what the steps in front of the play start has run out
-/// ([`plan::run_out`], which the exported path states to the bot as
-/// `runs_out`).
-pub fn settle_ticks(
-    c: &Campaign,
-    steps: &[Step],
-    at: usize,
-    settled: &dyn Fn(&[delvewright_dsl::QuestEffect]) -> u32,
-) -> u32 {
-    plan::run_out(c, steps, at, settled)
-        .into_iter()
-        .map(|(_, ticks)| ticks)
-        .max()
-        .unwrap_or(SETTLE_MARGIN_TICKS)
+/// The body while the cover stands on it.
+const COVERED: &str = "@s[nbt={active_effects:[{id:\"minecraft:resistance\",amplifier:100b}]}]";
+
+/// The cover, given for a second at a time: the pack's tick gives it again
+/// while the stage is being set, so it stands through an `effect clear` of the
+/// campaign's and is gone a second after the last. An effect the campaign gave
+/// under it is kept by the game and stands again after it.
+fn cover() -> String {
+    format!("effect give @s minecraft:resistance 1 {COVER_AMPLIFIER} true")
 }
 
 /// **Whether the body rides `on`**, read into `#ride_<j>`: 1 when its
@@ -199,6 +198,8 @@ pub struct Binding {
     pub performed: BTreeMap<(&'static str, bool), usize>,
     /// Steps granted.
     pub granted: usize,
+    /// Ticks waited while the stages in front of the plays are set.
+    pub staged: u64,
     /// Cells in the watched boxes.
     pub cells: usize,
     /// Cells compared.
@@ -217,14 +218,15 @@ impl Binding {
     /// The line `delvec build` prints.
     pub fn line(&self) -> String {
         format!(
-            "trial packs: {} of {} play(s) — steps: {} performed ({}), {} granted; cells: {} \
-             compared of {} in the boxes ({} an entry's own, {} the engine's own, {} a block \
-             entity's); {} generated line(s) walked",
+            "trial packs: {} of {} play(s) — steps: {} performed ({}), {} granted; stages: \
+             {} tick(s) waited; cells: {} compared of {} in the \
+             boxes ({} an entry's own, {} the engine's own, {} a block entity's); {} generated line(s) walked",
             self.packs,
             self.stated,
             self.performed.values().sum::<usize>(),
             kinds_words(&self.performed),
             self.granted,
+            self.staged,
             self.compared,
             self.cells,
             self.entry,
@@ -870,7 +872,6 @@ fn pack(
             )
         })?;
     let mut granted: BTreeMap<usize, Granted> = BTreeMap::new();
-    let mut repeat: BTreeSet<String> = BTreeSet::new();
     for e in inp
         .performances
         .iter()
@@ -885,17 +886,16 @@ fn pack(
         else {
             continue;
         };
-        let function = match &e.owed {
-            Owed::Objective(o) => format!("complete_o_{}", plan::safe_local(o)),
-            Owed::Trigger(t) => {
-                repeat.insert(t.clone());
-                format!("when_{}", plan::safe_local(t))
+        let drive = match &e.owed {
+            Owed::Objective(o) => {
+                plan::Drive::Function(format!("complete_o_{}", plan::safe_local(o)))
             }
+            Owed::Trigger(t) => plan::trigger_drive(c, t, true),
         };
         granted.insert(
             e.at,
             Granted {
-                function,
+                drive,
                 gives: ep
                     .steps
                     .iter()
@@ -905,8 +905,9 @@ fn pack(
             },
         );
     }
-    let drives = plan::drives_of_path(plan, steps, perf.at, &granted);
-    let settle = settle_ticks(c, steps, perf.at, inp.settled);
+    let stages = plan::stages(plan, steps, perf.at, &granted, inp.settled);
+    let staged: u32 = stages.iter().map(|s| s.wait).sum();
+    binding.staged += u64::from(staged);
 
     // ---- the load and the establishment ----
     put(
@@ -917,12 +918,19 @@ fn pack(
             format!("scoreboard objectives add {DEATHS} deathCount"),
         ],
     );
-    let mut est = vec![
-        format!("tag @s add {BODY_TAG}"),
-        format!("scoreboard players set @s {DEATHS} 0"),
-    ];
-    est.extend(plan::establish(ns, "@s", &drives));
-    put(&mut files, format!("{fns}/establish.mcfunction"), &est);
+    for (n, stage) in stages.iter().enumerate() {
+        let mut est = Vec::new();
+        if n == 0 {
+            est.extend([
+                format!("tag @s add {BODY_TAG}"),
+                format!("scoreboard players set @s {DEATHS} 0"),
+                format!("scoreboard players set #setting {SCORE} 1"),
+                cover(),
+            ]);
+        }
+        est.extend(plan::establish(ns, "@s", &stage.drives));
+        put(&mut files, format!("{fns}/establish_{n}.mcfunction"), &est);
+    }
 
     // ---- the watch and the scratch volume ----
     let w = watch(inp, play, perf);
@@ -1070,8 +1078,16 @@ fn pack(
         .sum();
     let opened = u32::try_from(perf.steps.iter().filter(|r| !r.opens.is_empty()).count())
         .unwrap_or(u32::MAX);
+    // Each scene the delve's own tick may start while the stage is set.
+    let scenes: u32 = crate::compiler::camera::cutscene_units(c)
+        .iter()
+        .filter_map(|(e, _)| crate::compiler::link::cutscene_end_offset(e))
+        .sum();
     let timeout = inp.load_ticks
-        + settle
+        + staged
+        + scenes
+        // A wait is counted from the tick after the line in front of it.
+        + u32::try_from(stages.len()).unwrap_or(u32::MAX)
         + CONTROL_TICKS
         + waits
         + OPENED_TICKS * opened
@@ -1108,10 +1124,24 @@ fn pack(
         ),
     );
     t.guarded("gamerule minecraft:random_tick_speed 0");
-    // 2. Establish.
-    t.guarded(&format!("function {}", f("establish")));
-    // 3. Settle.
-    t.raw(format!("await delay {settle}t"));
+    // 2, 3. Establish and settle, step after step: what a step starts has run
+    // out before the next is made. A scene the delve's own tick starts from
+    // what the steps wrote is in no step's schedule, so the body is waited out
+    // of it, as a player acts on only after the camera returns. Nothing hurts the body meanwhile; from here
+    // on the cover is given no more, and it is gone before the first step.
+    for (n, stage) in stages.iter().enumerate() {
+        t.guarded(&format!("function {}", f(&format!("establish_{n}"))));
+        t.raw(format!("await delay {}t", stage.wait));
+        t.await_(
+            OUT_OF_SCENE,
+            (
+                BIND,
+                DW_TRIAL_UNESTABLISHED.id(),
+                "the body is in a cutscene that does not end".to_string(),
+            ),
+        );
+    }
+    t.guarded(&format!("scoreboard players set #setting {SCORE} 0"));
     t.guarded("gamemode adventure @s");
     // 4. Hand over.
     t.guarded("item replace entity @s weapon.offhand with minecraft:air");
@@ -1248,6 +1278,17 @@ fn pack(
     // 7. Watch, and control.
     t.guarded(&format!("function {}", f("copy")));
     t.raw(format!("await delay {CONTROL_TICKS}t"));
+    t.check(
+        &format!("if entity {COVERED}"),
+        "fail \"control: the body is still covered\"",
+        (
+            CONTROL,
+            dw1177,
+            "the body is still under the cover it had while the stage was set".to_string(),
+        ),
+        None,
+        None,
+    );
     let compared: Vec<([i32; 3], usize)> = w
         .cells
         .iter()
@@ -1628,10 +1669,16 @@ fn pack(
 
     // ---- the latches, on the game's tick ----
     let window = play.within + 1;
-    let mut tick = vec![format!(
-        "execute if score #open {SCORE} matches 1 run function {}",
-        f("latch")
-    )];
+    let mut tick = vec![
+        format!(
+            "execute if score #setting {SCORE} matches 1 {as_body} run {}",
+            cover()
+        ),
+        format!(
+            "execute if score #open {SCORE} matches 1 run function {}",
+            f("latch")
+        ),
+    ];
     put(
         &mut files,
         format!("{fns}/latch.mcfunction"),
@@ -1677,6 +1724,7 @@ fn pack(
     put(&mut files, format!("{fns}/tick.mcfunction"), &tick);
     // The latches' scores start clear on the fresh server, in the load.
     let mut load_extra = vec![
+        format!("scoreboard players set #setting {SCORE} 0"),
         format!("scoreboard players set #open {SCORE} 0"),
         format!("scoreboard players set #latch {SCORE} 0"),
         format!("scoreboard players set #ticks {SCORE} 0"),
@@ -1743,6 +1791,7 @@ fn pack(
         "trial_sha256": tsha,
         "key": key,
         "timeout_ticks": timeout,
+        "stage": { "waits": stages.len(), "ticks": staged },
         "at": { "path": perf.path, "position": perf.at },
         "then": then_id,
         "within": play.within,

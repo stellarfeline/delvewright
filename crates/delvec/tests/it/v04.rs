@@ -686,3 +686,74 @@ fn wave_area_resolves_from_spawn_site_not_kill() {
     assert_eq!(wave_area(&campaign, "wave/guards"), Some("area/keep"));
     assert_eq!(wave_area(&campaign, "wave/nope"), None);
 }
+
+/// The interact window template, and the block it reads after completion: a
+/// completion that takes its own block away (a wedge the party pulls out)
+/// leaves nothing to assert there, and one that does not keeps the claim.
+#[test]
+fn the_interact_window_template_reads_what_the_completion_leaves() {
+    let template = |takes: bool| -> String {
+        let dir =
+            std::env::temp_dir().join(format!("dw-v04-window-{takes}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        common::copy_dir_all(&fixture_dir(), &dir);
+        common::patch_file(&dir.join("quests.json"), |q| {
+            for quest in q["content"]["quests"].as_array_mut().unwrap() {
+                let Some(door) = quest["objectives"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|o| o["id"] == "obj/door")
+                else {
+                    continue;
+                };
+                // A press that takes no item stands its click box aside while
+                // it is open, and that is the template's subject.
+                door.as_object_mut().unwrap().remove("requires_item");
+                door["answers"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("missing_item");
+                let anchor = door["anchor"].clone();
+                if takes {
+                    quest["on_objective_complete"]["obj/door"]
+                        .as_array_mut()
+                        .expect("obj/door has a bundle")
+                        .push(serde_json::json!({
+                            "type": "set-block", "anchor": anchor, "block": "minecraft:air"
+                        }));
+                }
+            }
+        });
+        let out = build_dir(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = out
+            .keys()
+            .find(|k| k.ends_with("/test/v04_interact_window.mcfunction"))
+            .expect("the template is emitted")
+            .clone();
+        String::from_utf8(out[&path].clone()).unwrap()
+    };
+    // The block is read before the activation, and once more after completion.
+    let reads = |t: &str| t.lines().filter(|l| l.starts_with("assert block ")).count();
+    let (stays, taken) = (template(false), template(true));
+    assert_eq!(reads(&stays), 2, "{stays}");
+    assert_eq!(reads(&taken), 1, "{taken}");
+}
+
+/// The pressables' template reads the world `setup_finish` lays, and lays it
+/// itself first: the suite's world holds what an earlier template's drive
+/// scheduled and the server wrote after that template ended.
+#[test]
+fn the_pressables_template_lays_the_load_before_it_reads_it() {
+    let out = build_showcase();
+    let (_, t) = out
+        .iter()
+        .find(|(k, _)| k.ends_with("/test/v04_prop.mcfunction"))
+        .expect("the template is emitted");
+    let t = std::str::from_utf8(t).unwrap();
+    let lines: Vec<&str> = t.lines().collect();
+    let lay = lines.iter().position(|l| l.ends_with(":setup_finish"));
+    let read = lines.iter().position(|l| l.starts_with("assert block "));
+    assert!(lay.is_some() && lay < read, "{t}");
+}

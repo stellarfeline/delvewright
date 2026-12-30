@@ -52,7 +52,7 @@ fn carries_sky(sky: FrameSky, tick: i64, weather: WorldWeather) -> bool {
     let at = scene::sky_attributes(tick, weather);
     let cell = scene::sky_cell(tick, weather);
     let clear = scene::sky_cell(tick, WorldWeather::Clear);
-    let quick = frames::quick_sky(sky, LOOK);
+    let quick = frames::quick_sky(sky, LOOK, scene::CLIENT_RENDER_DISTANCE);
     let hq = frames::hq_sky(sky);
     let near = |a: f32, b: f64| (f64::from(a) - b).abs() < 1e-6;
     sky == FrameSky {
@@ -63,7 +63,8 @@ fn carries_sky(sky: FrameSky, tick: i64, weather: WorldWeather) -> bool {
         && near(quick.sky.x, f64::from(at.sky_color[0]) / 255.0)
         && near(
             quick.fog.z,
-            f64::from(scene::clear_color(tick, weather, LOOK)[2]) / 255.0,
+            f64::from(scene::clear_color(tick, weather, LOOK, scene::CLIENT_RENDER_DISTANCE)[2])
+                / 255.0,
         )
         && near(
             hq.sky_light,
@@ -94,6 +95,7 @@ fn cam(name: &str, answers: &str, sky: Option<CameraSky>) -> Camera {
         sky,
         source: Source::Estimated,
         spp: 16,
+        stage: None,
         width: 160,
         yaw: 30.0,
     }
@@ -484,7 +486,10 @@ fn the_gallery_reaches_every_weather_and_every_class() {
         classes.keys().copied().collect::<Vec<_>>(),
         ["below", "high", "low"]
     );
-    assert_eq!(stated, 1, "one gallery camera states its own sky");
+    assert_eq!(
+        stated, 2,
+        "two gallery cameras state their own sky: the hall's outside, and the staged one"
+    );
 
     // Perturbation: the stated sky's weather `clear` -> `rain` moves its frame's sky.
     let i = sheet.cameras.iter().position(|c| c.sky.is_some()).unwrap();
@@ -496,8 +501,8 @@ fn the_gallery_reaches_every_weather_and_every_class() {
         "the stated sky reaches the frame"
     );
     assert_ne!(
-        frames::quick_sky(sky_of(&after[i]), LOOK).fog,
-        frames::quick_sky(sky_of(&emission[i]), LOOK).fog,
+        frames::quick_sky(sky_of(&after[i]), LOOK, scene::CLIENT_RENDER_DISTANCE).fog,
+        frames::quick_sky(sky_of(&emission[i]), LOOK, scene::CLIENT_RENDER_DISTANCE).fog,
         "and the colours the renderer is handed"
     );
     // The stated clear camera: its tick moved (`just-risen` -> `noon`) moves
@@ -560,7 +565,7 @@ fn a_camera_at_a_night_beat_renders_the_night_sky() {
         "the moon high puts the sun under the horizon"
     );
     assert!(carries_sky(sky_of(&night), 18000, WorldWeather::Clear));
-    let n = frames::quick_sky(sky_of(&night), LOOK);
+    let n = frames::quick_sky(sky_of(&night), LOOK, scene::CLIENT_RENDER_DISTANCE);
     assert!(n.sun_dir.y < 0.0, "no sun drawn: {n:?}");
     assert_eq!(frames::hq_sky(sky_of(&night)).sun_color.x, 0.0);
 
@@ -570,6 +575,6 @@ fn a_camera_at_a_night_beat_renders_the_night_sky() {
         WorldTime::Dusk.daytime_ticks(),
         WorldWeather::Clear
     ));
-    let d = frames::quick_sky(sky_of(&dusk), LOOK);
+    let d = frames::quick_sky(sky_of(&dusk), LOOK, scene::CLIENT_RENDER_DISTANCE);
     assert!(d.sun_dir.y > 0.0 && d.sky_factor > n.sky_factor, "{d:?}");
 }

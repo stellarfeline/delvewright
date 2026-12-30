@@ -85,6 +85,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compiler::view::diag::{DW_INPUT, Diagnostic};
 use crate::compiler::view::scene::{self, RenderPlan, SceneSky, round6};
+use crate::compiler::view::stage::{DW_STAGE, PictureStage};
 
 /// Where the record lives inside a campaign directory.
 pub const CAMERAS_FILE: &str = "design/cameras.json";
@@ -118,6 +119,8 @@ delvewright_dsl::dw_code! {
 pub fn record_code_at_build(d: &Diagnostic) -> DwCode {
     if d.code == DW_EXPOSURE_STATED.id() {
         DW_EXPOSURE_STATED
+    } else if d.code == DW_STAGE.id() {
+        DW_STAGE
     } else {
         DW_RECORD_AT_BUILD
     }
@@ -183,8 +186,8 @@ pub struct Camera {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<CameraAfter>,
     /// The `design.json` row whose approved image this camera answers. Absent
-    /// only on a test level (`world.json` `test_level: true`, spec-0122 §7.2),
-    /// which carries no design record: its `note` names what it frames.
+    /// only on a campaign that carries no `design.json` (spec-0155 §4): its
+    /// `note` names what it frames.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
     /// Vertical field of view, degrees.
@@ -194,7 +197,7 @@ pub struct Camera {
     /// The camera's name: lowercase letters, digits, `.`, `+`, `-`.
     pub name: String,
     /// What the camera frames, in words, where it answers no approved image
-    /// (a test level's camera).
+    /// (a campaign with no `design.json`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Minecraft pitch, degrees: positive looks down.
@@ -210,6 +213,11 @@ pub struct Camera {
     pub source: Source,
     /// Path-tracing sample target.
     pub spp: u32,
+    /// What this picture alone is staged with (spec-0155): bodies placed for
+    /// it, the world's bodies left out of it, the air it is taken in. It emits
+    /// nothing. Absent: the world as it stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Box<PictureStage>>,
     /// Frame width, pixels.
     pub width: u32,
     /// Minecraft yaw, degrees: 0 south, 90 west, 180 north, 270 east.
@@ -376,8 +384,8 @@ impl Camera {
             (None, n) if n.as_deref().is_none_or(|n| n.trim().is_empty()) => {
                 return Err(
                     "states neither `answers` nor `note`. A camera answers a `design.json` row, \
-                     or — on a test level, which carries no design record — names what it \
-                     frames in `note`"
+                     or — on a campaign that carries no `design.json` — names what it frames \
+                     in `note`"
                         .to_string(),
                 );
             }
@@ -443,6 +451,12 @@ pub fn parse_sheet(bytes: &[u8]) -> Result<CameraSheet, Diagnostic> {
                 format!("{CAMERAS_FILE}: camera `{}`: {why}", cam.name),
             )
         })?;
+        if let Some(Err(why)) = cam.stage.as_ref().map(|s| s.check()) {
+            return Err(Diagnostic::new(
+                DW_STAGE.id(),
+                format!("{CAMERAS_FILE}: camera `{}`: {why}", cam.name),
+            ));
+        }
         if !seen.insert(cam.name.as_str()) {
             return Err(Diagnostic::new(
                 DW_INPUT,
@@ -589,8 +603,8 @@ pub struct Answers {
     /// `(camera name, what it answers)` for every camera naming no row, in the
     /// record's order.
     pub stray: Vec<(String, String)>,
-    /// Cameras that state no `answers` — a test level's (spec-0122 §7.2), in
-    /// the record's order. Refused on any other campaign ([`unbound_refusal`]).
+    /// Cameras that state no `answers`, in the record's order. Refused on a
+    /// campaign that carries `design.json` ([`unbound_refusal`]).
     pub unbound: Vec<String>,
 }
 
@@ -604,13 +618,21 @@ impl Answers {
     /// zeroes included.
     pub fn line(&self) -> String {
         format!(
-            "answers: {} of {} approved image(s) in design.json have a camera{}",
+            "answers: {} of {} approved image(s) in design.json have a camera{}{}",
             self.answered.len(),
             self.rows(),
             if self.unanswered.is_empty() {
                 String::new()
             } else {
                 format!("; none answers {}", self.unanswered.join(", "))
+            },
+            if self.unbound.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; {} camera(s) answer no approved image and say in `note` what they frame",
+                    self.unbound.len()
+                )
             }
         )
     }
@@ -657,45 +679,37 @@ pub fn bind_answers(sheet: &CameraSheet, rows: &[String]) -> Result<Vec<String>,
     Ok(a.unanswered)
 }
 
-/// **A camera that answers no approved image belongs to a test level**
-/// (spec-0122 §7.2): on any other campaign the first such camera is refused,
-/// naming it; on a test level nothing is.
-pub fn unbound_refusal(a: &Answers, test_level: bool) -> Option<String> {
-    if test_level {
+/// **A camera that answers no approved image belongs to a campaign that has
+/// none** (spec-0155 §4): `recorded` is whether the campaign carries
+/// `design.json`. Beside one, the first such camera is refused, naming it;
+/// where there is none, nothing is.
+pub fn unbound_refusal(a: &Answers, recorded: bool) -> Option<String> {
+    if !recorded {
         return None;
     }
     a.unbound.first().map(|name| {
         format!(
-            "{CAMERAS_FILE}: camera `{name}` states no `answers`. Every showcase camera of a \
-             campaign answers a `design.json` row; only a test level (`world.json` \
-             `test_level: true`), which carries no design record, has cameras that answer no \
-             approved image. Name the row it answers"
+            "{CAMERAS_FILE}: camera `{name}` states no `answers`. This campaign carries \
+             `design.json`, so every showcase camera of it answers a row; only a campaign with \
+             no design record has cameras that say in `note` what they frame. Name the row it \
+             answers"
         )
     })
 }
 
-/// Whether the campaign directory declares itself a test level: `world.json`
-/// `content.test_level` is `true`. Read by the camera commands, which read the
-/// record beside the campaign rather than the parsed campaign.
-pub fn declares_test_level(campaign: &std::path::Path) -> bool {
-    std::fs::read(campaign.join("world.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v.get("content")?.get("test_level")?.as_bool())
-        .unwrap_or(false)
-}
-
-/// The approved rows a camera command holds the record to: `design.json`'s,
-/// or none on a test level that carries no design record (spec-0122 §7.2).
+/// The approved rows a camera command holds the record to, and whether the
+/// campaign carries `design.json` at all (spec-0155 §4): without one there is
+/// no row to answer.
 pub fn rows_of(campaign: &std::path::Path) -> Result<(Vec<ApprovedRow>, bool), Diagnostic> {
-    let test_level = declares_test_level(campaign);
     let path = campaign.join("design.json");
-    if test_level && !path.exists() {
-        return Ok((Vec::new(), true));
+    match std::fs::read(&path) {
+        Ok(bytes) => Ok((reference_rows(&bytes)?, true)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), false)),
+        Err(e) => Err(Diagnostic::new(
+            DW_INPUT,
+            format!("read {}: {e}", path.display()),
+        )),
     }
-    let bytes = std::fs::read(&path)
-        .map_err(|e| Diagnostic::new(DW_INPUT, format!("read {}: {e}", path.display())))?;
-    Ok((reference_rows(&bytes)?, test_level))
 }
 
 /// The sentence a camera answering no row earns, wherever it is read.
@@ -767,7 +781,7 @@ impl ResolvedSky {
 pub fn resolve_sky(cam: &Camera, rows: &[ApprovedRow]) -> Result<ResolvedSky, String> {
     let names = || rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
     let Some(answers) = &cam.answers else {
-        // A test level's camera answers no row, so its sky is its own.
+        // A camera that answers no row has no row's sky: it states its own.
         return match cam.sky {
             Some(sky) => Ok(ResolvedSky {
                 camera: cam.name.clone(),
@@ -1292,6 +1306,8 @@ pub fn place(
                     answers: old.answers.clone(),
                     name: name.to_string(),
                     source: Source::Estimated,
+                    // A picture moved is the same picture: it keeps its stage.
+                    stage: est.stage.clone().or_else(|| old.stage.clone()),
                     ..est
                 },
                 Placement::Hand {
@@ -1329,8 +1345,10 @@ pub fn place(
         ) => {
             let Some(answers) = answers else {
                 return Err(refuse(format!(
-                    "camera `{name}` is a new row, so it needs `--answers <design.json row>`: every \
-                     showcase camera is judged against an approved image"
+                    "camera `{name}` is a new row, so it needs `--answers <design.json row>`: a \
+                     showcase camera is judged against an approved image. On a campaign that \
+                     carries no `design.json`, write the row in {CAMERAS_FILE} with its `note` and \
+                     `sky`, then place it here"
                 )));
             };
             Camera {
@@ -1345,6 +1363,7 @@ pub fn place(
                 sky: None,
                 source: Source::Hand,
                 spp: crate::compiler::view::panorama::DEFAULT_SPP,
+                stage: None,
                 width: crate::compiler::view::panorama::DEFAULT_WIDTH,
                 yaw: *yaw,
             }
@@ -1566,6 +1585,7 @@ mod tests {
             sky: None,
             source: Source::Estimated,
             spp: 300,
+            stage: None,
             width: 1600,
             yaw: 30.0,
         }
