@@ -142,6 +142,14 @@ pub(crate) fn tick() -> u64 {
     TICK.fetch_add(1, Ordering::Relaxed)
 }
 
+/// The use clock as it stands, advanced by no one: what a use that brings
+/// nothing in is stamped with. The clock is one word every thread shares, so
+/// a use that advanced it would make each read of each cell on every thread
+/// wait for the others'.
+pub(crate) fn now() -> u64 {
+    TICK.load(Ordering::Relaxed)
+}
+
 /// **A structure that can give memory up**: asked for `want` bytes, it gives
 /// up its least recently used holdings until that many are freed or none is
 /// left to give, without waiting on a lock another thread holds, and answers

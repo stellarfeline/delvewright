@@ -194,9 +194,11 @@ impl Idx {
 /// giving the array up on another thread never see half an array.
 struct Paged {
     slot: Mutex<Slot>,
-    /// The use clock ([`budget::tick`]) when the array was last asked for:
-    /// every use advances it, so the arrays given up first are the least
-    /// recently used.
+    /// The use clock ([`budget::now`]) when the array was last asked for. An
+    /// array that comes resident advances it ([`budget::tick`]) and a use of a
+    /// resident one reads it, so the arrays given up first are the ones no
+    /// one has used for the most arrivals; those used since the last arrival
+    /// stand level, and all of them are kept over any older.
     used: AtomicU64,
     /// The clock of the store this array belongs to.
     tally: Arc<Tally>,
@@ -847,6 +849,7 @@ impl Paged {
                         JUDGED_THRASHED.fetch_add(1, Ordering::Relaxed);
                     }
                 }
+                self.used.store(budget::tick(), Ordering::Relaxed);
                 hold(&self.tally, idx.bytes());
                 self.tally.read_back.fetch_add(1, Ordering::Relaxed);
                 READ_BACK.fetch_add(1, Ordering::Relaxed);
@@ -863,11 +866,24 @@ impl Paged {
         }
     }
 
+    /// Stamp a use; a stamp that stands is not written again, so readers of
+    /// one array on several threads share its line.
+    #[inline]
+    fn use_now(&self) {
+        let now = budget::now();
+        if self.used.load(Ordering::Relaxed) != now {
+            self.used.store(now, Ordering::Relaxed);
+        }
+    }
+
     /// What `f` makes of the array.
     #[inline]
     fn with<R>(&self, f: impl FnOnce(&Idx) -> R) -> R {
         let mut g = self.slot.lock().expect("a section's slot");
-        self.used.store(budget::tick(), Ordering::Relaxed);
+        self.use_now();
+        if let Slot::Resident { idx, .. } = &*g {
+            return f(idx);
+        }
         let (idx, read_back) = self.resident(&mut g);
         let out = f(&idx);
         if read_back {
@@ -880,7 +896,7 @@ impl Paged {
     /// re-counted when its form changes.
     fn with_mut<R>(&self, f: impl FnOnce(&mut Idx) -> R) -> R {
         let mut g = self.slot.lock().expect("a section's slot");
-        self.used.store(budget::tick(), Ordering::Relaxed);
+        self.use_now();
         let (_, read_back) = self.resident(&mut g);
         let Slot::Resident { idx: a, clean, .. } = &mut *g else {
             unreachable!("resident after a read-back")
@@ -909,7 +925,7 @@ impl Paged {
     /// iterating a section holds this and reads it without the lock.
     fn pin(&self) -> Arc<Idx> {
         let mut g = self.slot.lock().expect("a section's slot");
-        self.used.store(budget::tick(), Ordering::Relaxed);
+        self.use_now();
         let (idx, read_back) = self.resident(&mut g);
         if read_back {
             relieve(&self.tally);
