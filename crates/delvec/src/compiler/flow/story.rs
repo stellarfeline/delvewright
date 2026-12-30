@@ -37,6 +37,7 @@
 //! one, and a branch is often several at once.
 
 use super::*;
+use std::sync::Arc;
 
 use crate::compiler::ending::{Class, InputKey, Scenes};
 
@@ -402,7 +403,7 @@ pub struct Target {
 }
 
 /// The story worlds of a campaign, with their runs and every target judged.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct StoryModel {
     /// The static reading of the endings these worlds were built for.
     pub scenes: Scenes,
@@ -509,15 +510,47 @@ impl StoryModel {
     }
 }
 
+/// The campaigns a process keeps the story worlds of: the campaign as
+/// written, and as the build's checks read it with its words erased.
+const STORIES_KEPT: usize = 4;
+
+/// One campaign's story worlds, or the place the first to ask makes them in.
+type KeptStory = (Campaign, Arc<crate::par::Once<Arc<StoryModel>>>);
+
+/// **The story worlds of `c`, made once however many readers ask.** They are
+/// read off the campaign and off nothing else, and each check, proof and
+/// writer that reads the play order makes a [`Flow`] of its own; the worlds
+/// are kept beside the campaign they were made from, and taken by the next
+/// flow whose campaign is equal to it, field by field. The latest
+/// [`STORIES_KEPT`] campaigns are kept.
+fn one_story_a_campaign(c: &Campaign, make: impl FnOnce() -> StoryModel) -> Arc<StoryModel> {
+    static KEPT: std::sync::Mutex<Vec<KeptStory>> = std::sync::Mutex::new(Vec::new());
+    let cell = {
+        let mut kept = KEPT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let at = kept.iter().position(|(k, _)| k == c);
+        let (k, cell) = at.map_or_else(|| (c.clone(), Arc::default()), |i| kept.remove(i));
+        kept.push((k, Arc::clone(&cell)));
+        if kept.len() > STORIES_KEPT {
+            kept.remove(0);
+        }
+        cell
+    };
+    Arc::clone(cell.get_or_init(|| Arc::new(make())))
+}
+
 impl<'a> Flow<'a> {
     /// The acts, built once.
     pub(super) fn acts(&self) -> &Acts<'a> {
         self.acts.get_or_init(|| self.build_acts())
     }
 
-    /// The story worlds (spec-0108 §4), built once at [`MAX_WORLDS`].
+    /// The story worlds (spec-0108 §4), built once a campaign at
+    /// [`MAX_WORLDS`] ([`one_story_a_campaign`]).
     pub fn story(&self) -> &StoryModel {
-        self.story.get_or_init(|| self.build_story(MAX_WORLDS))
+        self.story
+            .get_or_init(|| one_story_a_campaign(self.c, || self.build_story(MAX_WORLDS)))
     }
 
     /// The story world the exported critical path walks: the first world that

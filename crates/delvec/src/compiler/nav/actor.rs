@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// actor carries no area. It mirrors [`actor_anchor_pos`]'s scan exactly, so the
 /// facing and the position can never be read off two different anchors.
 fn actor_anchor_facing_yaw(plan: &Plan, anchor: &str) -> Option<i32> {
-    for ((_, name), resolved) in &plan.anchors {
+    for ((_, name), resolved) in &*plan.anchors {
         if name == anchor {
             return match resolved {
                 ResolvedAnchor::Point { facing, .. } => facing
@@ -80,7 +80,7 @@ pub(in crate::compiler::nav) fn actor_of<'a>(
 /// released campaign already carries a point anchor two of its areas provide —
 /// so widening it is a version-fenced obligation rather than a repair.
 fn actor_anchor_pos(plan: &Plan, anchor: &str) -> Option<[i32; 3]> {
-    for ((_, name), resolved) in &plan.anchors {
+    for ((_, name), resolved) in &*plan.anchors {
         if name == anchor {
             return Some(match resolved {
                 ResolvedAnchor::Point { pos, .. } => *pos,

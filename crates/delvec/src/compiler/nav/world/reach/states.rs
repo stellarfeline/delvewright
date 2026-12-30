@@ -1,9 +1,12 @@
-//! **The reached states of a closure** (ADR-0037 §2): one bit per window cell,
-//! a second bit per window cell for the plain-sea states the closure flooded
-//! rather than expanded (`World::plain_sea`), and per block of the window the
-//! kinds of the other states its bits hold, one byte each in bit order — never
-//! a map from cell to kind, and no byte for a plain-sea state. A state outside
-//! the window (the open sea past its margin) is kept by name.
+//! **The reached states of a closure** (ADR-0037 §2), by block of the window:
+//! a block that holds a state keeps one bit per cell, a second bit per cell for
+//! the plain-sea states the closure flooded rather than expanded
+//! (`World::plain_sea`), and the kinds of the other states its bits hold, one
+//! byte each in bit order — never a map from cell to kind, and no byte for a
+//! plain-sea state. A block that holds no state is one empty slot, and a copy
+//! shares every block until one of the two writes it, so a closure costs what
+//! it reached and never its window. A state outside the window (the open sea
+//! past its margin) is kept by name.
 //!
 //! What it answers is what a `BTreeMap<[i32; 3], RestKind>` of the same states
 //! answers, in the same order: iteration is by cell (`x`, then `y`, then `z`),
@@ -11,6 +14,7 @@
 
 use super::{Dense, RestKind};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The kinds a state can hold, by their byte.
 const KINDS: [RestKind; 4] = [
@@ -33,23 +37,70 @@ fn byte_of(k: RestKind) -> u8 {
 const BLOCK_BITS: u32 = 12;
 const BLOCK_WORDS: usize = 1 << (BLOCK_BITS - 6);
 
-/// Every reached state: a bitmap over the window and the kinds by block.
+/// One block of the window that holds a state.
+#[derive(Debug, Clone, serde::Serialize)]
+struct Block {
+    /// One bit per cell, in [`Dense::index`] order.
+    bits: Vec<u64>,
+    /// One bit per cell: set where the state is a plain-sea state, submerged
+    /// and summarised ([`States::insert_plain`]); a subset of `bits`, with no
+    /// byte in `kinds`.
+    plain: Vec<u64>,
+    /// The kind of each state its bits hold that is not plain, in bit order.
+    kinds: Vec<u8>,
+}
+
+impl Block {
+    fn new() -> Block {
+        Block {
+            bits: vec![0; BLOCK_WORDS],
+            plain: vec![0; BLOCK_WORDS],
+            kinds: Vec::new(),
+        }
+    }
+
+    /// The rank of the cell at bit `i` of the block among its states that are
+    /// not plain: its byte's place in `kinds`.
+    #[inline]
+    fn rank(&self, i: usize) -> usize {
+        let w = i / 64;
+        let below: u32 = (0..w)
+            .map(|j| (self.bits[j] & !self.plain[j]).count_ones())
+            .sum();
+        let mask = (1u64 << (i % 64)) - 1;
+        (below + (self.bits[w] & !self.plain[w] & mask).count_ones()) as usize
+    }
+
+    /// The kind of the state at bit `i` of the block, if it holds one.
+    #[inline]
+    fn kind(&self, i: usize) -> Option<&'static RestKind> {
+        let (w, bit) = (i / 64, 1u64 << (i % 64));
+        if self.bits[w] & bit == 0 {
+            None
+        } else if self.plain[w] & bit != 0 {
+            Some(&RestKind::Submerged)
+        } else {
+            Some(&KINDS[self.kinds[self.rank(i)] as usize])
+        }
+    }
+}
+
+/// The bit of window cell `i` within its block.
+#[inline]
+fn within(i: usize) -> usize {
+    i & ((1 << BLOCK_BITS) - 1)
+}
+
+/// Every reached state, by block of the window (the module docs).
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct States {
     /// The window's least corner and size ([`Dense`]'s), once a state inside
     /// it was kept.
     lo: [i32; 3],
     dims: [i32; 3],
-    /// One bit per window cell, in [`Dense::index`] order; empty until a
-    /// state inside the window is kept.
-    bits: Vec<u64>,
-    /// One bit per window cell: set where the state is a plain-sea state,
-    /// submerged and summarised ([`States::insert_plain`]); a subset of
-    /// `bits`, with no byte in `kinds`.
-    plain: Vec<u64>,
-    /// Per block of [`BLOCK_WORDS`] words, the kind of each state its bits
-    /// hold that is not plain, in bit order.
-    kinds: Vec<Vec<u8>>,
+    /// Every block of the window, `None` where it holds no state; empty until
+    /// a state inside the window is kept.
+    blocks: Vec<Option<Arc<Block>>>,
     /// The states outside the window, by name.
     outside: BTreeMap<[i32; 3], u8>,
     len: usize,
@@ -59,7 +110,7 @@ impl States {
     /// The window index of `c`, once the window is known.
     #[inline]
     fn index(&self, c: [i32; 3]) -> Option<usize> {
-        if self.bits.is_empty() {
+        if self.blocks.is_empty() {
             return None;
         }
         let x = c[0].wrapping_sub(self.lo[0]) as u32;
@@ -70,28 +121,18 @@ impl States {
         })
     }
 
-    /// The rank of bit `i` among the set bits of its block that are not
-    /// plain: its byte's place in the block's `kinds`.
-    #[inline]
-    fn rank(&self, i: usize) -> usize {
-        let w = i / 64;
-        let first = w & !(BLOCK_WORDS - 1);
-        let below: u32 = (first..w)
-            .map(|j| (self.bits[j] & !self.plain[j]).count_ones())
-            .sum();
-        let mask = (1u64 << (i % 64)) - 1;
-        (below + (self.bits[w] & !self.plain[w] & mask).count_ones()) as usize
-    }
-
-    /// Open the window's bitmaps over `d`, once a state inside it is kept.
+    /// Open the window over `d`, once a state inside it is kept.
     fn open(&mut self, d: &Dense, c: [i32; 3]) {
-        if self.bits.is_empty() && d.index(c).is_some() {
+        if self.blocks.is_empty() && d.index(c).is_some() {
             self.lo = d.lo;
             self.dims = d.dims;
-            self.bits = vec![0; d.cells.len().div_ceil(64)];
-            self.plain = vec![0; self.bits.len()];
-            self.kinds = vec![Vec::new(); self.bits.len().div_ceil(BLOCK_WORDS)];
+            self.blocks = vec![None; d.cells.len().div_ceil(1 << BLOCK_BITS)];
         }
+    }
+
+    /// The block of window cell `i`, to write.
+    fn block(&mut self, i: usize) -> &mut Block {
+        Arc::make_mut(self.blocks[i >> BLOCK_BITS].get_or_insert_with(|| Arc::new(Block::new())))
     }
 
     /// Keep `c` as a state of kind `k`, over `d`'s window; a state kept
@@ -101,16 +142,17 @@ impl States {
         self.open(d, c);
         match self.index(c) {
             Some(i) => {
+                let block = self.block(i);
+                let i = within(i);
                 let (w, bit) = (i / 64, 1u64 << (i % 64));
-                let was_plain = self.plain[w] & bit != 0;
-                self.plain[w] &= !bit;
-                let r = self.rank(i);
-                let block = &mut self.kinds[i >> BLOCK_BITS];
-                if self.bits[w] & bit != 0 && !was_plain {
-                    block[r] = byte_of(k);
+                let was_plain = block.plain[w] & bit != 0;
+                block.plain[w] &= !bit;
+                let r = block.rank(i);
+                if block.bits[w] & bit != 0 && !was_plain {
+                    block.kinds[r] = byte_of(k);
                 } else {
-                    self.bits[w] |= bit;
-                    block.insert(r, byte_of(k));
+                    block.bits[w] |= bit;
+                    block.kinds.insert(r, byte_of(k));
                     if !was_plain {
                         self.len += 1;
                     }
@@ -133,12 +175,14 @@ impl States {
         self.open(d, c);
         match self.index(c) {
             Some(i) => {
-                let (w, bit) = (i / 64, 1u64 << (i % 64));
-                if self.bits[w] & bit == 0 {
-                    self.bits[w] |= bit;
-                    self.plain[w] |= bit;
-                    self.len += 1;
+                if self.contains_key(&c) {
+                    return;
                 }
+                let block = self.block(i);
+                let i = within(i);
+                block.bits[i / 64] |= 1 << (i % 64);
+                block.plain[i / 64] |= 1 << (i % 64);
+                self.len += 1;
             }
             None => {
                 if let std::collections::btree_map::Entry::Vacant(e) = self.outside.entry(c) {
@@ -152,22 +196,32 @@ impl States {
     /// Whether `c` is a plain-sea state.
     #[inline]
     pub fn plain(&self, c: &[i32; 3]) -> bool {
-        match self.index(*c) {
-            Some(i) => self.plain[i / 64] & (1 << (i % 64)) != 0,
-            None => false,
-        }
+        self.index(*c).is_some_and(|i| {
+            self.blocks[i >> BLOCK_BITS].as_ref().is_some_and(|b| {
+                let i = within(i);
+                b.plain[i / 64] & (1 << (i % 64)) != 0
+            })
+        })
     }
 
     /// How many plain-sea states.
     pub fn plain_len(&self) -> usize {
-        self.plain.iter().map(|w| w.count_ones() as usize).sum()
+        self.blocks
+            .iter()
+            .flatten()
+            .flat_map(|b| &b.plain)
+            .map(|w| w.count_ones() as usize)
+            .sum()
     }
 
     /// Whether `c` is a state.
     #[inline]
     pub fn contains_key(&self, c: &[i32; 3]) -> bool {
         match self.index(*c) {
-            Some(i) => self.bits[i / 64] & (1 << (i % 64)) != 0,
+            Some(i) => self.blocks[i >> BLOCK_BITS].as_ref().is_some_and(|b| {
+                let i = within(i);
+                b.bits[i / 64] & (1 << (i % 64)) != 0
+            }),
             None => self.outside.contains_key(c),
         }
     }
@@ -175,16 +229,7 @@ impl States {
     /// The kind of state `c` holds.
     pub fn get(&self, c: &[i32; 3]) -> Option<&'static RestKind> {
         match self.index(*c) {
-            Some(i) => {
-                let (w, bit) = (i / 64, 1u64 << (i % 64));
-                if self.bits[w] & bit == 0 {
-                    None
-                } else if self.plain[w] & bit != 0 {
-                    Some(&RestKind::Submerged)
-                } else {
-                    Some(&KINDS[self.kinds[i >> BLOCK_BITS][self.rank(i)] as usize])
-                }
-            }
+            Some(i) => self.blocks[i >> BLOCK_BITS].as_ref()?.kind(within(i)),
             None => self.outside.get(c).map(|b| &KINDS[*b as usize]),
         }
     }
@@ -222,10 +267,13 @@ impl States {
 
     /// The bytes held, beyond the struct.
     pub fn heap(&self) -> usize {
-        self.bits.capacity() * 8
-            + self.plain.capacity() * 8
-            + self.kinds.capacity() * std::mem::size_of::<Vec<u8>>()
-            + self.kinds.iter().map(Vec::capacity).sum::<usize>()
+        self.blocks.capacity() * std::mem::size_of::<Option<Arc<Block>>>()
+            + self
+                .blocks
+                .iter()
+                .flatten()
+                .map(|b| std::mem::size_of::<Block>() + 2 * BLOCK_WORDS * 8 + b.kinds.capacity())
+                .sum::<usize>()
             + self.outside.len() * 16
     }
 }
@@ -246,7 +294,7 @@ impl Iter<'_> {
     /// Read the next window slab that holds a state into `slab`.
     fn fill(&mut self) -> bool {
         let s = self.s;
-        if s.bits.is_empty() {
+        if s.blocks.is_empty() {
             return false;
         }
         let (dy, dz) = (s.dims[1] as usize, s.dims[2] as usize);
@@ -259,7 +307,12 @@ impl Iter<'_> {
             self.at = 0;
             let mut w = from / 64;
             while w * 64 < to {
-                let mut b = s.bits[w];
+                let Some(block) = &s.blocks[w / BLOCK_WORDS] else {
+                    // No state in the whole block: on to the next one.
+                    w = (w / BLOCK_WORDS + 1) * BLOCK_WORDS;
+                    continue;
+                };
+                let mut b = block.bits[w % BLOCK_WORDS];
                 if w * 64 < from {
                     b &= !0u64 << (from - w * 64);
                 }
@@ -269,11 +322,7 @@ impl Iter<'_> {
                 while b != 0 {
                     let i = w * 64 + b.trailing_zeros() as usize;
                     b &= b - 1;
-                    let k = if s.plain[w] & (1 << (i % 64)) != 0 {
-                        RestKind::Submerged
-                    } else {
-                        KINDS[s.kinds[i >> BLOCK_BITS][s.rank(i)] as usize]
-                    };
+                    let k = *block.kind(within(i)).expect("its bit is set");
                     let c = [
                         s.lo[0] + x as i32,
                         s.lo[1] + (i % dy) as i32,

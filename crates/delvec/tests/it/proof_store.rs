@@ -510,6 +510,36 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "a cache of what the barriers and sources beside it flood, taken from them alone when first asked: the fields it is derived from are printed",
     ),
     (
+        "crates/delvec/src/shared.rs",
+        "impl Serialize",
+        "impl<T: serde::Serialize> serde::Serialize for Shared<T>",
+        "the value held, as itself: only that copies share it is left out",
+    ),
+    (
+        "crates/delvec/src/shared.rs",
+        "impl Serialize",
+        "impl<T: serde::Serialize> serde::Serialize for Log<T>",
+        "every entry in order, as the list it is: only which of them copies share is left out",
+    ),
+    (
+        "crates/delvec/src/compiler/plan/path/region.rs",
+        "skip",
+        "by_box: std::sync::OnceLock<ByBox>",
+        "an index of `writes` beside it, made from them alone when first asked and dropped when they change: `writes` is printed",
+    ),
+    (
+        "crates/delvec/src/compiler/assembled.rs",
+        "skip",
+        "last: Option<[i32; 3]>",
+        "the section last marked, which only saves the marking a second look-up; every section and cell marked is printed",
+    ),
+    (
+        "crates/delvec/src/compiler/edit.rs",
+        "skip",
+        "dated: crate::par::Once<Dated>",
+        "a memo of one plan dated over `writes`, checked against the plan it is asked for; the plan and `writes` are printed",
+    ),
+    (
         "crates/dsl/src/quest/mod.rs",
         "skip",
         "pub ambushes_expanded: bool",

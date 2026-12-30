@@ -368,7 +368,7 @@ pub fn runtime_mutable_regions(plan: &Plan) -> Vec<LabelledBox> {
     // Gate anchors. `open-gate` and `close-gate` both `fill` the anchor's whole
     // region, so every cell of it is one the runtime rewrites — and the anchors map
     // is the one place a gate's geometry is resolved.
-    for ((area, name), resolved) in &plan.anchors {
+    for ((area, name), resolved) in &*plan.anchors {
         if let crate::compiler::plan::ResolvedAnchor::Gate { from, to, .. } = resolved {
             push(
                 format!("gate anchor `{name}` in area `{area}`"),

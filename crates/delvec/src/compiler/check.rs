@@ -599,7 +599,7 @@ struct Lent<'b> {
 
 /// The build's memory of fingerprints: one cell a fact, taken once however
 /// many checks beside each other ask for it.
-type Prints = Mutex<HashMap<&'static str, Arc<OnceLock<Print>>>>;
+type Prints = Mutex<HashMap<&'static str, Arc<crate::par::Once<Print>>>>;
 
 /// The demanded facts this build derived, and one lock a demanded fact's id,
 /// held while it is derived: a check beside another that asks for the same
@@ -917,9 +917,7 @@ impl<'f, 'c> Reads<'f, 'c> {
         // One derivation of it at a time: a check beside this one that asks
         // for it waits, then finds it in the memory.
         let deriving = self.lent.as_ref().map(|l| l.memos.deriving(d.id));
-        let _deriving = deriving
-            .as_ref()
-            .map(|m| m.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+        let _deriving = deriving.as_ref().map(|m| crate::par::lock(m));
         if let Some(lent) = self.lent.as_ref().filter(|l| l.printing) {
             let memos: Vec<(Vec<Read>, Print, Arc<dyn Any + Send + Sync>)> = lent
                 .memos
@@ -2510,7 +2508,7 @@ pub fn erase_dialogue(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Campaig
 /// the unspoken plan's fingerprint carries it, and an edit to it moves the
 /// plan.
 pub fn erase_plan_dialogue(plan: &mut Plan<'_>) {
-    for n in &mut plan.npcs {
+    for n in &mut *plan.npcs {
         for o in &mut n.options {
             erase_one(&mut o.label);
             if let Some(t) = &mut o.tooltip {
@@ -2539,7 +2537,7 @@ pub fn erase_plan_words(plan: &mut Plan<'_>) {
     for c in &mut plan.checkpoints {
         erase(&mut c.on_respawn);
     }
-    for n in &mut plan.npcs {
+    for n in &mut *plan.npcs {
         for o in &mut n.options {
             erase_one(&mut o.label);
             if let Some(t) = &mut o.tooltip {
@@ -2553,22 +2551,22 @@ pub fn erase_plan_words(plan: &mut Plan<'_>) {
     for s in &mut plan.shortcuts {
         erase(&mut s.on_unlock);
     }
-    for t in &mut plan.traps {
+    for t in &mut *plan.traps {
         erase(&mut t.payload_effects);
     }
     for b in &mut plan.stealth_beats {
         erase(&mut b.on_caught);
     }
-    for v in &mut plan.lethal_volumes {
+    for v in &mut *plan.lethal_volumes {
         erase_one(&mut v.message);
     }
-    for sign in &mut plan.signs {
+    for sign in &mut *plan.signs {
         sign.front
             .iter_mut()
             .chain(sign.back.iter_mut())
             .for_each(erase_one);
     }
-    for loot in &mut plan.loot {
+    for loot in &mut *plan.loot {
         for item in &mut loot.items {
             if let Some(n) = &mut item.stack.name {
                 erase_one(n);

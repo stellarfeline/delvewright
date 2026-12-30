@@ -52,6 +52,7 @@ use crate::compiler::reach::{ReachCompletion, reach_completion};
 pub use crate::compiler::registry::AnchorRole;
 use crate::compiler::registry::{AnchorMeta, PrefabRegistry};
 use crate::compiler::solver::{self, Facing, Rotation, SealFill, Splitmix64};
+use crate::shared::Shared;
 use delvewright_dsl::prefab::{GateAnchor, PrefabMeta};
 use delvewright_dsl::{DwCode, ExitTier};
 
@@ -121,7 +122,7 @@ pub struct Plan<'a> {
     /// Stage-1 seed (level seed / future PRNG source).
     pub seed: u64,
     /// Area placements, in stage-1 order.
-    pub areas: Vec<AreaPlacement>,
+    pub areas: Shared<Vec<AreaPlacement>>,
     /// Advisory findings the placement stage raised, in area order. Currently
     /// `DW0498` ([`crate::compiler::pool`]): a pool draw that seats the same anchor-bearing
     /// prefab twice, so every anchor that prefab declares has more than one
@@ -136,13 +137,13 @@ pub struct Plan<'a> {
     /// Resolved absolute anchors, keyed by `(area_id, anchor_name)`, plus the
     /// roles their pieces declared ([`AnchorTable`]). Derefs to the map, so a
     /// consumer that knows the name it wants reads it as one.
-    pub anchors: AnchorTable,
+    pub anchors: Shared<AnchorTable>,
     /// Class selection plan (n starts at 1).
     pub classes: Vec<ClassPlan>,
     /// Per-NPC dialogue plan.
-    pub npcs: Vec<NpcPlan>,
+    pub npcs: Shared<Vec<NpcPlan>>,
     /// The bot critical path.
-    pub critical_path: Vec<Step>,
+    pub critical_path: Shared<Vec<Step>>,
     /// Inter-area transport: objective id → absolute teleport target. When
     /// completing an objective moves the player into a different area on the
     /// critical path, the compiler teleports them to that area's entry spawn
@@ -159,7 +160,7 @@ pub struct Plan<'a> {
     /// Resolved lethal volumes (DSL v0.10, spec-0031), declaration-ordered. Empty
     /// for every campaign that declares none — which is what keeps the navigation
     /// world, the emitted tick and the build outputs byte-identical.
-    pub lethal_volumes: Vec<LethalVolumePlan>,
+    pub lethal_volumes: Shared<Vec<LethalVolumePlan>>,
     /// Resolved declared jumps (spec-0113 §6), declaration-ordered: each
     /// anchor's cell. A jump whose anchor no placed piece provides is dropped
     /// (validation already reported `DW0142`). Empty for every campaign that
@@ -171,7 +172,7 @@ pub struct Plan<'a> {
     /// Resolved loops (spec-0086), declaration-ordered. Empty for every campaign
     /// that declares none, which keeps the region model, the emitted tick and
     /// every output byte-identical.
-    pub loops: Vec<crate::compiler::r#loop::LoopPlan>,
+    pub loops: Shared<Vec<crate::compiler::r#loop::LoopPlan>>,
     /// Every exercise step on the default critical path (spec-0086 §5.2), in
     /// path order.
     pub loop_exercises: Vec<crate::compiler::r#loop::ExerciseRecord>,
@@ -221,23 +222,23 @@ pub struct Plan<'a> {
     pub objective_steps: BTreeMap<String, usize>,
     /// What the exported path fires, and where — the one input every reader of
     /// forcedness on that path takes ([`firing_of`]).
-    pub(crate) path_firing: PathFiring,
+    pub(crate) path_firing: Shared<PathFiring>,
     /// Resolved traps (DSL v0.6, spec-0011), content-ordered.
-    pub traps: Vec<TrapPlan>,
+    pub traps: Shared<Vec<TrapPlan>>,
     /// The library rigs the campaign's assemblies name (spec-0082), by
     /// `rig/<name>`, copied out of the prefab registry so every consumer of the
     /// plan reads the rig the build validated. A rig the library does not hold
     /// is absent here — validation has already refused it (`DW0935`).
-    pub rigs: BTreeMap<String, delvewright_dsl::rig::Rig>,
+    pub rigs: Shared<BTreeMap<String, delvewright_dsl::rig::Rig>>,
     /// Resolved shortcut doors (spec-0016 §2), content-ordered.
     pub shortcuts: Vec<ShortcutPlan>,
     /// Resolved container fills (spec-0021), declaration-ordered.
-    pub loot: Vec<LootPlan>,
+    pub loot: Shared<Vec<LootPlan>>,
     /// Resolved `collect` container adoptions (DSL v0.8), campaign-
     /// ordered. Empty for a campaign whose collects keep the compiler's chest.
     pub collect_fills: Vec<CollectFillPlan>,
     /// Resolved sign texts (spec-0128 §8), declaration-ordered.
-    pub signs: Vec<SignPlan>,
+    pub signs: Shared<Vec<SignPlan>>,
     /// Resolved ambushes (spec-0016 §3), declaration-ordered.
     pub ambushes: Vec<AmbushPlan>,
     /// Resolved timed gates (spec-0016 §4), declaration-ordered.
@@ -257,11 +258,11 @@ pub struct Plan<'a> {
     /// Resolved gate open/close firings (DSL v0.6), content-ordered — drives the
     /// `close-gate` completability model in `crate::compiler::nav`. Empty when the campaign
     /// uses no gate effects (byte-identical routing to pre-close-gate behavior).
-    pub region_events: RegionEvents,
+    pub region_events: Shared<RegionEvents>,
     /// Every `apply-edits` firing the region model dated (spec-0134 §6): its
     /// batch's cells join [`Self::region_events`] once the edit replay has
     /// resolved them ([`Plan::with_edit_writes`]).
-    pub edit_firings: Vec<EditFiring>,
+    pub edit_firings: Shared<Vec<EditFiring>>,
     /// Every `run` firing the region model dated (spec-0148 §3): what its
     /// function writes joins [`Self::region_events`] once the content's
     /// account is read ([`Plan::with_authored`]).
@@ -282,7 +283,7 @@ pub struct Plan<'a> {
     pub body_frames: std::sync::Arc<Vec<Frame>>,
     /// The cells of every by-effect batch, batch id → cell → block, once the
     /// edit replay has resolved them ([`Plan::with_edit_writes`]); empty before.
-    pub edit_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
+    pub edit_writes: Shared<BTreeMap<String, BTreeMap<[i32; 3], String>>>,
     /// Every `set-time` and `set-weather` the quest graph performs, dated on
     /// the critical path ([`collect_clock_events`], spec-0112 §7.6).
     pub clock_events: Vec<ClockEvent>,
@@ -307,7 +308,7 @@ pub struct Plan<'a> {
     /// **Every link** (spec-0083 §3.1): a `teleport` hosted in a `triggers[]`
     /// entry declared `once: false`, in [`crate::compiler::link::collect`] order.
     /// Empty for every campaign that declares none.
-    pub links: Vec<crate::compiler::link::LinkPlan>,
+    pub links: Shared<Vec<crate::compiler::link::LinkPlan>>,
     /// **Every gather** — every other `teleport`. Read by the put-at population
     /// and by `DW0311`'s message; never leaned on by a route.
     pub gathers: Vec<crate::compiler::link::GatherPlan>,
@@ -338,7 +339,7 @@ pub struct Plan<'a> {
     pub critical_path_live_links: Vec<Vec<usize>>,
     /// The links this plan's path takes ([`LinkTakes`]) — empty for a plan built
     /// without a world, and for every campaign whose walks route unaided.
-    pub link_takes: LinkTakes,
+    pub link_takes: Shared<LinkTakes>,
     /// The blockout perturbation this plan was built under, kept so a plan
     /// rebuilt with the route proof's link decisions ([`Plan::relinked`]) is
     /// the same plan with those steps added and nothing else changed.
@@ -365,7 +366,7 @@ pub struct Plan<'a> {
     /// shut again at the end of the delve, and a door the last beat bars goes
     /// missing. Whether a firing counts at all is forcedness, and
     /// `collect_region_events` decides that before this relation sees it.
-    pub strict_ancestor_steps: BTreeMap<usize, BTreeSet<usize>>,
+    pub strict_ancestor_steps: Shared<BTreeMap<usize, BTreeSet<usize>>>,
     /// **The derived blockout** (spec-0049 §5), for a campaign whose placement
     /// authority is a site plan. `None` for every campaign that places pieces
     /// with `areas[]` — which is why nothing about such a build moves.
@@ -777,7 +778,7 @@ impl<'a> Plan<'a> {
         }
         let mut p = self.clone();
         p.region_events.extend(events);
-        p.edit_writes = writes.clone();
+        p.edit_writes = writes.clone().into();
         Some(p)
     }
 
@@ -1697,55 +1698,55 @@ impl<'a> Plan<'a> {
             campaign,
             namespace,
             seed,
-            areas,
+            areas: areas.into(),
             warnings,
             shortfalls: Vec::new(),
-            anchors,
+            anchors: anchors.into(),
             classes,
-            npcs,
-            critical_path: cp.steps,
+            npcs: npcs.into(),
+            critical_path: cp.steps.into(),
             transport: cp.transport,
             critical_path_transport: cp.transport_by_step,
-            loops,
+            loops: loops.into(),
             loop_exercises: loop_spliced.exercises,
             critical_path_sneak: cp.sneak_by_step,
             critical_path_cutscene: cp.cutscene_by_step,
             critical_path_live_links: cp.live_links_by_step,
-            links,
+            links: links.into(),
             gathers,
             party_carries,
-            link_takes,
+            link_takes: link_takes.into(),
             perturb,
             checkpoints,
-            lethal_volumes,
+            lethal_volumes: lethal_volumes.into(),
             jumps,
             movement,
             furniture,
             stealth_beats,
             objective_steps,
-            path_firing,
-            traps,
-            rigs,
+            path_firing: path_firing.into(),
+            traps: traps.into(),
+            rigs: rigs.into(),
             shortcuts,
-            loot,
+            loot: loot.into(),
             collect_fills,
-            signs,
+            signs: signs.into(),
             ambushes,
             timed_gates,
             seal_hints,
             presses: Vec::new(),
             answer_plans: Vec::new(),
-            region_events,
-            edit_firings,
+            region_events: region_events.into(),
+            edit_firings: edit_firings.into(),
             run_firings,
             authored: std::sync::Arc::default(),
             frames: std::sync::Arc::default(),
             body_frames: std::sync::Arc::default(),
-            edit_writes: BTreeMap::new(),
+            edit_writes: Shared::default(),
             clock_events,
             ways,
             way_gate,
-            strict_ancestor_steps,
+            strict_ancestor_steps: strict_ancestor_steps.into(),
             massing_bounds,
             blockout,
             surround,

@@ -689,7 +689,7 @@ pub(super) fn emit_quest_effect(
                 return;
             }
             // Find the gate anchor across areas (first match).
-            for ((_, name), resolved) in &plan.anchors {
+            for ((_, name), resolved) in &*plan.anchors {
                 if name == anchor.as_str()
                     && let ResolvedAnchor::Gate { from, to, block } = resolved
                 {
@@ -714,7 +714,7 @@ pub(super) fn emit_quest_effect(
             // the anchor declares (basalt boulder, iron bars, …), sealing it back
             // into a wall. A blockless gate anchor is rejected at validate-time
             // (`DW0343`), so the resolved `block` is the real fill here.
-            for ((_, name), resolved) in &plan.anchors {
+            for ((_, name), resolved) in &*plan.anchors {
                 if name == anchor.as_str()
                     && let ResolvedAnchor::Gate { from, to, block } = resolved
                 {

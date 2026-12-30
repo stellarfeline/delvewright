@@ -478,7 +478,7 @@ impl Ledger {
 pub fn rows_under<'a>(
     ledger: &'a Ledger,
     arrival: usize,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Vec<&'a Placed> {
     let holds = |f: &Firing| match f {
         Firing::Setup => true,

@@ -107,10 +107,8 @@ type TriggerRootConfig = (Option<World>, usize, Vec<[i32; 3]>);
 /// the critical route's cells grouped by the region state of their arrival step,
 /// each with the first step arriving under it, in order of that first step.
 fn trigger_root_configs(plan: &Plan, world: &World) -> Vec<TriggerRootConfig> {
-    let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
-    let mut seeds: Vec<(RegionState, usize, BTreeSet<[i32; 3]>)> = Vec::new();
-    for (step, cells) in critical_route_cells(plan, world) {
-        let st = world.region_state_at(&plan.region_events, step, &ancestor);
+    let mut seeds: Vec<(std::sync::Arc<RegionState>, usize, BTreeSet<[i32; 3]>)> = Vec::new();
+    for (step, cells, st) in critical_route_states(plan, world) {
         match seeds.iter_mut().find(|(s, _, _)| *s == st) {
             Some((_, first, set)) => {
                 *first = (*first).min(step);
@@ -120,13 +118,10 @@ fn trigger_root_configs(plan: &Plan, world: &World) -> Vec<TriggerRootConfig> {
         }
     }
     seeds.sort_by_key(|(_, first, _)| *first);
-    seeds
-        .into_iter()
-        .map(|(st, first, cells)| {
-            let w = (!st.is_empty()).then(|| world.with_region_state(&st));
-            (w, first, cells.into_iter().collect())
-        })
-        .collect()
+    crate::par::map(&seeds, |(st, first, cells)| {
+        let w = (!st.is_empty()).then(|| world.with_region_state(st));
+        (w, *first, cells.iter().copied().collect())
+    })
 }
 
 use crate::compiler::plan::STEP_REACH;
@@ -414,7 +409,7 @@ fn verify_checkpoints(
     fixed_fires: &[usize],
     positions: &[VisitedPos],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Result<(), Failure> {
     for RestSeat {
         anchor,

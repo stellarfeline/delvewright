@@ -112,6 +112,7 @@ pub(crate) fn override_here() -> usize {
 /// binding each structure this thread grows, alone, to it.
 pub(crate) fn with_budget<R>(bytes: usize, f: impl FnOnce() -> R) -> R {
     let was = OVERRIDE.with(|b| b.replace(bytes));
+    TICK_HERE.with(|t| t.set(t.get().max(TICK.load(Ordering::Relaxed))));
     let out = f();
     OVERRIDE.with(|b| b.set(was));
     out
@@ -121,6 +122,13 @@ pub(crate) fn with_budget<R>(bytes: usize, f: impl FnOnce() -> R) -> R {
 static RESIDENT: AtomicUsize = AtomicUsize::new(0);
 /// The use clock every structure orders its holdings by.
 static TICK: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// The use clock under a test's budget: the thread's own, from where the
+    /// process's stood when the budget came in force. Uses between two ticks
+    /// stand level, so a tick of another thread's would part them.
+    static TICK_HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
 /// The bytes every registered structure holds in memory now.
 pub(crate) fn resident() -> usize {
@@ -137,9 +145,26 @@ pub(crate) fn release(bytes: usize) {
     RESIDENT.fetch_sub(bytes, Ordering::Relaxed);
 }
 
-/// The next tick of the use clock.
+/// The next tick of the use clock in force on this thread.
 pub(crate) fn tick() -> u64 {
-    TICK.fetch_add(1, Ordering::Relaxed)
+    match override_here() {
+        0 => TICK.fetch_add(1, Ordering::Relaxed),
+        _ => TICK_HERE.with(|t| {
+            t.set(t.get() + 1);
+            t.get()
+        }),
+    }
+}
+
+/// The use clock as it stands, advanced by no one: what a use that brings
+/// nothing in is stamped with. The clock is one word every thread shares, so
+/// a use that advanced it would make each read of each cell on every thread
+/// wait for the others'.
+pub(crate) fn now() -> u64 {
+    match override_here() {
+        0 => TICK.load(Ordering::Relaxed),
+        _ => TICK_HERE.with(std::cell::Cell::get),
+    }
 }
 
 /// **A structure that can give memory up**: asked for `want` bytes, it gives
@@ -164,6 +189,23 @@ pub(crate) fn spare(held: usize, need: usize) -> usize {
 /// the target, and no more than its own spare.
 fn asked(over: usize, held: usize, need: usize) -> usize {
     over.min(spare(held, need))
+}
+
+/// **What a structure holding `held` bytes over a need of `need` gives up as
+/// the total and the budget now stand**: nothing while the total is within
+/// the budget, else its part of what brings the total to three quarters of
+/// it. A relief that waited for its turn, or that raised a need, asks this
+/// again before it gives anything up: what it was asked for before belongs to
+/// a total another relief has since brought down, or to a budget since raised.
+pub(crate) fn wanted(held: usize, need: usize) -> usize {
+    wanted_of(resident(), budget(), held, need)
+}
+
+fn wanted_of(total: usize, budget: usize, held: usize, need: usize) -> usize {
+    if total <= budget {
+        return 0;
+    }
+    asked(total - budget / 4 * 3, held, need)
 }
 
 /// A registered structure: its identity, which [`relieve`] skips when asking
@@ -203,17 +245,17 @@ pub(crate) fn relieve(me: Id, held: usize, need: usize, mut own: impl FnMut(usiz
         }
         return;
     }
-    let b = budget();
-    let over = |b: usize| resident().saturating_sub(b);
-    if over(b) == 0 {
+    if resident() <= budget() {
         return;
     }
-    let target = b / 4 * 3;
-    let want = asked(over(target), held, need);
+    let want = wanted(held, need);
     if want > 0 {
         own(want);
     }
-    if over(target) == 0 {
+    // Read again: a relief of its own may have raised the need, and the
+    // budget with it.
+    let over = || resident().saturating_sub(budget() / 4 * 3);
+    if over() == 0 {
         return;
     }
     let others: Vec<std::sync::Arc<dyn Pageable>> = registry()
@@ -224,7 +266,7 @@ pub(crate) fn relieve(me: Id, held: usize, need: usize, mut own: impl FnMut(usiz
         .filter_map(|(_, w)| w.upgrade())
         .collect();
     for o in others {
-        let want = over(target);
+        let want = over();
         if want == 0 {
             break;
         }
@@ -249,5 +291,19 @@ mod tests {
         assert_eq!(asked(10, 100, 80), 10);
         assert_eq!(asked(1_000_000, 60, 80), 0);
         assert_eq!(asked(1_000_000, 100, 0), 100);
+    }
+
+    /// **A relief asks for what is over now**: nothing once the total is
+    /// within the budget — another relief brought it there, or a raised need
+    /// raised the budget — and its own part of the excess while it is not.
+    #[test]
+    fn a_relief_asks_for_nothing_once_the_total_is_within_the_budget() {
+        // 100 held against a need of 80 and a budget of 80: down to 60.
+        assert_eq!(wanted_of(100, 80, 100, 80), 40);
+        // The need doubled, and the budget with it.
+        assert_eq!(wanted_of(100, 160, 100, 160), 0);
+        // Another relief brought the total down first.
+        assert_eq!(wanted_of(60, 80, 60, 80), 0);
+        assert_eq!(wanted_of(75, 80, 75, 80), 0);
     }
 }

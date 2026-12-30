@@ -27,7 +27,8 @@
 //! and the section index stay resident: a section's cost in memory while it
 //! is given up is its palette. What a store answers never depends on what is
 //! resident. **The stated need** is measured from what the walks have had to
-//! hold: an array read back within one turnover of the resident arrays —
+//! hold, and never states more than every array alive would take: an array
+//! read back within one turnover of the resident arrays —
 //! fewer arrays, over every store, having come resident since it was given up
 //! (made, or read back: [`arrivals`]) than the stores hold resident or the
 //! need states, whichever is more — and given up under the need now stated,
@@ -194,9 +195,11 @@ impl Idx {
 /// giving the array up on another thread never see half an array.
 struct Paged {
     slot: Mutex<Slot>,
-    /// The use clock ([`budget::tick`]) when the array was last asked for:
-    /// every use advances it, so the arrays given up first are the least
-    /// recently used.
+    /// The use clock ([`budget::now`]) when the array was last asked for. An
+    /// array that comes resident advances it ([`budget::tick`]) and a use of a
+    /// resident one reads it, so the arrays given up first are the ones no
+    /// one has used for the most arrivals; those used since the last arrival
+    /// stand level, and all of them are kept over any older.
     used: AtomicU64,
     /// The clock of the store this array belongs to.
     tally: Arc<Tally>,
@@ -558,6 +561,28 @@ impl Store {
         let Some(mut pages) = pages else {
             return 0;
         };
+        Store::give(&mut pages, want, only)
+    }
+
+    /// **The stores' own relief** over every store: waits its turn, judges
+    /// the need, and gives up what is wanted then ([`budget::wanted`]), never
+    /// what was wanted before. Reliefs queue here, and one judgement may
+    /// double the need: giving up what an older total or a smaller need asked
+    /// for would empty the walk the need was just raised for, and its reload
+    /// would raise the need again.
+    fn relief(&self) -> usize {
+        let Ok(mut pages) = self.pages.lock() else {
+            return 0;
+        };
+        if Store::wanted() == 0 {
+            return 0;
+        }
+        Store::judge();
+        Store::give(&mut pages, Store::wanted(), None)
+    }
+
+    /// Give up `want` bytes of the arrays listed, as [`Store::evict`] says.
+    fn give(pages: &mut Vec<Listed>, want: usize, only: Option<&Arc<Tally>>) -> usize {
         pages.retain(|l| l.page.strong_count() > 0);
         #[cfg(test)]
         if let Some(t) = only {
@@ -588,9 +613,6 @@ impl Store {
             .map(|p| (p.used.load(Ordering::Relaxed), p))
             .collect();
         order.sort_unstable_by_key(|(used, _)| *used);
-        if wait {
-            Store::judge();
-        }
         let mut freed = 0;
         for (_, p) in order {
             if freed >= want {
@@ -599,6 +621,11 @@ impl Store {
             freed += p.give_up();
         }
         freed
+    }
+
+    /// What the stores give up as the total and their need now stand.
+    fn wanted() -> usize {
+        budget::wanted(HELD.load(Ordering::Relaxed), NEED.bytes())
     }
 
     /// **Measure the need** (the module docs): over the read-backs since the
@@ -620,7 +647,14 @@ impl Store {
         READ_BACK_JUDGED.store(read, Ordering::Relaxed);
         THRASHED_JUDGED.store(thrashed, Ordering::Relaxed);
         if found_thrashing(read_since, thrashed_since) {
-            NEED.raise(NEED.bytes().saturating_mul(2));
+            let (was, to) = (
+                NEED.bytes(),
+                raised(NEED.bytes(), ARRAYS.load(Ordering::Relaxed)),
+            );
+            if to <= was {
+                return;
+            }
+            NEED.raise(to);
             RAISED.fetch_add(1, Ordering::Relaxed);
             // Said as it happens, so the stage lines around it name the walk
             // whose working set the need now states.
@@ -640,6 +674,17 @@ impl Store {
 /// docs): what doubles the need.
 fn found_thrashing(read_since: u64, thrashed_since: u64) -> bool {
     read_since >= SAMPLE && thrashed_since.saturating_mul(2) >= read_since
+}
+
+/// The need a walk found thrashing raises `need` to: twice it, and no more
+/// than the `arrays` alive take at the wide index. No walk holds more than
+/// every array, and the budget is shared: what the stores state and cannot
+/// fill, the reach graph's lists fill.
+fn raised(need: usize, arrays: u64) -> usize {
+    let all = usize::try_from(arrays)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(2 * CELLS);
+    need.saturating_mul(2).min(all).max(need)
 }
 
 impl budget::Pageable for Store {
@@ -671,7 +716,7 @@ fn relieve(tally: &Arc<Tally>) {
         budget::id_of(&**s),
         HELD.load(Ordering::Relaxed),
         NEED.bytes(),
-        |want| s.evict(want, true, None),
+        |_| s.relief(),
     );
 }
 
@@ -847,6 +892,7 @@ impl Paged {
                         JUDGED_THRASHED.fetch_add(1, Ordering::Relaxed);
                     }
                 }
+                self.used.store(budget::tick(), Ordering::Relaxed);
                 hold(&self.tally, idx.bytes());
                 self.tally.read_back.fetch_add(1, Ordering::Relaxed);
                 READ_BACK.fetch_add(1, Ordering::Relaxed);
@@ -863,11 +909,24 @@ impl Paged {
         }
     }
 
+    /// Stamp a use; a stamp that stands is not written again, so readers of
+    /// one array on several threads share its line.
+    #[inline]
+    fn use_now(&self) {
+        let now = budget::now();
+        if self.used.load(Ordering::Relaxed) != now {
+            self.used.store(now, Ordering::Relaxed);
+        }
+    }
+
     /// What `f` makes of the array.
     #[inline]
     fn with<R>(&self, f: impl FnOnce(&Idx) -> R) -> R {
         let mut g = self.slot.lock().expect("a section's slot");
-        self.used.store(budget::tick(), Ordering::Relaxed);
+        self.use_now();
+        if let Slot::Resident { idx, .. } = &*g {
+            return f(idx);
+        }
         let (idx, read_back) = self.resident(&mut g);
         let out = f(&idx);
         if read_back {
@@ -880,7 +939,7 @@ impl Paged {
     /// re-counted when its form changes.
     fn with_mut<R>(&self, f: impl FnOnce(&mut Idx) -> R) -> R {
         let mut g = self.slot.lock().expect("a section's slot");
-        self.used.store(budget::tick(), Ordering::Relaxed);
+        self.use_now();
         let (_, read_back) = self.resident(&mut g);
         let Slot::Resident { idx: a, clean, .. } = &mut *g else {
             unreachable!("resident after a read-back")
@@ -909,7 +968,7 @@ impl Paged {
     /// iterating a section holds this and reads it without the lock.
     fn pin(&self) -> Arc<Idx> {
         let mut g = self.slot.lock().expect("a section's slot");
-        self.used.store(budget::tick(), Ordering::Relaxed);
+        self.use_now();
         let (idx, read_back) = self.resident(&mut g);
         if read_back {
             relieve(&self.tally);
@@ -1079,9 +1138,11 @@ impl<V: Copy + Eq> Section<V> {
     }
 
     /// Bytes this section holds: its indices (resident or in the file) and
-    /// its palette.
+    /// the values its palette stores. The room the palette's allocation keeps
+    /// past them is not counted: a copy keeps none, so a store's stated bytes
+    /// would say which copy was written.
     fn bytes(&self) -> usize {
-        self.idx.bytes() + self.palette.capacity() * std::mem::size_of::<V>()
+        self.idx.bytes() + self.palette.len() * std::mem::size_of::<V>()
     }
 }
 
@@ -1258,6 +1319,57 @@ impl<V: Copy + Eq> SectionMap<V> {
                 }
             }
         }
+    }
+
+    /// **The cells of the inclusive columns `lo..=hi`** (`[x, z]`), every
+    /// height, as a store of their own, and how many cells lie outside them.
+    /// A section wholly inside is shared, one the columns cut is copied cell
+    /// by cell, one wholly outside is counted and never read.
+    pub fn within_columns(&self, lo: [i32; 2], hi: [i32; 2]) -> (Self, usize) {
+        let mut out = SectionMap::new();
+        let end = SIDE - 1;
+        for (k, s) in &self.sections {
+            let (x, z) = (k[0] * SIDE, k[2] * SIDE);
+            if x > hi[0] || x + end < lo[0] || z > hi[1] || z + end < lo[1] {
+                continue;
+            }
+            if x >= lo[0] && x + end <= hi[0] && z >= lo[1] && z + end <= hi[1] {
+                out.sections.insert(*k, s.share());
+                out.len += s.count as usize;
+                continue;
+            }
+            let y = k[1] * SIDE;
+            for (c, v) in self.in_box(
+                [x.max(lo[0]), y, z.max(lo[1])],
+                [(x + end).min(hi[0]), y + end, (z + end).min(hi[1])],
+            ) {
+                out.insert(c, *v);
+            }
+        }
+        let outside = self.len - out.len;
+        (out, outside)
+    }
+
+    /// The lowest and the highest height a cell is held at; `None` when no
+    /// cell is held. Only the lowest and highest rows of sections are read.
+    pub fn height_span(&self) -> Option<(i32, i32)> {
+        let row = |sy: i32| {
+            let mut span: Option<(i32, i32)> = None;
+            for s in self.sections.iter().filter(|(k, _)| k[1] == sy) {
+                s.1.idx.with(|idx| {
+                    for at in 0..CELLS {
+                        if idx.get(at) != 0 {
+                            let y = sy * SIDE + ((at / 16) % 16) as i32;
+                            span = Some(span.map_or((y, y), |(a, b)| (a.min(y), b.max(y))));
+                        }
+                    }
+                });
+            }
+            span
+        };
+        let lowest = self.sections.keys().map(|k| k[1]).min()?;
+        let highest = self.sections.keys().map(|k| k[1]).max()?;
+        Some((row(lowest)?.0, row(highest)?.1))
     }
 
     /// The section columns holding a cell — `(sx, sz)` — in key order, each
@@ -1658,6 +1770,55 @@ mod tests {
         *seed
     }
 
+    /// **The cells of a range of columns, and the heights held, are the
+    /// map's** ([`SectionMap::within_columns`], [`SectionMap::height_span`]):
+    /// over a generated store with cells taken out of it again, for ranges
+    /// that take whole sections, cut through them, hold every column and hold
+    /// none. Writing the cut leaves the store as it was.
+    #[test]
+    fn a_cut_by_columns_is_the_maps_own_cells_there() {
+        let mut seed = 7u64;
+        let mut next = |n: u64| xorshift(&mut seed) % n;
+        let mut store: SectionMap<u32> = SectionMap::new();
+        let mut map: BTreeMap<Cell, u32> = BTreeMap::new();
+        for _ in 0..12_000 {
+            let c = [
+                next(90) as i32 - 45,
+                next(60) as i32 - 20,
+                next(90) as i32 - 45,
+            ];
+            if next(4) == 0 {
+                assert_eq!(store.remove(&c), map.remove(&c));
+            } else {
+                let v = next(300) as u32;
+                store.insert(c, v);
+                map.insert(c, v);
+            }
+        }
+        for (lo, hi) in [
+            ([-32, -32], [31, 31]),
+            ([-21, 3], [17, 40]),
+            ([-200, -200], [200, 200]),
+            ([500, 500], [501, 501]),
+        ] {
+            let there: Vec<(Cell, u32)> = map
+                .iter()
+                .filter(|(c, _)| c[0] >= lo[0] && c[0] <= hi[0] && c[2] >= lo[1] && c[2] <= hi[1])
+                .map(|(c, v)| (*c, *v))
+                .collect();
+            let (mut cut, outside) = store.within_columns(lo, hi);
+            assert!(cut.iter().map(|(c, v)| (c, *v)).eq(there.iter().copied()));
+            assert_eq!((cut.len(), outside), (there.len(), map.len() - there.len()));
+            for (c, _) in there.iter().step_by(37) {
+                cut.insert(*c, 7_777);
+            }
+            assert!(store.iter().eq(map.iter().map(|(c, v)| (*c, v))));
+        }
+        let heights = || map.keys().map(|c| c[1]);
+        assert_eq!(store.height_span(), heights().min().zip(heights().max()));
+        assert_eq!(SectionMap::<u32>::new().height_span(), None);
+    }
+
     /// Every answer of the store equals the map's, over generated edit
     /// sequences: cells across section borders and negative coordinates,
     /// values past the narrow palette, copies taken mid-stream, and boxes of
@@ -1887,7 +2048,41 @@ mod tests {
             "one live value keeps a narrow index"
         );
         assert!(sec.palette.len() <= NARROW_PALETTE);
-        assert_eq!(s.bytes(), CELLS + sec.palette.capacity() * 4);
+        assert_eq!(s.bytes(), CELLS + sec.palette.len() * 4);
+    }
+
+    /// **The need is raised to twice what it was, and never past what every
+    /// array alive takes**; one already past it stands.
+    #[test]
+    fn a_need_is_never_raised_past_every_array_alive() {
+        assert_eq!(raised(FLOOR, 1000), 2 * FLOOR);
+        assert_eq!(raised(5 * 2 * CELLS, 8), 8 * 2 * CELLS);
+        assert_eq!(raised(8 * 2 * CELLS, 8), 8 * 2 * CELLS);
+        assert_eq!(raised(9 * 2 * CELLS, 8), 9 * 2 * CELLS);
+    }
+
+    /// **A store's stated bytes are what it stores**: a store and a copy of
+    /// it, given the same writes, state the same bytes, though their palettes
+    /// were allocated in other steps.
+    #[test]
+    fn a_copy_given_the_same_writes_states_the_same_bytes() {
+        let mut s: SectionMap<u32> = SectionMap::new();
+        for v in 0..5u32 {
+            s.insert([v as i32, 0, 0], v);
+        }
+        let mut copy = s.clone();
+        assert_eq!(s.bytes(), copy.bytes());
+        for v in 5..7u32 {
+            s.insert([v as i32, 0, 0], v);
+            copy.insert([v as i32, 0, 0], v);
+        }
+        let room = |s: &SectionMap<u32>| {
+            let sec = s.sections.values().next().expect("one section");
+            sec.palette.capacity()
+        };
+        assert_ne!(room(&s), room(&copy), "the case binds two allocations");
+        assert_eq!(s.bytes(), copy.bytes());
+        assert_eq!(s.bytes(), CELLS + 7 * 4);
     }
 
     /// An array given up is read back as it was written, in both forms, and
@@ -1939,7 +2134,10 @@ mod tests {
     /// other thread's raise enters either: taken again with the process's
     /// need raised every 32 reads, it finds the same; and its store is given
     /// up by its own relief alone, so taken again while another thread
-    /// relieves every store in the process, it finds the same.
+    /// relieves every store in the process, it finds the same. The arrays it
+    /// used since its last arrival stand level, and only its own arrivals
+    /// part them: taken again while another thread's advance the process's
+    /// use clock, it finds the same.
     #[test]
     fn a_walk_found_thrashing_raises_the_need() {
         let n = 512i32;
@@ -1947,8 +2145,10 @@ mod tests {
         // The walk, on a fresh store; with `raises`, the process's need is
         // raised every 32 reads, as another thread's walk would raise it;
         // with `relieved`, another thread asks every store in the process to
-        // give up all it holds every 256 reads, as a build's relief does.
-        let walk = |raises: bool, relieved: bool| {
+        // give up all it holds every 256 reads, as a build's relief does;
+        // with `ticked`, another thread advances the process's use clock
+        // every 2 reads, as another store's arrivals do.
+        let walk = |raises: bool, relieved: bool, ticked: bool| {
             let mut s: SectionMap<u32> = SectionMap::new();
             budget::with_budget(budget, || {
                 for k in 0..n {
@@ -1971,6 +2171,11 @@ mod tests {
                         if raises && reads.is_multiple_of(32) {
                             RAISED.fetch_add(1, Ordering::Relaxed);
                         }
+                        if ticked && reads.is_multiple_of(2) {
+                            std::thread::spawn(budget::tick)
+                                .join()
+                                .expect("the other thread's arrival");
+                        }
                         if relieved && reads.is_multiple_of(256) {
                             std::thread::spawn(|| store().evict(usize::MAX, true, None))
                                 .join()
@@ -1982,19 +2187,25 @@ mod tests {
                 (read - read0, thrashed - thrashed0, reads)
             })
         };
-        let (own_read, own_thrashed, reads) = walk(false, false);
+        let (own_read, own_thrashed, reads) = walk(false, false, false);
         // No other thread's raise moves what a walk under a test's budget
         // finds: the generation it is judged in is the thread's own.
         assert_eq!(
-            walk(true, false),
+            walk(true, false, false),
             (own_read, own_thrashed, reads),
             "the process's raises moved a walk under a test's budget"
         );
         // Nor does another thread's relief: it never gives up this store.
         assert_eq!(
-            walk(false, true),
+            walk(false, true, false),
             (own_read, own_thrashed, reads),
             "another thread's relief moved a walk under a test's budget"
+        );
+        // Nor do another thread's arrivals: the use clock is the thread's own.
+        assert_eq!(
+            walk(false, false, true),
+            (own_read, own_thrashed, reads),
+            "another thread's arrivals moved a walk under a test's budget"
         );
         eprintln!(
             "thrash: {n} section(s) over a budget of {budget} byte(s); {reads} read(s), \

@@ -1792,7 +1792,7 @@ pub(crate) fn fixture_keep_out(plan: &Plan, nav: &World) -> BTreeSet<[i32; 3]> {
             out.extend(region_cells(*from, *to));
         }
     }
-    for ev in &plan.region_events {
+    for ev in &*plan.region_events {
         out.extend(region_cells(ev.region.0, ev.region.1));
     }
     for (e, _) in crate::compiler::timeline::walk(plan) {
@@ -4935,7 +4935,7 @@ mod tests {
         }
         let assembled = crate::compiler::assembled::Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),

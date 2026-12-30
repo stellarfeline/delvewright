@@ -442,7 +442,7 @@ pub(super) fn emit_v06_actor_packtests(
                 && !seen.contains(&anchor.as_str())
             {
                 seen.push(anchor.as_str());
-                for ((_, name), resolved) in &plan.anchors {
+                for ((_, name), resolved) in &*plan.anchors {
                     if name == anchor.as_str()
                         && let ResolvedAnchor::Gate { from, to, block } = resolved
                     {

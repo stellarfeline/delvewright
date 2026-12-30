@@ -409,63 +409,76 @@ pub fn free_body_reach(
             Locomotion::Climber | Locomotion::Flier
         )
     };
-    let mut out = Vec::new();
+    /// One free body to place: a wave, an actor, or a body the content makes.
+    enum Body<'a> {
+        Wave(&'a delvewright_dsl::Wave),
+        Actor(&'a delvewright_dsl::Actor),
+        Made(&'a delvewright_dsl::MadeBody),
+    }
     let content = &plan.campaign.quests.content;
-    for w in &content.waves {
-        let key = FreeBodyKey::Wave(w.id.as_str().to_string());
-        let cells = wave_seats.get(w.id.as_str());
-        let mut reach: BTreeSet<[i32; 3]> = BTreeSet::new();
-        let mut everywhere = cells.is_none();
-        let mut seat = 0usize;
-        for mob in &w.mobs {
-            let n = mob.count.max() as usize;
-            let roots: Vec<[i32; 3]> = (0..n)
-                .filter_map(|i| cells.and_then(|c| c.get(seat + i)).copied())
-                .collect();
-            seat += n;
-            if !bound(&mob.entity) {
-                everywhere = true;
-                continue;
+    // spec-0148 §8.4: a body the content makes that moves, from the place it
+    // is made at.
+    let made = plan.campaign.made_bodies.iter().filter(|m| {
+        crate::compiler::bodyclass::body_class(&m.entity).moves
+            != crate::compiler::bodyclass::Moves::Still
+    });
+    let bodies: Vec<Body> = content
+        .waves
+        .iter()
+        .map(Body::Wave)
+        .chain(content.actors.iter().map(Body::Actor))
+        .chain(made.map(Body::Made))
+        .collect();
+    // Each body's reach is its own question over one world, so they are
+    // answered side by side.
+    crate::par::map(&bodies, |b| match b {
+        Body::Wave(w) => {
+            let key = FreeBodyKey::Wave(w.id.as_str().to_string());
+            let cells = wave_seats.get(w.id.as_str());
+            let mut reach: BTreeSet<[i32; 3]> = BTreeSet::new();
+            let mut everywhere = cells.is_none();
+            let mut seat = 0usize;
+            for mob in &w.mobs {
+                let n = mob.count.max() as usize;
+                let roots: Vec<[i32; 3]> = (0..n)
+                    .filter_map(|i| cells.and_then(|c| c.get(seat + i)).copied())
+                    .collect();
+                seat += n;
+                if !bound(&mob.entity) {
+                    everywhere = true;
+                    continue;
+                }
+                let fp = crate::compiler::nav::mob_footprint(mob);
+                reach.extend(closure(roots, |c| opened.mob_moves(c, &fp)));
             }
-            let fp = crate::compiler::nav::mob_footprint(mob);
-            reach.extend(closure(roots, |c| opened.mob_moves(c, &fp)));
-        }
-        out.push((
-            key,
-            if everywhere {
+            let reach = if everywhere {
                 FreeReach::Everywhere
             } else {
                 FreeReach::Cells(reach)
-            },
-        ));
-    }
-    for a in &content.actors {
-        let key = FreeBodyKey::Actor(a.id.as_str().to_string());
-        let root = plan
-            .point_any(a.anchor.as_str())
-            .map(|p| delvewright_dsl::offset_cell(p, a.offset))
-            .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS));
-        let reach = match root {
-            Some(r) if bound(&a.entity) => {
-                let fp = crate::compiler::nav::entity_footprint(&a.entity, a.attributes.as_ref());
-                FreeReach::Cells(closure([r], |c| opened.mob_moves(c, &fp)))
-            }
-            _ => FreeReach::Everywhere,
-        };
-        out.push((key, reach));
-    }
-    // spec-0148 §8.4: a body the content makes that moves, from the place it
-    // is made at.
-    for m in &plan.campaign.made_bodies {
-        if crate::compiler::bodyclass::body_class(&m.entity).moves
-            == crate::compiler::bodyclass::Moves::Still
-        {
-            continue;
+            };
+            (key, reach)
         }
-        let key = FreeBodyKey::Made(crate::compiler::plan::made_key(m));
-        out.push((key, made_reach(plan, &opened, m)));
-    }
-    out
+        Body::Actor(a) => {
+            let key = FreeBodyKey::Actor(a.id.as_str().to_string());
+            let root = plan
+                .point_any(a.anchor.as_str())
+                .map(|p| delvewright_dsl::offset_cell(p, a.offset))
+                .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS));
+            let reach = match root {
+                Some(r) if bound(&a.entity) => {
+                    let fp =
+                        crate::compiler::nav::entity_footprint(&a.entity, a.attributes.as_ref());
+                    FreeReach::Cells(closure([r], |c| opened.mob_moves(c, &fp)))
+                }
+                _ => FreeReach::Everywhere,
+            };
+            (key, reach)
+        }
+        Body::Made(m) => (
+            FreeBodyKey::Made(crate::compiler::plan::made_key(m)),
+            made_reach(plan, &opened, m),
+        ),
+    })
 }
 
 /// The world a free body moves in: no exclusion, and every barrier a hand

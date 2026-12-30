@@ -117,24 +117,45 @@ impl<'a> Confinement<'a> {
 }
 
 impl World {
-    /// [`World::body_flood`] from each cell of `cells` in turn, kept to
-    /// `cells`: the cells of `cells` a body in which reaches some cell of
-    /// `goal` without coming to rest outside `cells`. The cells of `goal`
+    /// The cells of `cells` a body in which reaches some cell of `goal`
+    /// without coming to rest outside `cells`: those whose
+    /// [`World::body_flood`], kept to `cells`, holds one. The cells of `goal`
     /// that are in `cells` are in it.
+    ///
+    /// Taken backwards, once: every cell's moves that stay in `cells`, and a
+    /// walk from the goal against them. Whether a confinement by cells admits
+    /// a move is read off the move alone, never off where the body set out, so
+    /// the walk is every one of those floods at once.
     pub fn cells_reaching(
         &self,
         cells: &BTreeSet<[i32; 3]>,
         goal: &BTreeSet<[i32; 3]>,
     ) -> BTreeSet<[i32; 3]> {
-        let keep = |c: [i32; 3]| cells.contains(&c);
-        let mut out: BTreeSet<[i32; 3]> = BTreeSet::new();
-        for &c in cells {
-            if goal.contains(&c)
-                || !self
-                    .body_flood(&[c], &Confinement::cells(&keep))
-                    .is_disjoint(goal)
-            {
-                out.insert(c);
+        let mut out: BTreeSet<[i32; 3]> = cells.intersection(goal).copied().collect();
+        if out.is_empty() {
+            return out;
+        }
+        let from: Vec<[i32; 3]> = cells.iter().copied().collect();
+        let moves = crate::par::map(&from, |c| -> Vec<[i32; 3]> {
+            self.body_edges(*c)
+                .into_iter()
+                .map(|e| e.to)
+                .filter(|to| cells.contains(to) && self.in_piece(*to))
+                .collect()
+        });
+        let mut back: std::collections::HashMap<[i32; 3], Vec<[i32; 3]>> =
+            std::collections::HashMap::new();
+        for (c, to) in from.iter().zip(moves) {
+            for t in to {
+                back.entry(t).or_default().push(*c);
+            }
+        }
+        let mut front: Vec<[i32; 3]> = out.iter().copied().collect();
+        while let Some(c) = front.pop() {
+            for p in back.get(&c).into_iter().flatten() {
+                if out.insert(*p) {
+                    front.push(*p);
+                }
             }
         }
         out

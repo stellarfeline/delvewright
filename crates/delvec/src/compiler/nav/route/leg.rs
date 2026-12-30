@@ -4,7 +4,7 @@
 
 use crate::compiler::failure::Failure;
 use crate::compiler::nav::route::region::{
-    RegionState, doubtful_water_over, frame_blame_over, gate_blame, held_blame_over,
+    HeldStates, RegionState, doubtful_water_over, frame_blame_over, gate_blame, held_blame_over,
     unforced_blame_over,
 };
 use crate::compiler::nav::route::start::LegStart;
@@ -16,17 +16,8 @@ use crate::compiler::nav::{
     DW_LETHAL_ON_CRITICAL_PATH, DW_UNFORCED_FOOTING,
 };
 use crate::compiler::plan::{Plan, RegionEvents, Step};
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
-
-/// `st` as the leg after `legs` carries it: the last leg's own where the two
-/// are equal, since a path's state changes at few of its steps.
-fn held_state(legs: &[(LegRoute, BTreeSet<[i32; 3]>)], st: RegionState) -> Arc<RegionState> {
-    legs.last()
-        .map(|(l, _)| &l.region_state)
-        .filter(|was| ***was == st)
-        .map_or_else(|| Arc::new(st), Arc::clone)
-}
 
 /// Route every walked leg between consecutive visited positions over its
 /// causally-sealed world ([`World::walked_leg_region_state`]), returning the proven cell routes. The
@@ -37,13 +28,16 @@ pub(in crate::compiler::nav) fn route_walked_legs(
     world: &World,
     positions: &[VisitedPos],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Vec<(LegRoute, BTreeSet<[i32; 3]>)> {
-    let mut out = Vec::new();
-    for pair in positions.windows(2) {
-        if pair[1].transport_before {
-            continue; // an inter-area teleport hop: the player is moved, not walking
-        }
+    // Each leg is its own question over the same world.
+    let pairs: Vec<&[VisitedPos]> = positions
+        .windows(2)
+        // An inter-area teleport hop: the player is moved, not walking.
+        .filter(|pair| !pair[1].transport_before)
+        .collect();
+    let states = HeldStates::default();
+    let routed = crate::par::map(&pairs, |pair| {
         let st = world.walked_leg_region_state(
             region_events,
             ancestor,
@@ -57,25 +51,20 @@ pub(in crate::compiler::nav) fn route_walked_legs(
             leg_world_owned = world.with_region_state(&st);
             &leg_world_owned
         };
-        let sealed = st.solid.clone();
         if pair[1].held {
-            out.push((
-                LegRoute {
-                    from: pair[0].pos,
-                    to: pair[1].pos,
-                    from_step: pair[0].src_step,
-                    to_step: pair[1].src_step,
-                    cells: vec![pair[1].pos],
-                    use_gates: Vec::new(),
-                    climbs: Vec::new(),
-                    water: Vec::new(),
-                    hops: Vec::new(),
-                    held: true,
-                    region_state: held_state(&out, st),
-                },
-                sealed,
-            ));
-            continue;
+            return Some(LegRoute {
+                from: pair[0].pos,
+                to: pair[1].pos,
+                from_step: pair[0].src_step,
+                to_step: pair[1].src_step,
+                cells: vec![pair[1].pos],
+                use_gates: Vec::new(),
+                climbs: Vec::new(),
+                water: Vec::new(),
+                hops: Vec::new(),
+                held: true,
+                region_state: states.share(st),
+            });
         }
         let start = LegStart::of(
             world,
@@ -86,61 +75,62 @@ pub(in crate::compiler::nav) fn route_walked_legs(
             pair[1].src_step,
             false,
         );
-        let Some(goal) = leg_world.snap_endpoint(pair[1].pos, pair[1].talk_to) else {
-            continue;
-        };
-        if let Some(cells) = start.route(leg_world, goal) {
-            let water = cells
-                .iter()
-                .copied()
-                .filter(|&c| leg_world.swims_in(c))
-                .collect();
-            let use_gates = cells
-                .iter()
-                .copied()
-                .filter(|&c| leg_world.is_use_gate(c))
-                .collect();
-            let climbs = leg_world.climb_runs(&cells);
-            // A pair of consecutive cells more than a step apart that no
-            // declared jump joins is a hop the route took.
-            let hops = cells
-                .windows(2)
-                .filter(|w| {
-                    (w[1][0] - w[0][0]).abs() + (w[1][2] - w[0][2]).abs() > 1
-                        && !leg_world.declared_jumps.contains(&(w[0], w[1]))
-                })
-                .map(|w| {
-                    (
-                        w[0],
-                        w[1],
-                        leg_world.hop_sprint(w[0], w[1]).unwrap_or(true),
-                        leg_world.run_up(w[0], w[1]),
-                    )
-                })
-                .collect();
-            out.push((
-                LegRoute {
-                    from: pair[0].pos,
-                    to: pair[1].pos,
-                    from_step: pair[0].src_step,
-                    to_step: pair[1].src_step,
-                    cells,
-                    use_gates,
-                    climbs,
-                    water,
-                    hops,
-                    held: false,
-                    // The leg carries the world it was PROVEN over, not just the
-                    // route. Anything that re-judges these cells has to ask this
-                    // value for the world to judge them in — see
-                    // [`LegRoute::proven_world`].
-                    region_state: held_state(&out, st),
-                },
-                sealed,
-            ));
-        }
-    }
-    out
+        let goal = leg_world.snap_endpoint(pair[1].pos, pair[1].talk_to)?;
+        let cells = start.route(leg_world, goal)?;
+        let water = cells
+            .iter()
+            .copied()
+            .filter(|&c| leg_world.swims_in(c))
+            .collect();
+        let use_gates = cells
+            .iter()
+            .copied()
+            .filter(|&c| leg_world.is_use_gate(c))
+            .collect();
+        let climbs = leg_world.climb_runs(&cells);
+        // A pair of consecutive cells more than a step apart that no
+        // declared jump joins is a hop the route took.
+        let hops = cells
+            .windows(2)
+            .filter(|w| {
+                (w[1][0] - w[0][0]).abs() + (w[1][2] - w[0][2]).abs() > 1
+                    && !leg_world.declared_jumps.contains(&(w[0], w[1]))
+            })
+            .map(|w| {
+                (
+                    w[0],
+                    w[1],
+                    leg_world.hop_sprint(w[0], w[1]).unwrap_or(true),
+                    leg_world.run_up(w[0], w[1]),
+                )
+            })
+            .collect();
+        Some(LegRoute {
+            from: pair[0].pos,
+            to: pair[1].pos,
+            from_step: pair[0].src_step,
+            to_step: pair[1].src_step,
+            cells,
+            use_gates,
+            climbs,
+            water,
+            hops,
+            held: false,
+            // The leg carries the world it was PROVEN over, not just the
+            // route. Anything that re-judges these cells has to ask this
+            // value for the world to judge them in — see
+            // [`LegRoute::proven_world`].
+            region_state: states.share(st),
+        })
+    });
+    routed
+        .into_iter()
+        .flatten()
+        .map(|leg| {
+            let sealed = leg.region_state.solid.clone();
+            (leg, sealed)
+        })
+        .collect()
 }
 
 /// Route every walked leg between consecutive visited positions (the pure core of
@@ -665,7 +655,7 @@ fn decompose(
     end: &VisitedPos,
     origin_step: usize,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     carries: &Carries<'_>,
     used: &mut Vec<(usize, [i32; 3])>,
     misses: &mut BTreeMap<usize, LinkMiss>,
@@ -809,7 +799,7 @@ fn ride_leg(
     from: &VisitedPos,
     end: &VisitedPos,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     carries: &Carries<'_>,
     vi: usize,
     on: RideOn<'_>,
@@ -1062,7 +1052,7 @@ fn performed_link(
     from: &VisitedPos,
     step: usize,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     carries: &Carries<'_>,
 ) -> Result<Option<(usize, [i32; 3])>, Failure> {
     let Some(Step::Trigger {
@@ -1073,6 +1063,9 @@ fn performed_link(
     else {
         return Ok(None);
     };
+    if carries.links.iter().all(|l| &l.trigger_id != trigger_id) {
+        return Ok(None);
+    }
     let st = world.walked_leg_region_state(region_events, ancestor, from.src_step, step);
     let owned;
     let leg: &World = if st.is_empty() {
@@ -1122,7 +1115,7 @@ fn held_press(
     from: &VisitedPos,
     step: usize,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     carries: &Carries<'_>,
 ) -> bool {
     let Some(Step::Trigger {
@@ -1171,7 +1164,7 @@ fn keep_out_stance(
     from: &VisitedPos,
     step: usize,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     carries: &Carries<'_>,
 ) -> Result<Option<[i32; 3]>, Failure> {
     use crate::compiler::crosshair::{BLOCK_INTERACTION_REACH, INTERACTION_REACH};
@@ -1371,7 +1364,7 @@ pub(in crate::compiler::nav) fn route_with_links(
     world: &World,
     positions: &[VisitedPos],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     carries: &Carries<'_>,
 ) -> (
     RouteBinding,
@@ -1392,12 +1385,28 @@ pub(in crate::compiler::nav) fn route_with_links(
     let Some(first) = positions.first() else {
         return (b, Ok(takes));
     };
+    // Each leg from one position of the path to the next, walked: what the
+    // loop below asks wherever the path left the party where it says. Judged
+    // side by side, over the same world; a leg the party comes to from
+    // elsewhere, or whose end the proof moves, is judged where it is met.
+    let direct: Vec<Option<Result<(), Failure>>> = {
+        let pairs: Vec<&[VisitedPos]> = positions.windows(2).collect();
+        crate::par::map(&pairs, |pair| {
+            let carried = matches!(
+                carries.steps.get(pair[1].src_step),
+                Some(Step::Trigger { trigger_id, .. })
+                    if carries.links.iter().any(|l| &l.trigger_id == trigger_id)
+            );
+            (!pair[1].transport_before && !pair[1].held && !carried)
+                .then(|| judge_leg(world, pair, region_events, ancestor))
+        })
+    };
     let mut cur = *first;
     let mut result = Ok(());
     // The vehicle the party sits in at `cur`, and the seats its boarding
     // counted, after a ride that stayed aboard for its act (spec-0135 §5).
     let mut aboard: Option<(usize, u32)> = None;
-    for next in &positions[1..] {
+    for (at, next) in positions[1..].iter().enumerate() {
         live.extend(carries.live_at(next.src_step).iter().copied());
         if next.transport_before {
             // A teleport unseats a rider (the record §5); a ride already in
@@ -1628,7 +1637,10 @@ pub(in crate::compiler::nav) fn route_with_links(
             }
             Ok(None) => {}
         }
-        let walked = judge_leg(world, &[cur, *next], region_events, ancestor);
+        let walked = match &direct[at] {
+            Some(walked) if cur == positions[at] => walked.clone(),
+            _ => judge_leg(world, &[cur, *next], region_events, ancestor),
+        };
         // A leg the campaign declares ridden (spec-0135 §4): the proof routes
         // it through the vehicle's medium whether or not a walk crosses, and
         // refuses it when the vehicle does not carry it.
@@ -1827,7 +1839,7 @@ pub(in crate::compiler::nav) fn route_visited(
     world: &World,
     positions: &[VisitedPos],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Result<(), Failure> {
     route_with_links(world, positions, region_events, ancestor, &Carries::none())
         .1
@@ -1844,7 +1856,7 @@ pub(in crate::compiler::nav) fn judge_leg(
     world: &World,
     pair: &[VisitedPos],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Result<(), Failure> {
     let mut said = String::new();
     judge_leg_from(world, pair, region_events, ancestor, &mut said).map_err(|mut f| {
@@ -1858,7 +1870,7 @@ fn judge_leg_from(
     world: &World,
     pair: &[VisitedPos],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     said: &mut String,
 ) -> Result<(), Failure> {
     {
@@ -1880,7 +1892,8 @@ fn judge_leg_from(
             leg_world_owned = world.with_region_state(&st);
             &leg_world_owned
         };
-        // The unforced counterfactual is built HERE, while `st` is still whole: the
+        // Every counterfactual below is built when a refusal first asks it: a leg
+        // that routes asks none. The unforced one: the
         // world as it would be if every fill laid by a skippable beat were credited
         // as ordinary floor, which is precisely the model this compiler ran before
         // forcedness reached the geometry. Built only for a leg that has such a fill
@@ -1892,69 +1905,52 @@ fn judge_leg_from(
         // slab released. Built only for a leg that has one, so every campaign
         // without a loop routes over the identical single world.
         let held_regions = st.held_regions.clone();
-        let released_owned;
-        let released: Option<&World> = if st.held.is_empty() {
-            None
-        } else {
-            released_owned = world.with_region_state(&st.released());
-            Some(&released_owned)
-        };
-        let credited_owned;
-        let credited: Option<&World> = if st.unforced.is_empty() {
-            None
-        } else {
-            credited_owned = world.with_region_state(&st.as_if_forced());
-            Some(&credited_owned)
-        };
+        let released = LazyCell::new(|| {
+            (!st.held.is_empty()).then(|| world.with_region_state(&st.released()))
+        });
+        let credited = LazyCell::new(|| {
+            (!st.unforced.is_empty()).then(|| world.with_region_state(&st.as_if_forced()))
+        });
         // The frame counterfactual (spec-0148 §5.3): this leg with every frame
         // lifted. Built only for a leg that has one, so every campaign without
         // a frame routes over the identical single world.
         let framed_regions = st.framed_regions.clone();
         let framed_fluid = st.framed_fluid.clone();
-        let unframed_owned;
-        let unframed: Option<&World> = if st.framed.is_empty() {
-            None
-        } else {
-            unframed_owned = world.with_region_state(&st.without_frames());
-            Some(&unframed_owned)
-        };
-        let sealed = st.solid;
-        let flooded = st.flooded;
+        let unframed = LazyCell::new(|| {
+            (!st.framed.is_empty()).then(|| world.with_region_state(&st.without_frames()))
+        });
+        let sealed = &st.solid;
+        let flooded = &st.flooded;
         // The lethal-free view of this same leg, built once and only when the
         // campaign declares a volume at all. Every failure below asks it first:
         // a leg that routes here and nowhere else failed *because of* lethality,
         // and saying which volume is a different fix from every other answer
         // this function gives.
-        let open_owned;
-        let open: Option<&World> = if leg_world.has_lethal() || leg_world.has_furniture() {
-            open_owned = leg_world.without_exclusions();
-            Some(&open_owned)
-        } else {
-            None
-        };
+        let open = LazyCell::new(|| {
+            (leg_world.has_lethal() || leg_world.has_furniture())
+                .then(|| leg_world.without_exclusions())
+        });
         // The same leg as this compiler saw it before the world-load gate seals
         // were measured: every gate assumed open. Built once, and only for a
         // campaign whose world actually authors a gate shut — everyone else routes
         // over the identical single world and pays nothing.
-        let ungated_owned;
-        let ungated: Option<&World> = if !world.has_world_load_seals() {
-            None
-        } else {
-            let st2 = world.leg_region_state_without_world_load(
-                region_events,
-                ancestor,
-                pair[0].src_step,
-                pair[1].src_step,
-            );
-            ungated_owned = if st2.is_empty() {
-                world.with_region_state(&RegionState::default())
-            } else {
-                world.with_region_state(&st2)
-            };
-            Some(&ungated_owned)
-        };
+        let ungated = LazyCell::new(|| {
+            world.has_world_load_seals().then(|| {
+                let st = world.leg_region_state_without_world_load(
+                    region_events,
+                    ancestor,
+                    pair[0].src_step,
+                    pair[1].src_step,
+                );
+                if st.is_empty() {
+                    world.with_region_state(&RegionState::default())
+                } else {
+                    world.with_region_state(&st)
+                }
+            })
+        });
         let lethal_snap_err = |at: [i32; 3], talk_to: bool| -> Option<Failure> {
-            let open = open?;
+            let open = open.as_ref()?;
             let cell = open.snap_endpoint(at, talk_to)?;
             let volumes = leg_world.lethal_volumes_over(&[cell]);
             let tables = leg_world.furniture_over(&[cell]);
@@ -1990,7 +1986,7 @@ fn judge_leg_from(
         // authors shut needs to be told WHICH door, not sent to look for a wedged
         // prefab that is fine.
         let gate_snap_err = |at: [i32; 3], talk_to: bool| -> Option<Failure> {
-            let ungated = ungated?;
+            let ungated = ungated.as_ref()?;
             let cell = ungated.snap_endpoint(at, talk_to)?;
             let blamed = gate_blame(
                 &world.gate_seals_over(&[cell]),
@@ -2017,15 +2013,13 @@ fn judge_leg_from(
         // reads open: a runtime fill of water or lava. Built once, and only for a
         // campaign that fills a region with a fluid at all — every other campaign
         // pays nothing and routes byte-identically.
-        let dry_owned;
-        let dry: Option<&World> = if leg_world.has_runtime_flood() {
-            dry_owned = leg_world.without_runtime_flood();
-            Some(&dry_owned)
-        } else {
-            None
-        };
+        let dry = LazyCell::new(|| {
+            leg_world
+                .has_runtime_flood()
+                .then(|| leg_world.without_runtime_flood())
+        });
         let fluid_snap_err = |at: [i32; 3], talk_to: bool| -> Option<Failure> {
-            let dry = dry?;
+            let dry = dry.as_ref()?;
             let cell = dry.snap_endpoint(at, talk_to)?;
             let boxes = boxes_of(&leg_world.flood_regions_over(&[cell]));
             Some(Failure {
@@ -2043,7 +2037,7 @@ fn judge_leg_from(
         // And the same blame move for the premise this family was missing: a solid
         // laid by a beat nobody has to play.
         let unforced_snap_err = |at: [i32; 3], talk_to: bool| -> Option<Failure> {
-            let credited = credited?;
+            let credited = credited.as_ref()?;
             let cell = credited.snap_endpoint(at, talk_to)?;
             let boxes = unforced_blame_over(&unforced_regions, &[cell]).join("; ");
             Some(Failure {
@@ -2062,13 +2056,11 @@ fn judge_leg_from(
         // the objectives armed on it lifted. A leg that routes there and nowhere
         // else can be walked only by completing one of them out of turn, and the
         // answer names which. Built only for a leg that keeps out of any.
-        let unkept_owned;
-        let unkept: Option<&World> = if leg_world.has_keep_out() {
-            unkept_owned = leg_world.without_keep_out();
-            Some(&unkept_owned)
-        } else {
-            None
-        };
+        let unkept = LazyCell::new(|| {
+            leg_world
+                .has_keep_out()
+                .then(|| leg_world.without_keep_out())
+        });
         let keep_out_failure = |cells: &[[i32; 3]], what: &str| -> Failure {
             let inside = keep_out_what(
                 &leg_world
@@ -2090,7 +2082,7 @@ fn judge_leg_from(
             }
         };
         let keep_out_snap_err = |at: [i32; 3], talk_to: bool| -> Option<Failure> {
-            let cell = unkept?.snap_endpoint(at, talk_to)?;
+            let cell = unkept.as_ref()?.snap_endpoint(at, talk_to)?;
             Some(keep_out_failure(
                 &[cell],
                 &format!("the only footing within {SNAP_RADIUS} blocks of visited anchor {at:?}"),
@@ -2191,7 +2183,7 @@ fn judge_leg_from(
             // An armed objective first: the most specific answer there is — the
             // geometry and every premise carry the party, and only the order
             // the path walks its objectives in does not.
-            if let Some(free) = unkept
+            if let Some(free) = unkept.as_ref()
                 && let Some(cells) = starts.route(free, goal)
             {
                 return Err(keep_out_failure(
@@ -2204,7 +2196,7 @@ fn judge_leg_from(
             // A holding loop first (spec-0086 §5.1): when the leg routes with the
             // slab released and not with it held, the corridor is endless for
             // this party here, and the remedy is a release, never a walk.
-            if let Some(free) = released
+            if let Some(free) = released.as_ref()
                 && let (Some(s2), Some(g2)) = (
                     free.snap_endpoint(from, false),
                     free.snap_endpoint(to, pair[1].talk_to),
@@ -2229,7 +2221,7 @@ fn judge_leg_from(
             // A frame (spec-0148 §5.3): when the leg routes with the frames
             // lifted and not with them, the way needs cells a write may wall or
             // take the floor from at any time, and no proof walks a frame.
-            if let Some(free) = unframed
+            if let Some(free) = unframed.as_ref()
                 && let (Some(s2), Some(g2)) = (
                     free.snap_endpoint(from, false),
                     free.snap_endpoint(to, pair[1].talk_to),
@@ -2274,7 +2266,7 @@ fn judge_leg_from(
             }
             // Lethality first: it is the strictly more specific answer, and the
             // generic one below would send the author to fix open geometry.
-            if let Some(open) = open
+            if let Some(open) = open.as_ref()
                 && let (Some(s2), Some(g2)) = (
                     open.snap_endpoint(from, false),
                     open.snap_endpoint(to, pair[1].talk_to),
@@ -2312,7 +2304,7 @@ fn judge_leg_from(
             // filled with water or lava. Asked after lethality only because a
             // campaign that has both wants the answer that kills the party told
             // first; the two are otherwise independent.
-            if let Some(dry) = dry
+            if let Some(dry) = dry.as_ref()
                 && let (Some(s2), Some(g2)) = (
                     dry.snap_endpoint(from, false),
                     dry.snap_endpoint(to, pair[1].talk_to),
@@ -2341,7 +2333,7 @@ fn judge_leg_from(
             // campaign never opens is about a door, this is about who has to press
             // it — and because an unforced fill over a gate region would otherwise
             // be reported as a missing `open-gate` the author has already written.
-            if let Some(credited) = credited
+            if let Some(credited) = credited.as_ref()
                 && let (Some(s2), Some(g2)) = (
                     credited.snap_endpoint(from, false),
                     credited.snap_endpoint(to, pair[1].talk_to),
@@ -2370,7 +2362,7 @@ fn judge_leg_from(
             // is precisely the model this compiler used to ship. A leg that routes
             // there and nowhere else failed *because of a door*, and the repair is
             // a missing `open-gate` on a name, not a hunt through the geometry.
-            if let Some(ungated) = ungated
+            if let Some(ungated) = ungated.as_ref()
                 && let (Some(s2), Some(g2)) = (
                     ungated.snap_endpoint(from, false),
                     ungated.snap_endpoint(to, pair[1].talk_to),

@@ -1111,7 +1111,7 @@ pub(crate) fn never_held_term(
     gate: &crate::compiler::plan::StagedGate,
     events: &crate::compiler::plan::RegionEvents,
     at: usize,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> String {
     for f in &gate.requires_flags {
         let one = crate::compiler::plan::StagedGate {

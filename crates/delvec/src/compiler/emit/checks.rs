@@ -746,10 +746,9 @@ fn e_layout(r: &Reads, s: &mut Sink) -> Verdict {
 /// beside the line.
 fn e_signal(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
-    let extra = signal_writes(r.get(PAYLOADS), plan, assembled);
     if assembles_world(plan) {
         let (binding, refused) =
-            crate::compiler::signal::check(plan, &assembled.blocks, r.get(PLACEMENTS), &extra);
+            crate::compiler::signal::check(plan, &assembled.blocks, &r.demand(&SIGNAL_MODEL));
         s.line(binding.line());
         let ledger = binding.to_json();
         s.put_json("validation/signal.json", &ledger);
@@ -1731,17 +1730,11 @@ fn e_ledgers(r: &Reads, s: &mut Sink) -> Verdict {
 /// shipped, never the bytes of either tree: a word or a line that lays no
 /// block moves none of them (spec-0151 §10.8).
 fn e_signal_coverage(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
     let mut coverage = None;
     if let Some(ledger) = r.kept(SIGNAL_LEDGER) {
+        let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
         let mut ledger = ledger.clone();
-        let extra = signal_writes(r.get(PAYLOADS), plan, assembled);
-        let model = crate::compiler::signal::model_writes(
-            plan,
-            &assembled.blocks,
-            r.get(PLACEMENTS),
-            &extra,
-        );
+        let model = r.demand(&SIGNAL_MODEL);
         let cov = crate::compiler::signal::coverage_of(
             r.get(SPACE_LINES),
             r.get(TREE),

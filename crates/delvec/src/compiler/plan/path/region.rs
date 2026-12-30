@@ -518,6 +518,10 @@ pub struct RegionEvents {
     /// may change at any time, read at its worst on both sides by every
     /// proof. Path-independent: the same frames stand at every step.
     pub frames: Vec<Frame>,
+    /// The index of `writes` by box, taken when first asked and dropped by
+    /// any change to them ([`RegionEvents::by_box`]).
+    #[serde(skip)]
+    by_box: std::sync::OnceLock<ByBox>,
 }
 
 /// **A frame** (spec-0148 §5): a box of the world inside which a write the
@@ -593,48 +597,67 @@ impl Frame {
             return true;
         };
         causes.iter().any(|(region, block)| {
-            let Some(on) = fired.by_box.get(region) else {
+            let Some(on) = fired.events.by_box().get(region) else {
                 return true;
             };
-            !on.lays.contains(&block.as_str())
-                || on.latest.is_some_and(|l| l.block() == Some(block.as_str()))
+            let block = Some(block.as_str());
+            let writes = || on.iter().map(|&i| &fired.events.writes[i as usize]);
+            !writes().any(|w| w.block() == block)
+                || writes()
+                    .find(|w| fired.at(w.fire_step))
+                    .is_some_and(|w| w.block() == block)
         })
     }
 }
 
-/// **The writes of a configuration, box by box**: which blocks the path ever
-/// lays in each box, and the latest write there that has fired. Read once for
-/// every frame of a configuration ([`Frame::stands`]).
-pub struct FiredWrites<'a> {
-    by_box: std::collections::HashMap<([i32; 3], [i32; 3]), BoxWrites<'a>>,
-}
+/// The writes of a path by their box ([`RegionEvents::by_box`]).
+type ByBox = std::collections::HashMap<([i32; 3], [i32; 3]), Vec<u32>>;
 
-#[derive(Default)]
-struct BoxWrites<'a> {
-    lays: BTreeSet<&'a str>,
-    latest: Option<&'a RegionEvent>,
+/// **The writes of a configuration, box by box**: which blocks the path ever
+/// lays in each box, and the latest write there that has fired. One for every
+/// frame of a configuration ([`Frame::stands`]), which asks it of the boxes
+/// its causes name and no other.
+pub struct FiredWrites<'a> {
+    events: &'a RegionEvents,
+    fired: &'a dyn Fn(usize) -> bool,
+    /// What `fired` said of each step asked.
+    asked: std::cell::RefCell<BTreeMap<usize, bool>>,
 }
 
 impl<'a> FiredWrites<'a> {
     /// Over `events`, where `fired(step)` says a write at `step` has fired.
-    /// Empty where no frame of the path has a dated cause to ask of.
-    pub fn of(events: &'a RegionEvents, fired: &dyn Fn(usize) -> bool) -> Self {
-        let mut by_box: std::collections::HashMap<_, BoxWrites<'a>> =
-            std::collections::HashMap::new();
-        if events.frames.iter().any(|f| f.causes.is_some()) {
-            let mut at: BTreeMap<usize, bool> = BTreeMap::new();
-            for ev in events.iter() {
-                let on = by_box.entry(ev.region).or_default();
-                on.lays.extend(ev.block());
-                let step = ev.fire_step;
-                if *at.entry(step).or_insert_with(|| fired(step))
-                    && on.latest.is_none_or(|l| step >= l.fire_step)
-                {
-                    on.latest = Some(ev);
-                }
-            }
+    pub fn of(events: &'a RegionEvents, fired: &'a dyn Fn(usize) -> bool) -> Self {
+        FiredWrites {
+            events,
+            fired,
+            asked: Default::default(),
         }
-        FiredWrites { by_box }
+    }
+
+    fn at(&self, step: usize) -> bool {
+        *self
+            .asked
+            .borrow_mut()
+            .entry(step)
+            .or_insert_with(|| (self.fired)(step))
+    }
+}
+
+impl RegionEvents {
+    /// The writes of each box, the latest first: by step, and within a step
+    /// the one listed last. Taken once for a list of writes.
+    fn by_box(&self) -> &ByBox {
+        self.by_box.get_or_init(|| {
+            let mut out = ByBox::new();
+            for (i, w) in self.writes.iter().enumerate() {
+                let i = u32::try_from(i).expect("under 4 G writes");
+                out.entry(w.region).or_default().push(i);
+            }
+            for l in out.values_mut() {
+                l.sort_by_key(|&i| std::cmp::Reverse((self.writes[i as usize].fire_step, i)));
+            }
+            out
+        })
     }
 }
 
@@ -684,6 +707,7 @@ impl<'a> IntoIterator for &'a RegionEvents {
 
 impl std::ops::DerefMut for RegionEvents {
     fn deref_mut(&mut self) -> &mut Vec<RegionEvent> {
+        self.by_box = std::sync::OnceLock::new();
         &mut self.writes
     }
 }
@@ -1468,6 +1492,7 @@ pub(crate) fn region_events_of(
         armed: path.armed.clone(),
         unleaned: Vec::new(),
         frames: Vec::new(),
+        by_box: Default::default(),
     }
 }
 
@@ -1725,6 +1750,85 @@ impl Plan<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A frame stands by the latest fired write of its cause's box**
+    /// ([`Frame::stands`], [`FiredWrites`]): over generated writes to a few
+    /// boxes, several a step, and frames of one and two causes, the answer
+    /// read off the box index is the one a walk over every write in order
+    /// gives, at every step. A write changed after the index was taken is
+    /// read as changed. Perturbation: a tie within a step given to the first
+    /// listed.
+    #[test]
+    fn a_frame_stands_by_the_latest_fired_write_of_its_box() {
+        let mut seed = 11u64;
+        let mut next = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let blocks = ["minecraft:stone", "minecraft:sand", "minecraft:water"];
+        let boxed = |i: usize| ([i as i32, 0, 0], [i as i32, 3, 3]);
+        let walked = |events: &RegionEvents, f: &Frame, fired: &dyn Fn(usize) -> bool| {
+            f.causes.as_ref().unwrap().iter().any(|(region, block)| {
+                let mut lays: BTreeSet<&str> = BTreeSet::new();
+                let mut latest: Option<&RegionEvent> = None;
+                let mut held = false;
+                for ev in events.iter().filter(|ev| ev.region == *region) {
+                    held = true;
+                    lays.extend(ev.block());
+                    if fired(ev.fire_step) && latest.is_none_or(|l| ev.fire_step >= l.fire_step) {
+                        latest = Some(ev);
+                    }
+                }
+                !held
+                    || !lays.contains(block.as_str())
+                    || latest.is_some_and(|l| l.block() == Some(block.as_str()))
+            })
+        };
+        let (mut standing, mut lapsed) = (0, 0);
+        for _ in 0..60 {
+            let writes: Vec<RegionEvent> = (0..12)
+                .map(|_| {
+                    let (at, step) = (boxed(next(3)), next(5));
+                    match next(4) {
+                        3 => RegionEvent::forced(at, RegionWrite::Clear, step),
+                        b => RegionEvent::forced(at, RegionWrite::Fill, step).laying(blocks[b]),
+                    }
+                })
+                .collect();
+            let mut events = RegionEvents::from(writes);
+            for round in 0..2 {
+                for causes in 1..=2 {
+                    let f = Frame {
+                        region: boxed(9),
+                        blocks: Vec::new(),
+                        label: String::new(),
+                        origin: FrameOrigin::Declared,
+                        causes: Some(
+                            (0..causes)
+                                .map(|_| (boxed(next(4)), blocks[next(3)].to_string()))
+                                .collect(),
+                        ),
+                    };
+                    for arrival in 0..6 {
+                        let fired = |s: usize| s < arrival && s != 2;
+                        let stands = f.stands(&FiredWrites::of(&events, &fired));
+                        assert_eq!(stands, walked(&events, &f, &fired), "round {round}");
+                        standing += usize::from(stands);
+                        lapsed += usize::from(!stands);
+                    }
+                }
+                let last = events.len() - 1;
+                events[last] =
+                    RegionEvent::forced(boxed(0), RegionWrite::Fill, 4).laying("minecraft:sand");
+            }
+        }
+        assert!(
+            standing > 100 && lapsed > 100,
+            "{standing} stand, {lapsed} do not"
+        );
+    }
 
     /// **A shut trapdoor bar stops a body.** The pinned jar's collision box of
     /// a closed trapdoor is its plate across the whole cell, 0..3/16 at the
