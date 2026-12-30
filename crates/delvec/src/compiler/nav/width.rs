@@ -257,7 +257,7 @@ pub struct Ground<'a> {
     /// The blocks as shipped inside one inclusive box
     /// ([`crate::compiler::assembled::shipped_within`]): a judgement reads its
     /// window and never a copy of the map (ADR-0037 §2).
-    pub shipped: &'a dyn Fn([i32; 3], [i32; 3]) -> BlockMap,
+    pub shipped: &'a (dyn Fn([i32; 3], [i32; 3]) -> BlockMap + Sync),
     /// Fence-gate cells authored open.
     pub open_gates: &'a BTreeSet<[i32; 3]>,
     /// Every runtime write.
@@ -596,8 +596,8 @@ pub fn way_window(way: &Way) -> Option<([i32; 3], [i32; 3])> {
     any.then(|| window(lo, hi))
 }
 
-/// **Judge every way, in window order** (ADR-0037 §2): the ways are taken in
-/// the order of their windows' sections — the section key of the window's low
+/// **Judge every way, in window order** (ADR-0037 §2): the ways are taken,
+/// side by side ([`crate::par::map`]), in the order of their windows' sections — the section key of the window's low
 /// corner, then the corner itself — so the windows read from the store are
 /// neighbours of the last one read and the store's working set is a few
 /// sections, not the map; the records come back in the ways' own order, so
@@ -619,11 +619,10 @@ pub fn judge_all(ways: Vec<Way>, ground: &Ground<'_>) -> Vec<WayRecord> {
         })
         .collect();
     order.sort_by_key(|(k, i)| (*k, *i));
-    let mut slots: Vec<Option<Way>> = ways.into_iter().map(Some).collect();
-    let mut records: Vec<Option<WayRecord>> = (0..slots.len()).map(|_| None).collect();
-    for (_, i) in order {
-        let way = slots[i].take().expect("each way judged once");
-        records[i] = Some(judge(way, ground));
+    let judged = crate::par::map(&order, |(_, i)| judge(ways[*i].clone(), ground));
+    let mut records: Vec<Option<WayRecord>> = ways.iter().map(|_| None).collect();
+    for ((_, i), r) in order.iter().zip(judged) {
+        records[*i] = Some(r);
     }
     records
         .into_iter()
@@ -734,6 +733,9 @@ pub fn judge(way: Way, ground: &Ground<'_>) -> WayRecord {
             )
     };
 
+    // What a body meets beyond an open side in each state: one answer for the
+    // whole side, asked by any of its stations.
+    let mut met: Vec<Option<BTreeSet<[i32; 3]>>> = vec![None; worlds.len()];
     let mut verdicts = Vec::new();
     for s in &way.stations {
         if s.deferred || s.columns.is_empty() {
@@ -747,14 +749,13 @@ pub fn judge(way: Way, ground: &Ground<'_>) -> WayRecord {
         let mut v = StationVerdict::default();
         let mut taken_in: BTreeMap<usize, Vec<Taking>> = BTreeMap::new();
         for (k, w) in worlds.iter().enumerate() {
-            let mut met: Option<BTreeSet<[i32; 3]>> = None;
             let clear: Vec<bool> = s
                 .columns
                 .iter()
                 .map(|c| {
                     column_clear(w, c, y0(c))
                         || way.outward.is_some_and(|out| {
-                            let met = met.get_or_insert_with(|| across_the_side(w, &way, out));
+                            let met = met[k].get_or_insert_with(|| across_the_side(w, &way, out));
                             (y0(c) - 1..=y0(c) + 1).map(|y| [c.x, y, c.z]).any(|cell| {
                                 met.contains(&cell) && meets_the_plane(w, cell, y0(c), out)
                             })
@@ -3863,9 +3864,9 @@ mod tests {
             way(vec![shift(foot(), 0)]),
             way(vec![shift(foot(), 96)]),
         ];
-        let asked: std::cell::RefCell<Vec<[i32; 3]>> = std::cell::RefCell::new(Vec::new());
+        let asked: std::sync::Mutex<Vec<[i32; 3]>> = std::sync::Mutex::new(Vec::new());
         let shipped = |lo: [i32; 3], hi: [i32; 3]| {
-            asked.borrow_mut().push(lo);
+            asked.lock().unwrap().push(lo);
             m.in_box(lo, hi).map(|(c, b)| (c, *b)).collect()
         };
         let open = BTreeSet::new();
@@ -3879,8 +3880,8 @@ mod tests {
             ambient: &super::super::Ambient::Void,
             built: &[],
         };
-        let all = judge_all(ways.clone(), &ground);
-        let order = asked.borrow().clone();
+        let all = crate::par::with_threads(1, || judge_all(ways.clone(), &ground));
+        let order = std::mem::take(&mut *asked.lock().unwrap());
         assert_eq!(
             order.len(),
             3,
@@ -3896,6 +3897,15 @@ mod tests {
         );
         assert_eq!(order[0][2], 12 - WINDOW_FLOW, "the nearest window first");
         assert_eq!(order[2][2], 412 - WINDOW_FLOW, "the farthest last");
+        // On several threads the same windows are read, and every record is
+        // the one a single thread gives.
+        let beside = crate::par::with_threads(4, || judge_all(ways.clone(), &ground));
+        let mut read = std::mem::take(&mut *asked.lock().unwrap());
+        read.sort_unstable();
+        let mut windows = order.clone();
+        windows.sort_unstable();
+        assert_eq!(read, windows);
+        assert_eq!(format!("{beside:?}"), format!("{all:?}"));
         for (i, w) in ways.into_iter().enumerate() {
             let alone = judge(w, &ground);
             assert_eq!(all[i].way.name, alone.way.name);

@@ -5649,10 +5649,10 @@ clear-width check never copies the shipped world: setup's writes are derived
 once (`assembled::shipped_writes`) and laid inside each way's window
 (`shipped_within` with a clip — the whole world's inside that box,
 `a_clipped_shipped_world_is_the_whole_worlds_inside_the_clip`), the ways judged
-in the order of their windows' sections and reported in their own
+side by side in the order of their windows' sections and reported in their own
 (`width::judge_all`). So the store's working set while the world is assembled,
 cut, judged for width and pictured is a section, a section column or a way's
-window of each store. Every build prints `world store: N placed cell(s) in S
+window of each store and thread. Every build prints `world store: N placed cell(s) in S
 section(s) of 16 x 16 x 16, B byte(s)[; the judged copy N cell(s) in S
 section(s), B byte(s)] (ADR-0037 §1)` after the judged-world line: the bytes
 the store's arrays and palettes hold, resident or in the file.
