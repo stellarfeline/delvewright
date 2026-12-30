@@ -20,7 +20,7 @@ import { answerQuestions, unasked, type Answered, type ConfirmRow } from "./conf
 import { enrolMember } from "./enrolment.ts";
 import { isRejection } from "./rejection.ts";
 import { DEATH_SCREEN_HOLD_MS } from "./executor/death.ts";
-import { RespawnLatch, pressRespawn, watchBody, type WatchedBot, type WipeBody } from "./wipe.ts";
+import { RETURN_TIMEOUT_MS, RespawnLatch, pressRespawn, watchBody, type WatchedBot, type WipeBody } from "./wipe.ts";
 import {
   AWAY,
   IDLER,
@@ -278,14 +278,17 @@ export class PartyRun {
    * **Bring every member present to the walker's place** — a party standing
    * together, for a play whose condition asks for everybody. Each is put on the
    * walker's own standing point, which a body stands in, and read back there on
-   * the server, in play. A member who has left is not brought. Throws when one
-   * is not held there; the names brought otherwise.
+   * the server, in play. A member who has left is not brought, and one waiting
+   * to respawn is brought once back in play: the end of a wait puts it on the
+   * checkpoint, wherever it was before. Throws when one is not held there; the
+   * names brought otherwise.
    */
   async bring(play: string): Promise<readonly string[]> {
     const readings = await this.read();
     const present = MEMBERS.filter((n) => this.member(n).bot !== undefined && readings.get(n)!.online);
     if (present.length === 0) return [];
     this.o.log(`[party] ${play} did not come true for the walker alone: bringing ${present.join(", ")} to its place`);
+    for (const n of present) await this.readUntil(n, inPlay);
     const put = await this.o.ask(present.map((n) => `/execute at @s run tp ${n} ~ ~ ~`));
     if (!put.answered) throw new Error("the command that brings the members was never answered");
     const refused = put.lines.find((l) => isRejection(l));
@@ -332,12 +335,19 @@ export class PartyRun {
     return movedTogether(idler, others, this.walkerMoves, this.o.teleports);
   }
 
-  /** Read until `done` holds of `name`'s reading, or the poll runs out; the last reading. */
+  /**
+   * Read until `done` holds of `name`'s reading, or the poll runs out; the last
+   * reading. A member who watches (a respawn wait, a cutscene) is not in play
+   * yet, and the poll begins when it is, within the longest wait there is.
+   */
   private async readUntil(name: string, done: (r: MemberReading) => boolean): Promise<MemberReading> {
-    const deadline = Date.now() + SETTLE_POLL_MS;
+    const longest = Date.now() + RETURN_TIMEOUT_MS;
+    let deadline = Date.now() + SETTLE_POLL_MS;
     for (;;) {
       const r = (await this.read()).get(name)!;
-      if (done(r) || Date.now() >= deadline) return r;
+      if (done(r)) return r;
+      if (r.online && r.observing) deadline = Math.min(longest, Date.now() + SETTLE_POLL_MS);
+      if (Date.now() >= deadline) return r;
       await sleep(POLL_STEP_MS);
     }
   }
