@@ -1169,10 +1169,10 @@ test("format 13: a kill step carries the triggers its fight's bodies may fire wh
   }
 });
 
-test("format 25: the constant moved, and a format-24 artifact is refused", () => {
-  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 25);
+test("format 26: the constant moved, and a format-25 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 26);
   const raw = validRaw();
-  raw["format_version"] = 24;
+  raw["format_version"] = 25;
   assert.throws(
     () => parseCriticalPath(raw),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",

@@ -151,8 +151,8 @@ const wipe = { action: "wipe", trigger: TRIGGER, seat: SEAT, pursuers: [] };
 test("the format-26 path carries a wipe step, and a path of another format is refused", () => {
   const path = parseCriticalPath(raw([select, wipe, end]));
   assert.deepEqual(path.steps[1], step);
-  assert.throws(() => parseCriticalPath(raw([select, wipe, end], 24)), CriticalPathParseError);
-  assert.throws(() => parseCriticalPath(raw([select, wipe, end], 26)), CriticalPathParseError);
+  assert.throws(() => parseCriticalPath(raw([select, wipe, end], 25)), CriticalPathParseError);
+  assert.throws(() => parseCriticalPath(raw([select, wipe, end], 27)), CriticalPathParseError);
   assert.throws(() => parseCriticalPath(raw([select, { ...wipe, seat: undefined }, end])), /seat/);
   assert.throws(() => parseCriticalPath(raw([select, { ...wipe, at: SEAT }, end])), /at/);
 });

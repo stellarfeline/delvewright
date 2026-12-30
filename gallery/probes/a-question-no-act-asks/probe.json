@@ -3,16 +3,10 @@
   "patch": [
     {
       "doc": "quests.json",
-      "op": "add",
-      "path": "/content/confirms/-",
-      "value": {
-        "id": "confirm/leave-the-hall",
-        "question": "Leave the hall for good?",
-        "yes": "Leave",
-        "no": "Stay"
-      }
+      "op": "remove",
+      "path": "/content/quests/2/objectives/6/confirm"
     }
   ],
   "units": [],
-  "why": "A fifth question declared beside the gallery's four and named by no act. A confirmation is asked when an act that names it is made, so one nothing names is never asked, and its author believes a choice is guarded that is not. It declares no unit."
+  "why": "The reliquary's lid lifted without asking, its question still declared. A confirmation is asked when an act that names it is made, so one nothing names is never asked, and its author believes a choice is guarded that is not. It declares no unit."
 }

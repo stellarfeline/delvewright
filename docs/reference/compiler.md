@@ -7708,6 +7708,8 @@ this doc is current behavior).
 | Asset-pipeline tooling `DW07xx` (schem/render/prefab/grammar) | spec-0007 |
 | `triggers[].on: wipe`, the `wipe` step and the wipe witness; `attributes.scale` and `attributes.knockback_resistance`, a body's size in every footprint; `npcs[].name_plate`; `pose: sitting` | spec-0153 |
 | `where`, `compass` and `highlight` on a `when` objective; the `compass targets:` line | spec-0154 |
+| `confirms[]` and `confirm` on an option, an offer, a trigger and the objectives a player performs; the path's `confirms`, the play step `answer`, the `confirm_<n>_*` PackTests; `DW1198`/`DW1199` | spec-0156 |
+| `world.respawn_wait.when` | spec-0157 |
 | Determinism invariants | ADR-0006 |
 
 ### Known spec ↔ code drift (current, for maintainers)

@@ -298,7 +298,7 @@ holding them at once.
 | `a-second-purse-on-the-one-sidebar` | `DW0919` | `validate` | asking the relics to stand on the sidebar beside the bounty, when the slot holds one objective |
 | `an-archer-seated-beside-the-burning-corner` | `DW0922` | `build` | summoning the edge skeleton around the east bay, so its ring stands it in the near hall within its pursuit of the burning corner in the barrier pocket |
 | `a-hatch-the-party-leaves-open` | `DW0923` | `build` | seating the muster at the hearth beside the terrace and laying a trapdoor shut over the west well: a player can open it and leave it open, and the muster then falls in |
-| `a-question-no-act-asks` | `DW1198` | `validate` | declaring a fifth question that no option, offer, trigger or objective names |
+| `a-question-no-act-asks` | `DW1198` | `validate` | taking `confirm` off the reliquary's lid, the one act that asks its question |
 | `a-question-before-a-next-page` | `DW1199` | `validate` | making the Curator's first option, which opens his next page, ask the party first |
 | `a-strongbox-beside-the-hatch` | `DW1047` | `build` | sinking two trapped chests in the near hall's floor beside the site-plan point's shaft hatch: opening a chest powers the closed iron trapdoor, which opens with no beat while the story still holds it shut |
 | `a-sky-the-sun-does-not-obey` | `DW0928` | `validate` | holding the hall's sun in place: the overworld's day timeline overrides `visual/sun_angle` every tick, so the line would ship and do nothing |

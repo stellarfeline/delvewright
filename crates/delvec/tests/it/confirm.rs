@@ -3,7 +3,7 @@
 //! of it into the exported path and the generated tests, and that a campaign
 //! that declares none carries none of it.
 
-use crate::content_copy::{build, campaign, tree};
+use crate::content_copy::{build, campaign, diags, run, tree};
 
 use std::collections::BTreeMap;
 
@@ -258,4 +258,45 @@ fn an_act_held_down_asks_once() {
     let kept = "scoreboard players operation @s dw.cf_at = #cf_t dw.sys";
     assert!(again.contains(kept), "{again}");
     assert!(function(&t, "cf_told").contains(kept));
+}
+
+/// The binary refuses what cannot be asked, by its own code: a question no act
+/// names (`DW1198`) and one on an option that turns a page (`DW1199`).
+#[test]
+fn the_build_refuses_a_question_nothing_asks_and_one_that_cannot_wait() {
+    let refused = |name: &str, edit: &dyn Fn(&mut Value, &mut Value)| {
+        let (mut q, mut d) = (doc("quests.json"), doc("dialogue.json"));
+        asks(&mut q, &mut d);
+        edit(&mut q, &mut d);
+        let bytes = |v: &Value| serde_json::to_vec_pretty(v).unwrap();
+        let dir = campaign(
+            &format!("confirm-refused-{name}"),
+            &[("quests.json", &bytes(&q)), ("dialogue.json", &bytes(&d))],
+        );
+        diags(&run("validate", &dir, &[]))
+            .into_iter()
+            .map(|(c, p, _)| (c, p))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(refused("repaired", &|_, _| {}), []);
+    assert_eq!(
+        refused("unnamed", &|q, _| {
+            let mut other = q["content"]["confirms"][0].clone();
+            other["id"] = json!("confirm/other");
+            q["content"]["confirms"].as_array_mut().unwrap().push(other);
+        }),
+        [("DW1198".to_string(), "/content/confirms/1".to_string())]
+    );
+    let next = refused("page", &|_, d| {
+        let options = &mut d["content"]["dialogues"][0]["nodes"][0]["options"];
+        let at = options
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|o| o.get("next").is_some())
+            .expect("the keeper turns a page");
+        options[at]["confirm"] = json!("confirm/the-door");
+    });
+    assert_eq!(next.len(), 1, "{next:?}");
+    assert_eq!(next[0].0, "DW1199");
 }
