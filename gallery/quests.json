@@ -679,6 +679,12 @@
         "question": "This will not be undone. Go on?",
         "seconds": 30,
         "yes": "Go on"
+      },
+      {
+        "id": "confirm/loose-at-the-canopy",
+        "no": "Leave it be",
+        "question": "Loose at the old canopy? What comes down will not go back up.",
+        "yes": "Loose"
       }
     ],
     "containers": {
@@ -1260,7 +1266,7 @@
       },
       {
         "id": "play/keep-the-count",
-        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks; let the count slip be handed over; scoop the tadpole, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
+        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks, and say yes to what that asks; let the count slip be handed over; scoop the tadpole, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
         "steps": [
           {
             "do": "go",
@@ -1288,6 +1294,12 @@
               "count": 1,
               "item": "minecraft:paper"
             }
+          },
+          {
+            "confirm": "confirm/loose-at-the-canopy",
+            "do": "answer",
+            "note": "It asks before it is loosed: loose.",
+            "says": "yes"
           },
           {
             "body": "actor/bay-tadpole",
@@ -7642,6 +7654,24 @@
         "requires_flags": [
           "flag/muster-cleared"
         ]
+      },
+      {
+        "at": "anchor/east-bay",
+        "confirm": "confirm/loose-at-the-canopy",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "A fistful of old plaster comes down with the arrow.",
+            "type": "narrate"
+          }
+        ],
+        "id": "trigger/loose-at-the-canopy",
+        "on": {
+          "item": "minecraft:bow",
+          "on": "use-item",
+          "range": 3
+        },
+        "once": true
       }
     ],
     "vehicles": [

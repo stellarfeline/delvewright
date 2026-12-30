@@ -58,6 +58,13 @@ pub struct LeaveBinding {
     /// Of `pockets`, those a body leaves once the trapdoors' shapes are
     /// lifted: the trapdoors' doing (`DW1066`).
     pub hatch_pockets: usize,
+    /// The falls out of the reached cells that end in no rest state, by what
+    /// they end in, summed over configurations.
+    pub falls: Unrested,
+    /// Places among bars a body falls into ([`World::held_places`]), counted
+    /// over configurations; of them, those it does not get out of are among
+    /// `pockets`.
+    pub held: usize,
 }
 
 impl LeaveBinding {
@@ -77,6 +84,28 @@ impl LeaveBinding {
             self.trapped,
             self.link_exits,
             self.unbounded
+        )
+    }
+
+    /// The line that says what became of every fall the graph has no edge for.
+    pub fn falls_line(&self) -> String {
+        let f = &self.falls;
+        format!(
+            "DW0921 falls: {} fall(s) into a column beside a reached cell; ending in no place to \
+             stand, float or hold on: {} in lava or a killing volume, {} deeper than a body \
+             survives, {} in water under a roof, {} on furniture or in a kept-out box, {} on a \
+             barrier's top or a leaf that tips (the launches fly those), {} in a cell \
+             a write still to come empties (judged once it has), {} among bars — {} place(s) among \
+             bars flown at their posts and judged",
+            f.falls,
+            f.killed,
+            f.deep,
+            f.capped,
+            f.withheld,
+            f.passing,
+            f.unwritten,
+            f.held,
+            self.held
         )
     }
 
@@ -104,6 +133,17 @@ impl LeaveBinding {
             "unbounded": self.unbounded,
             "hatches": self.hatches,
             "hatch_pockets": self.hatch_pockets,
+            "falls": {
+                "of": self.falls.falls,
+                "killed": self.falls.killed,
+                "deep": self.falls.deep,
+                "capped": self.falls.capped,
+                "withheld": self.falls.withheld,
+                "passing": self.falls.passing,
+                "unwritten": self.falls.unwritten,
+                "among_bars": self.falls.held,
+            },
+            "held": self.held,
         })
     }
 }
@@ -397,6 +437,38 @@ fn verify_bodies_can_leave(
                     )
                 })
                 .collect();
+            // A fall that ends among bars ends in no state of the graph: each
+            // such place is flown on its own, and is a pocket where nothing it
+            // gets out to leads back.
+            let held = w.held_places(reached);
+            let kept_in: BTreeMap<[i32; 3], [i32; 3]> = held
+                .iter()
+                .filter(|h| {
+                    let leaves = h.exits.iter().any(|e| {
+                        // A pocket it gets out to is named already.
+                        reached.contains(e)
+                            || w.trapped_places(&[*e], &ways_out, returned)
+                                .pockets
+                                .is_empty()
+                            || w.leaves_by_a_shortcut(&[*e], &seed_set, returned, shortcuts)
+                    });
+                    !leaves && !returned_from(returned, h.feet)
+                })
+                .map(|h| (h.feet, h.from))
+                .collect();
+            let mut described = described;
+            for place in pockets_of(&kept_in.keys().copied().collect()) {
+                let from = kept_in[&place[0]];
+                described.push(format!(
+                    "{} cell(s) around {:?} ({when}): a body gets in from {from:?} by a fall of {} \
+                     block(s) between bars, onto a floor so close under them that they stand round \
+                     its body, and no walk or jump takes it from between them",
+                    place.len(),
+                    place[0],
+                    from[1] - place[0][1]
+                ));
+            }
+            let falls = w.unrested_falls(reached);
             let mut rb = ReachBinding::default();
             rb.add(w, &judged.reach);
             (
@@ -409,6 +481,7 @@ fn verify_bodies_can_leave(
                 rb,
                 judged.reach.over_budget,
                 (w.hatch_count(), hatch_described),
+                (falls, held.len()),
             )
         })
         .collect();
@@ -426,8 +499,11 @@ fn verify_bodies_can_leave(
         rb,
         over,
         (hatches, shut),
+        (falls, held),
     ) in judged
     {
+        binding.falls = binding.falls.and(falls);
+        binding.held += held;
         over_budget = over_budget.or(over);
         binding.hatches = binding.hatches.max(hatches);
         binding.hatch_pockets += shut.len();
@@ -901,6 +977,83 @@ mod leave_tests {
             err.message
         );
         assert_eq!(binding.trapped, 9, "the bed's 3x3 floor, and nothing else");
+    }
+
+    /// A yard with a 2x2 hatch over a pit whose floor is `depth` blocks under
+    /// the hatch's cells, `hatch` laid in them.
+    fn barred_pit(hatch: Option<&str>, depth: i32) -> World {
+        let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+        for x in 0..8 {
+            for z in 0..8 {
+                let mouth = (3..=4).contains(&x) && (3..=4).contains(&z);
+                for y in -depth..=0 {
+                    if !mouth || y == -depth {
+                        cells.push(([x, y, z], "minecraft:stone"));
+                    } else if y == 0
+                        && let Some(b) = hatch
+                    {
+                        cells.push(([x, y, z], b));
+                    }
+                }
+            }
+        }
+        crate::compiler::nav::testkit::blocks_world(&cells)
+    }
+
+    /// **A pit so close under its bars that they stand round a body's head
+    /// holds that body** (`DW0921`). The floor four under the bars is a floor
+    /// the cell relation lands on, and is refused; two under, the body stands
+    /// with its head in the bars' own cell, where no rest state is, and the
+    /// fall was no edge of the graph. Bars set on the floor one under are a step,
+    /// as the same mouth with nothing in it is.
+    #[test]
+    fn a_fall_between_bars_onto_a_floor_close_under_them_is_judged_dw0921() {
+        let bars = Some("minecraft:iron_bars");
+        for depth in [2, 3, 4] {
+            let (b, verdict) = judge(&barred_pit(bars, depth), &[[1, 1, 1]]);
+            let err = verdict.expect_err("a pit under bars");
+            assert_eq!(err.code.id(), "DW0921", "{depth}");
+            assert_eq!(b.pockets, 1, "{depth}: {}", err.message);
+            if depth == 2 {
+                assert!(b.held > 0 && b.falls.held > 0, "{}", b.falls_line());
+                assert!(err.message.contains("between bars"), "{}", err.message);
+            } else {
+                assert_eq!(b.held, 0, "{depth}: the cell relation lands it");
+            }
+        }
+        // Bars two courses high on the pit's floor hold it as well.
+        let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+        for (x, z) in (0..8).flat_map(|x| (0..8).map(move |z| (x, z))) {
+            let mouth = (3..=4).contains(&x) && (3..=4).contains(&z);
+            cells.push(([x, -2, z], "minecraft:stone"));
+            for y in [-1, 0] {
+                let b = if mouth {
+                    "minecraft:iron_bars"
+                } else {
+                    "minecraft:stone"
+                };
+                cells.push(([x, y, z], b));
+            }
+        }
+        let (b, verdict) = judge(
+            &crate::compiler::nav::testkit::blocks_world(&cells),
+            &[[1, 1, 1]],
+        );
+        assert!(verdict.is_err() && b.held > 0, "{}", b.falls_line());
+        for (hatch, depth, holds) in [
+            (bars, 1, false),
+            (None, 2, true),
+            (None, 1, false),
+            (
+                Some("minecraft:iron_trapdoor[facing=north,half=top,open=false]"),
+                2,
+                false,
+            ),
+        ] {
+            let (b, verdict) = judge(&barred_pit(hatch, depth), &[[1, 1, 1]]);
+            assert_eq!(verdict.is_err(), holds, "{hatch:?} {depth}: {verdict:?}");
+            assert_eq!((b.held, b.falls.held), (0, 0), "{hatch:?} {depth}");
+        }
     }
 
     #[test]

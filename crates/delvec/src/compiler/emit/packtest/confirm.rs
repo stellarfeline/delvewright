@@ -74,6 +74,9 @@ pub(super) fn emit_confirm_packtests(plan: &Plan, out: &mut BuildOutput, skips: 
             };
             for m in &MEMBERS[..party.len() - 1] {
                 b.push(format!("dummy {m} spawn"));
+                // A member of the same name stood in an earlier template, and
+                // the suite takes the questions' serial back between two.
+                b.push(format!("scoreboard players reset @a[name={m},limit=1]"));
             }
             if !plan.classes.is_empty() {
                 b.extend(

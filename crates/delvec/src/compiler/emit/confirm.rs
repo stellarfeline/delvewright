@@ -21,6 +21,11 @@ pub(super) const CF_YES: &str = "dw.cf_y";
 pub(super) const CF_ASKED: &str = "dw.cf_q";
 /// The serial of the last question this player began.
 pub(super) const CF_BY: &str = "dw.cf_by";
+/// What the clock read when a player was last told, or last made the act again.
+const CF_AT: &str = "dw.cf_at";
+/// How long an act has to rest before making it again shows its question
+/// again, in ticks: an item held in use makes its act on every tick.
+const AGAIN_AFTER: u32 = 40;
 /// How often this player has left the delve since they were last put right
 /// ([`BACK_FN`]): their chat is empty when they come back, and what the engine
 /// kept on them stands as it was when they left.
@@ -446,9 +451,12 @@ pub(super) fn confirm_setup(plan: &Plan) -> Vec<String> {
         format!("scoreboard objectives add {CF_YES} dummy"),
         format!("scoreboard objectives add {CF_ASKED} dummy"),
         format!("scoreboard objectives add {CF_BY} dummy"),
+        format!("scoreboard objectives add {CF_AT} dummy"),
         format!("scoreboard objectives add {CF_LEFT} minecraft.custom:minecraft.leave_game"),
         format!("scoreboard players set {CF_OPEN} dw.sys 0"),
-        format!("scoreboard players set {CF_N} dw.sys 0"),
+        // Never taken back: what a player holds of an earlier question is its
+        // serial, and a serial given twice would be an answer nobody gave.
+        format!("scoreboard players add {CF_N} dw.sys 0"),
         format!("scoreboard players set {CF_T} dw.sys 0"),
     ];
     for a in &acts {
@@ -476,7 +484,7 @@ fn is_approach(plan: &Plan, a: &Act) -> bool {
         .any(|t| t.id.as_str() == id && matches!(t.on, delvewright_dsl::TriggerOn::Approach { .. }))
 }
 
-/// The per-tick `enable` of the answer channel, beside every other, and the two
+/// The per-tick `enable` of the answer channel, beside every other, and the
 /// scores the question compares. Everybody
 /// who has taken a class may answer; a waiting player's channel is shut again
 /// by the respawn wait later in the tick.
@@ -487,10 +495,11 @@ pub(super) fn confirm_enable(plan: &Plan) -> Vec<String> {
     let party = grant::owed_players(plan);
     vec![
         // A score nobody has written is not zero: every comparison against it
-        // is false. Written here, a player who joins has both from their
+        // is false. Written here, a player who joins has all three from their
         // first tick.
         format!("scoreboard players add {party} {CF_YES} 0"),
         format!("scoreboard players add {party} {CF_ASKED} 0"),
+        format!("scoreboard players add {party} {CF_BY} 0"),
         format!("scoreboard players enable {party} {CF_TRIGGER}"),
     ]
 }
@@ -783,13 +792,22 @@ pub(super) fn confirm_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<
             a.n
         ));
     }
-    again.push(format!("scoreboard players set @s {CF_ASKED} 0"));
+    again.extend([
+        format!("scoreboard players operation {CF_VALUE} dw.sys = @s {CF_AT}"),
+        format!("scoreboard players operation {CF_VALUE} dw.sys -= {CF_T} dw.sys"),
+        format!("scoreboard players operation @s {CF_AT} = {CF_T} dw.sys"),
+        format!(
+            "execute if score {CF_VALUE} dw.sys matches {AGAIN_AFTER}.. run scoreboard players set \
+             @s {CF_ASKED} 0"
+        ),
+    ]);
     fns.push(("cf_again".to_string(), lines(&again)));
 
     // --- cf_told: one player is asked ---
-    let mut told = vec![format!(
-        "scoreboard players operation @s {CF_ASKED} = {CF_N} dw.sys"
-    )];
+    let mut told = vec![
+        format!("scoreboard players operation @s {CF_ASKED} = {CF_N} dw.sys"),
+        format!("scoreboard players operation @s {CF_AT} = {CF_T} dw.sys"),
+    ];
     for a in &acts {
         let mut line: Vec<Value> = vec![json!("")];
         if a.named {
@@ -939,19 +957,26 @@ pub(super) fn confirm_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<
     ];
     for a in &acts {
         let who = if a.named {
-            format!("as @a {by} ")
+            vec![format!("as @a {by} ")]
         } else if matches!(a.act, ActRef::Objective { .. }) {
             // A completion runs as the first member it completes for, as it
-            // does when it asks nobody.
-            format!("as {party} ")
+            // does when it asks nobody; one who has yet to take a class comes
+            // after every one who has.
+            let mut who = vec![format!("as {party} ")];
+            if party != "@a" {
+                who.push("as @a ".to_string());
+            }
+            who
         } else {
-            String::new()
+            vec![String::new()]
         };
-        pass.push(format!(
-            "execute if score {CF_GO} dw.sys matches {0} {who}run return run function {ns}:{1}",
-            a.n,
-            do_fn(a.n)
-        ));
+        for who in who {
+            pass.push(format!(
+                "execute if score {CF_GO} dw.sys matches {0} {who}run return run function {ns}:{1}",
+                a.n,
+                do_fn(a.n)
+            ));
+        }
     }
     fns.push(("cf_pass".to_string(), lines(&pass)));
 

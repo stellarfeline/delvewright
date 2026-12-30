@@ -1144,6 +1144,7 @@ fn w_leave(r: &Reads, s: &mut Sink) -> Verdict {
     );
     s.warn_all(plan.movement.findings(leave_binding.unbounded));
     s.line(leave_binding.hatch_line());
+    s.line(leave_binding.falls_line());
     leave_verdict?;
     s.put_json("validation/leave-proof.json", &leave_binding.to_json());
     s.put_json(

@@ -73,6 +73,7 @@ mod command_walk;
 mod condition_drives;
 mod condition_signal;
 mod conditions;
+mod confirm;
 mod content_bodies;
 mod content_copy;
 mod content_frames;
