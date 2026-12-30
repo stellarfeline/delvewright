@@ -19,9 +19,19 @@
 //! takes a helper from the budget only while one is free, and every worker of
 //! a map takes another, item by item, as one comes free — so a map nested in
 //! a slow item gets the helpers its siblings give back.
+//!
+//! **A worker that waits for another's result lends its place** ([`waiting`],
+//! and [`lock`] and [`Once`] over it): one that asks for a result another
+//! worker is computing gives its place back to the budget while it waits, so
+//! the map that computes the result takes it as a helper. When the result is
+//! there the waiter takes its place back **at once, never waiting for one**:
+//! a wait is for a result alone, so lending adds no wait and no cycle to the
+//! locks that were there. Where no place is free the budget stands overdrawn,
+//! and the first helper to finish an item leaves for it; the thread that
+//! called a map never leaves it, so every item is computed.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 
 /// The number of threads [`map`] uses; see the module docs.
 pub fn threads() -> usize {
@@ -41,10 +51,11 @@ pub fn threads() -> usize {
 }
 
 /// **The workers a process may run at once**: `total` of them, the thread
-/// that holds the budget first among them, and `free` the helpers not taken.
+/// that holds the budget first among them, and `free` the helpers not taken —
+/// below zero while a waiter that took its place back found none free.
 pub(crate) struct Budget {
     total: usize,
-    free: AtomicUsize,
+    free: AtomicIsize,
     /// The most workers that stood at once, for a test.
     most: AtomicUsize,
 }
@@ -54,7 +65,7 @@ impl Budget {
         let total = total.max(1);
         Budget {
             total,
-            free: AtomicUsize::new(total - 1),
+            free: AtomicIsize::new(isize::try_from(total - 1).unwrap_or(isize::MAX)),
             most: AtomicUsize::new(1),
         }
     }
@@ -63,13 +74,36 @@ impl Budget {
     fn take(&self) -> bool {
         let took = self
             .free
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |f| f.checked_sub(1))
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |f| {
+                (f > 0).then(|| f - 1)
+            })
             .is_ok();
         if took {
-            let now = self.total - self.free.load(Ordering::Acquire);
+            let free = usize::try_from(self.free.load(Ordering::Acquire)).unwrap_or(0);
+            let now = self.total.saturating_sub(free);
             self.most.fetch_max(now, Ordering::AcqRel);
         }
         took
+    }
+
+    /// Take a place back whether or not one is free ([`waiting`]).
+    fn take_back(&self) {
+        self.free.fetch_sub(1, Ordering::AcqRel);
+    }
+
+    /// Give a helper's place back if the budget is overdrawn; whether it was.
+    fn repay(&self) -> bool {
+        self.free
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |f| {
+                (f < 0).then(|| f + 1)
+            })
+            .is_ok()
+    }
+
+    /// The helpers not taken, below zero while overdrawn.
+    #[cfg(test)]
+    pub(crate) fn free(&self) -> isize {
+        self.free.load(Ordering::Acquire)
     }
 
     fn give(&self) {
@@ -129,6 +163,64 @@ pub(crate) fn this_budget() -> &'static Budget {
     budget()
 }
 
+/// **Run `wait`, which waits for what another worker is computing, with this
+/// worker's place lent to the budget** (the module docs). The place is taken
+/// back when `wait` ends, by a panic too. `wait` computes nothing: it blocks
+/// on a lock or a condition.
+pub(crate) fn waiting<R>(wait: impl FnOnce() -> R) -> R {
+    struct Lent(&'static Budget);
+    impl Drop for Lent {
+        fn drop(&mut self) {
+            self.0.take_back();
+        }
+    }
+    let budget = budget();
+    budget.give();
+    let _lent = Lent(budget);
+    wait()
+}
+
+/// Lock `m`, lending this worker's place while another holds it
+/// ([`waiting`]): for a lock held while something is computed. A lock a
+/// panicking worker left is taken as it stands.
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    match m.try_lock() {
+        Ok(g) => g,
+        Err(TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            waiting(|| m.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+        }
+    }
+}
+
+/// **A value computed once**, by the first worker to ask; one that asks while
+/// it is computed lends its place until it is there ([`lock`]). Where the
+/// computation panics the next to ask computes it.
+#[derive(Debug)]
+pub(crate) struct Once<T> {
+    value: OnceLock<T>,
+    making: Mutex<()>,
+}
+
+impl<T> Default for Once<T> {
+    fn default() -> Self {
+        Once {
+            value: OnceLock::new(),
+            making: Mutex::new(()),
+        }
+    }
+}
+
+impl<T> Once<T> {
+    pub(crate) fn get_or_init(&self, make: impl FnOnce() -> T) -> &T {
+        if let Some(v) = self.value.get() {
+            return v;
+        }
+        let _making = lock(&self.making);
+        self.value.get_or_init(make)
+    }
+}
+
 /// `items.iter().map(f).collect()`, computed on up to [`threads`] threads.
 ///
 /// Items are handed out one at a time from a shared counter, so a slow item
@@ -167,7 +259,7 @@ where
             panicked: &panicked,
             said: &said,
         };
-        ctx.work(scope);
+        ctx.work(scope, false);
     });
     if let Some(p) = panicked
         .into_inner()
@@ -210,15 +302,20 @@ where
     F: Fn(&T) -> R + Sync,
 {
     /// Take items until none is left, taking a helper for this map whenever
-    /// one is free and an item is left untaken.
-    fn work<'s>(self, scope: &'s std::thread::Scope<'s, 'a>)
+    /// one is free and an item is left untaken. A `helper` leaves before the
+    /// next item when the budget is overdrawn; whether it left, its place
+    /// given back.
+    fn work<'s>(self, scope: &'s std::thread::Scope<'s, 'a>, helper: bool) -> bool
     where
         'a: 's,
     {
         loop {
+            if helper && self.budget.repay() {
+                return true;
+            }
             let i = self.next.fetch_add(1, Ordering::Relaxed);
             let Some(item) = self.items.get(i) else {
-                break;
+                return false;
             };
             if i + 1 < self.items.len() {
                 self.recruit(scope);
@@ -240,7 +337,7 @@ where
                     }
                     // No item after a panic is taken.
                     self.next.store(self.items.len(), Ordering::Relaxed);
-                    break;
+                    return false;
                 }
             }
         }
@@ -256,8 +353,9 @@ where
         scope.spawn(move || {
             MINE.with(|m| m.set(Some(self.budget)));
             crate::compiler::notes::inherit(self.said.clone());
-            self.work(scope);
-            self.budget.give();
+            if !self.work(scope, true) {
+                self.budget.give();
+            }
         });
     }
 }
@@ -566,5 +664,118 @@ mod tests {
                 assert!(most > 1, "a budget of {n} ran the items one at a time");
             }
         }
+    }
+
+    /// **A worker that waits lends its place, and takes it back** (the module
+    /// docs): every item of an outer map asks for one value whose computation
+    /// is itself a map; the inner map's items run beside each other although
+    /// every worker of the outer one stands waiting, and when all is done the
+    /// budget has the places it began with. Without the lending no inner item
+    /// runs beside another.
+    #[test]
+    fn a_waiting_worker_lends_its_place_to_the_map_it_waits_for() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        for n in [2usize, 4, 14] {
+            let once: super::Once<usize> = super::Once::default();
+            let (inside, most, made) = (
+                AtomicUsize::new(0),
+                AtomicUsize::new(0),
+                AtomicUsize::new(0),
+            );
+            let asking = AtomicUsize::new(0);
+            let outer: Vec<usize> = (0..n).collect();
+            let inner: Vec<usize> = (0..n * 20).collect();
+            let (got, free) = super::with_threads(n, || {
+                let got = super::map(&outer, |&a| {
+                    asking.fetch_add(1, Ordering::SeqCst);
+                    let v = *once.get_or_init(|| {
+                        // Every outer worker stands in the wait first.
+                        while asking.load(Ordering::SeqCst) < n {
+                            std::thread::yield_now();
+                        }
+                        made.fetch_add(1, Ordering::SeqCst);
+                        super::map(&inner, |&i| {
+                            let now = inside.fetch_add(1, Ordering::SeqCst) + 1;
+                            most.fetch_max(now, Ordering::SeqCst);
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                            inside.fetch_sub(1, Ordering::SeqCst);
+                            i
+                        })
+                        .into_iter()
+                        .sum()
+                    });
+                    a + v
+                });
+                (got, super::this_budget().free())
+            });
+            let sum: usize = inner.iter().sum();
+            assert_eq!(got, outer.iter().map(|a| a + sum).collect::<Vec<_>>());
+            assert_eq!(made.into_inner(), 1, "computed once at {n}");
+            let most = most.into_inner();
+            eprintln!("lending binding: {most} inner item(s) at once at {n} worker(s)");
+            assert!(most > 1 && most <= n, "{most} at once of {n}");
+            assert_eq!(free, n as isize - 1, "the budget is whole again at {n}");
+        }
+    }
+
+    /// **No place is lost to a panic**: the first worker to compute a value
+    /// the others wait for panics inside its nested map; each waiter then
+    /// computes or reads it, the panic reaches the caller, and the budget has
+    /// every place it began with — so the next map runs beside itself.
+    #[test]
+    fn a_worker_that_panics_while_others_wait_loses_no_place() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        for n in [1usize, 2, 4, 14] {
+            super::with_threads(n, || {
+                let once: super::Once<usize> = super::Once::default();
+                let tries = AtomicUsize::new(0);
+                let held = std::sync::Mutex::new(0usize);
+                let outer: Vec<usize> = (0..n * 2).collect();
+                let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    super::map(&outer, |&a| {
+                        let v = *once.get_or_init(|| {
+                            let first = tries.fetch_add(1, Ordering::SeqCst) == 0;
+                            super::map(&[0usize, 1, 2, 3], |&i| {
+                                std::thread::sleep(std::time::Duration::from_millis(1));
+                                assert!(!(first && i == 2), "planted");
+                                i
+                            })
+                            .into_iter()
+                            .sum()
+                        });
+                        let mut g = super::lock(&held);
+                        *g += 1;
+                        a + v
+                    })
+                }));
+                assert!(caught.is_err(), "the planted panic reaches the caller");
+                assert_eq!(super::this_budget().free(), n as isize - 1, "at {n}");
+                assert_eq!(super::map(&outer, |&a| a), outer);
+                assert_eq!(super::this_budget().free(), n as isize - 1, "at {n}");
+            });
+        }
+    }
+
+    /// **An overdrawn budget is paid by a helper at its next item**, and the
+    /// map it leaves still computes every item.
+    #[test]
+    fn a_helper_leaves_for_a_waiter_that_came_back() {
+        let items: Vec<usize> = (0..200).collect();
+        super::with_threads(4, || {
+            let b = super::this_budget();
+            let got = super::map(&items, |&i| {
+                if i == 50 {
+                    // Two waiters come back while no place is free.
+                    b.take_back();
+                    b.take_back();
+                }
+                std::thread::sleep(std::time::Duration::from_micros(200));
+                i * 3
+            });
+            assert_eq!(got, items.iter().map(|i| i * 3).collect::<Vec<_>>());
+            b.give();
+            b.give();
+            assert_eq!(b.free(), 3, "each place stands once");
+        });
     }
 }

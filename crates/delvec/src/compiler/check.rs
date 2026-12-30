@@ -599,7 +599,7 @@ struct Lent<'b> {
 
 /// The build's memory of fingerprints: one cell a fact, taken once however
 /// many checks beside each other ask for it.
-type Prints = Mutex<HashMap<&'static str, Arc<OnceLock<Print>>>>;
+type Prints = Mutex<HashMap<&'static str, Arc<crate::par::Once<Print>>>>;
 
 /// The demanded facts this build derived, and one lock a demanded fact's id,
 /// held while it is derived: a check beside another that asks for the same
@@ -917,9 +917,7 @@ impl<'f, 'c> Reads<'f, 'c> {
         // One derivation of it at a time: a check beside this one that asks
         // for it waits, then finds it in the memory.
         let deriving = self.lent.as_ref().map(|l| l.memos.deriving(d.id));
-        let _deriving = deriving
-            .as_ref()
-            .map(|m| m.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+        let _deriving = deriving.as_ref().map(|m| crate::par::lock(m));
         if let Some(lent) = self.lent.as_ref().filter(|l| l.printing) {
             let memos: Vec<(Vec<Read>, Print, Arc<dyn Any + Send + Sync>)> = lent
                 .memos

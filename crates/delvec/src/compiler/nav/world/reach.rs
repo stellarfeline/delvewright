@@ -2193,7 +2193,7 @@ pub fn reach_cache_cold() {
 
 /// Every graph memoised in the process, by its world's fingerprint and its
 /// parameters' key ([`World::graph_memo`]).
-type Graphs = Mutex<HashMap<([u8; 32], String), Arc<OnceLock<Arc<GraphMemo>>>>>;
+type Graphs = Mutex<HashMap<([u8; 32], String), Arc<crate::par::Once<Arc<GraphMemo>>>>>;
 static GRAPHS: OnceLock<Graphs> = OnceLock::new();
 
 /// How many graphs the process has memoised — one per distinct (world,
@@ -2293,7 +2293,8 @@ pub(in crate::compiler::nav) struct GraphMemo {
     closures: Mutex<Vec<Closure>>,
     /// Held while a closure over this graph is looked for and taken: checks
     /// run side by side (spec-0152 §7) that ask for one closure take it once,
-    /// the later finding the earlier's.
+    /// the later finding the earlier's; a check that waits for it lends its
+    /// place to the closure's maps ([`crate::par::lock`]).
     taking: Mutex<()>,
     /// Per window cell, what the world's queries read that the snapshot's
     /// code does not carry ([`Raw`]).
@@ -4389,10 +4390,7 @@ impl World {
             .copied()
             .filter(|r| self.rest_kind(*r).is_some())
             .collect();
-        let _taking = memo
-            .taking
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _taking = crate::par::lock(&memo.taking);
         // A closure this graph already took is this one when every root lies
         // in it and, over its own edges, the roots reach every root it was
         // taken from: then each closure holds the other.
