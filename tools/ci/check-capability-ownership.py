@@ -248,6 +248,13 @@ MODIFIER_HOLES = {
     # is no per-variant declaration left to be partial. The finding those three
     # entries recorded — ten staging and souls verbs that could not be gated at
     # all — is closed by that shape, not by an exemption.
+    ("Objective", "confirm"): (
+        "ACCEPTED — the three without it have no act of their own to hold open. A "
+        "`talk-to` is completed by a dialogue option, which carries `confirm` "
+        "itself; a `kill` and a `collect` are read off what has already happened "
+        "— a body dead, an item held — so a question could only come after the "
+        "fact (spec-0156)."
+    ),
     ("WorldEdit", "region"): (
         "ACCEPTED — operand, not modifier. `WorldEdit` splits cleanly into "
         "CELL-level ops (which take a `region`) and PIECE-level ops (which take a "

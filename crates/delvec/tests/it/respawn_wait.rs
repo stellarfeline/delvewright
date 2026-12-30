@@ -30,7 +30,11 @@ fn fixture() -> Campaign {
 
 fn with_wait(seconds: u16, alone: bool) -> Campaign {
     let mut c = fixture();
-    c.world.content.respawn_wait = Some(RespawnWait { seconds, alone });
+    c.world.content.respawn_wait = Some(RespawnWait {
+        seconds,
+        alone,
+        when: None,
+    });
     c
 }
 
@@ -200,6 +204,51 @@ fn declared_the_edge_waits_and_the_wipe_counts_a_waiter_as_down() {
     );
 }
 
+/// spec-0157: the wait's gate is read where the player comes back and nowhere
+/// else — each of its terms, shut, fires the respawn at once — so a gate that
+/// turns while somebody waits changes nothing for them. Taken away, the build
+/// is the ungated one byte for byte.
+#[test]
+fn a_gated_wait_reads_its_gate_once_on_the_way_back() {
+    let plain = build(&with_wait(10, false));
+    let mut c = with_wait(10, false);
+    let flag = c
+        .quests
+        .content
+        .quests
+        .iter()
+        .flat_map(|q| q.on_objective_complete.values().flatten())
+        .find_map(|e| match &e.verb {
+            delvewright_dsl::Verb::SetFlag { flag } => Some(flag.as_str().to_string()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "flag/night".to_string());
+    let when = serde_json::json!({"forbids_flags": [flag]});
+    c.world.content.respawn_wait.as_mut().unwrap().when =
+        Some(serde_json::from_value(when).unwrap());
+    let gated = build(&c);
+    let moved: Vec<&String> = gated
+        .iter()
+        .filter(|(p, b)| p.starts_with("datapack/") && plain.get(*p) != Some(*b))
+        .map(|(p, _)| p)
+        // Its first line is the command budget of the whole tree.
+        .filter(|p| !p.ends_with("/load.mcfunction"))
+        .collect();
+    assert_eq!(
+        moved,
+        [&format!("datapack/data/{NS}/function/rw_begin.mcfunction")],
+        "the gate is read in one place"
+    );
+    let begin = fn_body(&gated, "rw_begin");
+    let first = begin.lines().next().unwrap();
+    assert!(
+        first.starts_with("execute if score #party dw.f_")
+            && first.ends_with(&format!("run return run function {NS}:cp_respawn_fire")),
+        "{begin}"
+    );
+    assert!(begin.ends_with(fn_body(&plain, "rw_begin")), "{begin}");
+}
+
 /// `alone: true` waits with nobody else present, holds the watcher on the
 /// checkpoint, and ends a wait at a wipe only with a second player present.
 #[test]
@@ -336,6 +385,7 @@ fn dw0925_refuses_a_wait_with_no_checkpoint() {
     c.world.content.respawn_wait = Some(RespawnWait {
         seconds: 10,
         alone: false,
+        when: None,
     });
     let with: Vec<String> = codes(&c);
     assert_eq!(

@@ -380,6 +380,89 @@ use delvewright_dsl::metrics::{
 /// of `DW0921` hold the two to the same answer.
 pub(in crate::compiler::nav) const AFLOAT_CLIMB_OUT_CELLS: i32 = 1;
 
+/// **The falls of a closure that leave a body in no rest state**, by what they
+/// end in: counted over every standing and holding cell and the four columns
+/// beside it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Unrested {
+    /// Falls looked at, rested ones included.
+    pub falls: usize,
+    /// In lava or a killing volume.
+    pub killed: usize,
+    /// Deeper than a body survives.
+    pub deep: usize,
+    /// In water under a roof.
+    pub capped: usize,
+    /// On furniture or in a kept-out box.
+    pub withheld: usize,
+    /// On a barrier's top or a leaf that tips.
+    pub passing: usize,
+    /// Among bars ([`World::held_places`]).
+    pub held: usize,
+    /// In a cell a write that may not have run yet empties, which this
+    /// configuration holds shut and the one after the write opens.
+    pub unwritten: usize,
+}
+
+impl Unrested {
+    fn of(end: FallEnd) -> Unrested {
+        let mut n = Unrested {
+            falls: 1,
+            ..Unrested::default()
+        };
+        match end {
+            FallEnd::Rest(_) => {}
+            FallEnd::Killed => n.killed = 1,
+            FallEnd::Deep => n.deep = 1,
+            FallEnd::Capped => n.capped = 1,
+            FallEnd::Withheld => n.withheld = 1,
+            FallEnd::Passing => n.passing = 1,
+            FallEnd::Held => n.held = 1,
+            FallEnd::Unwritten => n.unwritten = 1,
+        }
+        n
+    }
+
+    /// The falls of both.
+    #[must_use]
+    pub fn and(self, o: Unrested) -> Unrested {
+        Unrested {
+            falls: self.falls + o.falls,
+            killed: self.killed + o.killed,
+            deep: self.deep + o.deep,
+            capped: self.capped + o.capped,
+            withheld: self.withheld + o.withheld,
+            passing: self.passing + o.passing,
+            held: self.held + o.held,
+            unwritten: self.unwritten + o.unwritten,
+        }
+    }
+}
+
+/// How a fall down one column ends ([`World::fall_fp`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::compiler::nav) enum FallEnd {
+    /// The body stands, floats or holds on in this cell.
+    Rest([i32; 3]),
+    /// Lava or a killing volume.
+    Killed,
+    /// Deeper than a body survives.
+    Deep,
+    /// Water with a roof on it: no surface to float at.
+    Capped,
+    /// Ground a rule of the proof stands nobody on: furniture, a kept-out box.
+    Withheld,
+    /// A fence, wall or gate top, or a leaf that tips the body off: the body
+    /// perches or goes on, and the launches fly it.
+    Passing,
+    /// **Floor with bars where the body stands on it**
+    /// ([`World::held_places`]).
+    Held,
+    /// Floor where the body stands in a cell a write that may not have run yet
+    /// empties ([`World::is_bars`]).
+    Unwritten,
+}
+
 impl World {
     /// **Where a standing body's feet actually are**, in blocks, for a body
     /// standing in cell `c` — the cell's own floor unless the support under it is
@@ -1321,13 +1404,8 @@ impl World {
         out
     }
 
-    /// Where a body dropping down column `(x, z)` from `top` ends up: afloat at
-    /// the first water it meets, or standing on the first floor, if that floor is
-    /// standable and no deeper under `from` (its feet, in sixteenths) than a body
-    /// survives. `None` when it lands in lava, a lethal volume, on something no
-    /// body stands on, or nowhere at all. Nothing deeper than the survivable fall
-    /// is a landing, and water that deep is not looked for: a fall that far into
-    /// water is not counted as a way in.
+    /// The cell a body dropping down column `(x, z)` from `top` rests in
+    /// ([`World::fall_fp`]); `None` where the fall ends in no rest.
     pub(in crate::compiler::nav) fn settle_fp(
         &self,
         x: i32,
@@ -1336,6 +1414,26 @@ impl World {
         from: i64,
         fp: &Footprint,
     ) -> Option<[i32; 3]> {
+        match self.fall_fp(x, z, top, from, fp) {
+            FallEnd::Rest(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Where a body dropping down column `(x, z)` from `top` ends up: afloat at
+    /// the first water it meets, or standing on the first floor, if that floor is
+    /// standable and no deeper under `from` (its feet, in sixteenths) than a body
+    /// survives. Every other end is named ([`FallEnd`]). Nothing deeper than the survivable fall
+    /// is a landing, and water that deep is not looked for: a fall that far into
+    /// water is not counted as a way in.
+    pub(in crate::compiler::nav) fn fall_fp(
+        &self,
+        x: i32,
+        z: i32,
+        top: i32,
+        from: i64,
+        fp: &Footprint,
+    ) -> FallEnd {
         let deepest = unarmoured_survivable_fall_blocks() as i32;
         let bottom = from.div_euclid(FULL_16) as i32 - deepest - 1;
         let mut y = top;
@@ -1343,21 +1441,85 @@ impl World {
         while y >= bottom {
             let cell = [x, y, z];
             if catch == Some(cell) {
-                return catch;
+                return FallEnd::Rest(cell);
             }
             // A falling body passes a sieve: it drops between the posts.
             if self.is_occupied(cell) && !self.is_sieve(cell) {
                 if self.is_water_surface(cell) {
-                    return Some(cell);
+                    return FallEnd::Rest(cell);
                 }
                 let n = [x, y + 1, z];
-                return (self.standable_fp(n, fp)
-                    && self.feet_16_fp(n, fp) - from >= -i64::from(deepest) * FULL_16)
-                    .then_some(n);
+                let deep = self.feet_16_fp(n, fp) - from < -i64::from(deepest) * FULL_16;
+                return if !deep && self.standable_fp(n, fp) {
+                    FallEnd::Rest(n)
+                } else if self.lava.contains(&cell)
+                    || self.lethal.contains(&cell)
+                    || self.meets_lethal_fp(n, fp)
+                {
+                    FallEnd::Killed
+                } else if deep {
+                    FallEnd::Deep
+                } else if self.flooded.contains(&cell) {
+                    FallEnd::Capped
+                } else if self.meets_keep_out_fp(n, fp) || self.on_furniture_fp(n, fp) {
+                    FallEnd::Withheld
+                } else if self.is_solid(cell) && !self.floors.tipping.contains(&cell) {
+                    // The floor holds a body and its column was clear on the
+                    // way down but for bars, so bars stand where it stands.
+                    if self.is_bars(n) || self.is_bars([n[0], n[1] + 1, n[2]]) {
+                        FallEnd::Held
+                    } else {
+                        FallEnd::Unwritten
+                    }
+                } else {
+                    FallEnd::Passing
+                };
             }
             y -= 1;
         }
-        None
+        FallEnd::Deep
+    }
+
+    /// The falls out of `cells` that end in no rest state ([`Unrested`]).
+    pub fn unrested_falls(&self, cells: &BTreeSet<[i32; 3]>) -> Unrested {
+        use crate::compiler::nav::RestKind;
+        let fp = Footprint::player();
+        let cells: Vec<[i32; 3]> = cells.iter().copied().collect();
+        let chunks: Vec<&[[i32; 3]]> = cells.chunks(4096).collect();
+        crate::par::map(&chunks, |cells| {
+            cells
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        self.rest_kind(**c),
+                        Some(RestKind::Standing | RestKind::Holding)
+                    )
+                })
+                .flat_map(|c| {
+                    [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                        .into_iter()
+                        .filter_map(|d| self.fall_beside(*c, d, &fp))
+                })
+                .map(Unrested::of)
+                .fold(Unrested::default(), Unrested::and)
+        })
+        .into_iter()
+        .fold(Unrested::default(), Unrested::and)
+    }
+
+    /// The end of the fall a body in `c` takes stepping into the column beside
+    /// it, `d` away; `None` where it cannot step there.
+    pub(in crate::compiler::nav) fn fall_beside(
+        &self,
+        c: [i32; 3],
+        d: (i32, i32),
+        fp: &Footprint,
+    ) -> Option<FallEnd> {
+        let here = self.feet_16_fp(c, fp);
+        let (x, z) = (c[0] + d.0, c[2] + d.1);
+        (self.crosses(c, [x, c[1], z], here, here, fp)
+            && (c[1]..=Self::leaving_top(c, here, fp)).all(|y| !self.is_occupied([x, y, z])))
+        .then(|| self.fall_fp(x, z, c[1] - 1, here, fp))
     }
 
     /// The feet of a body **perched on a barrier top** in `p` — standing on the
@@ -1450,9 +1612,7 @@ impl World {
                 out.push(s);
             }
             // Fall: step sideways into the next column and drop.
-            if clear(x1, c[1], Self::leaving_top(c, here, fp), z1)
-                && let Some(n) = settle(x1, z1, c[1] - 1, here)
-            {
+            if let Some(FallEnd::Rest(n)) = self.fall_beside(c, (dx, dz), fp) {
                 out.push(n);
             }
         }

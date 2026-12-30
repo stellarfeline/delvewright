@@ -156,6 +156,13 @@ pub struct ShopOffer {
     /// declares. Default empty: no condition term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_conditions: Vec<crate::ConditionId>,
+    /// **The question asked first** (spec-0156): a `confirm/<kebab>` the
+    /// stage-5 `confirms` list declares. Choosing the offer closes the
+    /// list and asks; its effects, the charge among them, run once everybody
+    /// present has said yes and the buyer still meets the gate.
+    /// Absent = the act happens at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<crate::ConfirmId>,
     /// What choosing this offer does. Effect root R8; runs with the choosing
     /// player as the acting player, so a `player`-scoped datum is writable here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

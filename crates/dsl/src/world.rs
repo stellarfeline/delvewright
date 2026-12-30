@@ -331,7 +331,7 @@ pub struct Climate {
 }
 
 /// How long a fallen player waits before rejoining the party (spec-0077 §3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RespawnWait {
     /// Seconds a fallen player waits after clicking *Respawn*, `1..=120`
@@ -341,6 +341,14 @@ pub struct RespawnWait {
     /// Default `false`: a party of one never waits.
     #[serde(default)]
     pub alone: bool,
+    /// **The part of the story the wait holds in** (spec-0157): the one
+    /// [`crate::Guard`] every gated object carries, read against the party
+    /// once, at the moment the player comes back. Open, the player waits;
+    /// shut, the player rejoins at once. A gate that turns while somebody
+    /// waits changes nothing for them. Absent = the wait holds in the whole
+    /// delve. `when: {}` is `DW0925`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<crate::Guard>,
 }
 
 /// A declared world time state (DSL v0.5, spec-0010; the celestial spelling
@@ -1482,7 +1490,7 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     }
     // spec-0077 §7: a respawn wait is `1..=120` seconds, and it hangs off the
     // checkpoint respawn edge, so it needs a checkpoint or bonfire to exist.
-    if let Some(w) = c.world.content.respawn_wait {
+    if let Some(w) = &c.world.content.respawn_wait {
         if !(1..=120).contains(&w.seconds) {
             d.push(Diagnostic::new(
                 RESPAWN_WAIT_INVALID,
@@ -1493,6 +1501,17 @@ pub(crate) fn world_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                      seconds, so set it to a value in 1..=120, or drop `respawn_wait` for no wait",
                     w.seconds
                 ),
+            ));
+        }
+        if w.when.is_some() && w.gate().written().is_empty() {
+            d.push(Diagnostic::new(
+                RESPAWN_WAIT_INVALID,
+                "world",
+                "/content/respawn_wait/when".to_string(),
+                "`respawn_wait.when` has no term: `when` states the part of the story the wait \
+                 holds in, so name at least one flag, state comparison or condition, or leave \
+                 `when` out to have every fallen player wait."
+                    .to_string(),
             ));
         }
         if !crate::declares_checkpoint(c) {

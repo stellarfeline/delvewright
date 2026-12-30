@@ -778,7 +778,7 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput, sk
 /// (spec-0117 §5.3): a served objective pending (its quest active, every
 /// `after` complete, itself not), a served gate sealed — and, for a shortcut
 /// door's own answer, the dummy stood on the door's sealed side.
-fn serves_drive(plan: &Plan, t: &delvewright_dsl::EnvTrigger, sel: &str) -> Vec<String> {
+pub(super) fn serves_drive(plan: &Plan, t: &delvewright_dsl::EnvTrigger, sel: &str) -> Vec<String> {
     let party = plan::PARTY;
     let mut v = Vec::new();
     match &t.serves {

@@ -103,6 +103,7 @@ fn build(ns: &str, tooltips: Option<Value>, wait: Option<RespawnWait>) -> BuildO
 const WAIT: RespawnWait = RespawnWait {
     seconds: 10,
     alone: false,
+    when: None,
 };
 
 fn tips() -> Value {

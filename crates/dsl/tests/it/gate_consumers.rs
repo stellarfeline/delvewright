@@ -64,7 +64,8 @@ use serde_json::Value;
 /// adds a consumer class and no declaring schema: its `given` is the one
 /// `Guard`, already counted, so the count stays 13 and the class is held by
 /// [`the_consumer_set_covers_every_declaring_type`]; so does a place of a
-/// `when` objective's `where` list (spec-0154, 12 classes).
+/// `when` objective's `where` list (spec-0154, 12 classes), and the respawn
+/// wait's `when` (spec-0157, 13 classes).
 const GATE_SITES: usize = 13;
 
 /// The gate's fields, as they are spelled in the schema. Every site must declare
@@ -293,7 +294,10 @@ fn the_consumer_set_covers_every_declaring_type() {
     );
     for k in GateConsumer::ALL {
         assert!(!k.label().is_empty(), "{k:?} has no label");
-        assert!(matches!(k.stage(), "quests" | "dialogue"), "{k:?}");
+        assert!(
+            matches!(k.stage(), "quests" | "dialogue" | "world"),
+            "{k:?}"
+        );
         // Every class must have an answer to "does emission evaluate this gate
         // against an acting player?" — it is what makes a `player`-scoped datum's
         // readability decidable (`DW0503`) rather than guessed. `Effect` answers

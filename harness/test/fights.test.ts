@@ -208,7 +208,7 @@ test("the path's `fights` are read whole, and only a `when` step carries them", 
   };
   const path = (verb: string, extra: object): unknown => ({
     version: "0.86.0",
-    format_version: 25,
+    format_version: 26,
     campaign_id: "t",
     harness_tag: "dw_harness",
     non_combatants: { kinds: [], ambiguous: [], examined: 0, unbound: true, reason: "no body" },

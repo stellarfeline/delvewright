@@ -660,6 +660,33 @@
         ]
       }
     ],
+    "confirms": [
+      {
+        "id": "confirm/the-lid",
+        "no": "Leave it shut",
+        "question": "Lift the reliquary's lid? What is under it is what the hall was built to hide.",
+        "yes": "Lift it"
+      },
+      {
+        "id": "confirm/your-answer",
+        "no": "Hold back",
+        "question": "Give the Marshal that answer? It is the one that will be written down.",
+        "yes": "Say it"
+      },
+      {
+        "id": "confirm/no-going-back",
+        "no": "Not yet",
+        "question": "This will not be undone. Go on?",
+        "seconds": 30,
+        "yes": "Go on"
+      },
+      {
+        "id": "confirm/loose-at-the-canopy",
+        "no": "Leave it be",
+        "question": "Loose at the old canopy? What comes down will not go back up.",
+        "yes": "Loose"
+      }
+    ],
     "containers": {
       "decoration_notice": {
         "sound": "minecraft:block.chest.close",
@@ -1128,8 +1155,19 @@
           ]
         },
         "id": "play/land-the-spark",
-        "note": "Take the blade with the Tide Spark on it and land a blow on the frog on the rim; then row half-way down the basin, try the frog from the saddle, and come ashore up the slip; hop, leave the hen's feather on the slip, and be granted the walk to the yard's lane and the crate's last cod.",
+        "note": "Draw the bow on the bank and say no to what that asks; take the blade with the Tide Spark on it and land a blow on the frog on the rim; then row half-way down the basin, draw the bow again and say yes, try the frog from the saddle, and come ashore up the slip; hop, leave the hen's feather on the slip, and be granted the walk to the yard's lane and the crate's last cod.",
         "steps": [
+          {
+            "do": "use-item",
+            "item": "minecraft:bow",
+            "note": "The bow drawn on the bank."
+          },
+          {
+            "confirm": "confirm/no-going-back",
+            "do": "answer",
+            "note": "Asked before it is loosed: not yet.",
+            "says": "no"
+          },
           {
             "do": "hold",
             "item": "minecraft:iron_sword",
@@ -1165,6 +1203,17 @@
             "do": "use-item",
             "item": "minecraft:carrot_on_a_stick",
             "note": "The rod waved over the water."
+          },
+          {
+            "do": "use-item",
+            "item": "minecraft:bow",
+            "note": "The bow drawn over the water."
+          },
+          {
+            "confirm": "confirm/no-going-back",
+            "do": "answer",
+            "note": "Asked again in the boat, from the seat: go on.",
+            "says": "yes"
           },
           {
             "at": "anchor/long-hall-slip-stone",
@@ -1239,7 +1288,7 @@
       },
       {
         "id": "play/keep-the-count",
-        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks; let the count slip be handed over; scoop the tadpole, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
+        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks, and say no to what that asks, then draw it again and say yes; let the count slip be handed over; scoop the tadpole, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
         "steps": [
           {
             "do": "go",
@@ -1258,6 +1307,12 @@
             "note": "The bow drawn at the canopy: the count marks a sighting."
           },
           {
+            "confirm": "confirm/loose-at-the-canopy",
+            "do": "answer",
+            "note": "It asks before it is loosed: not yet, and nothing comes down.",
+            "says": "no"
+          },
+          {
             "do": "use-item",
             "for": 20,
             "granted": true,
@@ -1267,6 +1322,27 @@
               "count": 1,
               "item": "minecraft:paper"
             }
+          },
+          {
+            "do": "hold",
+            "item": "minecraft:paper",
+            "note": "The count slip in hand, and the bow let go of."
+          },
+          {
+            "do": "wait",
+            "note": "The bow rested, so that it asks again.",
+            "ticks": 60
+          },
+          {
+            "do": "use-item",
+            "item": "minecraft:bow",
+            "note": "The bow drawn at the canopy again."
+          },
+          {
+            "confirm": "confirm/loose-at-the-canopy",
+            "do": "answer",
+            "note": "It asks before it is loosed: loose.",
+            "says": "yes"
           },
           {
             "body": "actor/bay-tadpole",
@@ -4891,6 +4967,7 @@
               "done": "Empty. What it held is gone.",
               "not_yet": "The lid will not lift while the bay door is barred."
             },
+            "confirm": "confirm/the-lid",
             "happening": {
               "subject": "anchor/reliquary-chest",
               "text": "The reliquary chest opens on nothing.",
@@ -5357,6 +5434,7 @@
             ],
             "compass": "hidden",
             "condition": "condition/works-plate-pressed",
+            "confirm": "confirm/no-going-back",
             "happening": {
               "text": "the party stands on the works' stone plate",
               "verb": "learns"
@@ -5459,6 +5537,7 @@
               "obj/read-the-tide-mark"
             ],
             "anchor": "anchor/cistern-basin-floor",
+            "confirm": "confirm/no-going-back",
             "happening": {
               "text": "the party steps down onto the floor of the basin that stood full",
               "verb": "arrives"
@@ -5891,6 +5970,7 @@
         "id": "shop/counter",
         "offers": [
           {
+            "confirm": "confirm/no-going-back",
             "effects": [
               {
                 "text": "The Factor turns the key over once and puts it back. Four tokens, he says.",
@@ -7218,6 +7298,7 @@
           "not_yet": "The sluice lever is chained to its post."
         },
         "at": "anchor/sluice-lever",
+        "confirm": "confirm/no-going-back",
         "effects": [
           {
             "style": "actionbar",
@@ -7616,6 +7697,42 @@
         "requires_flags": [
           "flag/muster-cleared"
         ]
+      },
+      {
+        "at": "anchor/east-bay",
+        "confirm": "confirm/loose-at-the-canopy",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "A fistful of old plaster comes down with the arrow.",
+            "type": "narrate"
+          }
+        ],
+        "id": "trigger/loose-at-the-canopy",
+        "on": {
+          "item": "minecraft:bow",
+          "on": "use-item",
+          "range": 3
+        },
+        "once": true
+      },
+      {
+        "at": "anchor/long-hall-mid-basin",
+        "confirm": "confirm/no-going-back",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "The arrow goes into the Basin, and the Basin keeps it.",
+            "type": "narrate"
+          }
+        ],
+        "id": "trigger/loose-over-the-water",
+        "on": {
+          "item": "minecraft:bow",
+          "on": "use-item",
+          "range": 4
+        },
+        "once": true
       }
     ],
     "vehicles": [
@@ -8026,6 +8143,6 @@
       }
     ]
   },
-  "dsl_version": "0.95.0",
+  "dsl_version": "0.96.0",
   "stage": "quests"
 }

@@ -13,6 +13,7 @@ mod body_variant;
 mod body_watch_sites;
 mod clock_statement;
 mod compass;
+mod confirm;
 mod dw0110_id_form;
 mod dw0150_plan_awaiting_expansion;
 mod dw0499_boss_respawn;

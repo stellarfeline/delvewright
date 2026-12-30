@@ -1053,8 +1053,8 @@ pub(super) fn critical_path_json(
             settled_tail(b, moves, actor_moves)
         })
     });
-    Ok((
-        json!({
+    let confirms = super::confirm::path_confirms(plan, &steps, fired);
+    let mut path = json!({
             // Campaign-derived (not the compiler's max supported version): a v0.2
             // campaign emits a v0.2 critical path, a v0.3 campaign a v0.3 one.
             "version": plan.campaign.world.dsl_version,
@@ -1077,9 +1077,14 @@ pub(super) fn critical_path_json(
             // the harness may kill or harm. See `combat::story_bodies_json`.
             "story_bodies": crate::compiler::combat::story_bodies_json(plan),
             "steps": steps
-        }),
-        binding,
-    ))
+    });
+    // Format 26: the questions the campaign asks before an act (spec-0156), and
+    // which of them this path's story says yes to. Present only for a campaign
+    // that declares a confirmation.
+    if let (Some(rows), Some(obj)) = (confirms, path.as_object_mut()) {
+        obj.insert("confirms".to_string(), rows);
+    }
+    Ok((path, binding))
 }
 
 /// **Where the lapse of step `i` is waited** ([`expire_stand`]): `None` for a

@@ -191,6 +191,12 @@ pub struct QuestsContent {
     /// declares none, so such a campaign stays byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modes: Vec<crate::Mode>,
+    /// Confirmations (spec-0156): questions an act names with `confirm` to be
+    /// asked about before it takes hold, of everybody present. Empty/absent
+    /// for every campaign that declares none, so such a campaign stays
+    /// byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub confirms: Vec<crate::Confirm>,
     #[serde(default, skip_serializing)]
     pub ambushes: Vec<Ambush>,
     /// Whether [`Self::expand_ambushes`] has already run (never serialized). The

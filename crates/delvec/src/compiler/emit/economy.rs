@@ -207,11 +207,28 @@ pub(super) fn emit_shop_functions(plan: &Plan) -> Vec<(String, String)> {
             for clause in condition_clauses(plan, &conditions, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
-            body.extend(emit_effect_bundle(
+            let bundle = emit_effect_bundle(
                 plan,
                 &off.effects,
                 root_audience(delvewright_dsl::EffectRootKind::ShopOffer),
-            ));
+            );
+            // spec-0156: an offer that asks first is charged for, and does what
+            // it does, in `cf_do_<n>`.
+            match off.confirm.as_ref().and_then(|_| {
+                super::confirm::number(
+                    plan,
+                    &delvewright_dsl::ActRef::Offer {
+                        shop: sh.id.as_str().to_string(),
+                        offer: j,
+                    },
+                )
+            }) {
+                Some(n) => {
+                    body.push(format!("function {ns}:{}", super::confirm::ask_fn(n)));
+                    fns.push((super::confirm::do_fn(n), lines(&bundle)));
+                }
+                None => body.extend(bundle),
+            }
             fns.push((format!("shop_pick_{i}_{j}"), lines(&body)));
         }
     }

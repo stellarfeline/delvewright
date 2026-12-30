@@ -1,6 +1,6 @@
 //! **The play in the exported schema** (spec-0147 §1, §2.1; acceptance 2):
 //! the stage-5 schema exports `plays[]` with exactly the fields of a play,
-//! and a step of exactly the thirteen kinds with exactly the fields each
+//! and a step of exactly the fourteen kinds with exactly the fields each
 //! takes — read off the one table (`STEP_KINDS`) the refusal `DW1160` reads
 //! too — and a document holding a step of every kind is accepted by the
 //! schema and read back by the parser unchanged.
@@ -70,13 +70,13 @@ fn the_schema_exports_a_play_with_exactly_its_fields() {
 }
 
 #[test]
-fn the_schema_exports_a_step_of_exactly_the_thirteen_kinds() {
+fn the_schema_exports_a_step_of_exactly_the_fourteen_kinds() {
     let defs = defs();
     let step = defs.get("PlayStep").expect("the schema exports `PlayStep`");
     let arms = step["oneOf"]
         .as_array()
         .expect("a step is one of its kinds");
-    assert_eq!(arms.len(), 13, "thirteen kinds");
+    assert_eq!(arms.len(), 14, "fourteen kinds");
     let common_keys: BTreeSet<&str> = ["do", "granted", "yields", "note"].into_iter().collect();
     for (arm, (kind, tag, fields)) in arms.iter().zip(STEP_KINDS.iter()) {
         assert_eq!(arm["properties"]["do"]["const"], json!(tag));
@@ -122,6 +122,7 @@ fn every_kind() -> Value {
         {"do": "jump"},
         {"do": "drop", "item": "minecraft:stick", "all": true},
         {"do": "wait", "ticks": 10, "note": "the bell settles"},
+        {"do": "answer", "confirm": "confirm/the-bell", "says": "no"},
     ])
 }
 

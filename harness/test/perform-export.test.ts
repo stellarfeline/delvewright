@@ -13,9 +13,9 @@ import { readFileSync } from "node:fs";
 import { INPUT_KINDS, parseInput } from "../src/input.ts";
 
 const FIXTURES = [
-  "critical-path-format-25-built.json",
-  "world-path-1-format-25-built.json",
-  "critical-path-format-25-play.json",
+  "critical-path-format-26-built.json",
+  "world-path-1-format-26-built.json",
+  "critical-path-format-26-play.json",
 ];
 
 interface Counted {
@@ -29,7 +29,7 @@ function count(file: string): Counted {
     format_version: number;
     steps: { action: string; steps?: unknown[] }[];
   };
-  assert.equal(raw.format_version, 25, `${file} is a format-25 path`);
+  assert.equal(raw.format_version, 26, `${file} is a format-26 path`);
   const byKind = new Map<string, number>();
   let performs = 0;
   let inputs = 0;

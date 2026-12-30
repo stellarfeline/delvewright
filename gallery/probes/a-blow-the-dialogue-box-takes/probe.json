@@ -4,7 +4,7 @@
     {
       "doc": "quests.json",
       "op": "replace",
-      "path": "/content/plays/0/steps/1/body",
+      "path": "/content/plays/0/steps/3/body",
       "value": "npc/groom"
     }
   ],

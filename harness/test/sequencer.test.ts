@@ -132,6 +132,7 @@ function path(steps: Step[]): CriticalPath {
     },
     storyBodies: { bodies: [], examined: 0 },
     steps,
+    confirms: [],
     watchers: [],
   };
 }

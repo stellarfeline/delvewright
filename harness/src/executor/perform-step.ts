@@ -23,6 +23,9 @@ import { LEDGER_POLL_MS, SCORE_POLL_MS, SCORE_TRACK_TIMEOUT_MS } from "./score.t
 import { SceneSettledError } from "./walk.ts";
 import { nextLegWaypoints } from "../waypoints.ts";
 
+/** How long (ms) a question a play answers may take to come: the tick that asks, and the line's way to the client. */
+const ANSWER_WINDOW_MS = 5_000;
+
 /** Where {@link MineflayerExecutor.readRide} parks its answer (harness-owned). */
 const RIDE_READ_STORAGE = "dw_harness:ride_read";
 
@@ -168,6 +171,8 @@ export const methods = {
   /** The performer's context: this executor's bot, channel, world, walker and seat. */
   performContext(this: MineflayerExecutor, plan: WalkPlan, leadsTo: string | undefined): PerformContext {
     const bot = this.requireBot();
+    // Questions answered before this perform are no answer of its steps.
+    let heard = this.answered.length;
     // The performer states a point as `{x, y, z}`; mineflayer's `lookAt` takes
     // its own vector (it calls `point.minus`): the one look is made through it.
     const performBot = Object.create(bot) as typeof bot;
@@ -234,6 +239,12 @@ export const methods = {
         },
       },
       aboard: this.aboardSeamFor(leadsTo),
+      answered: async (confirm, says) => {
+        const next = (): number => this.answered.findIndex((a, i) => i >= heard && a.row.id === confirm && a.said === says);
+        if (!(await this.waitFor(() => next() >= 0, ANSWER_WINDOW_MS, SCORE_POLL_MS))) return false;
+        heard = next() + 1;
+        return true;
+      },
     };
   },
 
@@ -245,6 +256,10 @@ export const methods = {
    */
   async performStep(this: MineflayerExecutor, step: PerformStep, next?: Step): Promise<void> {
     const label = performLabel(step);
+    // A question is answered as it comes, so what this step states is laid
+    // out before its first input is made.
+    this.toSay.length = 0;
+    this.toSay.push(...step.steps.flatMap((s) => (s.do === "answer" ? [{ confirm: s.confirm!, says: s.says! }] : [])));
     const state = this.performerState();
     const objective = stepObjective(step);
     const completion = objective === undefined ? undefined : { objective, transport: step.transport };

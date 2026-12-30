@@ -16,6 +16,7 @@ import { readdir, readFile } from "node:fs/promises";
 import nodePath from "node:path";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
+import { answerQuestions, unasked, type Answered, type ConfirmRow } from "./confirm.ts";
 import { enrolMember } from "./enrolment.ts";
 import { isRejection } from "./rejection.ts";
 import { DEATH_SCREEN_HOLD_MS } from "./executor/death.ts";
@@ -84,6 +85,8 @@ export interface PartyRunOptions {
   readonly seats: readonly Seat[];
   /** The critical path's steps: a play's step is read on every member present after it (spec-0150 §7). */
   readonly steps: readonly Step[];
+  /** The acts that ask everybody present first: every member answers by them (spec-0156). */
+  readonly confirms?: readonly ConfirmRow[];
   /** Each critical-path step's landing (`transport`), by step index: where a crossing that step makes carries the party. */
   readonly transports: readonly (Vec3Tuple | undefined)[];
   /** The pack's own teleports of the party ({@link movedTogether}). */
@@ -119,6 +122,8 @@ interface Member {
   readonly presence: { from: number; to?: number }[];
   /** Holds its respawn while a `wipe` step has the party down. */
   readonly latch: RespawnLatch;
+  /** What this member was asked and said since it last joined. */
+  answered: readonly Answered[];
 }
 
 /** Every teleport of the party in the pack at `datapack`; none where no pack is there to read. */
@@ -169,7 +174,7 @@ export class PartyRun {
 
   constructor(options: PartyRunOptions) {
     this.o = options;
-    for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [], latch: new RespawnLatch() });
+    for (const name of MEMBERS) this.members.set(name, { name, bot: undefined, heard: [], presence: [], latch: new RespawnLatch(), answered: [] });
     options.walker.on("messagestr", (line: string) => this.hear(this.walkerHeard, line));
     options.walker.on("forcedMove", () => {
       const p = options.walker.entity?.position;
@@ -205,6 +210,7 @@ export class PartyRun {
       setTimeout(() => m.latch.when(() => pressRespawn(bot as never)), DEATH_SCREEN_HOLD_MS).unref();
     });
     bot.on("messagestr", (line: string) => this.hear(m.heard, line));
+    m.answered = answerQuestions(bot as never, this.o.confirms ?? [], (line) => this.o.log(`[party] ${name} ${line}`));
     // A member's socket error after its join is logged, never left to an
     // emitter with no listener (which ends the process).
     bot.on("error", (e: Error) => this.o.log(`[party] ${name}: ${e.message}`));
@@ -386,6 +392,9 @@ export class PartyRun {
   async boundary(index: number): Promise<void> {
     const at = `after step ${index}`;
     await this.readPlay(index);
+    // The idler is there from the start, so it is asked every question the path's steps ask.
+    const notAsked = unasked(this.o.confirms ?? [], this.member(IDLER).answered, index);
+    if (notAsked !== undefined) this.fail(`${at}: ${IDLER}: ${notAsked}`);
     const idler = await this.readUntil(IDLER, inPlay);
     if (this.stand === undefined && !inPlay(idler)) {
       this.fail(`${at}: the idler could not be read in play (game mode ${idler.mode ?? "unread"}, ${idler.online ? "a body" : "no body"})`);

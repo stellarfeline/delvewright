@@ -928,9 +928,18 @@ fn choices_before(
 ///   once for each step that needs it pressed in that step's state. A
 ///   format-24 bot would refuse the keys.
 ///
+/// * `26` — the path of a campaign that declares a confirmation (spec-0156)
+///   carries `confirms`: `[{id, act, yes, no, says, steps}]`, one row for each
+///   act that asks first — its two answers as the commands a click on them
+///   runs, what this path's story says to it, and the steps that make it.
+///   Every bot of a run answers what it is asked by its row, and a step that
+///   makes such an act passes only if the question was asked. A format-25 bot
+///   would refuse the key, and one that ignored it would wait on an act nobody
+///   agreed to.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 25;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 26;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).

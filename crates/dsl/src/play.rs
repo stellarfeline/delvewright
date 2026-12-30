@@ -83,7 +83,7 @@ pub struct PlayThen {
     pub condition: ConditionId,
 }
 
-/// **The thirteen inputs a step may be** (spec-0147 §2.1): each an input a
+/// **The fourteen inputs a step may be** (spec-0147 §2.1): each an input a
 /// player's client sends; none says what the input is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -114,6 +114,8 @@ pub enum StepKind {
     Drop,
     /// Let the game run.
     Wait,
+    /// Answer the question that is open (spec-0156).
+    Answer,
 }
 
 /// One field a step kind takes, and whether it must be written.
@@ -124,7 +126,7 @@ pub struct StepField {
     /// Whether the kind needs it.
     pub required: bool,
     /// What it holds, for the schema: `place`, `aim` (a place or a body),
-    /// `body`, `item`, `vehicle`, `ticks`, `bool`.
+    /// `body`, `item`, `vehicle`, `ticks`, `bool`, `confirm`, `says`.
     pub holds: &'static str,
 }
 
@@ -147,7 +149,7 @@ const fn opt(key: &'static str, holds: &'static str) -> StepField {
 /// **The alphabet** (spec-0147 §2.1): every kind, its tag and the fields it
 /// takes beside `granted`, `yields` and `note`. The one table the schema
 /// export and `DW1160` both read, in the order the spec lists the kinds.
-pub const STEP_KINDS: [(StepKind, &str, &[StepField]); 13] = [
+pub const STEP_KINDS: [(StepKind, &str, &[StepField]); 14] = [
     (StepKind::Go, "go", &[req("to", "place")]),
     (StepKind::Look, "look", &[req("at", "aim")]),
     (StepKind::Hold, "hold", &[req("item", "item")]),
@@ -181,16 +183,21 @@ pub const STEP_KINDS: [(StepKind, &str, &[StepField]); 13] = [
         &[req("item", "item"), opt("all", "bool")],
     ),
     (StepKind::Wait, "wait", &[req("ticks", "ticks")]),
+    (
+        StepKind::Answer,
+        "answer",
+        &[req("confirm", "confirm"), req("says", "says")],
+    ),
 ];
 
 /// Every field a step of some kind takes: the union of [`STEP_KINDS`]'s.
-const KIND_FIELDS: [&str; 10] = [
-    "to", "at", "item", "for", "with", "body", "vehicle", "held", "all", "ticks",
+const KIND_FIELDS: [&str; 12] = [
+    "to", "at", "item", "for", "with", "body", "vehicle", "held", "all", "ticks", "confirm", "says",
 ];
 
 impl StepKind {
     /// Every kind, in the order of [`STEP_KINDS`].
-    pub const ALL: [StepKind; 13] = [
+    pub const ALL: [StepKind; 14] = [
         StepKind::Go,
         StepKind::Look,
         StepKind::Hold,
@@ -204,6 +211,7 @@ impl StepKind {
         StepKind::Jump,
         StepKind::Drop,
         StepKind::Wait,
+        StepKind::Answer,
     ];
 
     fn row(self) -> &'static (StepKind, &'static str, &'static [StepField]) {
@@ -312,6 +320,12 @@ pub struct PlayStep {
     /// `wait`: the ticks the game runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticks: Option<u32>,
+    /// `answer`: the confirmation whose question is answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<crate::ConfirmId>,
+    /// `answer`: which of its two answers is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub says: Option<Says>,
     /// A step whose result is applied by command rather than performed
     /// (spec-0147 §2.4): a `go`, or an act that states `yields`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -323,6 +337,26 @@ pub struct PlayStep {
     /// Free prose for the author's own record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+
+/// One of the two answers a question takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Says {
+    /// The act happens, once everybody present has said so.
+    Yes,
+    /// The question closes and nothing happens.
+    No,
+}
+
+impl Says {
+    /// The answer as the document writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Says::Yes => "yes",
+            Says::No => "no",
+        }
+    }
 }
 
 /// What a step aims at: a place or a body, told by the id's prefix.
@@ -367,6 +401,8 @@ impl PlayStep {
             "held" => self.held.is_some(),
             "all" => self.all.is_some(),
             "ticks" => self.ticks.is_some(),
+            "confirm" => self.confirm.is_some(),
+            "says" => self.says.is_some(),
             _ => false,
         }
     }
@@ -418,7 +454,7 @@ impl JsonSchema for StepKind {
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         let tags: Vec<&str> = STEP_KINDS.iter().map(|(_, t, _)| *t).collect();
         schemars::json_schema!({
-            "description": "The input a step is: one of the thirteen a player's client sends.",
+            "description": "The input a step is: one of the fourteen a player's client sends.",
             "type": "string",
             "enum": tags
         })
@@ -436,6 +472,8 @@ impl JsonSchema for PlayStep {
     fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
         let stack = g.subschema_for::<Stack>();
         let vehicle = g.subschema_for::<VehicleId>();
+        let confirm = g.subschema_for::<crate::ConfirmId>();
+        let says = g.subschema_for::<Says>();
         let field = |holds: &str| -> serde_json::Value {
             match holds {
                 "place" => serde_json::json!({
@@ -460,6 +498,8 @@ impl JsonSchema for PlayStep {
                     "type": "integer", "format": "uint32", "minimum": 0
                 }),
                 "bool" => serde_json::json!({ "type": "boolean" }),
+                "confirm" => serde_json::to_value(&confirm).expect("a schema is JSON"),
+                "says" => serde_json::to_value(&says).expect("a schema is JSON"),
                 other => unreachable!("a field holds one of the named shapes, not `{other}`"),
             }
         };
@@ -794,6 +834,20 @@ fn step_checks(
                 ),
             ));
         }
+        if let Some(x) = &s.confirm
+            && c.quests.content.confirm(x.as_str()).is_none()
+        {
+            d.push(Diagnostic::new(
+                codes::DANGLING_REF,
+                "quests",
+                format!("{path}/confirm"),
+                format!(
+                    "step {j} of play `{}` answers `{x}`, which the stage-5 `confirms` list never \
+                     declares. Declare the confirmation, or fix the id",
+                    p.id
+                ),
+            ));
+        }
         for (field, item) in s.items() {
             if !items.contains(item) {
                 d.push(Diagnostic::new(
@@ -846,11 +900,11 @@ fn takes_words(fields: &[StepField]) -> String {
 mod tests {
     use super::*;
 
-    /// The table is the alphabet: thirteen kinds, each once, each tag the
+    /// The table is the alphabet: fourteen kinds, each once, each tag the
     /// kind's own serde spelling.
     #[test]
     fn the_table_holds_each_kind_once_under_its_own_tag() {
-        assert_eq!(STEP_KINDS.len(), 13);
+        assert_eq!(STEP_KINDS.len(), 14);
         for (i, k) in StepKind::ALL.iter().enumerate() {
             assert_eq!(STEP_KINDS[i].0, *k);
             let spelled = serde_json::to_value(k).unwrap();

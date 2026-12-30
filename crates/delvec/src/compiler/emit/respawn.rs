@@ -37,8 +37,8 @@ pub(super) const RW_LEFT: &str = "#rw_left";
 pub(super) const RW_TPS: &str = "#rw_tps";
 
 /// The campaign's declared respawn wait (spec-0077), if any.
-pub(super) fn respawn_wait(plan: &Plan) -> Option<delvewright_dsl::RespawnWait> {
-    plan.campaign.world.content.respawn_wait
+pub(super) fn respawn_wait<'a>(plan: &'a Plan) -> Option<&'a delvewright_dsl::RespawnWait> {
+    plan.campaign.world.content.respawn_wait.as_ref()
 }
 
 /// Does this campaign latch party wipes? A bonfire re-seats on one (spec-0016
@@ -158,7 +158,8 @@ pub(super) fn respawn_wait_tick(plan: &Plan) -> Vec<String> {
 /// * `rw_begin` (as the player coming back, on the respawn edge) decides: in a
 ///   party (a second player present) the player waits when somebody else is in
 ///   play and they were not part of a wipe; alone, they wait only with `alone:
-///   true`. Otherwise the respawn fires at once, exactly as without a wait.
+///   true`. Otherwise the respawn fires at once, exactly as without a wait. A
+///   wait with a `when` (spec-0157) reads it first: shut, the respawn fires.
 /// * `rw_start` enters the state: clock at 0, counted out of play for the rest
 ///   of this tick, the observation tag, spectator, and every answer channel
 ///   locked.
@@ -187,14 +188,24 @@ pub(super) fn emit_respawn_wait_functions(
     let ns = &plan.namespace;
     let ticks = u32::from(w.seconds) * 20;
     let target = rw_watch_target();
-    let mut begin = vec![
+    let mut begin = Vec::new();
+    // spec-0157: a wait staged on a part of the story is read here and nowhere
+    // else, so the gate that turns while somebody waits changes nothing for
+    // them. One line per term, as a handler refuses what its gate shuts.
+    for t in plan.gate_terms(w.gate()) {
+        begin.push(format!(
+            "execute {} run return run function {ns}:cp_respawn_fire",
+            t.clause(true)
+        ));
+    }
+    begin.extend([
         format!("scoreboard players operation {RW_OTHERS} dw.sys = {ALIVE} dw.sys"),
         format!("scoreboard players remove {RW_OTHERS} dw.sys 1"),
         format!(
             "execute if score {RW_PRESENT} dw.sys matches 2.. if entity @s[tag=!{WIPED}] if score \
              {RW_OTHERS} dw.sys matches 1.. run return run function {ns}:rw_start"
         ),
-    ];
+    ]);
     if w.alone {
         begin.push(format!(
             "execute if score {RW_PRESENT} dw.sys matches ..1 run return run function {ns}:rw_start"
