@@ -112,6 +112,7 @@ pub(crate) fn override_here() -> usize {
 /// binding each structure this thread grows, alone, to it.
 pub(crate) fn with_budget<R>(bytes: usize, f: impl FnOnce() -> R) -> R {
     let was = OVERRIDE.with(|b| b.replace(bytes));
+    TICK_HERE.with(|t| t.set(t.get().max(TICK.load(Ordering::Relaxed))));
     let out = f();
     OVERRIDE.with(|b| b.set(was));
     out
@@ -121,6 +122,13 @@ pub(crate) fn with_budget<R>(bytes: usize, f: impl FnOnce() -> R) -> R {
 static RESIDENT: AtomicUsize = AtomicUsize::new(0);
 /// The use clock every structure orders its holdings by.
 static TICK: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// The use clock under a test's budget: the thread's own, from where the
+    /// process's stood when the budget came in force. Uses between two ticks
+    /// stand level, so a tick of another thread's would part them.
+    static TICK_HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
 /// The bytes every registered structure holds in memory now.
 pub(crate) fn resident() -> usize {
@@ -137,9 +145,15 @@ pub(crate) fn release(bytes: usize) {
     RESIDENT.fetch_sub(bytes, Ordering::Relaxed);
 }
 
-/// The next tick of the use clock.
+/// The next tick of the use clock in force on this thread.
 pub(crate) fn tick() -> u64 {
-    TICK.fetch_add(1, Ordering::Relaxed)
+    match override_here() {
+        0 => TICK.fetch_add(1, Ordering::Relaxed),
+        _ => TICK_HERE.with(|t| {
+            t.set(t.get() + 1);
+            t.get()
+        }),
+    }
 }
 
 /// The use clock as it stands, advanced by no one: what a use that brings
@@ -147,7 +161,10 @@ pub(crate) fn tick() -> u64 {
 /// a use that advanced it would make each read of each cell on every thread
 /// wait for the others'.
 pub(crate) fn now() -> u64 {
-    TICK.load(Ordering::Relaxed)
+    match override_here() {
+        0 => TICK.load(Ordering::Relaxed),
+        _ => TICK_HERE.with(std::cell::Cell::get),
+    }
 }
 
 /// **A structure that can give memory up**: asked for `want` bytes, it gives

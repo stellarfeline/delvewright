@@ -2055,7 +2055,10 @@ mod tests {
     /// other thread's raise enters either: taken again with the process's
     /// need raised every 32 reads, it finds the same; and its store is given
     /// up by its own relief alone, so taken again while another thread
-    /// relieves every store in the process, it finds the same.
+    /// relieves every store in the process, it finds the same. The arrays it
+    /// used since its last arrival stand level, and only its own arrivals
+    /// part them: taken again while another thread's advance the process's
+    /// use clock, it finds the same.
     #[test]
     fn a_walk_found_thrashing_raises_the_need() {
         let n = 512i32;
@@ -2063,8 +2066,10 @@ mod tests {
         // The walk, on a fresh store; with `raises`, the process's need is
         // raised every 32 reads, as another thread's walk would raise it;
         // with `relieved`, another thread asks every store in the process to
-        // give up all it holds every 256 reads, as a build's relief does.
-        let walk = |raises: bool, relieved: bool| {
+        // give up all it holds every 256 reads, as a build's relief does;
+        // with `ticked`, another thread advances the process's use clock
+        // every 2 reads, as another store's arrivals do.
+        let walk = |raises: bool, relieved: bool, ticked: bool| {
             let mut s: SectionMap<u32> = SectionMap::new();
             budget::with_budget(budget, || {
                 for k in 0..n {
@@ -2087,6 +2092,11 @@ mod tests {
                         if raises && reads.is_multiple_of(32) {
                             RAISED.fetch_add(1, Ordering::Relaxed);
                         }
+                        if ticked && reads.is_multiple_of(2) {
+                            std::thread::spawn(budget::tick)
+                                .join()
+                                .expect("the other thread's arrival");
+                        }
                         if relieved && reads.is_multiple_of(256) {
                             std::thread::spawn(|| store().evict(usize::MAX, true, None))
                                 .join()
@@ -2098,19 +2108,25 @@ mod tests {
                 (read - read0, thrashed - thrashed0, reads)
             })
         };
-        let (own_read, own_thrashed, reads) = walk(false, false);
+        let (own_read, own_thrashed, reads) = walk(false, false, false);
         // No other thread's raise moves what a walk under a test's budget
         // finds: the generation it is judged in is the thread's own.
         assert_eq!(
-            walk(true, false),
+            walk(true, false, false),
             (own_read, own_thrashed, reads),
             "the process's raises moved a walk under a test's budget"
         );
         // Nor does another thread's relief: it never gives up this store.
         assert_eq!(
-            walk(false, true),
+            walk(false, true, false),
             (own_read, own_thrashed, reads),
             "another thread's relief moved a walk under a test's budget"
+        );
+        // Nor do another thread's arrivals: the use clock is the thread's own.
+        assert_eq!(
+            walk(false, false, true),
+            (own_read, own_thrashed, reads),
+            "another thread's arrivals moved a walk under a test's budget"
         );
         eprintln!(
             "thrash: {n} section(s) over a budget of {budget} byte(s); {reads} read(s), \
