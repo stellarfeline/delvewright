@@ -415,11 +415,16 @@ fn prove_with(
         }
     }
     let mut readers_written: BTreeSet<[i32; 3]> = BTreeSet::new();
+    let mut by_name: std::collections::HashMap<&str, (bool, bool)> =
+        std::collections::HashMap::new();
     for w in writes {
-        if redstone_source(&w.block) {
+        let (src, reads) = *by_name
+            .entry(w.block.as_str())
+            .or_insert_with(|| (redstone_source(&w.block), redstone_reader(&w.block)));
+        if src {
             source_cells.extend(w.cells());
         }
-        if redstone_reader(&w.block) {
+        if reads {
             for c in w.cells() {
                 reader_cells.insert(c);
                 readers_written.insert(c);
@@ -635,16 +640,10 @@ pub fn model_writes(
 }
 
 /// [`prove`] over the assembled world and every write it may receive
-/// ([`model_writes`]), with the reader cells that stand in a shut gate
+/// (`writes`, [`model_writes`]'s), with the reader cells that stand in a shut gate
 /// counted.
-pub fn check(
-    plan: &Plan,
-    blocks: &BlockMap,
-    fixtures: &[crate::compiler::light::Placement],
-    extra: &[Write],
-) -> (SignalBinding, Option<Failure>) {
-    let writes = model_writes(plan, blocks, fixtures, extra);
-    let (mut b, refused) = prove(blocks, &writes);
+pub fn check(plan: &Plan, blocks: &BlockMap, writes: &[Write]) -> (SignalBinding, Option<Failure>) {
+    let (mut b, refused) = prove(blocks, writes);
     let gate_cells: BTreeSet<[i32; 3]> =
         shut_gates(plan).into_iter().flat_map(|g| g.cells).collect();
     b.in_gate = b.reader_cells.intersection(&gate_cells).count();

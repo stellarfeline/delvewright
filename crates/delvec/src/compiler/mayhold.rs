@@ -978,14 +978,17 @@ fn close_over(
         held: false,
     }
     .run(writes, &BTreeSet::new());
+    let left: std::collections::HashSet<[i32; 3]> = derived
+        .iter()
+        .filter(|d| d.leaves.is_some())
+        .map(|d| d.write.region.0)
+        .collect();
+    let emptied = cleared(writes, &left);
     let derived: BTreeSet<Derived> = derived
         .into_iter()
         .map(|mut d| {
             if d.leaves.is_some() {
-                let c = d.write.region.0;
-                d.emptied = writes
-                    .iter()
-                    .any(|w| delvewright_dsl::blockshape::is_air(&w.block) && w.contains(c));
+                d.emptied = emptied.contains(&d.write.region.0);
             }
             d
         })
@@ -1010,6 +1013,28 @@ fn close_over(
         derived: derived.into_iter().collect(),
         unread_self: unread.len(),
     }
+}
+
+/// The cells of `asked` some write of air in `writes` clears. Each write is
+/// read once, over its own cells or over `asked`, whichever is fewer.
+fn cleared(
+    writes: &[Write],
+    asked: &std::collections::HashSet<[i32; 3]>,
+) -> std::collections::HashSet<[i32; 3]> {
+    let mut out = std::collections::HashSet::new();
+    for w in writes {
+        if !delvewright_dsl::blockshape::is_air(&w.block) {
+            continue;
+        }
+        let (a, b) = w.region;
+        let cells: u64 = (0..3).map(|i| u64::from(a[i].abs_diff(b[i])) + 1).product();
+        if cells <= asked.len() as u64 {
+            out.extend(w.cells().filter(|c| asked.contains(c)));
+        } else {
+            out.extend(asked.iter().filter(|c| w.contains(**c)).copied());
+        }
+    }
+    out
 }
 
 /// **One pass of the closure**: the world it reads, and how much of it.
@@ -2207,5 +2232,36 @@ mod tests {
         assert!(derived(&close(&blocks, &[], &[]), Behaviour::Placed).is_empty());
         let off = close_without(&blocks, &[], &pad, &[Behaviour::Placed]);
         assert!(derived(&off, Behaviour::Placed).is_empty());
+    }
+
+    /// The cells a write of air clears, read write by write, are those some
+    /// such write covers: over small and large boxes, on either side of the
+    /// count that picks which is walked.
+    #[test]
+    fn the_cells_cleared_are_those_a_write_of_air_covers() {
+        let asked: std::collections::HashSet<[i32; 3]> =
+            (0..60).map(|i| [i % 7, i % 5, i % 11]).collect();
+        let write = |a: [i32; 3], b: [i32; 3], block: &str| Write {
+            region: (a, b),
+            block: block.to_string(),
+            label: String::new(),
+        };
+        let writes = [
+            write([0, 0, 0], [1, 1, 1], "minecraft:air"),
+            write([3, 0, 0], [9, 9, 4], "cave_air"),
+            write([2, 2, 2], [2, 2, 2], "minecraft:stone"),
+            write([5, 4, 9], [5, 4, 9], "minecraft:air"),
+        ];
+        let by_cell: std::collections::HashSet<[i32; 3]> = asked
+            .iter()
+            .copied()
+            .filter(|c| {
+                writes
+                    .iter()
+                    .any(|w| delvewright_dsl::blockshape::is_air(&w.block) && w.contains(*c))
+            })
+            .collect();
+        assert_eq!(cleared(&writes, &asked), by_cell);
+        assert!(!by_cell.is_empty() && by_cell.len() < asked.len());
     }
 }
