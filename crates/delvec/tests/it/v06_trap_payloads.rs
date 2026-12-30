@@ -629,6 +629,7 @@ fn the_fire_packtest_counts_one_round_per_call() {
         &format!("packtest-datapack/data/{NS}/test/v06_trap_fire.mcfunction"),
     );
     println!("{t}");
+    let t = common::before_hand_back(&t);
     let near = "@e[type=minecraft:arrow,x=4.500000,y=65.600000,z=9.800000,distance=..1]";
     let body: Vec<&str> = t
         .lines()

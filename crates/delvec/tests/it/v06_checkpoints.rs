@@ -450,13 +450,13 @@ fn packtest_checkpoint_and_stealth_tests_emitted() {
     // The caught trip runs the campaign's real `on_caught` — arbitrary content,
     // possibly lethal to the dummy — so it must be the LAST driven action: the
     // spare (safe-player) section runs first, and after the final trip eval the
-    // only remaining line is its assert.
+    // only remaining line is its assert. The hand-back stands after it.
     let trip = stealth
         .match_indices(":stealth_eval_1")
         .last()
         .expect("eval driven")
         .0;
-    let tail = &stealth[trip..];
+    let tail = common::before_hand_back(&stealth[trip..]);
     assert_eq!(
         tail.lines().count(),
         2,

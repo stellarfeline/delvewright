@@ -116,14 +116,11 @@ pub fn installed_delvec(tag: &str) -> PathBuf {
 /// its own emitter wrote.
 #[allow(dead_code)]
 pub fn before_hand_back(template: &str) -> &str {
-    [
-        "# Nothing this template's drive scheduled",
-        "# The world this template's drive may have written",
-    ]
-    .iter()
-    .filter_map(|l| template.find(l))
-    .min()
-    .map_or(template, |at| &template[..at])
+    delvec::compiler::handback::REMARKS
+        .iter()
+        .filter_map(|l| template.find(l))
+        .min()
+        .map_or(template, |at| &template[..at])
 }
 
 /// Repo root (two levels up from `crates/delvec/src/compiler`).
