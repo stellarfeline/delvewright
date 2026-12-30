@@ -1126,6 +1126,54 @@ fn invariance_worlds() -> Vec<(String, World, Vec<[i32; 3]>)> {
     worlds
 }
 
+/// **The cells that reach a goal, walked backwards once, are the ones whose
+/// own confined flood reaches it** ([`World::cells_reaching`]): on every
+/// invariance world, bands of the cells round its root — cells of the closure
+/// and cells no body rests in — against a goal of a few of them, compared
+/// with a [`World::body_flood`] from each cell in turn. Bound: some cell off
+/// the goal reaches it, and some does not. Perturbation: an edge read
+/// forwards, or a move out of the band taken.
+#[test]
+fn the_cells_reaching_a_goal_are_those_whose_flood_reaches_it() {
+    let (mut cases, mut reaching, mut cut) = (0usize, 0usize, 0usize);
+    for (name, w, roots) in &invariance_worlds() {
+        let r = roots[0];
+        for (k, wide) in [(0, 2), (1, 3), (2, 4)] {
+            let cells: BTreeSet<[i32; 3]> = (-wide..=wide)
+                .flat_map(|x| (-1..=1).map(move |y| (x, y)))
+                .flat_map(|(x, y)| (-wide..=wide).map(move |z| [r[0] + x, r[1] + y, r[2] + z]))
+                .filter(|c| (c[0] + 2 * c[2]).rem_euclid(5) != k)
+                .collect();
+            let goal: BTreeSet<[i32; 3]> = cells
+                .iter()
+                .copied()
+                .filter(|c| c[0] == r[0] + wide || *c == [r[0], r[1] + 3, r[2]])
+                .collect();
+            let keep = |c: [i32; 3]| cells.contains(&c);
+            let one_by_one: BTreeSet<[i32; 3]> = cells
+                .iter()
+                .copied()
+                .filter(|c| {
+                    goal.contains(c)
+                        || !w
+                            .body_flood(&[*c], &super::super::Confinement::cells(&keep))
+                            .is_disjoint(&goal)
+                })
+                .collect();
+            assert_eq!(
+                w.cells_reaching(&cells, &goal),
+                one_by_one,
+                "{name}, band {wide}"
+            );
+            cases += 1;
+            reaching += one_by_one.len() - goal.len();
+            cut += cells.len() - one_by_one.len();
+        }
+    }
+    eprintln!("cells reaching a goal: {cases} band(s), {reaching} cell(s) reach, {cut} do not");
+    assert!(reaching > 0 && cut > 0, "the cases bind nothing");
+}
+
 /// **A closure's rounds leave no state with a direction to fly**: the round
 /// asks only the states the last close reached ([`World::round`]), on the
 /// ground that a state asked once asks for nothing after — its envelope only
