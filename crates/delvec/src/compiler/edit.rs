@@ -847,7 +847,10 @@ impl<'p, 'c> Replay<'p, 'c> {
         // `setblock`/`fill` on a live world — a falling block placed unsupported
         // falls, exactly like placement). A despawn is a defect (DW0313's rule),
         // attributed to this batch by its check.
-        let settled = assembled::resettle(std::sync::Arc::make_mut(&mut assembled.blocks));
+        // Only the columns the batch wrote: the rest stand settled.
+        let written = batch_writes.keys().map(|c| (c[0], c[2])).collect();
+        let settled =
+            assembled::resettle(std::sync::Arc::make_mut(&mut assembled.blocks), &written);
         assembled.settled_away(&settled);
         let lost = settled
             .iter()

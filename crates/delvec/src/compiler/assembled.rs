@@ -1514,12 +1514,25 @@ fn settle_column(
 /// Re-run gravity settling over an (edited) cell→block map — the map editor's
 /// re-entry into the settle model (spec-0017): a `setblock`-placed falling
 /// block falls exactly like a template-placed one, so after every edit batch
-/// the model re-settles and the same despawn rule applies. Same algorithm,
-/// same determinism as the assembly-time [`settle`].
-pub(crate) fn resettle(blocks: &mut BlockMap) -> Vec<Settled> {
-    let out = settle(blocks);
-    turn_unkept(blocks);
-    out
+/// the model re-settles and the same despawn rule applies. The assembly-time
+/// [`settle`], column by column, over `columns` alone (`(x, z)`, those a write
+/// reached): a column no write reached is settled already, and settling reads
+/// and moves nothing outside its own column. One [`Settled`] per falling
+/// block of those columns, in the order [`settle`] gives them.
+pub(crate) fn resettle(blocks: &mut BlockMap, columns: &BTreeSet<(i32, i32)>) -> Vec<Settled> {
+    let Some((lo, hi)) = blocks.section_bounds() else {
+        return Vec::new();
+    };
+    let mut outcomes: Vec<((i32, i32), Settled)> = Vec::new();
+    for &(x, z) in columns {
+        let cells = blocks
+            .in_box([x, lo[1], z], [x, hi[1], z])
+            .map(|(c, b)| (c[1], *b))
+            .collect();
+        settle_column(blocks, x, z, cells, &mut outcomes);
+        turn(blocks, [x, lo[1], z], [x, hi[1], z]);
+    }
+    outcomes.into_iter().map(|(_, s)| s).collect()
 }
 
 /// **The blocks a shape update turns** ([`delvewright_dsl::support::turned_under`]):
@@ -1529,8 +1542,13 @@ pub(crate) fn resettle(blocks: &mut BlockMap) -> Vec<Settled> {
 /// wherever the world is settled, so the model every proof and every picture
 /// reads holds what the server holds. Returns the cells turned.
 pub(crate) fn turn_unkept(blocks: &mut BlockMap) -> usize {
+    turn(blocks, [i32::MIN; 3], [i32::MAX; 3])
+}
+
+/// [`turn_unkept`] in the inclusive box `lo..=hi`.
+fn turn(blocks: &mut BlockMap, lo: [i32; 3], hi: [i32; 3]) -> usize {
     let turned: Vec<([i32; 3], &'static str)> = blocks
-        .iter()
+        .in_box(lo, hi)
         .filter(|(_, b)| {
             let s = b.as_str();
             s.starts_with("minecraft:dirt_path") || s.starts_with("minecraft:farmland")
@@ -4762,6 +4780,7 @@ mod judged_tests {
         ];
         let mut despawned = 0;
         let mut landed = 0;
+        let (mut moved, mut turned) = (0, 0);
         for round in 0..24 {
             let mut m = BlockMap::new();
             let n = 40 + round * 25;
@@ -4795,10 +4814,47 @@ mod judged_tests {
             );
             despawned += a.iter().filter(|s| s.to.is_none()).count();
             landed += a.iter().filter(|s| s.to.is_some()).count();
+            // Over a settled world written again, settling the written
+            // columns is settling the whole: the map, and every block moved.
+            turn_unkept(&mut by_section);
+            let mut written = BTreeSet::new();
+            for _ in 0..40 {
+                let c = [
+                    next(50) as i32 - 25,
+                    next(40) as i32 - 8,
+                    next(50) as i32 - 25,
+                ];
+                match next(7) {
+                    0 | 1 => {
+                        by_section.remove(&c);
+                    }
+                    // A path under a full block, which turns to dirt.
+                    2 => {
+                        by_section.insert(c, BlockState::new("minecraft:dirt_path"));
+                        let up = [c[0], c[1] + 1, c[2]];
+                        by_section.insert(up, BlockState::new("minecraft:stone"));
+                    }
+                    k => {
+                        let b = kinds[k as usize % kinds.len()];
+                        by_section.insert(c, BlockState::new(b));
+                    }
+                }
+                written.insert((c[0], c[2]));
+            }
+            let mut whole = by_section.clone();
+            let a = resettle(&mut by_section, &written);
+            let b = settle(&mut whole);
+            turned += turn_unkept(&mut whole);
+            assert!(by_section == whole, "round {round}: the map resettled");
+            let of = |l: &[Settled]| -> Vec<Settled> {
+                l.iter().filter(|s| s.to != Some(s.from)).cloned().collect()
+            };
+            assert_eq!(of(&a), of(&b), "round {round}: the blocks moved");
+            moved += of(&a).len();
         }
         assert!(
-            despawned > 0 && landed > 0,
-            "{despawned} despawned, {landed} landed"
+            despawned > 0 && landed > 0 && moved > 0 && turned > 0,
+            "{despawned} despawned, {landed} landed, {moved} moved by a later write, {turned} turned"
         );
     }
 
