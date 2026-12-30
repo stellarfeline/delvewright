@@ -105,8 +105,9 @@ pub const ALLOWED: &[AllowedSite] = &[
         site: "party condition",
         reason: "a `party` condition's line in the condition tick (spec-0145 §3) runs only \
                  `unless entity @a[tag=dw_cutscene]` — while no member is held as a watcher, \
-                 a cutscene's or a respawn wait's — so a clause the author wrote over `@a` \
-                 never sees one, and the value stays what it was while one is held",
+                 so a clause the author wrote over `@a` never sees one, and the value stays \
+                 what it was while one is held; a world with a respawn wait asks its \
+                 conditions of the members in play instead, and each selector excludes the tag",
         matches: |name, line| {
             name == crate::compiler::emit::CONDITION_TICK_FN
                 && line.starts_with(&format!("execute unless entity @a[tag={CUTSCENE_TAG}] "))
@@ -159,8 +160,9 @@ impl ObserverCensus {
     }
 }
 
-/// Every positional player selector in `line`, as `(selector kind, args)`.
-pub fn positional_player_selectors(line: &str) -> Vec<(char, String)> {
+/// Every selector in `line`: its kind, its arguments (empty when it has none)
+/// and the byte range it stands at.
+fn selectors(line: &str) -> Vec<(char, String, std::ops::Range<usize>)> {
     let mut out = Vec::new();
     let bytes = line.as_bytes();
     let mut i = 0usize;
@@ -193,7 +195,33 @@ pub fn positional_player_selectors(line: &str) -> Vec<(char, String)> {
             i = after;
             None
         };
-        let args_str = args.as_deref().unwrap_or("");
+        let end = if args.is_some() { i } else { after };
+        out.push((kind, args.unwrap_or_default(), after - 2..end));
+    }
+    out
+}
+
+/// `clause` with every selector that can name a player asking for the ones in
+/// play: `tag=!dw_cutscene` added to it. A selector that states the tag itself
+/// is left as written, and so is one inside a quoted string.
+pub(crate) fn without_watchers(clause: &str) -> String {
+    let mut out = clause.to_string();
+    for (kind, args, at) in selectors(clause).into_iter().rev() {
+        let quoted = clause[..at.start].matches('"').count() % 2 == 1;
+        if quoted || args.contains(CUTSCENE_TAG) {
+            continue;
+        }
+        let comma = if args.trim().is_empty() { "" } else { "," };
+        out.replace_range(at, &format!("@{kind}[{args}{comma}tag=!{CUTSCENE_TAG}]"));
+    }
+    out
+}
+
+/// Every positional player selector in `line`, as `(selector kind, args)`.
+pub fn positional_player_selectors(line: &str) -> Vec<(char, String)> {
+    let mut out = Vec::new();
+    for (kind, args, _) in selectors(line) {
+        let args_str = args.as_str();
         let positional_term = selector_terms(args_str).any(|t| {
             t.split_once('=').is_some_and(|(k, _)| {
                 matches!(k, "x" | "y" | "z" | "dx" | "dy" | "dz" | "distance")
@@ -209,7 +237,7 @@ pub fn positional_player_selectors(line: &str) -> Vec<(char, String)> {
             _ => false,
         };
         if positional {
-            out.push((kind, args_str.to_string()));
+            out.push((kind, args));
         }
     }
     out
@@ -246,6 +274,36 @@ pub fn census(out: &BuildOutput) -> ObserverCensus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clause_asked_of_the_members_in_play_leaves_the_watchers_out() {
+        for (clause, read) in [
+            ("if entity @a", "if entity @a[tag=!dw_cutscene]"),
+            (
+                "if entity @a[] if entity @p",
+                "if entity @a[tag=!dw_cutscene] if entity @p[tag=!dw_cutscene]",
+            ),
+            (
+                "unless entity @a[distance=5..,scores={a=1..}]",
+                "unless entity @a[distance=5..,scores={a=1..},tag=!dw_cutscene]",
+            ),
+            (
+                "if entity @e[nbt={Tags:[\"x\"]}] if score #n o matches 1",
+                "if entity @e[nbt={Tags:[\"x\"]},tag=!dw_cutscene] if score #n o matches 1",
+            ),
+            (
+                "if entity @a[tag=dw_cutscene]",
+                "if entity @a[tag=dw_cutscene]",
+            ),
+            ("if entity @s[tag=x]", "if entity @s[tag=x]"),
+            (
+                "if data block 1 2 3 {Command:\"say @a now\"}",
+                "if data block 1 2 3 {Command:\"say @a now\"}",
+            ),
+        ] {
+            assert_eq!(without_watchers(clause), read);
+        }
+    }
 
     #[test]
     fn the_positional_shapes_are_found_and_the_rest_are_not() {

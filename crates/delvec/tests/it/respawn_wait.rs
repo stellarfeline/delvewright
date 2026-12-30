@@ -251,6 +251,36 @@ fn a_gated_wait_reads_its_gate_once_on_the_way_back() {
 
 /// `alone: true` waits with nobody else present, holds the watcher on the
 /// checkpoint, and ends a wait at a wipe only with a second player present.
+/// **A member who waits does not hold the party's conditions** (spec-0145 §3: a
+/// cutscene holds them): with a wait declared, the tick asks a party condition
+/// while anybody is in play, and every selector of a clause leaves the watchers
+/// out, so one flying past a place does not answer for the party. The lines
+/// without a wait are pinned in `conditions.rs`.
+#[test]
+fn a_waiting_member_does_not_hold_the_partys_conditions() {
+    let mut raw = load_campaign_dir(&fixture_dir()).unwrap().raw;
+    raw.quests = common::patch_doc(&raw.quests, |q| {
+        q["content"]["conditions"] = serde_json::json!([
+            {"id": "condition/gathered", "subject": "party",
+             "test": ["if entity @a", "unless entity @a[distance=9..]"]},
+        ]);
+        q["content"]["triggers"][0]["requires_conditions"] =
+            serde_json::json!(["condition/gathered"]);
+    });
+    let mut c = delvec::compiler::load::parse_raw(&raw).expect("the fixture parses");
+    c.world.content.respawn_wait = with_wait(20, false).world.content.respawn_wait;
+    let out = build(&c);
+    let waited = fn_body(&out, "condition_tick");
+    let lines: Vec<&str> = waited.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "execute unless score #cs_live dw.sys matches 1.. if entity @a[tag=!dw_cutscene] run scoreboard players set #party dw.c_gathered 0",
+            "execute unless score #cs_live dw.sys matches 1.. if entity @a[tag=!dw_cutscene] if entity @a[tag=!dw_cutscene] unless entity @a[distance=9..,tag=!dw_cutscene] run scoreboard players set #party dw.c_gathered 1",
+        ]
+    );
+}
+
 #[test]
 fn alone_true_waits_alone() {
     let out = build(&with_wait(10, true));
