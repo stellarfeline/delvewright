@@ -509,7 +509,7 @@ pub fn judge(plan: &Plan, world: &World, walks: &ActWalks) -> (ClueBinding, Vec<
             row.main_on.push(w.label.clone());
 
             let (events, ancestors) = match &w.gates {
-                None => (&plan.region_events, &plan.strict_ancestor_steps),
+                None => (&*plan.region_events, &*plan.strict_ancestor_steps),
                 Some(g) => (&g.0, &g.1),
             };
             // Everything forced before the act: the strict ancestors of its

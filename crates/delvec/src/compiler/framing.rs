@@ -950,7 +950,7 @@ pub fn collect_targets(plan: &Plan) -> Vec<Target> {
     let mut out: Vec<Target> = Vec::new();
 
     // Anchors + gate regions (BTreeMap order).
-    for ((area, name), resolved) in &plan.anchors {
+    for ((area, name), resolved) in &*plan.anchors {
         match resolved {
             ResolvedAnchor::Point { pos, .. } => {
                 out.push(Target::point(name.clone(), "anchor", area.clone(), *pos));

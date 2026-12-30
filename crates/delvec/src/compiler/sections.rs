@@ -1260,6 +1260,57 @@ impl<V: Copy + Eq> SectionMap<V> {
         }
     }
 
+    /// **The cells of the inclusive columns `lo..=hi`** (`[x, z]`), every
+    /// height, as a store of their own, and how many cells lie outside them.
+    /// A section wholly inside is shared, one the columns cut is copied cell
+    /// by cell, one wholly outside is counted and never read.
+    pub fn within_columns(&self, lo: [i32; 2], hi: [i32; 2]) -> (Self, usize) {
+        let mut out = SectionMap::new();
+        let end = SIDE - 1;
+        for (k, s) in &self.sections {
+            let (x, z) = (k[0] * SIDE, k[2] * SIDE);
+            if x > hi[0] || x + end < lo[0] || z > hi[1] || z + end < lo[1] {
+                continue;
+            }
+            if x >= lo[0] && x + end <= hi[0] && z >= lo[1] && z + end <= hi[1] {
+                out.sections.insert(*k, s.share());
+                out.len += s.count as usize;
+                continue;
+            }
+            let y = k[1] * SIDE;
+            for (c, v) in self.in_box(
+                [x.max(lo[0]), y, z.max(lo[1])],
+                [(x + end).min(hi[0]), y + end, (z + end).min(hi[1])],
+            ) {
+                out.insert(c, *v);
+            }
+        }
+        let outside = self.len - out.len;
+        (out, outside)
+    }
+
+    /// The lowest and the highest height a cell is held at; `None` when no
+    /// cell is held. Only the lowest and highest rows of sections are read.
+    pub fn height_span(&self) -> Option<(i32, i32)> {
+        let row = |sy: i32| {
+            let mut span: Option<(i32, i32)> = None;
+            for s in self.sections.iter().filter(|(k, _)| k[1] == sy) {
+                s.1.idx.with(|idx| {
+                    for at in 0..CELLS {
+                        if idx.get(at) != 0 {
+                            let y = sy * SIDE + ((at / 16) % 16) as i32;
+                            span = Some(span.map_or((y, y), |(a, b)| (a.min(y), b.max(y))));
+                        }
+                    }
+                });
+            }
+            span
+        };
+        let lowest = self.sections.keys().map(|k| k[1]).min()?;
+        let highest = self.sections.keys().map(|k| k[1]).max()?;
+        Some((row(lowest)?.0, row(highest)?.1))
+    }
+
     /// The section columns holding a cell — `(sx, sz)` — in key order, each
     /// with the inclusive `sy` range its sections span: the unit a walk that
     /// settles or sweeps columns takes up one at a time.
@@ -1656,6 +1707,55 @@ mod tests {
         *seed ^= *seed >> 7;
         *seed ^= *seed << 17;
         *seed
+    }
+
+    /// **The cells of a range of columns, and the heights held, are the
+    /// map's** ([`SectionMap::within_columns`], [`SectionMap::height_span`]):
+    /// over a generated store with cells taken out of it again, for ranges
+    /// that take whole sections, cut through them, hold every column and hold
+    /// none. Writing the cut leaves the store as it was.
+    #[test]
+    fn a_cut_by_columns_is_the_maps_own_cells_there() {
+        let mut seed = 7u64;
+        let mut next = |n: u64| xorshift(&mut seed) % n;
+        let mut store: SectionMap<u32> = SectionMap::new();
+        let mut map: BTreeMap<Cell, u32> = BTreeMap::new();
+        for _ in 0..12_000 {
+            let c = [
+                next(90) as i32 - 45,
+                next(60) as i32 - 20,
+                next(90) as i32 - 45,
+            ];
+            if next(4) == 0 {
+                assert_eq!(store.remove(&c), map.remove(&c));
+            } else {
+                let v = next(300) as u32;
+                store.insert(c, v);
+                map.insert(c, v);
+            }
+        }
+        for (lo, hi) in [
+            ([-32, -32], [31, 31]),
+            ([-21, 3], [17, 40]),
+            ([-200, -200], [200, 200]),
+            ([500, 500], [501, 501]),
+        ] {
+            let there: Vec<(Cell, u32)> = map
+                .iter()
+                .filter(|(c, _)| c[0] >= lo[0] && c[0] <= hi[0] && c[2] >= lo[1] && c[2] <= hi[1])
+                .map(|(c, v)| (*c, *v))
+                .collect();
+            let (mut cut, outside) = store.within_columns(lo, hi);
+            assert!(cut.iter().map(|(c, v)| (c, *v)).eq(there.iter().copied()));
+            assert_eq!((cut.len(), outside), (there.len(), map.len() - there.len()));
+            for (c, _) in there.iter().step_by(37) {
+                cut.insert(*c, 7_777);
+            }
+            assert!(store.iter().eq(map.iter().map(|(c, v)| (*c, v))));
+        }
+        let heights = || map.keys().map(|c| c[1]);
+        assert_eq!(store.height_span(), heights().min().zip(heights().max()));
+        assert_eq!(SectionMap::<u32>::new().height_span(), None);
     }
 
     /// Every answer of the store equals the map's, over generated edit

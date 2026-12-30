@@ -64,8 +64,8 @@ impl PathModel {
         PathModel {
             branch: None,
             slug: None,
-            steps: plan.critical_path.clone(),
-            events: plan.region_events.clone(),
+            steps: plan.critical_path.to_vec(),
+            events: (*plan.region_events).clone(),
             ancestors: None,
             story: None,
             journal: std::sync::OnceLock::new(),

@@ -1596,7 +1596,7 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
     }
     path_legs.push((
         "critical-path".to_string(),
-        plan.critical_path.clone(),
+        plan.critical_path.to_vec(),
         routes.clone(),
     ));
     // Visual-tier POV cameras (spec-0003): one first-person shot per

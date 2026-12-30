@@ -5585,7 +5585,10 @@ campaign with an edit script hands it to the replay (`edit::replay_taking`),
 which edits it in place, and every pass after reads the edited copy. The map is
 `Arc<BlockMap>` (`blockstate::BlockMap`, interned values) so a reader that needs
 it whole — the light model — shares it instead of copying it; the replay is its
-only writer. `BlockMap` is **the section store** (`compiler::sections`,
+only writer. The lists beside the map (what settled, what a batch overwrote,
+where a mark was reached) and the plan's lists are `shared::Shared` and
+`shared::Log`: a copy of the world or of the plan holds a reference to each
+until it writes one. `BlockMap` is **the section store** (`compiler::sections`,
 ADR-0037 §1): 16 × 16 × 16 sections by section coordinate, each a palette of
 the states it holds and one index per cell (a byte while the palette holds at
 most 255 states, two after; the palette is compacted before the index widens),
@@ -5594,7 +5597,8 @@ costs nothing. It answers what a `BTreeMap<[i32; 3], _>` answers and iterates
 in the same cell order; `in_box(lo, hi)` walks one inclusive box in that order.
 Every whole-world `CellMap<V>` (the light model's blocks, the nav world's
 `partial` and `material`) keeps its shared part in a `SectionMap<V>` the same
-way. The judged copy (`judged_within`), the write judge's map and the review
+way. The judged copy (`judged_within`, which shares every section it holds
+whole with the world it is cut from), the write judge's map and the review
 world's block map are `BlockMap`s too. A section's index array is a paged
 holding under the one resident budget (above): resident, it counts against
 the budget; past it the least recently used arrays over every store in the

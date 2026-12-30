@@ -39,6 +39,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
 use crate::compiler::plan::{Plan, ResolvedAnchor};
+use crate::shared::{Log, Shared};
 use delvewright_dsl::blockshape::{Collision, bare_id, collision_class};
 use delvewright_dsl::{DwCode, ExitTier};
 
@@ -1215,7 +1216,7 @@ impl Assembled {
         if let Some(block) =
             replaced_block(prior, now, |p| crate::compiler::signal::matters(p.as_str()))
         {
-            std::sync::Arc::make_mut(&mut self.overwritten).push(Overwritten { cell, block, by });
+            self.overwritten.push(Overwritten { cell, block, by });
         }
     }
 
@@ -1559,7 +1560,7 @@ pub struct Assembled {
     pub blocks: std::sync::Arc<BlockMap>,
     /// One outcome per falling block: where it came to rest, or `None` if it
     /// despawned into the void.
-    pub settled: Vec<Settled>,
+    pub settled: Shared<Vec<Settled>>,
     /// Fence-gate cells whose authored block state is `open=true`:
     /// passable thresholds, as opposed to closed gates (passable-with-use).
     pub open_gates: BTreeSet<[i32; 3]>,
@@ -1578,11 +1579,11 @@ pub struct Assembled {
     /// absent from it — and the server tells them apart: a cell nothing wrote
     /// holds what the level generator laid there
     /// ([`crate::compiler::plan::ocean_layer_at`] on an `ocean` horizon base).
-    pub reached: Reached,
+    pub reached: Shared<Reached>,
     /// **Every block the world holds while it is built and not once it is**
     /// ([`Overwritten`]), in the order the build laid them: what the signal
     /// rule reads beside the finished world (spec-0146 §4).
-    pub overwritten: std::sync::Arc<Vec<Overwritten>>,
+    pub overwritten: Log<Overwritten>,
 }
 
 /// Which cells at or under [`Reached::CEILING`] a build write reached, as one
@@ -1598,7 +1599,8 @@ pub struct Reached {
     /// ADR-0037 §3): a derived fact of the write program, never of a run.
     sections: BTreeMap<(i32, i32), u64>,
     /// The section last marked, so a sweep that marks a section's cells in
-    /// a row looks its row up once.
+    /// a row looks its row up once. No part of what was marked.
+    #[serde(skip)]
     last: Option<[i32; 3]>,
 }
 
@@ -1617,6 +1619,19 @@ impl Reached {
             *self.columns.entry((c[0], c[2])).or_default() |= 1u128 << (c[1] - Self::FLOOR);
         }
         self.mark_section(c.map(|v| v.div_euclid(crate::compiler::sections::SIDE)));
+    }
+
+    /// Whether marking `c` would change nothing: it and its section are
+    /// marked already.
+    pub fn holds_mark(&self, c: [i32; 3]) -> bool {
+        let s = c.map(|v| v.div_euclid(crate::compiler::sections::SIDE));
+        let row = s[1] - Self::FLOOR.div_euclid(crate::compiler::sections::SIDE);
+        (!(Self::FLOOR..=Self::CEILING).contains(&c[1]) || self.contains(c))
+            && (0..64).contains(&row)
+            && self
+                .sections
+                .get(&(s[0], s[2]))
+                .is_some_and(|m| m & (1u64 << row) != 0)
     }
 
     /// Mark `section` (by section coordinate) as one a build write covers;
@@ -1789,11 +1804,11 @@ pub fn assemble(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Assemble
     overwritten.settled(&settled);
     Assembled {
         blocks: std::sync::Arc::new(placed.blocks),
-        settled,
+        settled: settled.into(),
         open_gates: placed.open_gates,
         gate_seals: placed.gate_seals,
-        reached: placed.reached,
-        overwritten: std::sync::Arc::new(overwritten.into_list()),
+        reached: placed.reached.into(),
+        overwritten: overwritten.into_list().into(),
     }
 }
 
@@ -1874,38 +1889,16 @@ impl Assembled {
     pub fn judged_within(&self, lo: [i32; 2], hi: [i32; 2]) -> Option<(Assembled, Judged)> {
         let inside =
             |c: &[i32; 3]| c[0] >= lo[0] && c[0] <= hi[0] && c[2] >= lo[1] && c[2] <= hi[1];
-        let mut ymin = i32::MAX;
-        let mut ymax = i32::MIN;
-        let mut left_out = 0usize;
-        let mut blocks = BlockMap::new();
-        // Section by section (ADR-0037 §2): the copy's section is written
-        // whole while the whole's is read, so the two stores' working set is
-        // one section each, not a slab; the cells land in the copy in the
-        // same order a walk of the whole lists them within each section.
-        let side = crate::compiler::sections::SIDE;
-        if let Some((slo, shi)) = self.blocks.section_bounds() {
-            let (slo, shi) = (section_key(slo), section_key(shi));
-            for sx in slo[0]..=shi[0] {
-                for sy in slo[1]..=shi[1] {
-                    for sz in slo[2]..=shi[2] {
-                        let lo = [sx * side, sy * side, sz * side];
-                        let hi = [lo[0] + side - 1, lo[1] + side - 1, lo[2] + side - 1];
-                        for (c, b) in self.blocks.in_box(lo, hi) {
-                            ymin = ymin.min(c[1]);
-                            ymax = ymax.max(c[1]);
-                            if inside(&c) {
-                                blocks.insert(c, *b);
-                            } else {
-                                left_out += 1;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // A section wholly inside is shared with the whole world, not copied
+        // (ADR-0037 §2).
+        let (mut blocks, left_out) = self.blocks.within_columns(lo, hi);
         if left_out == 0 {
             return None;
         }
+        let (ymin, ymax) = self
+            .blocks
+            .height_span()
+            .expect("a world with cells left out holds cells");
         let kept = blocks.len();
         let wall = BlockState::new(JUDGED_WALL);
         let mut walls = 0usize;
@@ -4425,10 +4418,10 @@ mod judged_tests {
         }
         Assembled {
             blocks: std::sync::Arc::new(blocks),
-            settled: Vec::new(),
+            settled: Vec::new().into(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
-            reached: Reached::default(),
+            reached: Reached::default().into(),
             overwritten: Default::default(),
         }
     }

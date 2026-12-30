@@ -240,7 +240,7 @@ fn a_floor_the_story_lays_before_the_arrival_is_the_footing_judged() {
         [pos[0] + 3, pos[1] - 1, pos[2]],
     );
     let mut judged = |ev: RegionEvent| {
-        plan.region_events = RegionEvents::from(vec![ev.laying("minecraft:stone")]);
+        plan.region_events = RegionEvents::from(vec![ev.laying("minecraft:stone")]).into();
         let (b, off) = check_reach_footprint(&plan, &world, Some(away));
         off.expect("the floor laid is one walk");
         (

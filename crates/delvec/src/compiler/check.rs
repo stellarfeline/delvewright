@@ -2508,7 +2508,7 @@ pub fn erase_dialogue(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Campaig
 /// the unspoken plan's fingerprint carries it, and an edit to it moves the
 /// plan.
 pub fn erase_plan_dialogue(plan: &mut Plan<'_>) {
-    for n in &mut plan.npcs {
+    for n in &mut *plan.npcs {
         for o in &mut n.options {
             erase_one(&mut o.label);
             if let Some(t) = &mut o.tooltip {
@@ -2537,7 +2537,7 @@ pub fn erase_plan_words(plan: &mut Plan<'_>) {
     for c in &mut plan.checkpoints {
         erase(&mut c.on_respawn);
     }
-    for n in &mut plan.npcs {
+    for n in &mut *plan.npcs {
         for o in &mut n.options {
             erase_one(&mut o.label);
             if let Some(t) = &mut o.tooltip {
@@ -2551,22 +2551,22 @@ pub fn erase_plan_words(plan: &mut Plan<'_>) {
     for s in &mut plan.shortcuts {
         erase(&mut s.on_unlock);
     }
-    for t in &mut plan.traps {
+    for t in &mut *plan.traps {
         erase(&mut t.payload_effects);
     }
     for b in &mut plan.stealth_beats {
         erase(&mut b.on_caught);
     }
-    for v in &mut plan.lethal_volumes {
+    for v in &mut *plan.lethal_volumes {
         erase_one(&mut v.message);
     }
-    for sign in &mut plan.signs {
+    for sign in &mut *plan.signs {
         sign.front
             .iter_mut()
             .chain(sign.back.iter_mut())
             .for_each(erase_one);
     }
-    for loot in &mut plan.loot {
+    for loot in &mut *plan.loot {
         for item in &mut loot.items {
             if let Some(n) = &mut item.stack.name {
                 erase_one(n);

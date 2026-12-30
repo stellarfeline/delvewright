@@ -414,7 +414,7 @@ impl WorldMaker {
     ) -> WorldMaker {
         let mut ground = Ground::of_base(
             delvewright_dsl::horizon_base(&plan.campaign.world.content.horizon),
-            assembled.reached.clone(),
+            (*assembled.reached).clone(),
         );
         for c in picture.keys() {
             ground.mark(c);

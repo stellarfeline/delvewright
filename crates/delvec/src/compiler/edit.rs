@@ -61,6 +61,7 @@ use delvewright_dsl::{Diagnostic, EditFrame, MorphOp, PaletteRecipe, RegionShape
 use crate::compiler::assembled::{self, Assembled};
 use crate::compiler::plan::{Plan, ResolvedAnchor};
 use crate::compiler::solver::stream_seed;
+use crate::shared::Shared;
 use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
@@ -439,11 +440,11 @@ pub fn replay(
         while ahead.lay_next().unwrap_or(false) {
             ahead.close_batch();
         }
-        ahead.by_effect_writes
+        ahead.by_effect_writes.into_iter().collect()
     } else {
-        WaitingWrites::new()
+        WaitingWrites::default()
     };
-    let dated = plan.with_edit_writes(&waiting);
+    let dated = waiting.date(plan);
     let mut warnings = Vec::new();
     while r.lay_next()? {
         let last_built = built == Some(r.next - 1);
@@ -489,7 +490,64 @@ pub fn replay_view(
 
 /// What each batch applied by an effect writes, cell → block, by batch id
 /// ([`EditReplay::by_effect_writes`]).
-pub type WaitingWrites = BTreeMap<String, BTreeMap<[i32; 3], String>>;
+#[derive(Default, serde::Serialize)]
+pub struct WaitingWrites {
+    writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
+    /// The plan last dated and what dating it made: every judgement of one
+    /// group is handed one plan, so the region model is dated once and shared
+    /// ([`WaitingWrites::date`]). No part of what the writes are.
+    #[serde(skip)]
+    dated: crate::par::Once<Dated>,
+}
+
+/// What each batch applied by an effect writes, by batch id
+/// ([`Plan::edit_writes`]).
+type EditWrites = BTreeMap<String, BTreeMap<[i32; 3], String>>;
+
+/// One plan's region model before and after [`WaitingWrites::date`]: the two
+/// fields dating reads, and the two it writes (`None`: nothing to date).
+struct Dated {
+    events: Shared<crate::compiler::plan::RegionEvents>,
+    firings: Shared<Vec<crate::compiler::plan::EditFiring>>,
+    made: Option<(
+        Shared<crate::compiler::plan::RegionEvents>,
+        Shared<EditWrites>,
+    )>,
+}
+
+impl FromIterator<(String, BTreeMap<[i32; 3], String>)> for WaitingWrites {
+    fn from_iter<I: IntoIterator<Item = (String, BTreeMap<[i32; 3], String>)>>(iter: I) -> Self {
+        WaitingWrites {
+            writes: iter.into_iter().collect(),
+            dated: Default::default(),
+        }
+    }
+}
+
+impl WaitingWrites {
+    /// `plan` with these writes dated ([`Plan::with_edit_writes`]), taken from
+    /// the last dating where that one's plan holds the same region model and
+    /// the same firings — the two things it reads.
+    fn date<'a>(&self, plan: &Plan<'a>) -> Option<Plan<'a>> {
+        let d = self.dated.get_or_init(|| Dated {
+            events: plan.region_events.clone(),
+            firings: plan.edit_firings.clone(),
+            made: plan
+                .with_edit_writes(&self.writes)
+                .map(|p| (p.region_events, p.edit_writes)),
+        });
+        if !Shared::same(&d.events, &plan.region_events)
+            || !Shared::same(&d.firings, &plan.edit_firings)
+        {
+            return plan.with_edit_writes(&self.writes);
+        }
+        let (events, writes) = d.made.as_ref()?;
+        let mut p = plan.clone();
+        p.region_events = events.clone();
+        p.edit_writes = writes.clone();
+        Some(p)
+    }
+}
 
 /// **One batch as it was laid**, before a batch that waits for its beat is
 /// taken back out (spec-0151 §2: the replay lays, a check judges): what a
@@ -944,7 +1002,7 @@ fn judge_laid(
     judging.take(check_trap_hardware(plan, bid, &laid.writes))?;
     if let Some(waiting) = whole {
         let said = format!("{AFTER_BATCH}{bid}`: ");
-        let dated = plan.with_edit_writes(waiting);
+        let dated = waiting.date(plan);
         let plan = dated.as_ref().unwrap_or(plan);
         check_world_invariants(plan, world, Some(&laid.before), &said, &mut judging)?;
     }
@@ -1435,7 +1493,7 @@ fn gate_region_warnings(
     batch_writes: &BTreeMap<[i32; 3], String>,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    for ev in &plan.region_events {
+    for ev in &*plan.region_events {
         if !ev.fills() {
             continue;
         }
@@ -1751,7 +1809,11 @@ fn write_cell(
     } else {
         assembled.open_gates.remove(&cell);
     }
-    assembled.reached.mark(cell);
+    // A cell marked already is not marked again: the mark is shared by every
+    // copy of the world until one writes it.
+    if !assembled.reached.holds_mark(cell) {
+        assembled.reached.mark(cell);
+    }
     batch_writes.insert(cell, block.to_string());
 }
 
@@ -2970,7 +3032,7 @@ mod tests {
         }
         Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
@@ -2991,7 +3053,7 @@ mod tests {
         .into();
         let world = Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
@@ -3378,7 +3440,7 @@ mod tests {
             .collect();
         Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
@@ -3458,7 +3520,7 @@ mod tests {
         write_cell(&mut a, &mut BTreeMap::new(), [3, 64, 0], "minecraft:air");
         assert_eq!(a.overwritten.len(), 2);
         assert_eq!(
-            a.overwritten[1].block.as_str(),
+            a.overwritten.iter().nth(1).expect("two").block.as_str(),
             "minecraft:lever[face=floor,facing=north,powered=false]"
         );
         // A replaced block no signal reads: glass over glass, then air.
