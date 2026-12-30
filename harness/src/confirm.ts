@@ -22,7 +22,21 @@ export interface ConfirmRow {
   readonly says: "yes" | "no";
   /** The steps of the path that make the act. */
   readonly steps: readonly number[];
+  /** How long the question stands before it closes unanswered, in game ticks. */
+  readonly ticks: number;
 }
+
+/**
+ * How many game ticks longer step `index` may take because what it does asks
+ * first: the question is everybody's, one of them may be down or waiting to
+ * come back, and it stands no longer than its own clock.
+ */
+export function askedTicks(rows: readonly ConfirmRow[], index: number): number {
+  return rows.reduce((n, r) => (r.steps.includes(index) ? n + r.ticks : n), 0);
+}
+
+/** A game tick at the server's rate, in milliseconds. */
+export const TICK_MS = 50;
 
 /** One leading `/` is the same command. */
 function bare(command: string): string {

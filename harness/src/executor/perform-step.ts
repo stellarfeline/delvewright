@@ -7,6 +7,7 @@
 // world its client holds, and the three inputs made aboard (`executor/aboard.ts`)
 // on a seat held between performs. Nothing here says what an input is for.
 
+import { TICK_MS, askedTicks } from "../confirm.ts";
 import type { Oracle, PerformStep, Step, Vec3Tuple } from "../critical-path.ts";
 import { censusOf, stepLabelOf, stepObjective } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
@@ -302,7 +303,7 @@ export const methods = {
       ...(this.bringParty === undefined ? {} : { bringParty: this.bringParty }),
       owed: this.owedArrivals,
       timing: {
-        oracleMs: objectiveWait(this.stepRaceWaitMs),
+        oracleMs: objectiveWait(this.stepRaceWaitMs + askedTicks(this.confirms, this.currentStep) * TICK_MS),
         flightMs: SHOT_FLIGHT_MS,
         expireMs: (within) => expireWindowMs(within),
       },

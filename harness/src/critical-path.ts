@@ -193,7 +193,7 @@ import { InputParseError, parseInput, type Input } from "./input.ts";
  *   format-24 bot would refuse the keys.
  *
  * * `26` — the path may carry `confirms` (spec-0156): one row for each act that
- *   asks everybody present first, `{id, act, yes, no, says, steps}`. Every bot
+ *   asks everybody present first, `{id, act, yes, no, says, steps, ticks}`. Every bot
  *   of the run answers a question by its row (`confirm.ts`), and a step in
  *   `steps` passes only if the question was asked. A format-25 bot would refuse
  *   the key.
@@ -2037,7 +2037,7 @@ function parseConfirms(value: unknown, steps: number, pointer: string): ConfirmR
   return value.map((entry, i) => {
     const at = `${pointer}/${i}`;
     const obj = requireObject(entry, at);
-    rejectUnknownKeys(obj, ["id", "act", "yes", "no", "says", "steps"], at);
+    rejectUnknownKeys(obj, ["id", "act", "yes", "no", "says", "steps", "ticks"], at);
     const id = requireString(obj, "id", at);
     if (!/^confirm\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
       fail(`${at}/id`, `must be a \`confirm/<kebab>\` id, got ${JSON.stringify(id)}`);
@@ -2053,7 +2053,9 @@ function parseConfirms(value: unknown, steps: number, pointer: string): ConfirmR
       if (!Number.isInteger(s) || s < 0 || s >= steps) fail(`${at}/steps`, `names no step of the path: ${JSON.stringify(s)}`);
     }
     if (made.length > 0 && says !== "yes") fail(`${at}/says`, "must be yes for an act a step of the path makes");
-    return { id, act: requireString(obj, "act", at), yes, no, says, steps: made as number[] };
+    const ticks = obj["ticks"];
+    if (!Number.isInteger(ticks) || (ticks as number) < 1) fail(`${at}/ticks`, `must be a positive integer, got ${describe(ticks)}`);
+    return { id, act: requireString(obj, "act", at), yes, no, says, steps: made as number[], ticks: ticks as number };
   });
 }
 

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerQuestions, askedBy, clickCommands, unasked, type ConfirmRow } from "../src/confirm.ts";
+import { answerQuestions, askedBy, askedTicks, clickCommands, unasked, type ConfirmRow } from "../src/confirm.ts";
+import type { Step } from "../src/critical-path.ts";
+import { BUDGET_MARGIN, runBudget } from "../src/run-budget.ts";
+import { GIVEN_WAIT_TICKS, askUntil } from "../src/terms.ts";
 
 const LID: ConfirmRow = {
   id: "confirm/the-lid",
@@ -9,6 +12,7 @@ const LID: ConfirmRow = {
   no: "/trigger dw.cf set 11",
   says: "yes",
   steps: [3],
+  ticks: 1200,
 };
 const SHOP: ConfirmRow = {
   id: "confirm/no-going-back",
@@ -17,6 +21,7 @@ const SHOP: ConfirmRow = {
   no: "/trigger dw.cf set 7",
   says: "no",
   steps: [],
+  ticks: 1200,
 };
 const ROWS = [LID, SHOP];
 
@@ -68,6 +73,24 @@ test("a line that offers one of the two answers asks nothing", () => {
   // The two answers of two different questions are no question either.
   const mixed = [half, { click_event: { action: "run_command", command: SHOP.no } }];
   assert.equal(askedBy(ROWS, mixed), undefined);
+});
+
+test("a step that makes an act everybody answers has the question's own time beside its own", () => {
+  assert.equal(askedTicks(ROWS, 3), 1200);
+  assert.equal(askedTicks(ROWS, 2), 0);
+  const steps = Array.from({ length: 5 }, () => ({ action: "reach" })) as unknown as Step[];
+  const none = { steps, placementMs: 0, dieRetryEncounters: 0, lethalVolumes: 0, crushGates: 0 };
+  assert.equal(runBudget({ ...none, confirms: ROWS }).ms - runBudget(none).ms, 60_000 * BUDGET_MARGIN);
+});
+
+test("terms behind a question are asked for as long as it stands", async () => {
+  const until = async (beyond: number | undefined): Promise<number> => {
+    let tick = 0;
+    const host = { gameTick: async () => (tick += 100), pause: async () => undefined, ...(beyond === undefined ? {} : { beyond }) };
+    return (await askUntil(host, async () => false, (a) => a)).ticks;
+  };
+  assert.equal(await until(undefined), GIVEN_WAIT_TICKS + 100);
+  assert.equal(await until(1200), GIVEN_WAIT_TICKS + 1300);
 });
 
 test("a step that makes the act passes only when the question was asked for it", () => {

@@ -513,6 +513,7 @@ async function main(): Promise<number> {
   // overrides it, said so.
   const derivedBudget = runBudget({
     steps: criticalPath.steps,
+    confirms: criticalPath.confirms,
     legs: waypoints?.legs,
     placementMs: placementTimeoutFromEnv(process.env),
     dieRetryEncounters: dieRetry ? fielded.length : 0,

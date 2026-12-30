@@ -17,17 +17,19 @@ export interface TermHost {
   askTerm(term: GateTerm): Promise<boolean | undefined>;
   /** The server's game time, read now. */
   gameTick(): Promise<number>;
+  /** Game ticks the wait lasts beyond {@link GIVEN_WAIT_TICKS}: a question everybody answers first. */
+  readonly beyond?: number;
   /** Let `ms` pass. */
   pause(ms: number): Promise<void>;
 }
 
 /**
  * Ask until `ask` says it is done, or {@link GIVEN_WAIT_TICKS} of the server's
- * game time have passed since the first asking; the last answer, and how long
+ * game time (and what the host states beyond them) have passed since the first asking; the last answer, and how long
  * it took. Asked at least once.
  */
 export async function askUntil<T>(
-  host: Pick<TermHost, "gameTick" | "pause">,
+  host: Pick<TermHost, "gameTick" | "pause" | "beyond">,
   ask: () => Promise<T>,
   done: (answer: T) => boolean,
 ): Promise<{ answer: T; ticks: number }> {
@@ -38,7 +40,7 @@ export async function askUntil<T>(
     await host.pause(ASK_AGAIN_MS);
     answer = await ask();
     const ticks = (await host.gameTick()) - t0;
-    if (done(answer) || ticks > GIVEN_WAIT_TICKS) return { answer, ticks };
+    if (done(answer) || ticks > GIVEN_WAIT_TICKS + (host.beyond ?? 0)) return { answer, ticks };
   }
 }
 

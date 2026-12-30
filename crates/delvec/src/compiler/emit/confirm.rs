@@ -651,6 +651,7 @@ pub(super) fn path_confirms(
                 "no": format!("/trigger {CF_TRIGGER} set {}", no_value(a.n)),
                 "says": if done { "yes" } else { "no" },
                 "steps": at,
+                "ticks": u32::from(a.confirm.seconds()) * 20,
             })
         })
         .collect();
@@ -809,7 +810,10 @@ pub(super) fn confirm_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<
     fns.push(("cf_again".to_string(), lines(&again)));
 
     // --- cf_told: one player is asked ---
+    // The one coming back from a wait had every answer channel locked earlier
+    // in this same tick, and may answer as soon as the question is there.
     let mut told = vec![
+        format!("scoreboard players enable @s {CF_TRIGGER}"),
         format!("scoreboard players operation @s {CF_ASKED} = {CF_N} dw.sys"),
         format!("scoreboard players operation @s {CF_AT} = {CF_T} dw.sys"),
     ];

@@ -137,6 +137,11 @@ fn only_the_screen_the_act_was_made_on_is_taken() {
     }
     let told = function(&t, "cf_told");
     assert_eq!(
+        told.lines().next(),
+        Some("scoreboard players enable @s dw.cf"),
+        "whoever is asked may answer at once: a wait that ends this tick had it locked"
+    );
+    assert_eq!(
         told.matches("tellraw @s").count(),
         2,
         "one line per act: {told}"
@@ -199,6 +204,7 @@ fn the_exported_path_names_each_question_and_its_answer() {
         assert_eq!(r["yes"], format!("/trigger dw.cf set {}", 2 * n));
         assert_eq!(r["no"], format!("/trigger dw.cf set {}", 2 * n + 1));
         assert!(!r["steps"].as_array().unwrap().is_empty(), "{r}");
+        assert_eq!(r["ticks"], 800, "{r}");
     }
 }
 
