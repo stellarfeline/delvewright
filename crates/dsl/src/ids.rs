@@ -75,40 +75,62 @@ macro_rules! prefixed_id {
 
 prefixed_id!(
     /// Area id: `area/<kebab>` (stage 1).
-    AreaId, "area");
+    AreaId,
+    "area"
+);
 prefixed_id!(
     /// NPC id: `npc/<kebab>` (stage 2).
-    NpcId, "npc");
+    NpcId,
+    "npc"
+);
 prefixed_id!(
     /// Class id: `class/<kebab>` (stage 3).
-    ClassId, "class");
+    ClassId,
+    "class"
+);
 prefixed_id!(
     /// Quest id: `quest/<kebab>` (stages 4 & 5).
-    QuestId, "quest");
+    QuestId,
+    "quest"
+);
 prefixed_id!(
     /// Prefab id: `prefab/<kebab>` (resolved against `prefabs/` at compile time).
-    PrefabId, "prefab");
+    PrefabId,
+    "prefab"
+);
 prefixed_id!(
     /// Prefab-pool id: `pool/<kebab>` (jigsaw multi-piece assembly, stage 1;
     /// resolved against `prefabs/` metadata at compile time).
-    PoolId, "pool");
+    PoolId,
+    "pool"
+);
 prefixed_id!(
     /// Dialogue node id: `dlg/<kebab>` (stage-local to an NPC's dialogue graph).
-    DialogueId, "dlg");
+    DialogueId,
+    "dlg"
+);
 prefixed_id!(
     /// Objective id: `obj/<kebab>` (stage-local to stage 5).
-    ObjectiveId, "obj");
+    ObjectiveId,
+    "obj"
+);
 prefixed_id!(
     /// Anchor id: `anchor/<kebab>` (resolved against prefab metadata).
-    AnchorId, "anchor");
+    AnchorId,
+    "anchor"
+);
 prefixed_id!(
     /// Wave id: `wave/<kebab>` (stage-5 `waves` section, DSL v0.3).
-    WaveId, "wave");
+    WaveId,
+    "wave"
+);
 prefixed_id!(
     /// Flag id: `flag/<kebab>` (declared by `set-flag` effects, read by
     /// `requires_flags`, DSL v0.3). No separate declaration list — the set of
     /// flags is exactly those produced by some `set-flag` effect.
-    FlagId, "flag");
+    FlagId,
+    "flag"
+);
 prefixed_id!(
     /// Runtime-state id: `state/<kebab>` (stage-5 `state` section, DSL v0.10,
     /// spec-0031). A named, scoped, integer-valued datum.
@@ -117,185 +139,259 @@ prefixed_id!(
     /// party-wide) is a multiplayer semantic that no inference can supply, and a
     /// counter — unlike a monotonic "this happened" flag — has an initial value
     /// that only a declaration can state.
-    StateId, "state");
+    StateId,
+    "state"
+);
 prefixed_id!(
     /// Environment-trigger id: `trigger/<kebab>` (stage-5 `triggers` section,
     /// DSL v0.4). Unique within the stage-5 triggers namespace.
-    TriggerId, "trigger");
+    TriggerId,
+    "trigger"
+);
 prefixed_id!(
     /// Scripted-actor id: `actor/<kebab>` (stage-5 `actors` section, DSL v0.6,
     /// spec-0014). Unique within the stage-5 actors namespace; the puppet body
     /// is tagged `dw_actor_<kebab>`.
-    ActorId, "actor");
+    ActorId,
+    "actor"
+);
 prefixed_id!(
     /// Assembly id: `assembly/<kebab>` (stage-5 `assemblies` section, spec-0082).
     /// A fixed thing built of display entities that plays clips, can be struck
     /// and strikes back. Its root, parts and hitbox are tagged `dw_asm_<kebab>`.
-    AssemblyId, "assembly");
+    AssemblyId,
+    "assembly"
+);
 prefixed_id!(
     /// Rig id: `rig/<kebab>` (spec-0082 §3.1). Resolved against the library's
     /// `rigs/<kebab>/rig.json`, the way `prefab/<kebab>` resolves against a
     /// piece's metadata: a rig is a library artefact a generator writes, never
     /// campaign JSON.
-    RigId, "rig");
+    RigId,
+    "rig"
+);
 prefixed_id!(
     /// Condition id: `condition/<kebab>` (stage-5 `conditions` section,
     /// spec-0145). A declared test in the game's own `execute` clauses that
     /// gates read by id.
-    ConditionId, "condition");
+    ConditionId,
+    "condition"
+);
 prefixed_id!(
     /// Play id: `play/<kebab>` (stage-5 `plays` section, spec-0147). Unique
     /// within the stage-5 play namespace; it names the premise a play states.
-    PlayId, "play");
+    PlayId,
+    "play"
+);
 prefixed_id!(
     /// Trap id: `trap/<kebab>` (stage-5 `traps` section, DSL v0.6, spec-0011).
     /// Unique within the stage-5 traps namespace.
-    TrapId, "trap");
+    TrapId,
+    "trap"
+);
 prefixed_id!(
     /// Timed-gate id: `timed-gate/<kebab>` (stage-5 `timed_gates` section,
     /// spec-0016 §4). Unique within the stage-5 timed-gate namespace.
-    TimedGateId, "timed-gate");
+    TimedGateId,
+    "timed-gate"
+);
 prefixed_id!(
     /// Ambush id: `ambush/<kebab>` (stage-5 `ambushes` section, spec-0016 §3).
     /// Unique within the stage-5 ambushes namespace; the derived environment
     /// trigger is named `trigger/<kebab>` from the same local id.
-    AmbushId, "ambush");
+    AmbushId,
+    "ambush"
+);
 prefixed_id!(
     /// Shortcut id: `shortcut/<kebab>` (stage-5 `shortcuts` section, spec-0016 §2).
     /// Unique within the stage-5 shortcuts namespace.
-    ShortcutId, "shortcut");
+    ShortcutId,
+    "shortcut"
+);
 prefixed_id!(
     /// Branch-point id: `branch-point/<kebab>` (stage-4 `branch_points`, DSL v0.8,
     /// spec-0025). One declared fork in the story: the flags it forks on, the quest
     /// it opens at, and the branches it offers.
-    BranchPointId, "branch-point");
+    BranchPointId,
+    "branch-point"
+);
 prefixed_id!(
     /// Branch id: `branch/<kebab>` (stage-4 `branch_points[].branches`, DSL v0.8,
     /// spec-0025). One alternative of a branch point. Unique campaign-wide, because
     /// it names the emitted `validation/branch-chronicle-<kebab>.md`.
-    BranchId, "branch");
+    BranchId,
+    "branch"
+);
 prefixed_id!(
     /// Ending id: `ending/<kebab>` (DSL v0.8, spec-0025). Declared on the
     /// `campaign-complete` effect that ends the delve that way, and referenced by
     /// the branch that runs to it. There is no separate declaration list — the set
     /// of endings is exactly those named by some `campaign-complete`, the same rule
     /// [`FlagId`] follows.
-    EndingId, "ending");
+    EndingId,
+    "ending"
+);
 prefixed_id!(
     /// Loot-fill id: `loot/<kebab>` (stage-5 `loot` section, spec-0021). Unique
     /// within the stage-5 loot namespace.
-    LootId, "loot");
+    LootId,
+    "loot"
+);
 prefixed_id!(
     /// Sign-text id: `sign/<kebab>` (stage-5 `signs` section, spec-0128 §8).
     /// Unique within the stage-5 sign namespace; it names the sign's l10n keys
     /// and the text a `DW1075` refusal blames.
-    SignId, "sign");
+    SignId,
+    "sign"
+);
 prefixed_id!(
     /// Lethal-volume id: `lethal/<kebab>` (stage-5 `lethal_volumes` section, DSL
     /// v0.10, spec-0031). Unique within the stage-5 lethal-volume namespace; it
     /// names the volume's emitted tick function, its l10n key, and the volume a
     /// completability finding blames.
-    LethalVolumeId, "lethal");
+    LethalVolumeId,
+    "lethal"
+);
 prefixed_id!(
     /// Loop id: `loop/<kebab>` (stage-5 `loops` section, spec-0086). Unique within
     /// the stage-5 loop namespace; it names the loop's emitted functions, its
     /// PackTest pair, its `on_cross` l10n keys and the loop a seamlessness or route
     /// finding blames.
-    LoopId, "loop");
+    LoopId,
+    "loop"
+);
 prefixed_id!(
     /// Vehicle id: `vehicle/<kebab>` (stage-5 `vehicles` section, spec-0135).
     /// Unique within the stage-5 vehicle namespace; it names the vehicle's
     /// tag, its seat and re-seat functions, its PackTest templates and its
     /// ride steps.
-    VehicleId, "vehicle");
+    VehicleId,
+    "vehicle"
+);
 prefixed_id!(
     /// Board id: `board/<kebab>` (stage-5 `boards` section, spec-0135 §13).
     /// Unique within the stage-5 board namespace; it names the board's
     /// scoreboard objective and its PackTest template.
-    BoardId, "board");
+    BoardId,
+    "board"
+);
 prefixed_id!(
     /// Race id: `race/<kebab>` (stage-5 `races` section, spec-0139). Unique
     /// within the stage-5 race namespace; it names the race's progress
     /// objective, its functions and its PackTest templates.
-    RaceId, "race");
+    RaceId,
+    "race"
+);
 prefixed_id!(
     /// Mode id: `mode/<kebab>` (stage-5 `modes` section, spec-0140). Unique
     /// within the stage-5 mode namespace; it names the mode's functions and
     /// its PackTest templates.
-    ModeId, "mode");
+    ModeId,
+    "mode"
+);
 prefixed_id!(
     /// Pulse id: `pulse/<kebab>` (stage-5 `pulses` section, spec-0102). Unique
     /// within the stage-5 pulse namespace; it names the pulse's emitted
     /// function, its latch holder, its PackTest templates and its ledger row.
-    PulseId, "pulse");
+    PulseId,
+    "pulse"
+);
 prefixed_id!(
     /// Confirmation id: `confirm/<kebab>` (stage-5 `confirms` section,
     /// spec-0156). Unique within the stage-5 confirmation namespace; it is
     /// what an act names to be asked about first.
-    ConfirmId, "confirm");
+    ConfirmId,
+    "confirm"
+);
 prefixed_id!(
     /// Shop id: `shop/<kebab>` (stage-5 `shops` section, DSL v0.10, spec-0032).
     /// Unique within the stage-5 shop namespace; it names the shop's interaction
     /// affordance, its dialog, its `/trigger` routing value and its l10n keys.
-    ShopId, "shop");
+    ShopId,
+    "shop"
+);
 prefixed_id!(
     /// Declared-jump id: `jump/<kebab>` (world `jumps[]`, DSL v0.50, spec-0113
     /// §6). One jump a creator declares makeable between two anchors, which the
     /// engine proves (`DW1041`) and the route takes as a leg move.
-    JumpId, "jump");
+    JumpId,
+    "jump"
+);
 prefixed_id!(
     /// Recovery-stake id: `stake/<kebab>` (stage-5 `stakes` section, DSL v0.10,
     /// spec-0032). Unique within the stage-5 stake namespace; it names the
     /// per-player ledger objectives, the marker hardware's tag and the l10n key of
     /// the line a collection says.
-    StakeId, "stake");
+    StakeId,
+    "stake"
+);
 prefixed_id!(
     /// Edit-batch id: `batch/<kebab>` (stage-7 `world-edits` batches, DSL v0.6,
     /// spec-0017). Unique within the edit script; also the batch's snapshot name
     /// and its seed-stream label, so renaming a batch deliberately reseeds it.
-    EditBatchId, "batch");
+    EditBatchId,
+    "batch"
+);
 prefixed_id!(
     /// Named edit region: `region/<kebab>` (stage-7 `select` verb, DSL v0.6,
     /// spec-0017). Scoped to its batch; later edits in the batch refer back to it.
-    RegionId, "region");
+    RegionId,
+    "region"
+);
 prefixed_id!(
     /// Layout-graph node id: `node/<kebab>` (spec-0049 §3.1). A **place** — a
     /// room, a courtyard, a stretch of shore, a cavern — named before any
     /// coordinate exists. Unique within the layout graph.
-    NodeId, "node");
+    NodeId,
+    "node"
+);
 prefixed_id!(
     /// Plot part id: `part/<kebab>` (spec-0125 §3.2). One structure or one
     /// open space a plot holds, unique within its node; what a piece's
     /// contract names with `part`.
-    PartId, "part");
+    PartId,
+    "part"
+);
 prefixed_id!(
     /// Layout-graph edge id: `edge/<kebab>` (spec-0049 §3.1). A connection
     /// between two places, of a declared class. Unique within the layout graph.
-    EdgeId, "edge");
+    EdgeId,
+    "edge"
+);
 prefixed_id!(
     /// Geometry-brief fact id: `fact/<kebab>` (spec-0049 §4.2). A number with a
     /// name, taken from the whole map's written brief. Unique within the brief;
     /// a site plan's `identities[]` bind to these.
-    FactId, "fact");
+    FactId,
+    "fact"
+);
 prefixed_id!(
     /// Site-plan datum id: `datum/<kebab>` (spec-0049 §4.1). A named ground
     /// plane a box's floor sits on. Unique within the site plan.
-    DatumId, "datum");
+    DatumId,
+    "datum"
+);
 prefixed_id!(
     /// Site-plan volume id: `volume/<kebab>` (spec-0049 §4.1). A mass the WHOLE
     /// owns — the mountain a cave system is inside, the ground under a village,
     /// the sky a silhouette needs kept empty. Unique within the site plan.
-    VolumeId, "volume");
+    VolumeId,
+    "volume"
+);
 prefixed_id!(
     /// Atmosphere id: `atmosphere/<kebab>` (stage-1 `atmospheres[]`, spec-0080).
     /// Unique within the campaign; it names the datapack biome the atmosphere
     /// ships as (`<ns>:atmosphere/<kebab>`), which a place carries and a
     /// `set-atmosphere` paints.
-    AtmosphereId, "atmosphere");
+    AtmosphereId,
+    "atmosphere"
+);
 prefixed_id!(
     /// Site-plan view id: `view/<kebab>` (spec-0049 §4.1). A named exterior
     /// vantage the walk judges the silhouette from. Unique within the site plan.
-    ViewId, "view");
+    ViewId,
+    "view"
+);
 
 /// Campaign id: a bare kebab-case token (no type prefix).
 #[derive(
