@@ -30,6 +30,7 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 
 ### Fixed
 
+- One player waiting to respawn no longer stops every `party` condition of the campaign for the whole wait. With `respawn_wait` declared, a condition is asked of the players in play: one who waits is neither counted nor waited for. A selector inside your own function or predicate is yours to narrow, with `tag=!dw_cutscene`.
 - The memory budget no longer runs away on a machine with many threads, where a build of a large map could take several gigabytes more than another of the same map.
 - `validation/resource-cost.json` counts what is stored, not the room set aside for it.
 
