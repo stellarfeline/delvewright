@@ -287,7 +287,7 @@ pub(super) fn gated_gate(
 /// critical path passes through, carrying the route cells of every leg that
 /// arrives under it — the configurations `DW0921` judges.
 pub(super) struct Configurations {
-    states: Vec<(RegionState, usize, BTreeSet<[i32; 3]>)>,
+    states: Vec<(std::sync::Arc<RegionState>, usize, BTreeSet<[i32; 3]>)>,
     worlds: Vec<Option<World>>,
 }
 
@@ -297,10 +297,8 @@ pub(super) type FramedBox = (([i32; 3], [i32; 3]), String);
 impl Configurations {
     /// The configurations of `plan` over `world`.
     pub(super) fn of(plan: &Plan, world: &World) -> Self {
-        let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
-        let mut states: Vec<(RegionState, usize, BTreeSet<[i32; 3]>)> = Vec::new();
-        for (step, cells) in critical_route_cells(plan, world) {
-            let st = world.region_state_at(&plan.region_events, step, &ancestor);
+        let mut states: Vec<(std::sync::Arc<RegionState>, usize, BTreeSet<[i32; 3]>)> = Vec::new();
+        for (step, cells, st) in critical_route_states(plan, world) {
             match states.iter_mut().find(|(s, _, _)| *s == st) {
                 Some((_, first, seeds)) => {
                     *first = (*first).min(step);
@@ -311,10 +309,9 @@ impl Configurations {
         }
         // spec-0148 §5.3: a proof of closure reads every frame open, since a
         // write inside it may clear any of its cells.
-        let worlds = states
-            .iter()
-            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(&st.frames_open())))
-            .collect();
+        let worlds = crate::par::map(&states, |(st, _, _)| {
+            (!st.is_empty()).then(|| world.with_region_state(&st.frames_open()))
+        });
         Configurations { states, worlds }
     }
 

@@ -212,7 +212,7 @@ pub(crate) fn liveness_of(
     gate: &StagedGate,
     events: &RegionEvents,
     arrival: usize,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Liveness {
     let forced_here = |f: &str| {
         events

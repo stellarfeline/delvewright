@@ -70,7 +70,7 @@ pub struct PlayPath<'a> {
     /// The path's region events.
     pub region_events: &'a RegionEvents,
     /// The path's "has step `g` fired before arrival `s`".
-    pub ancestor: &'a dyn Fn(usize, usize) -> bool,
+    pub ancestor: &'a (dyn Fn(usize, usize) -> bool + Sync),
     /// Per step, the objectives armed while the party walks to it.
     pub armed: &'a [BTreeSet<String>],
     /// Where the story has moved or removed a body, by step

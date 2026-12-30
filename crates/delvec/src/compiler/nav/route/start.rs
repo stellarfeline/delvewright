@@ -60,7 +60,7 @@ impl LegStart {
         world: &World,
         leg: &World,
         region_events: &RegionEvents,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         from: &VisitedPos,
         to_step: usize,
         off_cell: bool,
@@ -220,7 +220,7 @@ impl LegStart {
 fn arrived_at(
     world: &World,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     from: &VisitedPos,
     now: &RegionState,
 ) -> Option<[i32; 3]> {
@@ -237,7 +237,7 @@ fn arrived_at(
 pub(in crate::compiler::nav) fn stands_since(
     world: &World,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     from: &VisitedPos,
 ) -> Option<[i32; 3]> {
     let then = world.arrival_region_state(region_events, ancestor, from.src_step);

@@ -469,7 +469,7 @@ pub fn judge(
     elements: &[RequiredElement],
     areas: &[AreaPlacement],
     prefabs: &PrefabRegistry,
-    precedes: &dyn Fn(usize, usize) -> bool,
+    precedes: &(dyn Fn(usize, usize) -> bool + Sync),
     short: &mut Vec<PlanShort>,
 ) -> Result<WayGate, PlanError> {
     // **Every reference names exactly one staged way, first.** A reference that
@@ -616,7 +616,7 @@ pub fn judge(
 fn why_not(
     d: &Disposition,
     element: &RequiredElement,
-    precedes: &dyn Fn(usize, usize) -> bool,
+    precedes: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> String {
     if d.opened_by.is_empty() {
         return format!(

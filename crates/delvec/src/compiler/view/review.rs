@@ -238,9 +238,11 @@ pub fn frame_worlds_with(
     let mut worlds: Vec<FrameWorld> = Vec::new();
     let mut per_arrival = Vec::new();
     let mut arrivals = Vec::new();
-    for s in 0..=plan.critical_path.len() {
-        let config = path.at(plan, world, s);
-        arrivals.push(path.at(plan, world, s));
+    let steps: Vec<usize> = (0..=plan.critical_path.len()).collect();
+    let held = crate::compiler::nav::HeldStates::default();
+    let configs = crate::par::map(&steps, |&s| path.at(plan, world, s).held_in(&held));
+    for (s, config) in configs.into_iter().enumerate() {
+        arrivals.push(config.clone());
         let clock = Clock::at(plan, s);
         let at = clock.time.clock(clock.site, world_time);
         assert!(
@@ -281,7 +283,8 @@ pub fn frame_worlds_with(
             &ancestor,
             from,
             to,
-        );
+        )
+        .held_in(&held);
         let fired = crate::compiler::nav::leg_fired(&ancestor, from, to);
         let rows: Vec<usize> = match ledger {
             Some(l) => crate::compiler::placed::rows_under(l, to, &fired)
@@ -303,20 +306,7 @@ pub fn frame_worlds_with(
                     .map(str::to_string)
             });
         let clock = Clock::at(plan, to);
-        let i = world_of(
-            &mut worlds,
-            to,
-            after,
-            crate::compiler::nav::leg_configuration(
-                world,
-                &plan.region_events,
-                &ancestor,
-                from,
-                to,
-            ),
-            clock,
-            rows,
-        );
+        let i = world_of(&mut worlds, to, after, config.clone(), clock, rows);
         leg_worlds.push(LegWorld {
             from,
             to,

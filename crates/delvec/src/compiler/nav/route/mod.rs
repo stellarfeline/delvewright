@@ -519,7 +519,7 @@ pub(in crate::compiler::nav) fn swim_step_cost() -> u32 {
 /// A player-visited critical-path position, with the metadata walked-leg routing
 /// needs. Replaces the bare `([i32;3], bool)` tuple so a talk-to target — whose
 /// anchor cell is the NPC's own occupied cell — can be endpoint-snapped correctly.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::compiler::nav) struct VisitedPos {
     /// The raw visited anchor cell (an NPC stand, altar, chest, wave marker, …).
     pub(in crate::compiler::nav) pos: [i32; 3],
@@ -981,7 +981,7 @@ pub fn take_branch_links(
     start: Option<[i32; 3]>,
     cp: &crate::compiler::plan::CriticalPath,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Result<crate::compiler::plan::LinkTakes, Failure> {
     let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
@@ -1023,7 +1023,8 @@ pub(crate) fn critical_route_cells(plan: &Plan, world: &World) -> Vec<(usize, Ve
     if let Some(first) = positions.first() {
         out.push((first.src_step, vec![first.pos]));
     }
-    for pair in positions.windows(2) {
+    let pairs: Vec<&[VisitedPos]> = positions.windows(2).collect();
+    out.extend(crate::par::map(&pairs, |pair| {
         let mut cells = vec![pair[1].pos];
         if !pair[1].transport_before {
             let st = world.walked_leg_region_state(
@@ -1056,9 +1057,28 @@ pub(crate) fn critical_route_cells(plan: &Plan, world: &World) -> Vec<(usize, Ve
         }
         cells.sort_unstable();
         cells.dedup();
-        out.push((pair[1].src_step, cells));
-    }
+        (pair[1].src_step, cells)
+    }));
     out
+}
+
+/// [`critical_route_cells`], each step with the region state of its arrival
+/// ([`World::region_state_at`]) — the state a proof over the path's
+/// configurations judges that step's cells in, equal states held once.
+pub(in crate::compiler::nav) fn critical_route_states(
+    plan: &Plan,
+    world: &World,
+) -> Vec<(usize, Vec<[i32; 3]>, std::sync::Arc<RegionState>)> {
+    let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
+    let legs = critical_route_cells(plan, world);
+    let held = HeldStates::default();
+    let states = crate::par::map(&legs, |(step, _)| {
+        held.share(world.region_state_at(&plan.region_events, *step, &ancestor))
+    });
+    legs.into_iter()
+        .zip(states)
+        .map(|((step, cells), st)| (step, cells, st))
+        .collect()
 }
 
 /// This world as the quest configuration stands when critical step `step` is
@@ -1077,16 +1097,24 @@ pub fn world_while_next(plan: &Plan, world: &World, step: usize) -> Option<World
 /// One quest configuration the critical path passes (spec-0088 §5): the first
 /// critical step that arrives under it, its region state, and every staged
 /// lethal volume's [`Liveness`] there.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Configuration {
     /// The first critical-path step whose arrival is judged under it.
     pub step: usize,
-    state: RegionState,
+    state: std::sync::Arc<RegionState>,
     /// One entry per [`World::staged_volumes`], in declaration order.
     pub live: Vec<Liveness>,
 }
 
 impl Configuration {
+    /// This configuration, its region state the copy `held` has of it: a set
+    /// of configurations gathered together holds each distinct state once.
+    #[must_use]
+    pub fn held_in(mut self, held: &HeldStates) -> Self {
+        self.state = held.share(self.state);
+        self
+    }
+
     /// Whether two configurations hold one region state.
     pub fn same_state(&self, other: &Configuration) -> bool {
         self.state == other.state
@@ -1185,13 +1213,13 @@ impl Configuration {
 pub fn configuration_at(
     world: &World,
     events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     arrival: usize,
 ) -> Configuration {
     Configuration {
         step: arrival,
         live: world.staged_liveness(events, arrival, ancestor),
-        state: world.region_state_at(events, arrival, ancestor),
+        state: world.region_state_at(events, arrival, ancestor).into(),
     }
 }
 
@@ -1204,24 +1232,36 @@ pub fn configuration_at(
 pub fn worlds_at(
     world: &World,
     events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     steps: &[usize],
 ) -> (Vec<Option<World>>, Vec<usize>) {
     let mut states: Vec<RegionState> = Vec::new();
-    let mut worlds: Vec<Option<World>> = Vec::new();
-    let mut index = Vec::with_capacity(steps.len());
+    let mut asked: Vec<usize> = Vec::new();
     for &step in steps {
-        let st = world.region_state_at(events, step, ancestor);
-        let i = match states.iter().position(|s| *s == st) {
-            Some(i) => i,
-            None => {
-                worlds.push((!st.is_empty()).then(|| world.with_region_state(&st)));
-                states.push(st);
-                states.len() - 1
-            }
-        };
-        index.push(i);
+        if !asked.contains(&step) {
+            asked.push(step);
+        }
     }
+    let mut at: BTreeMap<usize, usize> = BTreeMap::new();
+    let Ok(()) = crate::par::try_for_each_ordered(
+        &asked,
+        |&step| (step, world.region_state_at(events, step, ancestor)),
+        |(step, st)| {
+            let i = match states.iter().position(|s| *s == st) {
+                Some(i) => i,
+                None => {
+                    states.push(st);
+                    states.len() - 1
+                }
+            };
+            at.insert(step, i);
+            Ok::<(), std::convert::Infallible>(())
+        },
+    );
+    let index = steps.iter().map(|s| at[s]).collect();
+    let worlds = crate::par::map(&states, |st| {
+        (!st.is_empty()).then(|| world.with_region_state(st))
+    });
     (worlds, index)
 }
 
@@ -1233,7 +1273,7 @@ pub fn worlds_at(
 pub fn leg_configuration(
     world: &World,
     events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     from_step: usize,
     to_step: usize,
 ) -> Configuration {
@@ -1241,7 +1281,9 @@ pub fn leg_configuration(
     Configuration {
         step: to_step,
         live: world.staged_liveness(events, to_step, &fired),
-        state: world.walked_leg_region_state(events, ancestor, from_step, to_step),
+        state: world
+            .walked_leg_region_state(events, ancestor, from_step, to_step)
+            .into(),
     }
 }
 
@@ -1249,7 +1291,7 @@ pub fn leg_configuration(
 /// ([`leg_configuration`]'s), in the `(fire_step, arrival)` shape the
 /// placements ledger is asked in ([`crate::compiler::placed::rows_under`]).
 pub fn leg_fired<'a>(
-    ancestor: &'a dyn Fn(usize, usize) -> bool,
+    ancestor: &'a (dyn Fn(usize, usize) -> bool + Sync),
     from_step: usize,
     to_step: usize,
 ) -> impl Fn(usize, usize) -> bool + 'a {
@@ -1285,27 +1327,28 @@ pub fn path_configurations(plan: &Plan, world: &World) -> (Vec<Configuration>, V
 pub fn configurations_along(
     world: &World,
     events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     steps: usize,
     configs: &mut Vec<Configuration>,
 ) -> Vec<(usize, Vec<Liveness>)> {
     let mut out = Vec::new();
-    for step in 0..steps {
-        let st = world.region_state_at(events, step, ancestor);
-        let live = world.staged_liveness(events, step, ancestor);
-        let idx = match configs.iter().position(|c| c.state == st) {
-            Some(i) => i,
-            None => {
-                configs.push(Configuration {
-                    step,
-                    live: live.clone(),
-                    state: st,
-                });
-                configs.len() - 1
-            }
-        };
-        out.push((idx, live));
-    }
+    let steps: Vec<usize> = (0..steps).collect();
+    let Ok(()) = crate::par::try_for_each_ordered(
+        &steps,
+        |&step| configuration_at(world, events, ancestor, step),
+        |c| {
+            let live = c.live.clone();
+            let idx = match configs.iter().position(|k| k.state == c.state) {
+                Some(i) => i,
+                None => {
+                    configs.push(c);
+                    configs.len() - 1
+                }
+            };
+            out.push((idx, live));
+            Ok::<(), std::convert::Infallible>(())
+        },
+    );
     out
 }
 
@@ -1432,7 +1475,7 @@ pub fn check_branch_path(
     start: Option<[i32; 3]>,
     cp: &crate::compiler::plan::CriticalPath,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Result<(), Failure> {
     let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
@@ -1470,7 +1513,7 @@ pub fn branch_path_routes(
     transports: &[Option<[i32; 3]>],
     shots: Option<&BTreeMap<String, [i32; 3]>>,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Vec<LegRoute> {
     route_walked_legs(
         world,
@@ -1526,7 +1569,7 @@ pub fn exported_legs(
     sneak_by_step: &[bool],
     splices: &LegSplices<'_>,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Result<Vec<(LegRoute, bool)>, Failure> {
     let LegSplices { plays, moved, vias } = *splices;
     let crouch = |step: usize| sneak_by_step.get(step).copied().unwrap_or(false);

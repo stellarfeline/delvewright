@@ -198,8 +198,7 @@ pub fn check_bodies_can_leave(
     // §3.9), because a body standing in it performs the trigger and is put down
     // on a route cell — and the link is repeatable by construction.
     let mut configs: Vec<LeaveConfigSeed> = Vec::new();
-    for (step, cells) in critical_route_cells(plan, world) {
-        let st = world.region_state_at(&plan.region_events, step, &ancestor);
+    for (step, cells, st) in critical_route_states(plan, world) {
         let live: BTreeSet<usize> = plan
             .critical_path_live_links
             .get(step)
@@ -223,10 +222,9 @@ pub fn check_bodies_can_leave(
     let total = configs.len();
     configs.retain(|(_, first, _, _)| from.is_none_or(|n| *first < n));
     let unbounded = total - configs.len();
-    let owned: Vec<Option<World>> = configs
-        .iter()
-        .map(|(st, _, _, _)| (!st.is_empty()).then(|| world.with_region_state(st)))
-        .collect();
+    let owned: Vec<Option<World>> = crate::par::map(&configs, |(st, _, _, _)| {
+        (!st.is_empty()).then(|| world.with_region_state(st))
+    });
     let presses = crate::compiler::click::PressTargets::new(plan, &plan.critical_path);
     let worlds: Vec<LeaveConfig<'_>> = configs
         .into_iter()
@@ -280,7 +278,12 @@ pub fn check_bodies_can_leave(
 
 /// One configuration as it is gathered: its region state, the first step that
 /// arrives under it, its route cells, and the links live at those steps.
-type LeaveConfigSeed = (RegionState, usize, BTreeSet<[i32; 3]>, BTreeSet<usize>);
+type LeaveConfigSeed = (
+    std::sync::Arc<RegionState>,
+    usize,
+    BTreeSet<[i32; 3]>,
+    BTreeSet<usize>,
+);
 
 /// One quest configuration `DW0921` judges: its world, the configuration in
 /// words, its route cells, and the stand cells of the links live in it.

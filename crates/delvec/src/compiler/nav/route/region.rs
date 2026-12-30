@@ -9,6 +9,32 @@ use crate::compiler::plan::{FrameOrigin, Plan, RegionEvent, RegionEvents, Region
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+/// **The distinct region states of a walk, each held once.** A path's state
+/// changes at few of its steps, and a state is every cell the writes before it
+/// laid: legs asked side by side would each hold a copy. [`Self::share`] gives
+/// a leg the copy an equal state already has, whichever leg brought it.
+#[derive(Default)]
+pub struct HeldStates(std::sync::Mutex<Vec<std::sync::Arc<RegionState>>>);
+
+impl HeldStates {
+    /// `st`, held once.
+    pub(in crate::compiler::nav) fn share(
+        &self,
+        st: impl Into<std::sync::Arc<RegionState>>,
+    ) -> std::sync::Arc<RegionState> {
+        let st = st.into();
+        let mut held = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(was) = held.iter().find(|h| **h == st) {
+            return std::sync::Arc::clone(was);
+        }
+        held.push(std::sync::Arc::clone(&st));
+        st
+    }
+}
+
 /// What every runtime-written region has become, as of one point in the quest DAG:
 /// the cells a write has made solid, and the cells a write has cleared.
 ///
@@ -661,7 +687,7 @@ impl World {
         &self,
         region_events: &RegionEvents,
         arrival: usize,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     ) -> RegionState {
         self.region_state_inner(region_events, arrival, ancestor, None, true)
     }
@@ -674,7 +700,7 @@ impl World {
         &self,
         region_events: &RegionEvents,
         arrival: usize,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         performed: Option<usize>,
     ) -> RegionState {
         self.region_state_inner(region_events, arrival, ancestor, performed, false)
@@ -692,7 +718,7 @@ impl World {
         &self,
         region_events: &RegionEvents,
         arrival: usize,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         performed: Option<usize>,
         world_load: bool,
     ) -> RegionState {
@@ -1001,7 +1027,7 @@ impl World {
         &self,
         events: &RegionEvents,
         arrival: usize,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     ) -> Vec<Liveness> {
         self.loop_slabs
             .iter()
@@ -1018,7 +1044,7 @@ impl World {
         &self,
         events: &RegionEvents,
         arrival: usize,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     ) -> Vec<Liveness> {
         self.staged_lethal
             .iter()
@@ -1040,7 +1066,7 @@ impl World {
         ids: &[&str],
         events: &RegionEvents,
         arrival: usize,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     ) -> String {
         let live = self.staged_liveness(events, arrival, ancestor);
         let named: Vec<String> = self
@@ -1089,7 +1115,7 @@ impl World {
     fn leg_region_state(
         &self,
         region_events: &RegionEvents,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         from_step: usize,
         to_step: usize,
     ) -> RegionState {
@@ -1104,7 +1130,7 @@ impl World {
     pub(in crate::compiler::nav) fn leg_region_state_without_world_load(
         &self,
         region_events: &RegionEvents,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         from_step: usize,
         to_step: usize,
     ) -> RegionState {
@@ -1122,7 +1148,7 @@ impl World {
     pub(in crate::compiler::nav) fn arrival_region_state(
         &self,
         region_events: &RegionEvents,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         step: usize,
     ) -> RegionState {
         self.region_state_inner(region_events, step, ancestor, step.checked_sub(1), true)
@@ -1137,7 +1163,7 @@ impl World {
     pub(in crate::compiler::nav) fn walked_leg_region_state(
         &self,
         region_events: &RegionEvents,
-        ancestor: &dyn Fn(usize, usize) -> bool,
+        ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
         from_step: usize,
         to_step: usize,
     ) -> RegionState {
@@ -1239,7 +1265,7 @@ fn keep_out_of(region_events: &RegionEvents, step: usize) -> Vec<LethalRegion> {
 /// `(fire_step, arrival)` shape [`World::region_state_at`] asks it in. The
 /// arrival argument is ignored: the leg's own two ends decide.
 pub(in crate::compiler::nav) fn leg_fired(
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     from_step: usize,
     to_step: usize,
 ) -> impl Fn(usize, usize) -> bool + '_ {
@@ -1261,7 +1287,7 @@ pub(in crate::compiler::nav) fn leg_fired(
 pub(in crate::compiler::nav) fn gate_blame(
     gates: &[&crate::compiler::assembled::GateSeal],
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
     arrival: usize,
     leg_world: &World,
 ) -> String {
