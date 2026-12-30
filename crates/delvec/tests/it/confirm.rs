@@ -209,8 +209,9 @@ fn an_offer_a_mock_step_takes_is_answered_yes() {
     let fixture = crate::common::compiler_fixtures_dir().join("ending-runs");
     let files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&fixture)
         .unwrap()
-        .map(|e| {
-            let p = e.unwrap().path();
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .map(|p| {
             let name = p.file_name().unwrap().to_str().unwrap().to_string();
             let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
             if name == "quests.json" {
