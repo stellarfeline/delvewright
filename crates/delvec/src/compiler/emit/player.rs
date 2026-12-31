@@ -254,6 +254,7 @@ pub(super) fn emit_player(
         plan,
         &chrome,
         d.sentinels,
+        &placement::order(plan, d.shipped),
         d.moves,
         d.actor_moves,
         d.placements,

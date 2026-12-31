@@ -7,6 +7,7 @@ pub(super) fn emit_functions(
     plan: &Plan,
     chrome: &delvewright_dsl::Chrome,
     sentinels: &Sentinels,
+    placement: &[usize],
     moves: &[crate::compiler::nav::MovePlan],
     actor_moves: &[crate::compiler::nav::ActorMovePlan],
     relight: &[crate::compiler::light::Placement],
@@ -563,8 +564,9 @@ pub(super) fn emit_functions(
     }
 
     // --- the placement: one step of templates a tick ---
-    // Every template, in the plan's order (a later one writes over an earlier
-    // one where they meet), in steps of at most `chain::SETUP_STEP_BLOCKS`
+    // Every template, in the order `placement::order` gives (a later one writes
+    // over an earlier one where they meet, and none is laid before what its
+    // falling blocks lie on), in steps of at most `chain::SETUP_STEP_BLOCKS`
     // blocks. `#place` is the step the tick runs: a step places its templates,
     // reads each one back, and moves `#place` on only when every one landed, so
     // a chunk that is not loaded yet holds the placement at its own step, and a
@@ -580,10 +582,11 @@ pub(super) fn emit_functions(
     // loaded yet is exactly how that happens — so each template has its own.
     let mut landed: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut templates: Vec<crate::compiler::chain::Work> = Vec::new();
-    for (piece, template) in plan
+    let placed: Vec<_> = plan
         .placed_pieces()
         .flat_map(|p| p.templates.iter().map(move |t| (p, t)))
-    {
+        .collect();
+    for (piece, template) in placement.iter().map(|k| placed[*k]) {
         let rot = match piece.rotation.token() {
             Some(t) => format!(" {t}"),
             None => String::new(),
