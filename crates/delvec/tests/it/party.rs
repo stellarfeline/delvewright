@@ -308,8 +308,10 @@ fn min_players_gates_the_lobby() {
         .find(|l| l.contains(":show_class"))
         .expect("class dialog driver emitted");
     assert!(
-        show.starts_with("execute if score #lobby dw.sys matches 2.. "),
-        "the class dialog stays shut below the declared party size: {show}"
+        show.starts_with(
+            "execute if score #placed dw.sys matches 1 if score #lobby dw.sys matches 2.. "
+        ),
+        "the class dialog stays shut until the world stands and below the declared party size: {show}"
     );
     assert!(
         tick.lines().any(|l| l.contains("#lobby dw.sys matches ..1")
@@ -329,9 +331,10 @@ fn min_players_gates_the_lobby() {
         "a party-of-one campaign emits no lobby gate: {hw}"
     );
     assert!(
-        hw.lines()
-            .any(|l| l.starts_with("execute as @a unless score @s dw.classed matches 1")),
-        "…and its class driver is unchanged: {hw}"
+        hw.lines().any(|l| l.starts_with(
+            "execute if score #placed dw.sys matches 1 as @a unless score @s dw.classed matches 1"
+        )),
+        "…and its class driver waits for nothing but the world: {hw}"
     );
 }
 
