@@ -4,7 +4,7 @@ r"""Guard: a publish run that finds its crate already served AS THE SAME CRATE e
 crate, different bytes" when the registry's tarball differs from this tree's
 only in provenance (`.cargo_vcs_info.json` names the commit it was packaged
 at). That is the normal state of a re-run from a later `main` commit — which
-`dsl-crate-publish.yml` now reaches whenever the `delvewright-dsl--v<version>`
+`release.yml` reaches whenever the `delvewright-dsl--v<version>`
 Release is missing though the registry already serves the version (ADR-0028 §6).
 
 MEASURED before the fix, against the real registry: a local run of that

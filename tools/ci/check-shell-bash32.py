@@ -65,7 +65,7 @@ cargo workspaces and, in the content repository, excluded 27 tracked files:
   * every tracked `*.yml`/`*.yaml` under `.github/`, plus any tracked
     `action.yml`/`action.yaml` anywhere — read for `run:` blocks. This follows
     `tools/ci/check-python-shell-newlines.py`, which covers workflow `run:` for the
-    same reason: `.github/workflows/engine-release.yml` builds two
+    same reason: `.github/workflows/release.yml` builds two
     `*-apple-darwin` targets on `macos-latest`, whose `/bin/bash` is 3.2, and
     which bash an Actions step resolves is a property of a runner image this
     repository neither pins nor controls. Relying on it is the unstated premise

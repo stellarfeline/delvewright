@@ -216,12 +216,12 @@ flowchart TD
 
     CI -.->|"red"| PR
     CI -->|"green"| MAIN["main"]
-    MAIN --> DISP{{"🖐 a human dispatches a release workflow"}}:::human
-    DISP --> ER["⚙ engine-release.yml<br/>delvec archives for five targets + SHA256SUMS,<br/>a draft GitHub Release delvec--v‹version›"]:::ci
-    ER --> CR{{"🖐 the crates-io environment's reviewer approves"}}:::human
-    CR --> CIO["⚙ delvec on crates.io and the Release published,<br/>both or neither"]:::ci
-    DISP --> DSL["⚙ dsl-crate-publish.yml<br/>delvewright-dsl, the format crate, on crates.io<br/>after the same reviewer approves"]:::ci
-    DISP --> PLG["⚙ plugin-release.yml<br/>the delvewright plugin, tagged delvewright--v‹version›"]:::ci
+    MAIN --> DISP{{"🖐 a release is dispatched for a commit on main"}}:::human
+    DISP --> GUARD["⚙ release.yml: is the commit on main,<br/>with every check green for its tree?"]:::ci
+    GUARD --> ER["⚙ delvec archives for five targets + SHA256SUMS,<br/>a draft GitHub Release delvec--v‹version›"]:::ci
+    ER --> DSL["⚙ delvewright-dsl, the format crate,<br/>on crates.io, when its version is new"]:::ci
+    DSL --> CIO["⚙ delvec on crates.io, then its Release published"]:::ci
+    CIO --> PLG["⚙ the delvewright plugin, tagged<br/>delvewright--v‹version›, when its version is new"]:::ci
     DISP --> INF["⚙ infra-images.yml<br/>delvewright-base and delvewright-toolserver on GHCR"]:::ci
     CIO --> INIT(["Init fetches the archive · the marketplace serves the page<br/>from the engine release it pins"])
     PLG --> INIT
@@ -250,7 +250,7 @@ flowchart TD
 | PackTest on Fabric | mechanism tests on a tool server; never in a shipped delve | 4, 6 | the agent and CI |
 | `harness/` | the mineflayer bot (TypeScript): critical path, die-retry, death-loop, branch runs | 4, 6 | the agent and CI |
 | Lumenwright, inside `delvec` | every picture that has to look like Minecraft | 3, 5 | the agent |
-| GitHub Actions | `ci.yml`, `engine-release.yml`, `dsl-crate-publish.yml`, `plugin-release.yml`, `infra-images.yml`, `gpu-probe.yml`, `issue-kind.yml` (issue labels) here; `release.yml` in the content repository | engine line, 6 | CI, dispatched by a human |
+| GitHub Actions | `ci.yml`, `release.yml`, `infra-images.yml`, `gpu-probe.yml`, `issue-kind.yml` (issue labels) here; `release.yml` in the content repository | engine line, 6 | CI; a release is dispatched |
 | GHCR | multi-arch delve images, the mirrored server base and the tool server | 6, 7 | CI |
 | crates.io and GitHub Releases | `delvec` and `delvewright-dsl`; the per-platform archives | engine line, 1 | CI |
 | the production host | a single-board computer that runs the delve image | 7 | the operator |

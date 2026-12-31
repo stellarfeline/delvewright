@@ -37,6 +37,9 @@ MODES
   coverage-floor.py --write --report R1 --second-report R2 --tree SHA
                     --llvm-tools VERSION [--record F] [--root DIR]
       write the record from two runs of the suite at SHA.
+  coverage-floor.py --ancestor [--record F] [--root DIR] [--head REV]
+      judge only that the record's tree is an ancestor of the head: the one
+      part of the verdict that is about history and not about the tree.
   coverage-floor.py --production FILE
       print, as JSON, FILE's production text and its out-of-line test modules.
   coverage-floor.py --production-sources SRC
@@ -234,6 +237,13 @@ def judge(args, root: pathlib.Path, filt: Filter) -> int:
     return 1 if refusals else 0
 
 
+def judge_ancestry(args, root: pathlib.Path) -> int:
+    tree = json.loads((root / args.record).read_text(encoding="utf-8")).get("tree", "")
+    ok, why = ancestor(root, tree, args.head)
+    print(f"the record's tree {tree} is an ancestor of {args.head}" if ok else f"REFUSED: {why}", file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--report")
@@ -242,6 +252,7 @@ def main() -> int:
     ap.add_argument("--root", default=None)
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--ancestor", action="store_true")
     ap.add_argument("--tree")
     ap.add_argument("--llvm-tools")
     ap.add_argument("--production")
@@ -259,6 +270,8 @@ def main() -> int:
     root = pathlib.Path(args.root) if args.root else pathlib.Path(
         subprocess.run(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
     )
+    if args.ancestor:
+        return judge_ancestry(args, root)
     filt = Filter(root)
     if not args.report:
         ap.error("--report is required")

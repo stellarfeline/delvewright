@@ -17,7 +17,7 @@
         },
         "publish": {
           "environment": "crates-io",
-          "name": "publish (owner approval)",
+          "name": "publish",
           "needs": "plan",
           "permissions": {
             "actions": "read",
@@ -32,8 +32,8 @@
               "env": {
                 "GH_TOKEN": "${{ github.token }}"
               },
-              "name": "the gate actually bound",
-              "run": "bash tools/ci/assert-run-approved.sh crates-io"
+              "name": "the commit is proven",
+              "run": "python3 tools/ci/assert-proven-on-main.py"
             },
             {
               "uses": "./.github/actions/fixture-cache",
@@ -67,15 +67,15 @@
             "name": "crates-io",
             "url": "https://crates.io/crates/delvec"
           },
-          "name": "publish (owner approval)",
+          "name": "publish",
           "runs-on": "ubuntu-latest",
           "steps": [
             {
               "uses": "./.github/actions/fixture-checkout"
             },
             {
-              "name": "the gate actually bound",
-              "run": "set -euo pipefail\n# Shell options and comments may lead; nothing else may.\nbash tools/ci/assert-run-approved.sh crates-io\n"
+              "name": "the commit is proven",
+              "run": "set -euo pipefail\n# Shell options and comments may lead; nothing else may.\npython3 tools/ci/assert-proven-on-main.py\n"
             },
             {
               "name": "the irreversible act",
@@ -99,15 +99,15 @@
           "environment": {
             "url": "https://crates.io/crates/delvec"
           },
-          "name": "publish (owner approval)",
+          "name": "publish",
           "runs-on": "ubuntu-latest",
           "steps": [
             {
               "uses": "./.github/actions/fixture-checkout"
             },
             {
-              "name": "the gate actually bound",
-              "run": "bash tools/ci/assert-run-approved.sh crates-io"
+              "name": "the commit is proven",
+              "run": "python3 tools/ci/assert-proven-on-main.py"
             }
           ]
         }
@@ -125,7 +125,7 @@
       "jobs": {
         "publish": {
           "environment": "crates-io",
-          "name": "publish (owner approval)",
+          "name": "publish",
           "runs-on": "ubuntu-latest",
           "steps": [
             {
@@ -136,8 +136,8 @@
               "run": "bash tools/package.sh"
             },
             {
-              "name": "the gate actually bound",
-              "run": "bash tools/ci/assert-run-approved.sh crates-io"
+              "name": "the commit is proven",
+              "run": "python3 tools/ci/assert-proven-on-main.py"
             },
             {
               "name": "the irreversible act",
@@ -155,11 +155,72 @@
         }
       }
     },
+    "guard-skippable.yml": {
+      "jobs": {
+        "publish": {
+          "environment": "crates-io",
+          "name": "publish",
+          "runs-on": "ubuntu-latest",
+          "steps": [
+            {
+              "uses": "./.github/actions/fixture-checkout"
+            },
+            {
+              "if": "github.event_name == 'push'",
+              "name": "the commit is proven",
+              "run": "python3 tools/ci/assert-proven-on-main.py"
+            },
+            {
+              "name": "the irreversible act",
+              "run": "bash tools/does-the-thing.sh"
+            }
+          ]
+        }
+      },
+      "name": "fixture — the guard may be skipped, or its refusal ignored",
+      "true": {
+        "push": {
+          "branches": [
+            "main"
+          ]
+        }
+      }
+    },
+    "guard-softened.yml": {
+      "jobs": {
+        "publish": {
+          "environment": "crates-io",
+          "name": "publish",
+          "runs-on": "ubuntu-latest",
+          "steps": [
+            {
+              "uses": "./.github/actions/fixture-checkout"
+            },
+            {
+              "name": "the commit is proven",
+              "run": "python3 tools/ci/assert-proven-on-main.py || true"
+            },
+            {
+              "name": "the irreversible act",
+              "run": "bash tools/does-the-thing.sh"
+            }
+          ]
+        }
+      },
+      "name": "fixture — the guard's refusal is thrown away",
+      "true": {
+        "push": {
+          "branches": [
+            "main"
+          ]
+        }
+      }
+    },
     "missing-guard.yml": {
       "jobs": {
         "publish": {
           "environment": "crates-io",
-          "name": "publish (owner approval)",
+          "name": "publish",
           "runs-on": "ubuntu-latest",
           "steps": [
             {
@@ -185,7 +246,7 @@
       "jobs": {
         "publish": {
           "environment": "crates-io",
-          "name": "publish (owner approval)",
+          "name": "publish",
           "runs-on": "ubuntu-latest",
           "steps": [
             {
@@ -200,7 +261,7 @@
           ]
         }
       },
-      "name": "fixture — a gated job that runs no command of its own",
+      "name": "fixture — an environment job that runs no command of its own",
       "true": {
         "push": {
           "branches": [
@@ -213,12 +274,12 @@
       "jobs": {
         "publish": {
           "environment": "crates-io",
-          "name": "publish (owner approval)",
+          "name": "publish",
           "secrets": "inherit",
           "uses": "./.github/workflows/reusable.yml"
         }
       },
-      "name": "fixture — a gated job that is a reusable-workflow call",
+      "name": "fixture — an environment job that is a reusable-workflow call",
       "true": {
         "push": {
           "branches": [
@@ -250,41 +311,11 @@
           ]
         }
       }
-    },
-    "wrong-environment.yml": {
-      "jobs": {
-        "publish": {
-          "environment": "crates-io",
-          "name": "publish (owner approval)",
-          "runs-on": "ubuntu-latest",
-          "steps": [
-            {
-              "uses": "./.github/actions/fixture-checkout"
-            },
-            {
-              "name": "the gate actually bound",
-              "run": "bash tools/ci/assert-run-approved.sh staging"
-            },
-            {
-              "name": "the irreversible act",
-              "run": "bash tools/does-the-thing.sh"
-            }
-          ]
-        }
-      },
-      "name": "fixture — the guard asserts somebody else's approval",
-      "true": {
-        "push": {
-          "branches": [
-            "main"
-          ]
-        }
-      }
     }
   },
   "instrument": {
     "psych": "5.3.1",
-    "ruby": "4.0.6"
+    "ruby": "4.0.10"
   },
-  "what": "Psych's parse of every fixture workflow in this directory, with every scalar stringified (tools/lib/workflow_yaml.normalize does the same to ours). Regenerate: python3 tools/tests/test_check_approval_guard.py"
+  "what": "Psych's parse of every fixture workflow in this directory, with every scalar stringified (tools/lib/workflow_yaml.normalize does the same to ours). Regenerate: python3 tools/tests/test_check_release_guard.py"
 }

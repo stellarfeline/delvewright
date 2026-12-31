@@ -1,9 +1,8 @@
 r"""Guard: the pair is judged in the WORKFLOW's order.
 
-`engine-release.yml` runs `tools/ci/check-publishable.sh` and THEN
-`tools/ci/crates-io-publish.sh --plan|--publish` in the same job, on the belief
-that the second reads what the first packaged. Release re-run 34072383204
-(`v1.2.0`, tree `d0505ef9`, workflow from `main` at `d5908698`) is where nothing
+`tools/ci/check-publishable.sh` and THEN `tools/ci/crates-io-publish.sh --plan`
+share one directory: the second reads what the first packaged. Release re-run
+34072383204 (`v1.2.0`, tree `d0505ef9`, workflow from `main` at `d5908698`) is where nothing
 had ever run them in that exact order before the tag: `check-publishable.sh`
 packaged all eight crates, printed OK, and its `cleanup()` trap removed the
 whole verify tree on every exit — success included — so `crates-io-publish.sh

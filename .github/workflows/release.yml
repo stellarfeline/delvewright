@@ -1,0 +1,451 @@
+name: release
+
+# Publishes what a commit on `main` states and the world does not have yet: the
+# format crate `delvewright-dsl`, the engine `delvec`, the plugin `delvewright`
+# (ADR-0028), in that order, each under its own tag `<name>--v<version>`.
+#
+# STARTED BY DISPATCH ALONE. No push, tag or merge starts it. The input is a
+# commit on `main`; `tools/ci/release-plan.py` reads the three versions that
+# commit states and asks the registry and GitHub which of them are unreleased.
+#
+# WHAT STANDS IN FRONT OF THE ONE-WAY DOOR (ADR-0042). A crates.io version can
+# never be reused or deleted. Every job that publishes runs
+# `tools/ci/assert-proven-on-main.py` first: the commit is on `main`, its push
+# run is green, and every question of `.github/ci-reach.toml` has a green answer
+# for its tree. So nothing here asks again what CI already answered about the
+# tree — the front pages, the versions, the identifiers, the packaged set. What
+# this run asks is what only a release can: the linked archives of five targets,
+# the engine's tarball built against the format crate crates.io serves, and the
+# remote's own state. `tools/ci/check-release-guard.py` and
+# `tools/ci/check-release-publish-gate.py` hold the guard to every such job.
+#
+# ORDER. For the engine: the shelf is built and read back on a DRAFT release,
+# then crates.io, then the tag, then the undraft. The act that cannot be undone
+# goes before the ones that can be repeated, and a failure before it leaves
+# nothing public. A run that stopped half-way is finished by re-running its
+# failed jobs, or by dispatching the same commit again: what landed is skipped.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "A commit on main; the versions it states name the releases (default: the tip of main)"
+        required: true
+        default: main
+        type: string
+      lines:
+        description: "Which lines this run may release"
+        required: true
+        default: "delvewright-dsl delvec delvewright"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # One release at a time, and never cancelled: half of it is irreversible.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: what this commit owes
+    runs-on: ubuntu-latest
+    permissions:
+      # Writes nothing: a draft Release is listed only to a token that could.
+      contents: write
+      actions: read
+    outputs:
+      commit: ${{ steps.head.outputs.commit }}
+      dsl: ${{ steps.plan.outputs.dsl }}
+      dsl_version: ${{ steps.plan.outputs.dsl_version }}
+      dsl_tag: ${{ steps.plan.outputs.dsl_tag }}
+      dsl_commit: ${{ steps.plan.outputs.dsl_commit }}
+      engine: ${{ steps.plan.outputs.engine }}
+      engine_version: ${{ steps.plan.outputs.engine_version }}
+      engine_tag: ${{ steps.plan.outputs.engine_tag }}
+      plugin: ${{ steps.plan.outputs.plugin }}
+      plugin_version: ${{ steps.plan.outputs.plugin_version }}
+      plugin_tag: ${{ steps.plan.outputs.plugin_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.commit }}
+          # The guard places the commit on `origin/main`; the notes read tags.
+          fetch-depth: 0
+      # Asked here too, so an unproven commit is refused before five builds.
+      - name: the commit is on main and every check is green for its tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/assert-proven-on-main.py
+      - name: the commit every later job checks out
+        id: head
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: which lines are owed
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINES: ${{ github.event.inputs.lines }}
+        run: python3 tools/ci/release-plan.py --lines "$LINES" --output "$GITHUB_OUTPUT"
+      # A version already served must be the crate this tree packages: the engine
+      # pins it with `=`. The tree cannot answer that, so it is asked here.
+      - name: the served format crate is this tree's
+        if: steps.plan.outputs.engine == 'true' && steps.plan.outputs.dsl_served == 'true'
+        run: bash tools/ci/crates-io-publish.sh --plan --only delvewright-dsl
+      # The opening the tree states and the `RELEASE-NOTES.md` entry written for
+      # the version, judged a summary; a line with no entry is refused before
+      # anything is built.
+      - name: the notes of every owed line
+        env:
+          DSL: ${{ steps.plan.outputs.dsl }}
+          DSL_COMMIT: ${{ steps.plan.outputs.dsl_commit }}
+          ENGINE: ${{ steps.plan.outputs.engine }}
+          PLUGIN: ${{ steps.plan.outputs.plugin }}
+        run: |
+          set -euo pipefail
+          mkdir -p notes
+          write() { # <line> <commit> <file>
+            python3 tools/ci/release-notes.py "$1" --commit "$2" --repository "$GITHUB_REPOSITORY" > "notes/$3.md"
+            [ -s "notes/$3.md" ] || { echo "::error::the notes for $1 are empty"; exit 1; }
+            { echo "### $1"; echo ""; cat "notes/$3.md"; echo ""; } >> "$GITHUB_STEP_SUMMARY"
+          }
+          if [ "$DSL" = "true" ]; then write delvewright-dsl "$DSL_COMMIT" dsl; fi
+          if [ "$ENGINE" = "true" ]; then write delvec HEAD engine; fi
+          if [ "$PLUGIN" = "true" ]; then write delvewright HEAD plugin; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: notes/
+          if-no-files-found: error
+
+  # ---- the shelf: one archive per target ------------------------------------
+  binaries:
+    name: shelf (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.engine == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # Never fail-fast: a partial shelf is a finding, and the log names every
+      # target that failed, not the first.
+      fail-fast: false
+      matrix:
+        include:
+          # Linux is gnu (versions.toml [engine].targets, ADR-0023 §4), and each
+          # Linux target builds NATIVELY on a runner of its own architecture. The
+          # runner's glibc is the binary's floor, which
+          # `tools/ci/build-release-binaries.sh` measures off the ELF; the oldest
+          # LTS image GitHub hosts keeps it low.
+          - { target: x86_64-unknown-linux-gnu,   runner: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu,  runner: ubuntu-22.04-arm }
+          # The macOS runner is arm64 and carries both Apple slices' std.
+          - { target: x86_64-apple-darwin,        runner: macos-latest }
+          - { target: aarch64-apple-darwin,       runner: macos-latest }
+          # msvc links against the Windows SDK, which only its own host has.
+          - { target: x86_64-pc-windows-msvc,     runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.plan.outputs.commit }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "shelf-${{ matrix.target }}" }
+      # The script reads versions.toml through `tomllib` (versions.toml
+      # [ci].python_tools_version), and the ubuntu-22.04 images ship python3.10.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # git-bash on the Windows runner, so one script serves all three OSes.
+      - name: build + archive + checksum
+        shell: bash
+        run: bash tools/ci/build-release-binaries.sh --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shelf-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---- the shelf, assembled into a DRAFT release ----------------------------
+  # Publishes nothing: a draft is served only to accounts with write access. It
+  # must never touch a release that is already public, because uploading an asset
+  # to one IS publishing; it reads the state back and refuses.
+  shelf:
+    name: shelf into a draft release
+    needs: [plan, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.plan.outputs.engine_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.plan.outputs.commit }}" }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shelf-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: notes
+      - name: re-verify every checksum, then state the binding count
+        run: |
+          set -euo pipefail
+          cd dist
+          # Verified AFTER the round trip through the artifact store: the
+          # checksum a user is told to trust describes the bytes uploaded below.
+          cat ./*.tar.gz.sha256 | sort -k2 > SHA256SUMS
+          rm -f ./*.tar.gz.sha256
+          sha256sum -c SHA256SUMS
+          n_expected=$(python3 -c 'import sys,tomllib;sys.stdout.reconfigure(newline="\n");print(len(tomllib.load(open("../versions.toml","rb"))["engine"]["targets"]))')
+          n_got=$(find . -name '*.tar.gz' | wc -l | tr -d ' ')
+          echo "shelf: $n_got archive(s), expected $n_expected"
+          if [ "$n_expected" -eq 0 ] || [ "$n_got" -ne "$n_expected" ]; then
+            echo "::error::the shelf is $n_got/$n_expected — a partial shelf is a finding, not a release."
+            exit 1
+          fi
+      - name: the release exists as a DRAFT, and is one this job may fill
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # A non-zero exit means "no such release" or "could not be read", and
+          # only the first is an answer.
+          rc=0
+          gh release view "$TAG" --json isDraft --jq .isDraft > state.txt 2> state.err || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            if ! grep -qiE 'release not found|HTTP 404' state.err; then
+              cat state.err
+              echo "::error::could not read whether release $TAG exists; an unreadable state is not an absent release."
+              exit 1
+            fi
+            title="$(python3 tools/lib/release_tags.py title "$TAG")"
+            gh release create "$TAG" --draft --target "$COMMIT" --title "$title" --notes-file notes/engine.md
+            echo "created release $TAG ($title) as a DRAFT"
+          elif [ "$(cat state.txt)" = "true" ]; then
+            gh release edit "$TAG" --target "$COMMIT" --notes-file notes/engine.md
+            echo "release $TAG exists and is a DRAFT; filling its shelf"
+          else
+            echo "::error::release $TAG is already PUBLISHED. A filled, released tag is immutable (ADR-0017 §5):"
+            echo "::error::downloaders hold bytes and checksums that name it. Release a new version instead."
+            exit 1
+          fi
+      - name: upload the shelf to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/*.tar.gz dist/SHA256SUMS --clobber
+      - name: the draft holds the whole shelf, and is still a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > have.txt
+          cat have.txt
+          n_archives=$(grep -c '\.tar\.gz$' have.txt || true)
+          n_sums=$(grep -c '^SHA256SUMS$' have.txt || true)
+          n_expected=$(python3 -c 'import sys,tomllib;sys.stdout.reconfigure(newline="\n");print(len(tomllib.load(open("versions.toml","rb"))["engine"]["targets"]))')
+          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          echo "release $TAG: $n_archives archive(s) + $n_sums SHA256SUMS (expected $n_expected + 1), isDraft=$is_draft"
+          if [ "$n_archives" -ne "$n_expected" ] || [ "$n_sums" -ne 1 ] || [ "$is_draft" != "true" ]; then
+            echo "::error::release $TAG is not a draft holding the whole shelf."
+            exit 1
+          fi
+
+  # ---- the format crate -----------------------------------------------------
+  dsl:
+    name: publish delvewright-dsl
+    # Behind the shelf when there is one: an engine that cannot build its
+    # archives burns no version of either crate.
+    needs: [plan, shelf]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.dsl == 'true' && (needs.shelf.result == 'success' || needs.plan.outputs.engine != 'true') }}
+    runs-on: ubuntu-latest
+    # The sole holder of CARGO_REGISTRY_TOKEN; it deploys from `main` alone.
+    environment: crates-io
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ needs.plan.outputs.dsl_tag }}
+      VERSION: ${{ needs.plan.outputs.dsl_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.dsl_commit }}
+          fetch-depth: 0
+      - name: the commit is on main and every check is green for its tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/assert-proven-on-main.py
+      # A job that packages a crate saves no cache: `cargo package` leaves a
+      # half-unpacked tree the cache's post-job cleanup cannot walk.
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "false" }
+      - name: publish to crates.io (irreversible; first for that reason)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: bash tools/ci/crates-io-publish.sh --publish --only delvewright-dsl
+      # The asset is the registry's OWN tarball, refused unless it hashes to the
+      # index's sha256, never a local re-packaging.
+      - name: the registry's .crate and its checksum
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          python3 tools/lib/crates_index.py download delvewright-dsl "$VERSION" "dist/delvewright-dsl-$VERSION.crate"
+          (cd dist && sha256sum "delvewright-dsl-$VERSION.crate" > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: notes
+      - uses: ./.github/actions/write-release-tag
+        with:
+          tag: ${{ needs.plan.outputs.dsl_tag }}
+          commit: ${{ needs.plan.outputs.dsl_commit }}
+          message: "delvewright-dsl ${{ needs.plan.outputs.dsl_version }}, as crates.io serves it"
+      - name: the Release, never Latest, read back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          state="$(python3 tools/lib/github_releases.py state "$GITHUB_REPOSITORY" "$TAG")"
+          title="$(python3 tools/lib/release_tags.py title "$TAG")"
+          crate="dist/delvewright-dsl-$VERSION.crate"
+          case "$state" in
+            absent)
+              gh release create "$TAG" "$crate" dist/SHA256SUMS --verify-tag --title "$title" --notes-file notes/dsl.md --latest=false
+              ;;
+            draft)
+              gh release upload "$TAG" "$crate" dist/SHA256SUMS --clobber
+              gh release edit "$TAG" --draft=false --latest=false --notes-file notes/dsl.md
+              ;;
+            published) echo "Release $TAG is already published; reading it back." ;;
+            *) echo "::error::unexpected Release state '$state' for $TAG"; exit 1 ;;
+          esac
+          state="$(python3 tools/lib/github_releases.py state "$GITHUB_REPOSITORY" "$TAG")"
+          python3 tools/lib/github_releases.py assets "$GITHUB_REPOSITORY" "$TAG" > have.txt
+          n="$(grep -cxF -e "delvewright-dsl-$VERSION.crate" -e SHA256SUMS have.txt || true)"
+          echo "Release $TAG: $state; $n of 2 asset(s)"
+          [ "$state" = "published" ] && [ "$n" -eq 2 ]
+
+  # ---- the engine -----------------------------------------------------------
+  engine:
+    name: publish delvec
+    needs: [plan, shelf, dsl]
+    if: ${{ !cancelled() && needs.shelf.result == 'success' && (needs.dsl.result == 'success' || needs.plan.outputs.dsl != 'true') }}
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ needs.plan.outputs.engine_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+      - name: the commit is on main and every check is green for its tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/assert-proven-on-main.py
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "false" }
+      # Packages `delvec` and builds that tarball standing alone against the
+      # format crate crates.io serves — the one build of these bytes no job
+      # before a release can make — then uploads them.
+      - name: publish to crates.io (irreversible; first for that reason)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: bash tools/ci/crates-io-publish.sh --publish --only delvec
+      - uses: ./.github/actions/write-release-tag
+        with:
+          tag: ${{ needs.plan.outputs.engine_tag }}
+          commit: ${{ needs.plan.outputs.commit }}
+          message: "delvec ${{ needs.plan.outputs.engine_version }}"
+      # `--latest`: this repository's one Latest is the engine's (ADR-0028 §8).
+      - name: publish the release (undraft, retried)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # crates.io has the version and the release is a draft until this
+          # lands, so it is retried, and the state is read back each time.
+          for attempt in 1 2 3 4 5; do
+            rc=0
+            gh release edit "$TAG" --draft=false --latest || rc=$?
+            is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft || true)"
+            if [ "$rc" -eq 0 ] && [ "$is_draft" = "false" ]; then
+              echo "release $TAG is published (attempt $attempt of 5)"
+              gh release view "$TAG" --json assets --jq '.assets[].name' | sort
+              exit 0
+            fi
+            echo "attempt $attempt: gh exited $rc, isDraft=${is_draft:-unreadable}"
+            [ "$attempt" -eq 5 ] || sleep 10
+          done
+          echo "::error::crates.io HAS this version, and the GitHub Release $TAG is STILL A DRAFT."
+          echo "::error::Re-run this job, or do the one act that is left:"
+          echo "::error::    gh release edit $TAG --draft=false --latest -R $GITHUB_REPOSITORY"
+          echo "::error::Do NOT re-tag and do NOT bump the version."
+          exit 1
+
+  # ---- the plugin -----------------------------------------------------------
+  plugin:
+    name: publish the plugin
+    needs: [plan, engine]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plugin == 'true' && (needs.engine.result == 'success' || needs.plan.outputs.engine != 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ needs.plan.outputs.plugin_tag }}
+      VERSION: ${{ needs.plan.outputs.plugin_version }}
+      SHA: ${{ needs.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+      - name: the commit is on main and every check is green for its tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/assert-proven-on-main.py
+      # The remote's side of the plugin: its tag is unborn, its version is above
+      # every release of the line, the engine it pins is published, whole.
+      - name: the plugin's identity and its pinned engine, asked of the remote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/check-plugin-release.py --commit "$SHA" --main origin/main \
+            --repository "$GITHUB_REPOSITORY" --online
+          python3 tools/ci/check-skill-page.py --online
+      - name: archive, checksums and notes
+        run: |
+          set -euo pipefail
+          mkdir -p dist notes
+          # Written here and not taken from `plan`: they name the pinned engine's
+          # tag, which this very run may have created since.
+          python3 tools/ci/release-notes.py delvewright --commit "$SHA" --repository "$GITHUB_REPOSITORY" > notes/plugin.md
+          [ -s notes/plugin.md ]
+          # A tree archive stamps the current time on every entry; the commit's
+          # own time makes the zip a function of the tag.
+          git archive --format=zip --mtime="$(git log -1 --format=%cI "$SHA")" \
+            --output "dist/delvewright-plugin-$VERSION.zip" "$SHA:.claude/skills/delvewright"
+          (cd dist && sha256sum "delvewright-plugin-$VERSION.zip" > SHA256SUMS && cat SHA256SUMS)
+      - uses: ./.github/actions/write-release-tag
+        with:
+          tag: ${{ needs.plan.outputs.plugin_tag }}
+          commit: ${{ needs.plan.outputs.commit }}
+          message: "delvewright ${{ needs.plan.outputs.plugin_version }}"
+      - name: the Release, never Latest, read back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="$(python3 tools/lib/release_tags.py title "$TAG")"
+          gh release create "$TAG" "dist/delvewright-plugin-$VERSION.zip" dist/SHA256SUMS --verify-tag --title "$title" --notes-file notes/plugin.md --latest=false
+          state="$(python3 tools/lib/github_releases.py state "$GITHUB_REPOSITORY" "$TAG")"
+          python3 tools/lib/github_releases.py assets "$GITHUB_REPOSITORY" "$TAG" > have.txt
+          n="$(grep -cxF -e "delvewright-plugin-$VERSION.zip" -e SHA256SUMS have.txt || true)"
+          echo "Release $TAG: $state; $n of 2 asset(s)"
+          [ "$state" = "published" ] && [ "$n" -eq 2 ]

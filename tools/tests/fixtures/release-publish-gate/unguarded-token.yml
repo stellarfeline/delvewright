@@ -1,5 +1,5 @@
-# The credential itself, reachable from a job that pauses for nobody.
-name: fixture — an ungated registry token
+# The credential itself, reachable from a job that proves nothing.
+name: fixture — an unguarded registry token
 on:
   push:
     branches: [main]

@@ -43,7 +43,7 @@ def perturbed(tmp_path: pathlib.Path, old: str, new: str, source: pathlib.Path =
     return dest
 
 
-HARNESS_IF = "    if: github.event_name != 'pull_request' || needs.changes.outputs.harness == 'true'\n"
+HARNESS_IF = "    if: needs.changes.outputs.harness == 'true'\n"
 
 
 # ------------------------------------------------------------------- globs
@@ -155,10 +155,9 @@ def test_what_every_job_reads_runs_every_job(path):
     assert on(ci_reach.decide(table, "pull_request", [path])) == set(table.groups)
 
 
-@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
-def test_every_other_event_runs_every_group(event):
+def test_a_dispatch_runs_every_group():
     table = ci_reach.load_table()
-    assert on(ci_reach.decide(table, event, None)) == set(table.groups)
+    assert on(ci_reach.decide(table, "workflow_dispatch", None)) == set(table.groups)
 
 
 def test_an_empty_change_reaches_nothing():
@@ -189,10 +188,19 @@ def test_an_unreadable_diff_is_an_error_not_an_empty_change(tmp_path):
         ci_reach.changed_paths("deadbeef", "HEAD", tmp_path)
 
 
-def test_the_cli_writes_one_output_line_per_group(capsys):
-    assert ci_reach.main(["groups", "--event", "push"]) == 0
+def test_the_cli_writes_one_output_line_per_group_and_the_questions_asked(capsys, tmp_path):
+    asked = tmp_path / "asked"
+    assert ci_reach.main(["groups", "--event", "workflow_dispatch", "--parent", "HEAD", "--asked", str(asked)]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines == [f"{g}=true" for g in ci_reach.load_table().groups]
+    table = ci_reach.load_table()
+    assert lines == [f"{g}=true" for g in table.groups]
+    said = asked.read_text(encoding="utf-8").splitlines()
+    assert "caches" not in said and len(said) == len(table.groups) - 1
+    assert f"gallery-baseline parent={ci_reach.tree_of('HEAD')}" in said
+
+
+def test_a_push_without_its_parent_is_refused(capsys):
+    assert ci_reach.main(["groups", "--event", "push"]) == 2
 
 
 # -------------------------------------------------------------------- gate
@@ -205,46 +213,33 @@ def test_the_live_workflow_and_table_agree(capsys):
     assert f"{len(jobs) - 1} job(s) judged" in out
 
 
-def test_an_if_that_drops_workflow_dispatch_is_refused(tmp_path, capsys):
-    wf = perturbed(
-        tmp_path,
-        HARNESS_IF,
-        "    if: github.event_name == 'push' || needs.changes.outputs.harness == 'true'\n",
-    )
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
+def test_an_if_that_decides_by_the_event_is_refused(tmp_path, capsys, event):
+    """The proven tree's job would run again, or a red one hide, on that event."""
+    wf = perturbed(tmp_path, HARNESS_IF, f"    if: github.event_name == '{event}' || needs.changes.outputs.harness == 'true'\n")
     code, out = run_gate(capsys, wf)
     assert code == 1
-    assert "job `harness` does not run on `workflow_dispatch`" in out
-
-
-def test_the_explicit_form_without_its_dispatch_clause_is_refused(tmp_path, capsys):
-    explicit = perturbed(
-        tmp_path,
-        HARNESS_IF,
-        "    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.changes.outputs.harness == 'true'\n",
-    )
-    code, out = run_gate(capsys, explicit)
-    assert code == 0, out
-    (tmp_path / "b").mkdir()
-    dropped = perturbed(
-        tmp_path / "b",
-        " || github.event_name == 'workflow_dispatch'",
-        "",
-        source=explicit,
-    )
-    code, out = run_gate(capsys, dropped)
-    assert code == 1
-    assert "does not run on `workflow_dispatch`" in out
+    assert f"job `harness` runs on `{event}` with none of its groups on" in out
 
 
 def test_an_if_that_drops_push_is_refused(tmp_path, capsys):
-    wf = perturbed(
-        tmp_path,
-        HARNESS_IF,
-        "    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.harness == 'true'\n",
-    )
+    wf = perturbed(tmp_path, HARNESS_IF, "    if: github.event_name != 'push' && needs.changes.outputs.harness == 'true'\n")
     code, out = run_gate(capsys, wf)
     assert code == 1
-    assert "does not run on `push`" in out
+    assert "job `harness` does not run on `push` with its group `harness` on" in out
+
+
+@pytest.mark.parametrize("group", ["dsl-crate-version", "manifest", "pin-drift", "tool-tests-tree"])
+def test_a_job_asking_a_remote_under_a_group_a_push_may_skip_is_refused(tmp_path, capsys, group):
+    text = TABLE.read_text(encoding="utf-8")
+    head, name, tail = text.partition(f'name = "{group}"\n')
+    line, _, rest = tail.partition("\n")
+    assert name and line.startswith("outside = ")
+    table = tmp_path / "ci-reach.toml"
+    table.write_text(head + name + rest, encoding="utf-8")
+    code, out = run_gate(capsys, table=table)
+    assert code == 1
+    assert "asks a remote" in out
 
 
 def test_a_job_with_no_if_has_no_group(tmp_path, capsys):
@@ -255,7 +250,7 @@ def test_a_job_with_no_if_has_no_group(tmp_path, capsys):
 
 
 def test_an_if_that_ignores_its_group_is_refused(tmp_path, capsys):
-    wf = perturbed(tmp_path, HARNESS_IF, "    if: github.event_name != 'pull_request' || true\n")
+    wf = perturbed(tmp_path, HARNESS_IF, "    if: github.event_name == 'push'\n")
     code, out = run_gate(capsys, wf)
     assert code == 1
     assert "job `harness` reads no filter group" in out
@@ -265,18 +260,18 @@ def test_an_if_that_runs_on_every_pull_request_is_refused(tmp_path, capsys):
     wf = perturbed(
         tmp_path,
         HARNESS_IF,
-        "    if: github.event_name != 'pull_request' || needs.changes.outputs.harness == 'true' || github.event_name == 'pull_request'\n",
+        "    if: needs.changes.outputs.harness == 'true' || github.event_name == 'pull_request'\n",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
-    assert "runs on a pull request that reaches none of its groups" in out
+    assert "runs on `pull_request` with none of its groups on" in out
 
 
 def test_a_function_call_is_refused_by_name(tmp_path, capsys):
     wf = perturbed(
         tmp_path,
         HARNESS_IF,
-        "    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.harness == 'true')\n",
+        "    if: always() && (needs.changes.outputs.harness == 'true')\n",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
@@ -287,7 +282,7 @@ def test_not_cancelled_is_evaluated_as_the_reach_condition_alone(tmp_path, capsy
     wf = perturbed(
         tmp_path,
         HARNESS_IF,
-        "    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.harness == 'true') }}\n",
+        "    if: ${{ !cancelled() && (needs.changes.outputs.harness == 'true') }}\n",
     )
     code, out = run_gate(capsys, wf)
     assert code == 0, out
@@ -364,8 +359,8 @@ def test_a_needed_job_that_skips_a_consumers_group_is_refused(tmp_path, capsys):
 def test_a_need_of_a_job_that_does_not_exist_is_refused(tmp_path, capsys):
     wf = perturbed(
         tmp_path,
-        "    needs: [changes, delvec-binary]\n    if: github.event_name != 'pull_request' || needs.changes.outputs.mecha-crosscheck == 'true'\n",
-        "    needs: [changes, delvec-binaries]\n    if: github.event_name != 'pull_request' || needs.changes.outputs.mecha-crosscheck == 'true'\n",
+        "    needs: [changes, delvec-binary]\n    if: needs.changes.outputs.mecha-crosscheck == 'true'\n",
+        "    needs: [changes, delvec-binaries]\n    if: needs.changes.outputs.mecha-crosscheck == 'true'\n",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
@@ -377,8 +372,8 @@ def test_a_pieces_job_that_skips_a_consumers_group_is_refused(tmp_path, capsys):
     would skip `gallery-pieces`, so Actions would skip `gallery-baseline` with it."""
     wf = perturbed(
         tmp_path,
-        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
-        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'\n    runs-on",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
@@ -390,8 +385,8 @@ def test_a_baseline_job_that_skips_the_bots_group_is_refused(tmp_path, capsys):
     bot-only pull request that skipped `gallery-baseline` would skip the bot."""
     wf = perturbed(
         tmp_path,
-        "    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true'\n",
-        "    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-baseline == 'true'\n",
+        "    if: needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true'\n",
+        "    if: needs.changes.outputs.gallery-baseline == 'true'\n",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
@@ -403,8 +398,8 @@ def test_a_pieces_job_that_skips_the_rust_group_is_refused(tmp_path, capsys):
     a rust-only pull request that skipped the pieces would skip that comparison."""
     wf = perturbed(
         tmp_path,
-        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
-        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'\n    runs-on",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
@@ -412,7 +407,7 @@ def test_a_pieces_job_that_skips_the_rust_group_is_refused(tmp_path, capsys):
 
 
 JAR_STEP = "      - name: the pinned client jar (one verified fetch)\n"
-STEP_IF = "        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}\n"
+STEP_IF = "        if: ${{ needs.changes.outputs.rust == 'true' }}\n"
 
 
 def test_a_matrix_job_gates_each_step_and_the_live_one_passes(capsys):

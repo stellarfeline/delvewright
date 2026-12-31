@@ -1,7 +1,7 @@
 # The defective shape, first form: the release is created without `--draft`, so
-# it is public the instant the ungated job creates it — which is what
+# it is public the instant the unguarded job creates it — which is what
 # `publish-assets` did.
-name: fixture — an ungated public release
+name: fixture — an unguarded public release
 on:
   push:
     tags: ["delvec--v[0-9]+.[0-9]+.[0-9]+"]

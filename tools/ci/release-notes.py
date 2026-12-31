@@ -135,7 +135,7 @@ def opening(line: str, repo: pathlib.Path, sha: str) -> tuple[str, str]:
         except (KeyError, tomllib.TOMLDecodeError) as exc:
             raise Missing(f"{PAGE_PIN} has no readable [engine]: {exc}")
         window = requires_delvec(show(repo, sha, PAGE))
-        # `plugin-release.yml` refuses a pin whose engine is not published, so
+        # `release.yml` refuses a pin whose engine is not published, so
         # there the pin resolves. Run by hand on a commit whose pin is still
         # unborn, the tag is PRINTED as unborn rather than raised — the one fact a
         # reader needs is which engine release the page is proven on, and that

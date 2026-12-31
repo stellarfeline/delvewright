@@ -1,13 +1,13 @@
-# A gate with nothing behind it: an environment-gated job in which this checker
+# A guard with nothing behind it: a guarded job in which this checker
 # recognises no publishing act. That is what a renamed verb or a lost parse
 # looks like from the inside, and it is a refusal rather than a clean tree.
-name: fixture — a gate over nothing
+name: fixture — a guard over nothing
 on:
   push:
     tags: ["delvec--v[0-9]+.[0-9]+.[0-9]+"]
 jobs:
   publish:
-    name: publish (owner approval)
+    name: publish
     runs-on: ubuntu-latest
     environment: crates-io
     permissions:
@@ -15,9 +15,9 @@ jobs:
       actions: read
     steps:
       - uses: ./.github/actions/fixture-checkout
-      - name: the gate actually bound
+      - name: the commit is proven
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/assert-run-approved.sh crates-io
+        run: python3 tools/ci/assert-proven-on-main.py
       - name: send it, somehow
         run: bash tools/upload-everything.sh

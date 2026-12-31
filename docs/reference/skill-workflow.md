@@ -43,7 +43,8 @@ release, in order:
    derives, and `tools/ci/check-release-notes.py` judges the entry where it is
    written.
 2. **The release is dispatched on the merge commit**, as the next act.
-   `plugin-release.yml` takes the commit, and `tools/ci/check-plugin-release.py
+   `release.yml` takes the commit, refuses one whose checks are not all green
+   (`tools/ci/assert-proven-on-main.py`), and `tools/ci/check-plugin-release.py
    --online` refuses before anything is written: a commit off `main`, a tag
    already written, a version not above the line's newest, an entry that does
    not name the tag, a pin whose engine Release is not published. Then

@@ -1,6 +1,6 @@
-# The defective shape, second form: a job with no environment that undrafts the
-# release, so a run nobody approved makes the release public on its own.
-name: fixture — an ungated undraft
+# The defective shape, second form: a job with no guard that undrafts the
+# release, so a run at any commit makes the release public on its own.
+name: fixture — an unguarded undraft
 on:
   push:
     tags: ["delvec--v[0-9]+.[0-9]+.[0-9]+"]

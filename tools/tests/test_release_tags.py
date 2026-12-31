@@ -1,11 +1,10 @@
-r"""Guard: one tag grammar, and release workflows that only a human starts (ADR-0028 §1, §4).
+r"""Guard: one tag grammar, and one release workflow that only a dispatch starts (ADR-0028 §1, §4).
 
 Two halves. The grammar itself (`tools/lib/release_tags.py`): strict semver, the
-three names, the `v<semver>` shape refused. And the WORKFLOWS: each of the three
-release workflows is read through the shared workflow parser and must start
-ONLY by `workflow_dispatch` — merging and releasing are unrelated, so no push, no
-tag and no merge may start one — and each derives its tag through the grammar
-rather than receiving one.
+three names, the `v<semver>` shape refused. And the WORKFLOW: `release.yml` is read
+through the shared workflow parser and must start ONLY by `workflow_dispatch` —
+merging and releasing are unrelated, so no push, no tag and no merge may start
+it — and it derives every tag through the grammar rather than receiving one.
 """
 
 from __future__ import annotations
@@ -23,18 +22,16 @@ import release_tags  # noqa: E402
 from workflow_yaml import load  # noqa: E402
 
 WORKFLOWS = REPO / ".github" / "workflows"
-RELEASE_WORKFLOWS = {
-    "delvec": WORKFLOWS / "engine-release.yml",
-    "delvewright-dsl": WORKFLOWS / "dsl-crate-publish.yml",
-    "delvewright": WORKFLOWS / "plugin-release.yml",
-}
+RELEASE = WORKFLOWS / "release.yml"
+# line -> the job that publishes it
+PUBLISHING_JOBS = {"delvewright-dsl": "dsl", "delvec": "engine", "delvewright": "plugin"}
 
 
-def _runs(path: pathlib.Path) -> str:
-    doc = load(path.read_text(encoding="utf-8"))
+def _runs(*jobs: str) -> str:
+    doc = load(RELEASE.read_text(encoding="utf-8"))
     return "\n".join(
         step["run"]
-        for job in doc["jobs"].values()
+        for job in (doc["jobs"][j] for j in jobs or doc["jobs"])
         for step in job.get("steps", [])
         if isinstance(step, dict) and isinstance(step.get("run"), str)
     )
@@ -117,71 +114,67 @@ def test_the_cli_refuses_a_bare_v_tag_with_exit_1():
 
 
 # ------------------------------------------------------------- the triggers --
-@pytest.mark.parametrize("line,path", sorted(RELEASE_WORKFLOWS.items()))
-def test_a_release_starts_only_by_dispatch(line, path):
+def test_a_release_starts_only_by_dispatch():
     """No push, tag or merge starts a release: `on` is `workflow_dispatch` alone.
-    Each of the three takes the `main` commit whose tree states the version it
-    releases (default: the tip) and derives the tag from it; no version is ever
-    typed (ADR-0028 §4, ADR-0038 §4)."""
-    doc = load(path.read_text(encoding="utf-8"))
-    on = doc["on"]
-    assert isinstance(on, dict) and sorted(on) == ["workflow_dispatch"], f"{path.name} starts on {sorted(on)}"
+    It takes the `main` commit whose tree states the versions it releases
+    (default: the tip) and the lines it may release; no version is ever typed."""
+    on = load(RELEASE.read_text(encoding="utf-8"))["on"]
+    assert isinstance(on, dict) and sorted(on) == ["workflow_dispatch"], sorted(on)
     inputs = on["workflow_dispatch"]["inputs"]
-    assert sorted(inputs) == ["commit"] and inputs["commit"].get("default") == "main", inputs
+    assert sorted(inputs) == ["commit", "lines"], inputs
+    assert inputs["commit"]["default"] == "main"
+    assert inputs["lines"]["default"].split() == list(PUBLISHING_JOBS), "the default leaves a line out, or out of order"
 
 
-@pytest.mark.parametrize("line,path", sorted(RELEASE_WORKFLOWS.items()))
-def test_each_release_derives_its_tag_through_the_grammar(line, path):
-    """The engine and the format crate derive their tag in the workflow through
-    the grammar's CLI; the plugin derives it inside its identity tool
-    (`tools/ci/check-plugin-release.py`, through `release_tags.tag_for`), which
-    the workflow must run — so the tool is held to the module and the workflow
-    to the tool, and no tag is received from an input anywhere."""
-    runs = _runs(path)
-    if line == "delvewright":
-        assert "tools/ci/check-plugin-release.py" in runs, f"{path.name} does not run the identity tool"
-        tool = (REPO / "tools" / "ci" / "check-plugin-release.py").read_text(encoding="utf-8")
-        assert "release_tags.tag_for(LINE, version)" in tool and 'LINE = "delvewright"' in tool
-    else:
-        assert f"tools/lib/release_tags.py tag {line} " in runs, f"{path.name} does not derive its tag"
-    assert "inputs.version" not in path.read_text(encoding="utf-8"), f"{path.name} receives a version"
+def test_every_tag_is_derived_through_the_grammar():
+    assert "tools/ci/release-plan.py --lines" in _runs("plan")
+    planner = (REPO / "tools" / "ci" / "release-plan.py").read_text(encoding="utf-8")
+    assert planner.count("release_tags.tag_for(name, version)") == 2
+    doc = load(RELEASE.read_text(encoding="utf-8"))
+    for job in PUBLISHING_JOBS.values():
+        tags = [s["with"]["tag"] for s in doc["jobs"][job]["steps"] if "write-release-tag" in str(s.get("uses", ""))]
+        assert tags == [f"${{{{ needs.plan.outputs.{job}_tag }}}}"], (job, tags)
 
 
 # ------------------------------------------------------------------ the notes --
-@pytest.mark.parametrize("line,path", sorted(RELEASE_WORKFLOWS.items()))
-def test_each_release_publishes_the_judged_notes_and_never_the_generated_list(line, path):
+def test_the_notes_are_judged_before_anything_builds_and_never_the_generated_list():
     """A Release's notes are the summary `release-notes.py` reads from the tree
-    and judges, never GitHub's generated list of merged pull-request titles: no
-    `--generate-notes`, no generate-notes endpoint, and the judged notes written
-    before anything is published."""
-    runs = _runs(path)
-    assert "--generate-notes" not in runs, f"{path.name} still asks GitHub for the merged list"
-    assert "generate-notes" not in runs and "github_releases.py notes" not in runs, f"{path.name} reaches the generated list"
-    assert f"tools/ci/release-notes.py {line} --commit " in runs, f"{path.name} does not read the notes from the tree"
-    assert '--repository "$GITHUB_REPOSITORY"' in runs, f"{path.name} hands no repository for the compare link"
-    for command in ("gh release create", "gh release edit"):
-        for i, step in enumerate(runs.split("\n")):
-            if command in step:
-                assert f"tools/ci/release-notes.py {line} " in "\n".join(runs.split("\n")[:i]), (
-                    f"{path.name}: `{command}` runs before the notes are read and judged"
-                )
+    and judges, never GitHub's generated list of merged pull-request titles."""
+    runs = _runs()
+    assert "generate-notes" not in runs and "github_releases.py notes" not in runs
+    plan = _runs("plan")
+    assert "tools/ci/release-notes.py" in plan and '--repository "$GITHUB_REPOSITORY"' in plan
+    for line in PUBLISHING_JOBS:
+        assert f"write {line} " in plan, f"the plan judges no notes for {line}"
+    doc = load(RELEASE.read_text(encoding="utf-8"))
+    assert "plan" in doc["jobs"]["binaries"]["needs"]
+    created = 0
+    for job in doc["jobs"].values():
+        for step in job["steps"]:
+            for command in str(step.get("run", "")).split("\n"):
+                if "gh release create" in command:
+                    created += 1
+                    assert "--notes-file notes/" in command, command
+    assert created == len(PUBLISHING_JOBS)
 
 
-def test_the_engine_release_judges_the_notes_in_identity_before_anything_builds():
-    doc = load(RELEASE_WORKFLOWS["delvec"].read_text(encoding="utf-8"))
-    identity = doc["jobs"]["identity"]
-    runs = "\n".join(s["run"] for s in identity["steps"] if isinstance(s, dict) and isinstance(s.get("run"), str))
-    assert "tools/ci/release-notes.py delvec --commit HEAD" in runs, "identity does not judge the notes"
-    uploads = [s for s in identity["steps"] if isinstance(s, dict) and "upload-artifact" in str(s.get("uses", ""))]
-    assert any(s.get("with", {}).get("name") == "release-notes" for s in uploads), "identity hands no notes artifact on"
-    shelf = doc["jobs"]["shelf"]
-    assert "identity" in shelf["needs"]
-    downloads = [s for s in shelf["steps"] if isinstance(s, dict) and "download-artifact" in str(s.get("uses", ""))]
-    assert any(s.get("with", {}).get("name") == "release-notes" for s in downloads), "shelf does not take identity's notes"
+@pytest.mark.parametrize("job", sorted(PUBLISHING_JOBS.values()))
+def test_a_publishing_job_runs_only_behind_a_plan_that_owes_it(job):
+    """`!cancelled()` lets a job run past a skipped neighbour, so its condition
+    must itself name every result it stands on."""
+    condition = load(RELEASE.read_text(encoding="utf-8"))["jobs"][job]["if"]
+    assert "!cancelled()" in condition
+    wanted = {
+        "dsl": ["needs.plan.result == 'success'", "outputs.dsl == 'true'", "needs.shelf.result == 'success' || needs.plan.outputs.engine != 'true'"],
+        "engine": ["needs.shelf.result == 'success'", "needs.dsl.result == 'success' || needs.plan.outputs.dsl != 'true'"],
+        "plugin": ["needs.plan.result == 'success'", "outputs.plugin == 'true'", "needs.engine.result == 'success' || needs.plan.outputs.engine != 'true'"],
+    }
+    for clause in wanted[job]:
+        assert clause in condition, clause
 
 
 def test_no_workflow_starts_on_a_tag_push():
-    """Every workflow in the directory, not only the three: a tag push starts
+    """Every workflow in the directory, not only `release.yml`: a tag push starts
     nothing, so creating a release tag can never be what publishes."""
     judged = 0
     for path in sorted(WORKFLOWS.glob("*.yml")):

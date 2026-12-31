@@ -5,7 +5,7 @@
 `tools/ci/crates-io-publish.sh` had the whole of it inline: the sparse-index path
 scheme, the fetch, the JSON-lines scan for one version's `cksum`, and the bind
 test that refuses to believe any of it until a version everyone knows exists
-resolves. A second caller needs the same registry — `dsl-crate-publish.yml`
+resolves. Other callers need the same registry — `release.yml`
 downloads the registry's own `.crate` for its Release — and a private copy of a
 format reader is the shape this repository has already paid for twice
 (`tools/lib/versions.py` on TOML, `tools/lib/checksum.sh` on sha256). So the
