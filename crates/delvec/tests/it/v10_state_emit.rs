@@ -112,6 +112,8 @@ static WORLD: LazyLock<String> = LazyLock::new(|| {
     "horizon": { "base": "void", "attributes": { "audio/background_music": {} } },
     "weather": "clear",
     "difficulty": "normal",
+    "respawn_wait": { "seconds": 10, "alone": false,
+      "when": { "requires_state": [ { "state": "state/toll", "op": "at-least", "value": 2 } ] } },
     "areas": [ { "id": "area/keep", "name": "The Keep", "prefab": "prefab/hello-room" } ]
   }
 }"#,
@@ -194,6 +196,7 @@ static QUESTS: LazyLock<String> = LazyLock::new(|| {
           "title": "Ask the keeper", "hint": "He bars the door." } ],
         "on_objective_complete": {
           "obj/talk": [
+            { "type": "set-checkpoint", "anchor": "anchor/keeper-stand" },
             { "type": "set-state", "state": "state/toll", "value": 0 },
             { "type": "add-state", "state": "state/nerve", "amount": -1 },
             { "type": "open-gate",
@@ -610,6 +613,25 @@ fn the_comparison_reaches_every_consumers_guard() {
         ),
         "a guided place's gate must carry the comparison:\n{aim}"
     );
+
+    // 13. respawn wait — read once, as the member comes back (spec-0157), a
+    //     party predicate: shut, they are seated at once, before anything
+    //     else is asked; open, the lines below it start the wait.
+    let begin = body(&out, "rw_begin");
+    let (shut, open) = begin
+        .split_once('\n')
+        .expect("rw_begin has a gate and a wait");
+    assert_eq!(
+        shut,
+        "execute unless score #party dw.s_toll matches 2.. run return run function \
+         cast-ledger:cp_respawn_fire",
+        "a respawn wait's gate must carry the comparison"
+    );
+    assert!(
+        !open.contains("dw.s_toll")
+            && open.contains("run return run function cast-ledger:rw_start"),
+        "the wait is started where the gate let the member through:\n{open}"
+    );
 }
 
 /// The negation is the same range under the other keyword, so a gate and its
@@ -622,6 +644,13 @@ fn a_shut_condition_is_the_same_range_negated() {
         all.contains("if score #party dw.s_toll matches 1..")
             && all.contains("unless score #party dw.s_toll matches 1.."),
         "both readings of `at-least 1` must be the same range:\n{all}"
+    );
+    // A pulse and a lethal volume are written open, the respawn wait only shut:
+    // the same datum and the same comparison are the same range in all three.
+    assert!(
+        body(&out, "lethal_the_draught_tick").contains("if score #party dw.s_toll matches 2.. ")
+            && body(&out, "rw_begin").contains("unless score #party dw.s_toll matches 2.. "),
+        "the respawn wait's shut form must be the open range negated:\n{all}"
     );
 }
 
