@@ -1317,6 +1317,10 @@ fn pack(
     // stance a step of it stands on.
     let dw1168 = DW_TRIAL_OUTCOME.id();
     let mut inputs: Vec<usize> = Vec::new();
+    // A question is asked of the players who have taken a class (spec-0156).
+    if play.steps.iter().any(|s| s.kind == StepKind::Answer) {
+        t.guarded("scoreboard players set @s dw.classed 1");
+    }
     if let Some(first) = perf.steps.iter().find_map(|r| r.stand) {
         t.guarded(&format!("tp @s {}", foot(first)));
     }
@@ -1562,6 +1566,42 @@ fn pack(
             Form::Wait => {
                 if let Some(n) = s.ticks.filter(|n| *n > 0) {
                     t.raw(format!("await delay {n}t"));
+                }
+            }
+            Form::Answer => {
+                if let Some((x, says)) = s.confirm.as_ref().zip(s.says) {
+                    let ways = crate::compiler::emit::confirm_answers(inp.plan, x.as_str(), says);
+                    let open = crate::compiler::emit::CF_OPEN;
+                    let asked = format!("#asked_{j} {SCORE}");
+                    // The tick that asks runs after the act: one tick, then the
+                    // question must be there to answer.
+                    t.raw("await delay 2t".to_string());
+                    t.guarded(&format!("scoreboard players set {asked} 0"));
+                    for (n, _) in &ways {
+                        t.guarded(&format!(
+                            "execute if score {open} dw.sys matches {n} run scoreboard players \
+                             set {asked} {n}"
+                        ));
+                    }
+                    t.check(
+                        &format!("unless score {asked} matches 1.."),
+                        &format!("assert score {asked} matches 1.."),
+                        (
+                            STEPS,
+                            dw1168,
+                            "a step answers a question that is not open".to_string(),
+                        ),
+                        Some(j),
+                        None,
+                    );
+                    t.guarded(&format!("scoreboard players set #in_{j} {SCORE} 0"));
+                    for (n, command) in &ways {
+                        t.guarded(&format!(
+                            "execute if score {asked} matches {n} store success score #in_{j} \
+                             {SCORE} run {command}"
+                        ));
+                    }
+                    inputs.push(j);
                 }
             }
             Form::GrantedAct => {
@@ -1829,6 +1869,9 @@ pub fn says(s: &PlayStep) -> String {
     if let Some(w) = &s.with {
         out.push_str(" with ");
         out.push_str(w);
+    }
+    if let Some((x, says)) = s.confirm.as_ref().zip(s.says) {
+        out.push_str(&format!(" {x} {}", says.word()));
     }
     if let Some(h) = s.held {
         out.push_str(if h { " true" } else { " false" });

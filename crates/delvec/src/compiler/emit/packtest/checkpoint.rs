@@ -985,6 +985,23 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
     );
 }
 
+/// What shuts the respawn wait's `when`: a required term broken, or, for a gate
+/// that only forbids, its first flag set. `None` for a wait that holds in the
+/// whole delve.
+fn wait_shut(plan: &Plan) -> Option<Vec<String>> {
+    let gate = respawn_wait(plan)?.gate();
+    let terms = plan::ActTerms::of(plan.campaign, gate);
+    if !terms.requires_flags.is_empty() || !terms.requires_state.is_empty() {
+        return Some(act_terms_drive(plan, &terms, false));
+    }
+    let f = terms.forbids_flags.first()?;
+    Some(vec![format!(
+        "scoreboard players set {} {} 1",
+        plan::PARTY,
+        plan::flag_score(f)
+    )])
+}
+
 /// v0.6 PackTests (spec-0012 checkpoints, spec-0014 stealth). Fake players cannot
 /// respawn synchronously within a plain mcfunction test, so these drive the
 /// compiler-generated mechanics directly and assert their deterministic effects:
@@ -996,7 +1013,7 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
 ///   requirement): the generated `stealth_eval_<i>` judge catches an exposed
 ///   (out-of-zone) player after `grace_ticks` and spares an in-zone one —
 ///   driven by teleporting the dummy in and out of the declared zone box.
-pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput) {
+pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
 
@@ -1131,7 +1148,15 @@ pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput) {
             // the player in spectator under the observation tag with the clock
             // at 1, and does NOT seat them; the release then seats them on the
             // checkpoint cell in adventure, untagged and unclocked.
-            if respawn_wait(plan).is_some() {
+            //
+            // A wait with a `when` (spec-0157) holds in a part of the story
+            // only, so the template states that part, and then the rest: the
+            // gate shut, the same death seats the player at once.
+            let wait = respawn_wait(plan).map(|w| packtest_gate_drive(plan, w.gate(), true));
+            if let Some(Err(unleaned)) = &wait {
+                skip(skips, "v06_checkpoint_wait", unleaned.clone());
+            }
+            if let Some(Ok(open)) = wait {
                 let (pin, sel) = pin_dummy("dw_t_cpwait");
                 let mut t = packtest_header(&format!(
                     "{title}: a death in a party with somebody in play waits, and the \
@@ -1151,6 +1176,7 @@ pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput) {
                 ));
                 t.push(format!("scoreboard players set {RW_PRESENT} dw.sys 2"));
                 t.push(format!("scoreboard players set {ALIVE} dw.sys 2"));
+                t.extend(open);
                 t.push(format!(
                     "execute as {sel} run function {ns}:cp_respawn_check"
                 ));
@@ -1191,6 +1217,36 @@ pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput) {
                     "assert score #zs_cpwait dw.sys matches {}",
                     plan.seat(cp)[2] * 100 + 50
                 ));
+                if let Some(shut) = wait_shut(plan) {
+                    t.push("# Outside the part of the story the wait holds in.".to_string());
+                    t.extend(shut);
+                    t.push(format!("scoreboard players set {sel} dw.death_ack 0"));
+                    t.push(format!(
+                        "tp {sel} {} {} {}",
+                        center(entry[0]),
+                        entry[1],
+                        center(entry[2])
+                    ));
+                    t.push(format!("scoreboard players set {RW_PRESENT} dw.sys 2"));
+                    t.push(format!("scoreboard players set {ALIVE} dw.sys 2"));
+                    t.push(format!(
+                        "execute as {sel} run function {ns}:cp_respawn_check"
+                    ));
+                    t.push(format!(
+                        "execute store success score #n_cpwait dw.sys if entity \
+                         @a[tag=dw_t_cpwait,limit=1,gamemode=adventure,tag=!{CUTSCENE_TAG}] \
+                         unless score {sel} {RW_CLOCK} matches 1.."
+                    ));
+                    t.push("assert score #n_cpwait dw.sys matches 1".to_string());
+                    t.push(format!(
+                        "execute store result score #xn_cpwait dw.sys run data get entity {sel} \
+                         Pos[0] 100"
+                    ));
+                    t.push(format!(
+                        "assert score #xn_cpwait dw.sys matches {}",
+                        plan.seat(cp)[0] * 100 + 50
+                    ));
+                }
                 out.insert(
                     format!("packtest-datapack/data/{ns}/test/v06_checkpoint_wait.mcfunction"),
                     lines(&t).into_bytes(),

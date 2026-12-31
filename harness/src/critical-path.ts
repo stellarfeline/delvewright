@@ -19,6 +19,7 @@
 
 import type { Watcher } from "./watch.ts";
 import type { AftermathEntry } from "./aftermath.ts";
+import type { ConfirmRow } from "./confirm.ts";
 import type { GateTerm } from "./death-loop.ts";
 import { InputParseError, parseInput, type Input } from "./input.ts";
 
@@ -191,9 +192,15 @@ import { InputParseError, parseInput, type Input } from "./input.ts";
  *   more than one `trigger` step, each made in its own step's state. A
  *   format-24 bot would refuse the keys.
  *
+ * * `26` — the path may carry `confirms` (spec-0156): one row for each act that
+ *   asks everybody present first, `{id, act, yes, no, says, steps, ticks}`. Every bot
+ *   of the run answers a question by its row (`confirm.ts`), and a step in
+ *   `steps` passes only if the question was asked. A format-25 bot would refuse
+ *   the key.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 25;
+export const CRITICAL_PATH_FORMAT_VERSION = 26;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -885,6 +892,8 @@ export interface CriticalPath {
   /** Whose death the story reads. Required — see the format-14 note. */
   readonly storyBodies: StoryBodies;
   readonly steps: readonly Step[];
+  /** Every act that asks everybody present first (format 26); empty when the delve declares none. */
+  readonly confirms: readonly ConfirmRow[];
   /**
    * Every watching body (spec-0101 §5.4). The compiler writes the key only for a
    * campaign that declares a watcher, so its absence is the empty record — the
@@ -1963,7 +1972,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   const root = requireObject(raw, "");
   rejectUnknownKeys(
     root,
-    ["version", "format_version", "campaign_id", "harness_tag", "non_combatants", "story_bodies", "steps", "watchers"],
+    ["version", "format_version", "campaign_id", "harness_tag", "non_combatants", "story_bodies", "steps", "confirms", "watchers"],
     "",
   );
 
@@ -1999,6 +2008,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
 
   const nonCombatants = parseNonCombatants(root["non_combatants"], "/non_combatants");
   const storyBodies = parseStoryBodies(root["story_bodies"], "/story_bodies");
+  const confirms = parseConfirms(root["confirms"], steps.length, "/confirms");
   const watchers = parseWatchers(root["watchers"], "/watchers");
 
   return {
@@ -2009,8 +2019,44 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
     nonCombatants,
     storyBodies,
     steps,
+    confirms,
     watchers,
   };
+}
+
+/**
+ * The acts that ask first (format 26), or a refusal. Absent is the empty
+ * record; present, every row is required whole, its two answers apart, and its
+ * steps on this path.
+ */
+function parseConfirms(value: unknown, steps: number, pointer: string): ConfirmRow[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length === 0) {
+    fail(pointer, `must be a non-empty array when present, got ${describe(value)}`);
+  }
+  return value.map((entry, i) => {
+    const at = `${pointer}/${i}`;
+    const obj = requireObject(entry, at);
+    rejectUnknownKeys(obj, ["id", "act", "yes", "no", "says", "steps", "ticks"], at);
+    const id = requireString(obj, "id", at);
+    if (!/^confirm\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+      fail(`${at}/id`, `must be a \`confirm/<kebab>\` id, got ${JSON.stringify(id)}`);
+    }
+    const yes = requireString(obj, "yes", at);
+    const no = requireString(obj, "no", at);
+    if (yes === no) fail(`${at}/no`, "must not be the command yes runs");
+    const says = obj["says"];
+    if (says !== "yes" && says !== "no") fail(`${at}/says`, `must be yes or no, got ${JSON.stringify(says)}`);
+    const made = obj["steps"];
+    if (!Array.isArray(made)) fail(`${at}/steps`, `must be an array, got ${describe(made)}`);
+    for (const s of made) {
+      if (!Number.isInteger(s) || s < 0 || s >= steps) fail(`${at}/steps`, `names no step of the path: ${JSON.stringify(s)}`);
+    }
+    if (made.length > 0 && says !== "yes") fail(`${at}/says`, "must be yes for an act a step of the path makes");
+    const ticks = obj["ticks"];
+    if (!Number.isInteger(ticks) || (ticks as number) < 1) fail(`${at}/ticks`, `must be a positive integer, got ${describe(ticks)}`);
+    return { id, act: requireString(obj, "act", at), yes, no, says, steps: made as number[], ticks: ticks as number };
+  });
 }
 
 /**

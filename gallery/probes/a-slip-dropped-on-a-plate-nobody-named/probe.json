@@ -82,7 +82,7 @@
     {
       "doc": "quests.json",
       "op": "add",
-      "path": "/content/plays/1/steps/11",
+      "path": "/content/plays/1/steps/16",
       "value": {
         "at": "anchor/reliquary-chest",
         "do": "look",

@@ -115,7 +115,7 @@ behind the verbs above, and `grammar`, `sculpt`, `schem`, `admit`,
 
 ```toml
 [dependencies]
-delvec = "1.20"
+delvec = "1.21"
 ```
 
 ```rust
@@ -125,7 +125,7 @@ use delvec::compiler::{DELVEC_VERSION, DSL_VERSION, MC_VERSION};
 ## Compatibility
 
 - **Minecraft**: Java Edition 1.21.11. Output targets that version and no other.
-- **Campaign format**: `dsl_version` `0.95.0`, the one number this engine accepts.
+- **Campaign format**: `dsl_version` `0.96.0`, the one number this engine accepts.
 - **Rust**: 1.97.1 or newer.
 - The binary is self-contained: no JVM, no runtime dependencies.
 

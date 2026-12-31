@@ -135,6 +135,9 @@ pub enum Form {
     Drop,
     /// `wait`: `await delay`.
     Wait,
+    /// `answer`: the `/trigger` a click on the answer runs, as the body, once
+    /// the question is open.
+    Answer,
     /// A granted `go`: the same teleport, no input judged.
     GrantedGo,
     /// A granted act: no input; its `yields` handed by `give`.
@@ -165,6 +168,7 @@ impl Form {
             Form::Jump => "dummy jump",
             Form::Drop => "dummy drop",
             Form::Wait => "await delay",
+            Form::Answer => "trigger",
             Form::GrantedAct => "give",
         }
     }
@@ -182,6 +186,7 @@ impl Form {
                 | Form::Sneak
                 | Form::Jump
                 | Form::Drop
+                | Form::Answer
         )
     }
 }
@@ -259,6 +264,7 @@ pub fn form(
         StepKind::Jump => Form::Jump,
         StepKind::Drop => Form::Drop,
         StepKind::Wait => Form::Wait,
+        StepKind::Answer => Form::Answer,
     })
 }
 
@@ -351,7 +357,7 @@ mod tests {
             StepKind::ALL.len(),
             refused.len()
         );
-        assert_eq!(StepKind::ALL.len(), 13);
+        assert_eq!(StepKind::ALL.len(), 14);
         assert_eq!(cases, performed + refused.len());
         assert_eq!(
             refused,

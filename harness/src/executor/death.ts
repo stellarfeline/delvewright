@@ -316,6 +316,8 @@ export const methods = {
     /** Settles once the server has answered; sent at the client reading, awaited
      * by whoever records it, so asking never delays the bot. */
     reading: Promise<RespawnReading>;
+    /** Whether the respawn wait holds the body, asked as it came back. */
+    waits: Promise<boolean>;
   }> {
     const bot = this.requireBot();
     await this.recoverFromDeath();
@@ -333,8 +335,9 @@ export const methods = {
       heldByScene: scene !== undefined,
     };
     const reading = this.readServerPos().then((server) => ({ client, server }));
+    const waits = scene === undefined ? Promise.resolve(false) : this.waitsToRespawn();
     const kitKept = await this.rearmAfterRespawn();
-    return { pos, kitKept, reading };
+    return { pos, kitKept, reading, waits };
   },
 
   /**

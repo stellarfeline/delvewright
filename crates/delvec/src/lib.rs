@@ -19,4 +19,5 @@ pub mod par;
 pub mod render;
 pub mod schem;
 pub mod sculpt;
+pub mod shared;
 pub mod trial;

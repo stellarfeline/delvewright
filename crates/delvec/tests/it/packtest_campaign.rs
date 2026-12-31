@@ -581,6 +581,12 @@ fn the_gallery_campaign_template_runs_alone_on_a_fresh_world() {
         test.contains("execute as @a[tag=!dw_pt_alone] run dummy @s leave"),
         "and dismisses every other body:\n{test}"
     );
+    // A body an earlier batch left beside a scene's trigger sets the scene off
+    // again between two batches: the next begins with none running.
+    assert!(
+        test.contains("tag @s remove dw_pt_alone\nscoreboard players reset #cs_live dw.sys\n"),
+        "and begins with no scene running:\n{test}"
+    );
     let fn_dir = dir.join(format!("packtest-datapack/data/{ns}/function"));
     let mut drives = 0;
     for entry in std::fs::read_dir(&fn_dir).unwrap() {

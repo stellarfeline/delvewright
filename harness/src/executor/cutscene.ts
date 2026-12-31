@@ -51,6 +51,9 @@ export class ControlTakenError extends Error {
 }
 
 /** The executor's methods this file holds; `executor.ts` installs them on its prototype. */
+/** The compiler's clock of one member's respawn wait: 1 and up while they wait, unset otherwise. */
+const RESPAWN_CLOCK = "dw.rwait";
+
 export const methods = {
   /**
    * Pathfind to a single {@link GoalSpec} (get within `spec.range` blocks of it),
@@ -104,6 +107,20 @@ export const methods = {
     return s !== undefined && s.life === this.respawnPackets && s.releasedAt === undefined && this.controlTaken()
       ? s
       : undefined;
+  },
+
+  /**
+   * Whether the server holds the body in the respawn wait: down, watching, and
+   * put on the checkpoint only as the wait ends. Asked by the clock the wait
+   * runs on (`dw.rwait`), through a selector, which matches nobody in a build
+   * that declares no wait. No answer reads as no wait.
+   */
+  async waitsToRespawn(this: MineflayerExecutor): Promise<boolean> {
+    const yes = "[dw:rwait]";
+    const reply = await this.bracketed([
+      `/execute if entity @s[scores={${RESPAWN_CLOCK}=1..}] run tellraw @s ${JSON.stringify({ text: yes })}`,
+    ]);
+    return reply.answered && reply.lines.some((l) => l.trim() === yes);
   },
 
   /**

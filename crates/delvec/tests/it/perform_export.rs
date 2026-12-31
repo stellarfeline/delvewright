@@ -452,11 +452,11 @@ fn the_perform_fixture_holds_the_collapsed_forms() {
         serde_json::to_string_pretty(&v).unwrap() + "\n"
     };
     want.push((
-        "critical-path-format-25-built.json".to_string(),
+        "critical-path-format-26-built.json".to_string(),
         echo(&exported[0].1),
     ));
     want.push((
-        "critical-path-format-25-built-waypoints.json".to_string(),
+        "critical-path-format-26-built-waypoints.json".to_string(),
         echo(
             &serde_json::from_slice(
                 &std::fs::read(a.join("validation/critical-path-waypoints.json")).unwrap(),
@@ -467,7 +467,7 @@ fn the_perform_fixture_holds_the_collapsed_forms() {
     for (name, path, _) in &exported[1..] {
         if path.to_string().contains("\"expire\"") {
             want.push((
-                format!("{}-format-25-built.json", name.trim_end_matches(".json")),
+                format!("{}-format-26-built.json", name.trim_end_matches(".json")),
                 echo(path),
             ));
         }

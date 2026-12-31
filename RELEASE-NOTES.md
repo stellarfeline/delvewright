@@ -6,80 +6,56 @@ Each of the three lines is released on its own clock — a plugin release needs 
 
 An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a short `### Highlights` section, then the changes as bullets under at least one `### <group>` — the Keep a Changelog kinds (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`) or the areas of the engine they touch — within the ceilings `tools/lib/release_notes.py` states, every line written for the reader: a line that is a merged change's own title is refused, and so is an entry for a version the tree has moved past. A closing paragraph may say what the entry leaves out.
 
-## delvec 1.20.0
+## delvec 1.21.0
 
 ### Highlights
 
-- A campaign with several endings is walked to each of them: every story world the build proves is a path the bot can play, and a run names every ending no walked world reaches.
-- The party's fall can be an act of the story: a trigger fires once every fallen member is back, so an ending may rest on it.
-- One very large body can be fielded: a wave mob, an actor or a mount states its scale and its resistance to being pushed, and every proof reads that size.
-- Release pictures can be staged: a camera places and poses bodies for its own picture, and the build ships none of them.
-- A trial sets the story in front of its play step after step, as a party would meet it, and the generated campaign test plays the proven path of every ending.
-- A large town builds cold on 4 CPUs and 16 GB of memory, with a peak under 14 GB.
-- Players cannot hurt each other, and nether portals stay shut: rebuild a delve made with an earlier version to get both.
+- An act that cannot be taken back asks first: everybody present answers, and it happens once all have said yes. One no stops it with nothing done.
+- The wait after a fall can belong to a part of the story: a fall on a stroll costs nothing, one in the siege does.
+- A large map builds cold in about a third of the time and under half the memory: one town on 14 threads took 20 minutes and 10 GB where it took 60 minutes and 23 GB.
+- A pit covered with bars that a player can fall into and not leave is refused.
 
 ### Added
 
-- `triggers[].on: wipe`: the party has fallen and stands again. An ending, a checkpoint or a scene may hang on it, and the bot performs it.
-- `attributes.scale` and `attributes.knockback_resistance` on wave mobs, actors and mounts; waves are seated and lanes routed at each body's own size.
-- `where` on a `when` objective: an anchor, an NPC, waves, or an ordered list of these with gates, for the compass and the highlight to point at.
-- `name_plate: hidden` on an NPC, and the `sitting` pose for the animals that can sit.
-- `stage` on a camera of `design/cameras.json`: bodies, block and item displays, poses, held items and moments of a clip for that one picture; `delvec cameras` draws it, and `DW1197` refuses what cannot be drawn, every reason at once.
-- A camera may leave out `answers` in a campaign that keeps no design record.
+- `confirms` in the quests document and `confirm` on the act: a dialogue option, a shop offer, a trigger, or an `interact`, `reach-anchor` or `when` objective. The question stands in the chat with two answers to click, a line above the hotbar says how to answer and who is still waited for, and a player alone is asked once more. `DW1198` and `DW1199` refuse a question that cannot be asked as written.
+- `answer`, an input of a play: yes or no to the question the act before it asked. The bot answers for every member of its party, and generated tests hold a question to a yes, a no, a player who leaves and the end of its time; an act behind a condition of your own content is named as untested, and a play is how you cover it.
+- `respawn_wait.when`: the flags under which a fallen player waits.
+- The leave proof prints what became of every fall it found no landing for, as `DW0921 falls:`.
 
 ### Changed
 
-- The world a check judges is the one the server holds after a write: drained cells are dry, a laid slab is a slab, the bars of a wall two courses high let nobody through, and a step down needs head room as a step up does.
-- A play without its declaration is reported in seconds: the checks that walk the story wait until every missing play is stated, and a line names them.
-- A trial covers the body from damage while its stage is set; from the play's first step on nothing protects it.
-- `delvec cameras` refuses to deliver a picture that draws the missing texture or the missing model.
-- A frame's horizon takes the haze of the distance the frame draws, so distant views are clearer and match a client set to that distance.
-- A hung or growing block that is gone on every way a later write can run is not judged against that write.
-- Pictures are rendered by Lumenwright 0.5.0.
+- The leave proof judges the places among bars: a floor so close under a hatch of bars that they stand round the body is flown at the bars' own posts, and a stack of bars is fallen through from its top. A campaign with such a pit is refused where it built before.
+- The build shares what its worlds hold alike, asks each question once and runs independent questions side by side. What a player loads is the same on every thread count.
+- On Linux the build limits how much freed memory the system's allocator keeps; `MALLOC_ARENA_MAX`, where you set it, wins.
 
 ### Fixed
 
-- A trial no longer lays a late change over what a later step wrote, and no longer loses its body to a wave an earlier step let out.
-- A picture taken after a step shows what the story edited there: blocks laid by `apply-edits` and by the campaign's own functions were missing.
-- The generated campaign test reaches an ending that hangs on a trigger, a purchase or the end of a scene; before, it drove the objectives alone, in one tick.
-- Generated tests no longer turn red on a sound campaign: a wave that arms some of its bodies, an objective whose completion takes its own block away, and a watching body turned by its arrival are each read for what the campaign declares.
-- A generated test leaves the world as it found it: the blocks its story changed are laid back and nothing it started runs on, so the order of the tests decides nothing.
-- The bot's own lines no longer appear in every player's chat.
-- The bot swims a leg that water has come to stand on, waits out what earlier steps started, and passes over a play whose end has already come about; each is printed and counted.
-- The written-world check holds what fires by itself at load.
+- One player waiting to respawn no longer stops every `party` condition of the campaign for the whole wait. With `respawn_wait` declared, a condition is asked of the players in play: one who waits is neither counted nor waited for. A selector inside your own function or predicate is yours to narrow, with `tag=!dw_cutscene`.
+- The memory budget no longer runs away on a machine with many threads, where a build of a large map could take several gigabytes more than another of the same map.
+- `validation/resource-cost.json` counts what is stored, not the room set aside for it.
 
-The entry leaves out documentation, tests and release machinery, which change nothing in what a creator does.
+The entry leaves out documentation, tests and release machinery, which change nothing in what a creator does. A cold build of a map that size still needs about 32 GB of free disk while it runs.
 
-## delvewright-dsl 0.95.0
+## delvewright-dsl 0.96.0
 
 ### Highlights
 
-- The format can say that the party has fallen and stands again, and how large a body is.
+- The format can say that an act is confirmed by everybody present before it takes hold.
 
 ### Added
 
-- `on: wipe` for a trigger: it fires once every fallen member is back.
-- `attributes.scale` and `attributes.knockback_resistance` on wave mobs, actors and mounts.
-- `where` on a `when` objective: an anchor, an NPC, waves, or an ordered list of these with gates.
-- `name_plate: hidden` on an NPC.
-- The `sitting` pose, for a body whose kind can sit.
+- `confirms` in the quests document, and `confirm` on a dialogue option, a shop offer, a trigger and an `interact`, `reach-anchor` or `when` objective: the act asks first, and happens when nobody present is left who has not said yes.
+- `respawn_wait.when`: the part of the story in which a fallen player waits.
 
-### Changed
-
-- A step down asks for the same head room as a step up: both columns must hold a body standing at the higher floor.
-
-The entry leaves out the Rust API's internal moves, which change no document.
-
-## delvewright 1.20.0
+## delvewright 1.21.0
 
 ### Highlights
 
-- The page pins `delvec` 1.20.0.
+- The page pins `delvec` 1.21.0.
 
-### Changed
+### Added
 
-- The page is proven against `delvec` 1.20.0.
-- Whether a translation or picture service has its key is answered by the tool itself (`--check`), read from the settings a run would use, so a key under a name of your own is found.
-- The page names the party's fall, a body's size and where a condition happens among what a quest can do.
+- The page says which choices owe the party a question before they take hold, which do not, and how to word one.
+- The page says how to keep the wait after a fall to the fights it is for.
 
 The entry leaves out the release machinery itself, which changes nothing in what a creator does.

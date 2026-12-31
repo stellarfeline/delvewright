@@ -46,7 +46,7 @@ check!(
         "DW1082", "DW1083", "DW1085", "DW1086", "DW1088", "DW1090", "DW1092", "DW1093", "DW1094",
         "DW1095", "DW1096", "DW1101", "DW1102", "DW1108", "DW1111", "DW1113", "DW1114", "DW1115",
         "DW1116", "DW1117", "DW1121", "DW1122", "DW1123", "DW1131", "DW1132", "DW1153", "DW1159",
-        "DW1160", "DW1163", "DW1165", "DW1172", "DW1190"
+        "DW1160", "DW1163", "DW1165", "DW1172", "DW1190", "DW1198", "DW1199"
     ]
 );
 check!(
@@ -746,10 +746,9 @@ fn e_layout(r: &Reads, s: &mut Sink) -> Verdict {
 /// beside the line.
 fn e_signal(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
-    let extra = signal_writes(r.get(PAYLOADS), plan, assembled);
     if assembles_world(plan) {
         let (binding, refused) =
-            crate::compiler::signal::check(plan, &assembled.blocks, r.get(PLACEMENTS), &extra);
+            crate::compiler::signal::check(plan, &assembled.blocks, &r.demand(&SIGNAL_MODEL));
         s.line(binding.line());
         let ledger = binding.to_json();
         s.put_json("validation/signal.json", &ledger);
@@ -1731,17 +1730,11 @@ fn e_ledgers(r: &Reads, s: &mut Sink) -> Verdict {
 /// shipped, never the bytes of either tree: a word or a line that lays no
 /// block moves none of them (spec-0151 §10.8).
 fn e_signal_coverage(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
     let mut coverage = None;
     if let Some(ledger) = r.kept(SIGNAL_LEDGER) {
+        let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
         let mut ledger = ledger.clone();
-        let extra = signal_writes(r.get(PAYLOADS), plan, assembled);
-        let model = crate::compiler::signal::model_writes(
-            plan,
-            &assembled.blocks,
-            r.get(PLACEMENTS),
-            &extra,
-        );
+        let model = r.demand(&SIGNAL_MODEL);
         let cov = crate::compiler::signal::coverage_of(
             r.get(SPACE_LINES),
             r.get(TREE),

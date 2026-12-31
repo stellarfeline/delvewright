@@ -14,6 +14,7 @@ mod boundary;
 mod cast;
 mod checkpoint;
 mod class;
+mod confirm;
 mod creator;
 mod cutscene;
 mod dialogue;
@@ -194,7 +195,7 @@ pub(super) fn emit_packtest(
 
     // v0.6: checkpoint respawn contract + stealth kill/spare judge (spec-0012 /
     // spec-0014). Emits nothing when the campaign uses neither.
-    checkpoint::emit_v06_packtests(plan, out);
+    checkpoint::emit_v06_packtests(plan, out, &mut skips);
 
     // spec-0031 lethal volumes: the runtime half — per volume its kill and
     // wording templates, and a staged volume's shut half.
@@ -361,6 +362,12 @@ pub(super) fn emit_packtest(
     party::emit_party_teleport_packtests(plan, out);
     // A crossing carries every member, and owes the one who was away.
     party::emit_party_crossing_packtests(plan, out);
+
+    // spec-0156 §8: each act that asks, by one player, by three, refused, left
+    // unanswered and left behind; and every other drive's question answered.
+    // Emits nothing for a campaign that declares no confirmation.
+    confirm::emit_confirm_packtests(plan, out, &mut skips);
+    confirm::answer_drives(plan, out);
 
     // Last, over every template the emitters above wrote: a template that
     // re-runs `setup` and then the load takes the settled setup.

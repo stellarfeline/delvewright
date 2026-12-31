@@ -846,3 +846,53 @@ fn a_step_no_trial_can_perform_is_refused_where_it_is_written() {
     assert_eq!(jumped[0].0, "/content/plays/0/steps/6");
     assert!(jumped[0].1.contains("in the saddle"));
 }
+
+/// spec-0156: a play states an answer. The trial's body has a class, so it is
+/// asked; the step fails where the question never came (`DW1168`), and the
+/// exported path carries the command a click runs.
+#[test]
+fn a_play_answers_the_question_its_act_asks() {
+    let play = |says: &str| {
+        let mut p = the_play();
+        p["steps"] = json!([
+            {"do": "use-block", "at": "anchor/latch"},
+            {"do": "answer", "confirm": "confirm/the-latch", "says": says},
+            {"do": "wait", "ticks": 10},
+        ]);
+        p
+    };
+    let edit = |q: &mut Value| {
+        q["content"]["confirms"] = json!([
+            {"id": "confirm/the-latch", "question": "Lift the latch?", "yes": "Lift it",
+             "no": "Leave it"},
+        ]);
+        q["content"]["triggers"] = json!([{
+            "id": "trigger/latch", "on": {"on": "use"}, "at": "anchor/latch",
+            "prop": {"block": "minecraft:bell"},
+            "answers": {"done": "It is up already."},
+            "confirm": "confirm/the-latch",
+            "effects": [{"type": "narrate", "text": "It lifts.", "style": "chat"}],
+        }]);
+    };
+    for (says, value) in [("yes", 2), ("no", 3)] {
+        let b = green(&format!("answer-{says}"), play(says), edit);
+        let pack: String = b
+            .pack("run-the-laps")
+            .values()
+            .map(|v| String::from_utf8_lossy(v).into_owned())
+            .collect();
+        assert!(pack.contains("dw.classed 1"), "{pack}");
+        assert!(
+            pack.contains(&format!("trigger dw.cf set {value}")),
+            "{pack}"
+        );
+        assert!(pack.contains("#cf_open"), "{pack}");
+        let path = b.json("critical-path.json").to_string();
+        assert!(
+            path.contains(&format!(
+                r#""commands":["/trigger dw.cf set {value}"],"confirm":"confirm/the-latch","do":"answer""#
+            )),
+            "{path}"
+        );
+    }
+}

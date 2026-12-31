@@ -211,7 +211,7 @@ pub(super) fn campaign_has_cutscene(campaign: &delvewright_dsl::Campaign) -> boo
 /// a flag because nothing forbids two cutscenes overlapping (each `cs_<bare>` only
 /// guards re-entry into *itself*). Never initialized, so an `unless … matches 1..`
 /// test reads correctly before the first cutscene ever runs.
-pub(super) const CS_LIVE: &str = "#cs_live";
+pub(crate) const CS_LIVE: &str = "#cs_live";
 
 /// **Each player's own place, held across a cutscene.** A cutscene moves no
 /// player: the camera carries each body away while it plays, and its end puts

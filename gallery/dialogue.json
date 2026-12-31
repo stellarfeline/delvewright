@@ -250,6 +250,7 @@
             "id": "dlg/marshal-read",
             "options": [
               {
+                "confirm": "confirm/your-answer",
                 "effects": [
                   {
                     "objective": "obj/answer-the-marshal",
@@ -271,6 +272,7 @@
             "id": "dlg/marshal-skipped",
             "options": [
               {
+                "confirm": "confirm/your-answer",
                 "effects": [
                   {
                     "objective": "obj/answer-the-marshal",
@@ -340,6 +342,6 @@
       }
     ]
   },
-  "dsl_version": "0.95.0",
+  "dsl_version": "0.96.0",
   "stage": "dialogue"
 }

@@ -4,7 +4,7 @@
     {
       "doc": "quests.json",
       "op": "replace",
-      "path": "/content/plays/0/steps/1/with",
+      "path": "/content/plays/0/steps/3/with",
       "value": "minecraft:diamond_sword"
     }
   ],

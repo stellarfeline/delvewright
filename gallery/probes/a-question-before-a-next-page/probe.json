@@ -1,0 +1,13 @@
+{
+  "code": "DW1199",
+  "patch": [
+    {
+      "doc": "dialogue.json",
+      "op": "add",
+      "path": "/content/dialogues/0/nodes/0/options/0/confirm",
+      "value": "confirm/no-going-back"
+    }
+  ],
+  "units": [],
+  "why": "The Curator's first option made to ask before it turns the page. The page would come up over the chooser's screen only once the whole party had answered, wherever the chooser was by then; a question belongs on the last option of a talk, the one that decides. It declares no unit."
+}

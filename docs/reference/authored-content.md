@@ -135,7 +135,7 @@ A condition whose every clause is a `story` clause is **story-only**; one with n
 
 **A target asked for full power owes arrows.** The engine proves that a full-drawn arrow's arc reaches the target, not that an arrow lands where the value asked is set: the game scatters every arrow, and a target reads its power from how far the hit lands from the centre of the face it lands on — 15 only within a thirtieth of a block of it. So a `power=15` clause is a chance per arrow that falls with the distance, and the engine does not count arrows: it refuses a target only where no bow and arrows are in hand by the step (`DW1090`). Hand the party enough for the distance the shot is made from — the stance the engine fixes, which `critical-path.json` names on the row, is the nearest cell 4 or more blocks off with a clear arc. Per arrow, aimed at the face centre on the low arc, the chance of power 15 is 54 % at 4 blocks, 39 % at 5, 29 % at 6, 18 % at 8, 12 % at 10, 9 % at 12 and 5 % at 16; the arrows that leave one hit in a hundred thousand unmade are 15, 24, 34, 58, 88, 124 and 215. The validation bot looses up to 20 arrows for one hit, so a target asked for full power from more than 4 blocks off may stop its run short of the step. The figures are the arc model of `docs/reference/vehicles-animals-and-targets.md` §14 flown 200,000 times per distance with the record's spread (each component of the look moved by a triangular draw of half-width 0.0172275), level shots; the small-angle estimate — each face axis within a thirtieth of a block with chance `1 − (1 − a)²`, `a` the thirtieth over the spread times the distance — gives 54 % at 4 and 18 % at 8. Another value of `power` is as narrow a band of where the hit lands.
 
-**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
+**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume, a pulse, a guided place or the respawn wait may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
 
 **A script's own score.** A score nothing has written is false to every `if` and true to every `unless`. So a condition over a score a campaign's function keeps is false until the function first writes it, and the function should create its objective (`scoreboard objectives add`) before anything reads it.
 
@@ -169,7 +169,7 @@ A **play** states what the campaign's own content does: what a player does, in t
 
 **When to write one.** Where a task or a flag the story needs rests on what a script does — a `when` objective, or a `when` trigger whose flag a task reads, waiting on an opaque condition — state the play that brings the condition about. Take every place, body and item from `delvec names` and the documents.
 
-**The thirteen inputs.** A step is `{"do": <kind>, …}`, one input each:
+**The fourteen inputs.** A step is `{"do": <kind>, …}`, one input each:
 
 | `do` | Fields | The input |
 |---|---|---|
@@ -186,6 +186,7 @@ A **play** states what the campaign's own content does: what a player does, in t
 | `jump` | | jump where the body stands |
 | `drop` | `item`, `all?` | drop one, or the whole stack |
 | `wait` | `ticks` | let the game run |
+| `answer` | `confirm`: a `confirm/<id>`, `says`: `yes` or `no` | answer the question the act before it asked; a question nobody asked fails the step |
 
 A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A door, trapdoor or fence gate the play presses is opened by its presses alone: the walk stops in front of it and goes through it only where nothing else leads to a step, which the build's `play leaves:` line names. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
 
@@ -1003,7 +1004,7 @@ A step of a play is one input a player's client sends (`dsl::play::STEP_KINDS`).
 | `moving` | where the body is and which way it looks | `go`, `look`, `sneak`, `jump`, `dismount`; sprinting is how fast a `go` is made and is no step |
 | `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
 | `screen` | a click, a choice or a typed value in a container, trade, crafting, enchanting, beacon, book, sign or recipe screen | nothing: a screen is a second alphabet whose answer is Holdings |
-| `words` | a typed line, a command, a dialog's button | nothing: talk is the engine's own surface |
+| `words` | a typed line, a command, a dialog's button, a click on a line of the chat | the answer to a question an act asks first; nothing else: talk is the engine's own surface |
 | `tool` | picking a block, and the tools of creative mode, an operator and a spectator | nothing: a delve's player is none of them |
 | `session` | the connection's own traffic: acknowledgements, keep-alives, settings, resource packs | nothing: no content reads them |
 
@@ -1042,7 +1043,7 @@ The third column of a row names the kinds of the alphabet the packet carries, or
 | `update_sign` | screen | nothing |
 | `window_click` | screen | nothing |
 | `chat_command_signed` | words | nothing |
-| `chat_command` | words | nothing |
+| `chat_command` | words | `answer` |
 | `chat_message` | words | nothing |
 | `chat_session_update` | words | nothing |
 | `custom_click_action` | words | nothing |

@@ -212,7 +212,7 @@ pub(crate) fn liveness_of(
     gate: &StagedGate,
     events: &RegionEvents,
     arrival: usize,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Liveness {
     let forced_here = |f: &str| {
         events
@@ -1284,7 +1284,10 @@ impl World {
     ///
     /// A cell is a sieve when its block does not cover it and a body-wide
     /// square centred over it meets no box in its own course or the course
-    /// under it ([`delvewright_dsl::blockshape::body_falls_through`]). A cell
+    /// under it ([`delvewright_dsl::blockshape::body_falls_through`]), or
+    /// is bars standing right under a sieve and meets none in its own course: a
+    /// body coming through the bars over it goes on between these to the floor
+    /// they stand on. A cell
     /// that is not solid is read as empty unless a body would land on it (a
     /// barrier, a gate leaf), which can only find a gap the world closes, never
     /// close one it leaves open.
@@ -1320,16 +1323,34 @@ impl World {
             }
             layer
         };
+        // From the top down, so a stack of bars is read through its top.
+        let mut cells = cells;
+        cells.sort_unstable_by_key(|c| (std::cmp::Reverse(c[1]), c[0], c[2]));
         for c in cells {
             if !self.solid.contains(&c) {
                 continue;
             }
-            if body_falls_through(&course(c[1], c), &course(c[1] - 1, c)) {
+            let under = if sieve.contains(&[c[0], c[1] + 1, c[2]]) && self.is_bars(c) {
+                [[EMPTY_FOOTPRINT; 3]; 3]
+            } else {
+                course(c[1] - 1, c)
+            };
+            if body_falls_through(&course(c[1], c), &under) {
                 sieve.insert(c);
             }
         }
         self.floors.sieve = sieve;
         self
+    }
+
+    /// Whether the solid cell `c` holds something with a gap round it. A cell a
+    /// write that may not have run yet is to empty is solid too, with nothing
+    /// in it: no body is caught there.
+    pub(in crate::compiler::nav) fn is_bars(&self, c: [i32; 3]) -> bool {
+        self.floors
+            .footprints
+            .get(&c)
+            .is_some_and(|fp| *fp != delvewright_dsl::blockshape::EMPTY_FOOTPRINT)
     }
 
     /// Whether a body over `c` falls through it ([`Floors::sieve`]).

@@ -26,7 +26,7 @@ fn doc() -> String {
 /// The kind that is no packet: the game runs.
 const NO_PACKET: &str = "wait";
 /// The classes whose packets may carry a kind of the alphabet.
-const CLASSES_WITH_KINDS: [&str; 2] = ["moving", "acting"];
+const CLASSES_WITH_KINDS: [&str; 3] = ["moving", "acting", "words"];
 
 /// One row of the packet table.
 struct Row {

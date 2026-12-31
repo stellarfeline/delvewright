@@ -30,7 +30,11 @@ fn fixture() -> Campaign {
 
 fn with_wait(seconds: u16, alone: bool) -> Campaign {
     let mut c = fixture();
-    c.world.content.respawn_wait = Some(RespawnWait { seconds, alone });
+    c.world.content.respawn_wait = Some(RespawnWait {
+        seconds,
+        alone,
+        when: None,
+    });
     c
 }
 
@@ -200,6 +204,105 @@ fn declared_the_edge_waits_and_the_wipe_counts_a_waiter_as_down() {
     );
 }
 
+/// spec-0157: the wait's gate is read where the player comes back and nowhere
+/// else — each of its terms, shut, fires the respawn at once — so a gate that
+/// turns while somebody waits changes nothing for them. Taken away, the build
+/// is the ungated one byte for byte.
+#[test]
+fn a_gated_wait_reads_its_gate_once_on_the_way_back() {
+    let plain = build(&with_wait(10, false));
+    let mut c = with_wait(10, false);
+    let flag = c
+        .quests
+        .content
+        .quests
+        .iter()
+        .flat_map(|q| q.on_objective_complete.values().flatten())
+        .find_map(|e| match &e.verb {
+            delvewright_dsl::Verb::SetFlag { flag } => Some(flag.as_str().to_string()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "flag/night".to_string());
+    let when = serde_json::json!({"forbids_flags": [flag]});
+    c.world.content.respawn_wait.as_mut().unwrap().when =
+        Some(serde_json::from_value(when).unwrap());
+    let gated = build(&c);
+    let moved: Vec<&String> = gated
+        .iter()
+        .filter(|(p, b)| p.starts_with("datapack/") && plain.get(*p) != Some(*b))
+        .map(|(p, _)| p)
+        // Its first line is the command budget of the whole tree.
+        .filter(|p| !p.ends_with("/load.mcfunction"))
+        .collect();
+    assert_eq!(
+        moved,
+        [&format!("datapack/data/{NS}/function/rw_begin.mcfunction")],
+        "the gate is read in one place"
+    );
+    // Its generated test states the gate it is played under, then the gate shut.
+    let test = |out: &BuildOutput| -> String {
+        let p = format!("packtest-datapack/data/{NS}/test/v06_checkpoint_wait.mcfunction");
+        String::from_utf8(out[&p].clone()).unwrap()
+    };
+    let score = delvec::compiler::plan::flag_score(&flag);
+    let states = |v: u8| format!("scoreboard players set #party {score} {v}\n");
+    let t = test(&gated);
+    let plays: Vec<usize> = t
+        .match_indices(":cp_respawn_check")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(plays.len(), 2, "{t}");
+    assert!(t[..plays[0]].contains(&states(0)), "{t}");
+    assert!(t[plays[0]..plays[1]].contains(&states(1)), "{t}");
+    assert_eq!(test(&plain).matches(":cp_respawn_check").count(), 1);
+    let begin = fn_body(&gated, "rw_begin");
+    let first = begin.lines().next().unwrap();
+    assert!(
+        first.starts_with("execute if score #party dw.f_")
+            && first.ends_with(&format!("run return run function {NS}:cp_respawn_fire")),
+        "{begin}"
+    );
+    assert!(begin.ends_with(fn_body(&plain, "rw_begin")), "{begin}");
+}
+
+/// **A member who waits does not hold the party's conditions** (spec-0145 §3: a
+/// cutscene holds them): with a wait declared, the tick asks a party condition
+/// while anybody is in play, and every selector of a clause leaves the watchers
+/// out, so one flying past a place does not answer for the party. The lines
+/// without a wait are pinned in `conditions.rs`.
+#[test]
+fn a_waiting_member_does_not_hold_the_partys_conditions() {
+    let mut raw = load_campaign_dir(&fixture_dir()).unwrap().raw;
+    raw.quests = common::patch_doc(&raw.quests, |q| {
+        q["content"]["conditions"] = serde_json::json!([
+            {"id": "condition/gathered", "subject": "party",
+             "test": ["if entity @a", "unless entity @a[distance=9..]"]},
+            {"id": "condition/summoned", "subject": "party",
+             "test": ["if score {{score:flag/summoned}} matches 1"]},
+        ]);
+        q["content"]["triggers"][0]["requires_conditions"] =
+            serde_json::json!(["condition/gathered", "condition/summoned"]);
+    });
+    let mut c = delvec::compiler::load::parse_raw(&raw).expect("the fixture parses");
+    c.world.content.respawn_wait = with_wait(20, false).world.content.respawn_wait;
+    let out = build(&c);
+    let waited = fn_body(&out, "condition_tick");
+    let lines: Vec<&str> = waited.lines().collect();
+    assert_eq!(
+        lines[..2],
+        [
+            "execute unless score #cs_live dw.sys matches 1.. if entity @a[tag=!dw_cutscene] run scoreboard players set #party dw.c_gathered 0",
+            "execute unless score #cs_live dw.sys matches 1.. if entity @a[tag=!dw_cutscene] if entity @a[tag=!dw_cutscene] unless entity @a[distance=9..,tag=!dw_cutscene] run scoreboard players set #party dw.c_gathered 1",
+        ]
+    );
+    // The generated test of a condition the campaign's story answers lets go of
+    // both holds each time it asks: a scene its own first tick began holds it too.
+    let test = format!("packtest-datapack/data/{NS}/test/condition_summoned.mcfunction");
+    let test = String::from_utf8(out[&test].clone()).unwrap();
+    let let_go = "tag @a remove dw_cutscene\nscoreboard players set #cs_live dw.sys 0\n";
+    assert_eq!(test.matches(let_go).count(), 2, "{test}");
+}
+
 /// `alone: true` waits with nobody else present, holds the watcher on the
 /// checkpoint, and ends a wait at a wipe only with a second player present.
 #[test]
@@ -336,6 +439,7 @@ fn dw0925_refuses_a_wait_with_no_checkpoint() {
     c.world.content.respawn_wait = Some(RespawnWait {
         seconds: 10,
         alone: false,
+        when: None,
     });
     let with: Vec<String> = codes(&c);
     assert_eq!(

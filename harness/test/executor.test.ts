@@ -2998,6 +2998,45 @@ test("a death whose scene takes the body is read where the respawn put it, and t
   assert.ok(bad.every((c) => !c.atCheckpoint), "the scene excuses no respawn");
 });
 
+/** The same fall in a build whose respawn wait holds the body: the server says so when asked. */
+class WaitedFallBot extends FallSceneBot {
+  override chat(message: string): void {
+    super.chat(message);
+    const asked = /^\/execute if entity @s\[scores=\{dw\.rwait=1\.\.\}\] run tellraw @s (.*)$/.exec(message);
+    if (asked !== null) this.emit("messagestr", (JSON.parse(asked[1]!) as { text: string }).text);
+  }
+}
+
+test("a death the respawn wait holds is judged where the wait seats the body", async () => {
+  const checkpoint = ENCOUNTER.checkpoint!;
+  const run = async (putDown: [number, number, number]) => {
+    const bot = new WaitedFallBot();
+    // Vanilla's own respawn, which only a watcher sees.
+    bot.respawnAt = [checkpoint[0] + 60, checkpoint[1], checkpoint[2]];
+    bot.putDown = putDown;
+    const executor = attach(bot);
+    bot.onControl = () => executor.noteControl();
+    bot.emit("spawn");
+    executor.useCampaign("the-drowned-bell");
+    executor.useCombatPlan(combatPlan(), true);
+    // The fake world has no way back from the wrong seat, so that walk fails too.
+    const fought = await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP).then(() => true, () => false));
+    return { fought, cases: executor.deathCases() };
+  };
+  const good = await run([...checkpoint]);
+  assert.equal(good.fought, true);
+  assert.equal(good.cases.length, 2);
+  for (const c of good.cases) {
+    assert.equal(c.waited, true);
+    assert.deepEqual(c.givenBackAt, [...checkpoint]);
+    assert.equal(c.atCheckpoint, true);
+  }
+  // A wait that seats the body anywhere else is red.
+  const bad = await run([checkpoint[0] + 30, checkpoint[1], checkpoint[2]]);
+  assert.equal(bad.cases.length, 2);
+  assert.ok(bad.cases.every((c) => c.waited && !c.atCheckpoint));
+});
+
 test("only a scene that takes the body straight after a death's respawn is that death's scene", () => {
   const bot = new FakeBot();
   const executor = attach(bot);

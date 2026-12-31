@@ -465,6 +465,13 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
             i.ticks = s.hold_for.or(s.ticks);
             i.aboard = r.aboard.clone();
             i.held = s.held;
+            i.answer = s.confirm.as_ref().zip(s.says).map(|(x, says)| {
+                let commands = crate::compiler::emit::confirm_answers(plan, x.as_str(), says)
+                    .into_iter()
+                    .map(|(_, command)| format!("/{command}"))
+                    .collect();
+                (x.as_str().to_string(), says.word(), commands)
+            });
             i.all = s.all;
             i.yields = s.yields.as_ref().map(|y| {
                 json!({

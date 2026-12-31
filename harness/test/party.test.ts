@@ -554,6 +554,26 @@ test("the members present are brought to the walker by name and read back there;
   await assert.rejects(() => off.bring("play/blade"), /not in play beside the walker/);
 });
 
+test("a member waiting to respawn is brought once back in play", { timeout: 20_000 }, async () => {
+  const { run } = partyRun(twoSteps, [IDLER], () => true);
+  const o = run as unknown as { o: { walker: { entity?: unknown }; ask: (c: readonly string[]) => Promise<unknown> }; read: () => Promise<Map<string, MemberReading>> };
+  o.o.walker.entity = { position: { x: 0.5, y: 64, z: 0.5 } };
+  // The wait ends on the checkpoint, whatever was done to the body before; only a put-down after it holds.
+  let asked = 0;
+  let pos: [number, number, number] = [0.5, 64, 0.5];
+  const waits = () => asked <= 3;
+  o.read = async () => {
+    asked += 1;
+    if (asked === 4) pos = [9.5, 64, 9.5];
+    return new Map(MEMBERS.map((n) => [n, waits() ? reading({ pos, mode: 3, observing: true }) : reading({ pos })]));
+  };
+  o.o.ask = async () => {
+    pos = [0.5, 64, 0.5];
+    return { answered: true, lines: [] };
+  };
+  assert.deepEqual(await run.bring("play/blade"), [IDLER]);
+});
+
 test("the pack's teleports of the party are read by the seats they put bodies on", () => {
   const source = [
     "scoreboard players reset @a dw.tpp",

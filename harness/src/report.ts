@@ -924,6 +924,8 @@ export class RunReport {
         // For a body a scene of the death took first: where it stood when taken.
         respawn_pos: t.respawnPos ?? null,
         given_back_at: t.givenBackAt ?? null,
+        // The respawn wait held it: `at_checkpoint` is derived from `given_back_at`.
+        waited: t.waited ?? false,
         at_checkpoint: t.atCheckpoint,
         kit_kept: t.kitKept,
         returned: t.returned,

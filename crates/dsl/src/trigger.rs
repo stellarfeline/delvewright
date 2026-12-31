@@ -81,6 +81,14 @@ pub struct EnvTrigger {
     /// is owed nothing. Absent = no clue is stated.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clues: Vec<crate::Clue>,
+    /// **The question asked first** (spec-0156): a `confirm/<kebab>` the
+    /// stage-5 `confirms` list declares. The event asks; the
+    /// trigger fires, and a `once` trigger is spent, only when everybody
+    /// present has said yes. Refused on a `wipe` (`DW1199`), which nobody
+    /// chose.
+    /// Absent = the act happens at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<crate::ConfirmId>,
     /// The event that fires it.
     pub on: TriggerOn,
     /// Flags that must be set before the trigger can fire (DSL v0.4).
@@ -146,6 +154,7 @@ impl EnvTrigger {
             serves: None,
             highlight: None,
             clues: Vec::new(),
+            confirm: None,
             on,
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),

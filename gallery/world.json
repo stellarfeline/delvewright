@@ -247,7 +247,12 @@
     "require_resource_pack": true,
     "respawn_wait": {
       "alone": false,
-      "seconds": 20
+      "seconds": 20,
+      "when": {
+        "forbids_flags": [
+          "flag/hall-sealed"
+        ]
+      }
     },
     "seed": 20260819,
     "target_minutes": 5,
@@ -280,6 +285,6 @@
     "view_distance": 12,
     "weather": "clear"
   },
-  "dsl_version": "0.95.0",
+  "dsl_version": "0.96.0",
   "stage": "world"
 }

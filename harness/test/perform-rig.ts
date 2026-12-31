@@ -107,6 +107,8 @@ export function rig(
     /** What putting the mounted bodies in their places changes in the client's world. */
     onRiders?: () => void;
     uuidMatches?: Set<string>;
+    /** The questions that came and how they were answered, `<confirm> <says>`. */
+    asked?: readonly string[];
     /** What the scripted server does with a packet the performer writes (a use that yields). */
     onWrite?: (name: string, params: Record<string, unknown>, server: Server) => void;
   } = {},
@@ -235,6 +237,9 @@ export function rig(
       held(stand: Vec3Tuple) {
         heldAt.push(stand);
       },
+    },
+    async answered(confirm: string, says: "yes" | "no") {
+      return (opts.asked ?? []).includes(`${confirm} ${says}`);
     },
     aboard: {
       async mount(i: Input) {

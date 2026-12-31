@@ -288,6 +288,8 @@ pub fn validate_campaign_with_enchantments(
     crate::race::race_checks(c, anchors, &mut d);
     // spec-0140: a mode keeps a quest, and waits on nothing it holds.
     crate::mode::mode_checks(c, &mut d);
+    // spec-0156: a question is asked by an act that can wait for its answer.
+    crate::confirm::confirm_checks(c, &mut d);
     // spec-0032: a shop stands on a prefab anchor, and an anchor
     // no bound prefab provides is the same defect a lethal volume's is.
     crate::economy::shop_anchor_checks(c, anchors, &mut d);

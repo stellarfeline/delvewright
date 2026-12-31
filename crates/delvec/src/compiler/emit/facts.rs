@@ -170,8 +170,27 @@ fn party_reach(r: &crate::compiler::check::Reads<'_, '_>) -> BTreeSet<[i32; 3]> 
         .body_region_rooted(&crate::compiler::edit::anchor_starts(r.plan_erased()))
 }
 
+/// **Every write the build's world may receive** ([`signal::model_writes`]):
+/// what the signal rule proves over and what its coverage of the emitted lines
+/// is measured against. A demanded fact: derived once for the two.
+///
+/// [`signal::model_writes`]: crate::compiler::signal::model_writes
+pub(super) static SIGNAL_MODEL: crate::compiler::check::Demand<
+    Vec<crate::compiler::mayhold::Write>,
+> = crate::compiler::check::Demand {
+    id: "signal-model",
+    derive: signal_model,
+};
+
+fn signal_model(r: &crate::compiler::check::Reads<'_, '_>) -> Vec<crate::compiler::mayhold::Write> {
+    let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
+    let extra = super::signal_writes(r.get(PAYLOADS), plan, assembled);
+    crate::compiler::signal::model_writes(plan, &assembled.blocks, r.get(PLACEMENTS), &extra)
+}
+
 /// **The sections of the world** a check can read (spec-0151 §13): every
-/// world fact, the walked population, and the party's reach closure.
+/// world fact, the walked population, the party's reach closure and the signal
+/// model.
 pub(super) static WORLD_SECTIONS: &[&str] = &[
     PRISTINE.id(),
     EDIT_WORLD.id(),
@@ -181,6 +200,7 @@ pub(super) static WORLD_SECTIONS: &[&str] = &[
     WORLD.id(),
     POPULATION.id(),
     "demand:party-reach",
+    "demand:signal-model",
 ];
 
 /// The derivations' shortfalls a check refuses.

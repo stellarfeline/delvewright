@@ -1362,7 +1362,7 @@ pub fn render_plan(
     }
 
     // --- gates (both sides) -----------------------------------------------
-    for ((area, anchor), resolved) in &plan.anchors {
+    for ((area, anchor), resolved) in &*plan.anchors {
         let ResolvedAnchor::Gate { from, to, block } = resolved else {
             continue;
         };

@@ -196,7 +196,7 @@ pub(in crate::compiler::nav) fn passage(
     legs: &[(VisitedPos, VisitedPos)],
     volume: &FiringVolume,
     region_events: &RegionEvents,
-    ancestor: &dyn Fn(usize, usize) -> bool,
+    ancestor: &(dyn Fn(usize, usize) -> bool + Sync),
 ) -> Passage {
     let mut first: Option<WalkRound> = None;
     for (n, (a, b)) in legs.iter().enumerate() {

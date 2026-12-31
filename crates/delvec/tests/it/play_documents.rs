@@ -114,7 +114,7 @@ fn the_primary_validates_and_states_its_binding() {
         "{line}"
     );
     assert!(line.contains("use-body 1"), "{line}");
-    assert!(line.contains("wait 1), 0 granted"), "{line}");
+    assert!(line.contains("wait 1, answer 0), 0 granted"), "{line}");
     assert!(
         line.contains("yields: 0 read, 0 stated, 0 applied"),
         "{line}"
@@ -137,7 +137,7 @@ fn a_campaign_with_no_play_states_zero() {
         line.contains(
             "play binding: 0 play(s) — 0 step(s) (go 0, look 0, hold 0, use-item 0, use-block 0, \
              use-body 0, strike-body 0, mount 0, dismount 0, sneak 0, jump 0, \
-             drop 0, wait 0), 0 granted; yields: 0 read, 0 stated, 0 applied; 0 condition(s) \
+             drop 0, wait 0, answer 0), 0 granted; yields: 0 read, 0 stated, 0 applied; 0 condition(s) \
              stated"
         ),
         "{line}"

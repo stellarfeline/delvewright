@@ -59,8 +59,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use delvewright_dsl::{Diagnostic, EditFrame, MorphOp, PaletteRecipe, RegionShape, WorldEdit};
 
 use crate::compiler::assembled::{self, Assembled};
+use crate::compiler::nav::World;
 use crate::compiler::plan::{Plan, ResolvedAnchor};
 use crate::compiler::solver::stream_seed;
+use crate::shared::Shared;
 use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
@@ -439,11 +441,11 @@ pub fn replay(
         while ahead.lay_next().unwrap_or(false) {
             ahead.close_batch();
         }
-        ahead.by_effect_writes
+        ahead.by_effect_writes.into_iter().collect()
     } else {
-        WaitingWrites::new()
+        WaitingWrites::default()
     };
-    let dated = plan.with_edit_writes(&waiting);
+    let dated = waiting.date(plan);
     let mut warnings = Vec::new();
     while r.lay_next()? {
         let last_built = built == Some(r.next - 1);
@@ -489,7 +491,64 @@ pub fn replay_view(
 
 /// What each batch applied by an effect writes, cell → block, by batch id
 /// ([`EditReplay::by_effect_writes`]).
-pub type WaitingWrites = BTreeMap<String, BTreeMap<[i32; 3], String>>;
+#[derive(Default, serde::Serialize)]
+pub struct WaitingWrites {
+    writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
+    /// The plan last dated and what dating it made: every judgement of one
+    /// group is handed one plan, so the region model is dated once and shared
+    /// ([`WaitingWrites::date`]). No part of what the writes are.
+    #[serde(skip)]
+    dated: crate::par::Once<Dated>,
+}
+
+/// What each batch applied by an effect writes, by batch id
+/// ([`Plan::edit_writes`]).
+type EditWrites = BTreeMap<String, BTreeMap<[i32; 3], String>>;
+
+/// One plan's region model before and after [`WaitingWrites::date`]: the two
+/// fields dating reads, and the two it writes (`None`: nothing to date).
+struct Dated {
+    events: Shared<crate::compiler::plan::RegionEvents>,
+    firings: Shared<Vec<crate::compiler::plan::EditFiring>>,
+    made: Option<(
+        Shared<crate::compiler::plan::RegionEvents>,
+        Shared<EditWrites>,
+    )>,
+}
+
+impl FromIterator<(String, BTreeMap<[i32; 3], String>)> for WaitingWrites {
+    fn from_iter<I: IntoIterator<Item = (String, BTreeMap<[i32; 3], String>)>>(iter: I) -> Self {
+        WaitingWrites {
+            writes: iter.into_iter().collect(),
+            dated: Default::default(),
+        }
+    }
+}
+
+impl WaitingWrites {
+    /// `plan` with these writes dated ([`Plan::with_edit_writes`]), taken from
+    /// the last dating where that one's plan holds the same region model and
+    /// the same firings — the two things it reads.
+    fn date<'a>(&self, plan: &Plan<'a>) -> Option<Plan<'a>> {
+        let d = self.dated.get_or_init(|| Dated {
+            events: plan.region_events.clone(),
+            firings: plan.edit_firings.clone(),
+            made: plan
+                .with_edit_writes(&self.writes)
+                .map(|p| (p.region_events, p.edit_writes)),
+        });
+        if !Shared::same(&d.events, &plan.region_events)
+            || !Shared::same(&d.firings, &plan.edit_firings)
+        {
+            return plan.with_edit_writes(&self.writes);
+        }
+        let (events, writes) = d.made.as_ref()?;
+        let mut p = plan.clone();
+        p.region_events = events.clone();
+        p.edit_writes = writes.clone();
+        Some(p)
+    }
+}
 
 /// **One batch as it was laid**, before a batch that waits for its beat is
 /// taken back out (spec-0151 §2: the replay lays, a check judges): what a
@@ -789,7 +848,10 @@ impl<'p, 'c> Replay<'p, 'c> {
         // `setblock`/`fill` on a live world — a falling block placed unsupported
         // falls, exactly like placement). A despawn is a defect (DW0313's rule),
         // attributed to this batch by its check.
-        let settled = assembled::resettle(std::sync::Arc::make_mut(&mut assembled.blocks));
+        // Only the columns the batch wrote: the rest stand settled.
+        let written = batch_writes.keys().map(|c| (c[0], c[2])).collect();
+        let settled =
+            assembled::resettle(std::sync::Arc::make_mut(&mut assembled.blocks), &written);
         assembled.settled_away(&settled);
         let lost = settled
             .iter()
@@ -944,7 +1006,7 @@ fn judge_laid(
     judging.take(check_trap_hardware(plan, bid, &laid.writes))?;
     if let Some(waiting) = whole {
         let said = format!("{AFTER_BATCH}{bid}`: ");
-        let dated = plan.with_edit_writes(waiting);
+        let dated = waiting.date(plan);
         let plan = dated.as_ref().unwrap_or(plan);
         check_world_invariants(plan, world, Some(&laid.before), &said, &mut judging)?;
     }
@@ -1163,6 +1225,21 @@ pub(crate) fn name_the_maker(
     }
 }
 
+/// The worlds of one judgement whose reach graphs are let go when it ends,
+/// however it ends ([`crate::compiler::nav::let_graphs_go`]); never `kept`,
+/// the world other judgements read too.
+struct LetGo {
+    kept: Option<[u8; 32]>,
+    worlds: Vec<[u8; 32]>,
+}
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.worlds.retain(|w| Some(*w) != self.kept);
+        crate::compiler::nav::let_graphs_go(&self.worlds);
+    }
+}
+
 /// Re-prove the post-edit invariants over the assembled world, `said` before
 /// the words of any failure. Every proof is judged, whatever one before it
 /// only reports ([`Judging`]). Mirrors the final build's pass order: relight first
@@ -1198,6 +1275,14 @@ fn check_world_invariants(
     for d in &relight.diagnostics {
         judging.take(Err(ctx(d.clone())))?;
     }
+    // This world's graphs are let go when its judgement ends: no other batch
+    // and no later stage asks about it. The world before the batch is every
+    // other batch's too, and stays.
+    let kept = since.as_ref().map(World::reach_key);
+    let mut going = LetGo {
+        kept,
+        worlds: vec![geometry.reach_key()],
+    };
     // Every premise the campaign states about this world (`nav::Premises`), not
     // the subset this call site happened to think of. The batch checks below are
     // the SAME proofs the final build runs — `check_critical_path`,
@@ -1214,6 +1299,7 @@ fn check_world_invariants(
     // as the final build derives them over its own.
     let with_fixtures = crate::compiler::light::lit_world(assembled, &relight, geometry, premises)
         .with_rest_seats(plan);
+    going.worlds.push(with_fixtures.reach_key());
     // Each act's stance over this batch's world, derived once for every proof
     // of the batch (spec-0151 §2), as the build derives the final world's.
     let stanced = plan.act_stances.is_none().then(|| {
@@ -1435,7 +1521,7 @@ fn gate_region_warnings(
     batch_writes: &BTreeMap<[i32; 3], String>,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    for ev in &plan.region_events {
+    for ev in &*plan.region_events {
         if !ev.fills() {
             continue;
         }
@@ -1751,7 +1837,11 @@ fn write_cell(
     } else {
         assembled.open_gates.remove(&cell);
     }
-    assembled.reached.mark(cell);
+    // A cell marked already is not marked again: the mark is shared by every
+    // copy of the world until one writes it.
+    if !assembled.reached.holds_mark(cell) {
+        assembled.reached.mark(cell);
+    }
     batch_writes.insert(cell, block.to_string());
 }
 
@@ -2970,7 +3060,7 @@ mod tests {
         }
         Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
@@ -2991,7 +3081,7 @@ mod tests {
         .into();
         let world = Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
@@ -3378,7 +3468,7 @@ mod tests {
             .collect();
         Assembled {
             blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
-            settled: Vec::new(),
+            settled: Default::default(),
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
@@ -3458,7 +3548,7 @@ mod tests {
         write_cell(&mut a, &mut BTreeMap::new(), [3, 64, 0], "minecraft:air");
         assert_eq!(a.overwritten.len(), 2);
         assert_eq!(
-            a.overwritten[1].block.as_str(),
+            a.overwritten.iter().nth(1).expect("two").block.as_str(),
             "minecraft:lever[face=floor,facing=north,powered=false]"
         );
         // A replaced block no signal reads: glass over glass, then air.

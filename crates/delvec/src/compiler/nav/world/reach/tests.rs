@@ -731,7 +731,9 @@ fn a_bank_read_back_from_its_file_answers_what_flying_gives() {
     for key in flown {
         let volumes = |bx| opened.volumes_near(bx);
         let jumps = opened.jumps_from(key.0);
-        let Some(e) = back.find(&key, &memo.dense, &memo.extra, &jumps, &volumes) else {
+        let super::bank::Found::Edges(e) =
+            back.find(&key, &memo.dense, &memo.extra, &jumps, &volumes)
+        else {
             continue;
         };
         answered += 1;
@@ -838,11 +840,11 @@ fn bank_against_an_edit(
         if was.edges != fresh.edges {
             changed += 1;
             assert!(
-                hit.is_none(),
+                matches!(hit, super::bank::Found::Among(_)),
                 "{key:?}: the edit moved its edges and the bank answered"
             );
         }
-        if let Some(e) = hit {
+        if let super::bank::Found::Edges(e) = hit {
             hits += 1;
             assert_eq!(fresh.kind, e.kind, "{key:?}");
             assert_eq!(fresh.edges, e.edges, "{key:?}");
@@ -979,7 +981,7 @@ fn a_taller_block_keeps_the_window() {
     assert_eq!((ma.dense.lo, ma.dense.dims), (mb.dense.lo, mb.dense.dims));
     assert!(Arc::ptr_eq(&ma.bank, &mb.bank), "one bank");
     let (base, diff) = mb.lineage.as_ref().expect("the low yard is the lineage");
-    assert!(Arc::ptr_eq(base, &ma));
+    assert!(std::ptr::eq(base.as_ptr(), Arc::as_ptr(&ma)));
     assert_eq!(diff, &vec![[3, 4, 14]]);
 }
 
@@ -1758,4 +1760,167 @@ fn a_touchdown_on_a_leaf_that_tips_is_no_landing() {
         landing_cells(&memo.dense, &body, feet),
         Vec::<[i32; 3]>::new()
     );
+}
+
+/// **Closures taken beside each other share their flights and answer what
+/// each answers alone** ([`World::flown_all`], [`bank::Claim`]): the Bell yard
+/// and seven yards with one block set in it, no two alike, closed one after
+/// another on one thread and then all at once on 2, 4 and 14, every thread
+/// count over a bank and graphs of its own (a chunk side no other test
+/// takes). Every answer and count of every closure, the variants the bank
+/// keeps with their bytes, and **the number of flights begun** are the same
+/// at every thread count: red where an answer moves with the schedule, and
+/// red where two workers fly one node of worlds that hold it alike. The
+/// budget is whole after each. Bound: closures taken at once find nodes of
+/// each other's.
+#[test]
+fn closures_beside_each_other_fly_a_node_once_and_answer_as_they_do_alone() {
+    let root = [[5, 1, 5]];
+    let mut worlds = vec![bell_yard()];
+    // As many as the bank keeps variants of a node, so none is past the cap,
+    // where which variants it keeps would follow the schedule.
+    for i in 1..super::bank::VARIANTS as i32 {
+        let mut b = bell_yard_build();
+        assert!(b.solid.insert([1 + i, 1, 11]), "yard {i} is another yard");
+        worlds.push(b.world(Ambient::Void, Vec::new()));
+    }
+    let params = ReachParams::shipped(worlds[0].unbounded_fall);
+    let at = |threads: usize, side: i32| {
+        crate::par::with_threads(threads, || {
+            let answers = crate::par::map(&worlds, |w| super::agreement::answered(w, &root, side));
+            let bank =
+                super::chunks::at_side(side, || Arc::clone(&worlds[0].graph_memo(&params).bank));
+            let free = crate::par::this_budget().free();
+            assert_eq!(free, threads as isize - 1, "no place is lost");
+            (answers, bank.census(), bank.begun())
+        })
+    };
+    let alone = at(1, 11);
+    for (threads, side) in [(2, 13), (4, 17), (14, 19)] {
+        let beside = at(threads, side);
+        for (i, (a, b)) in alone.0.iter().zip(&beside.0).enumerate() {
+            assert_eq!(a, b, "yard {i} answers otherwise at {threads} thread(s)");
+        }
+        assert_eq!(alone.1, beside.1, "the bank's census at {threads}");
+        assert_eq!(alone.2, beside.2, "the flights begun at {threads}");
+    }
+    let nodes: usize = alone.0.iter().map(|a| a.flown_nodes()).sum();
+    eprintln!(
+        "shared flights: {} yard(s), {nodes} node(s) asked for, {} flight(s) begun at 1, 2, 4 \
+         and 14 threads; the bank keeps {:?} (variants, bytes)",
+        worlds.len(),
+        alone.2,
+        alone.1
+    );
+    assert!(alone.2 > 0 && alone.2 < nodes as u64, "nothing was shared");
+}
+
+/// A yard with two pits two deep under bars, moved `at` along `x`, a stone
+/// set on its floor where `extra` says: a body falls between the bars of the
+/// first and does not get out, and out of the second it walks from under them
+/// onto a step.
+fn barred_yard(at: i32, extra: i32) -> World {
+    let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+    for (x, z) in (0..14).flat_map(|x| (0..14).map(move |z| (x, z))) {
+        let shut = (3..=4).contains(&x) && (3..=4).contains(&z);
+        let stepped = (8..=10).contains(&x) && (3..=4).contains(&z);
+        cells.push(([at + x, -2, z], "minecraft:stone"));
+        if !(shut || stepped) || (stepped && x == 10) {
+            cells.push(([at + x, -1, z], "minecraft:stone"));
+        }
+        if shut || (stepped && x == 8) {
+            cells.push(([at + x, 0, z], "minecraft:iron_bars"));
+        } else if !stepped {
+            cells.push(([at + x, 0, z], "minecraft:stone"));
+        }
+    }
+    cells.push(([at + 1 + extra, 1, 11], "minecraft:stone"));
+    crate::compiler::nav::testkit::blocks_world(&cells)
+}
+
+/// **What is judged among bars is the same however the closures it rests on
+/// were taken** ([`World::held_places`], [`World::unrested_falls`]): yards no
+/// two alike judged one after another and at once on 4 and 14 threads, each
+/// over a bank of its own (the yards stand elsewhere, so the window is
+/// another), over arrays given up and read back under a budget of one byte,
+/// and once more over the bank the first runs filled, their graphs let go.
+/// The bodies flown among the bars begin no expansion of a node, so they hold
+/// no claim a closure waits for; and the second judging begins none at all.
+#[test]
+fn places_among_bars_are_judged_alike_on_every_thread_count_and_over_a_kept_bank() {
+    type Said = (
+        BTreeSet<[i32; 3]>,
+        Vec<super::held::Held>,
+        super::super::Unrested,
+        Vec<Vec<[i32; 3]>>,
+    );
+    let judge = |w: &World, at: i32, solo: bool| -> (Said, u64) {
+        let bank = Arc::clone(&w.graph_memo(&ReachParams::shipped(w.unbounded_fall)).bank);
+        let here = |c: [i32; 3]| [c[0] - at, c[1], c[2]];
+        let root = [at + 1, 1, 1];
+        let ways = BTreeSet::from([root]);
+        let reached = w.trapped_places(&[root], &ways, None).reached;
+        let begun = bank.begun();
+        let held = w.held_places(&reached);
+        let falls = w.unrested_falls(&reached);
+        // Only where nothing else is flying is the count this yard's own.
+        let among = if solo { bank.begun() - begun } else { 0 };
+        let pockets = held
+            .iter()
+            .flat_map(|h| &h.exits)
+            .flat_map(|e| w.trapped_places(&[*e], &ways, None).pockets)
+            .map(|p| p.into_iter().map(here).collect())
+            .collect();
+        let held = held
+            .into_iter()
+            .map(|h| super::held::Held {
+                feet: here(h.feet),
+                from: here(h.from),
+                exits: h.exits.into_iter().map(here).collect(),
+            })
+            .collect();
+        (
+            (
+                reached.into_iter().map(here).collect(),
+                held,
+                falls,
+                pockets,
+            ),
+            among,
+        )
+    };
+    let run = |threads: usize, at: i32, budget: usize| {
+        let worlds: Vec<World> = (0..3).map(|i| barred_yard(at, i)).collect();
+        crate::par::with_threads(threads, || {
+            let said = super::budget::with_budget(budget, || {
+                crate::par::map(&worlds, |w| judge(w, at, threads == 1))
+            });
+            let params = ReachParams::shipped(worlds[0].unbounded_fall);
+            let begun = worlds[0].graph_memo(&params).bank.begun();
+            assert_eq!(crate::par::this_budget().free(), threads as isize - 1);
+            let gone: Vec<[u8; 32]> = worlds.iter().map(World::reach_key).collect();
+            super::let_graphs_go(&gone);
+            (said, begun)
+        })
+    };
+    let (alone, begun) = run(1, 4096, 0);
+    for ((_, held, falls, _), among) in &alone {
+        assert_eq!(*among, 0, "a body among bars began a node's expansion");
+        assert!(falls.held > 0, "{falls:?}");
+        let out = held.iter().filter(|h| !h.exits.is_empty()).count();
+        assert!(out > 0 && out < held.len(), "{held:?}");
+    }
+    let of = |s: &[(Said, u64)]| s.iter().map(|(a, _)| a.clone()).collect::<Vec<_>>();
+    for (threads, at, budget) in [(4, 8192, 0), (14, 12288, 0), (1, 16384, 1)] {
+        let (said, _) = run(threads, at, budget);
+        assert_eq!(
+            of(&alone),
+            of(&said),
+            "{threads} thread(s), budget {budget}"
+        );
+    }
+    let (warm, after) = run(14, 4096, 0);
+    assert_eq!(of(&alone), of(&warm), "over the kept bank");
+    assert_eq!(begun, after, "the kept bank was flown again");
+    assert!(begun > 0);
 }

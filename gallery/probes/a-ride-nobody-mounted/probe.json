@@ -4,7 +4,7 @@
     {
       "doc": "quests.json",
       "op": "replace",
-      "path": "/content/plays/0/steps/2",
+      "path": "/content/plays/0/steps/4",
       "value": {
         "do": "wait",
         "ticks": 5

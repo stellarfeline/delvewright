@@ -1,5 +1,6 @@
 // MineflayerExecutor: objective markers: observing them, awaiting them, the campaign's completion.
 
+import { TICK_MS, askedTicks } from "../confirm.ts";
 import type { AssertCompleteStep } from "../critical-path.ts";
 import { aftermathFailures, blockReading, observeAftermath } from "../aftermath.ts";
 import { CAMPAIGN_TOKEN, markerLine, parseCompletionMarker, parseExpiredMarker } from "../markers.ts";
@@ -55,7 +56,8 @@ export function completionWindowMs(endingTailTicks: number | undefined): number 
 export const OBJECTIVE_TIMEOUT_MS = 30_000;
 
 /** The completion wait of a step whose objective may wait `raceWaitMs` for a
- * race to be over (format 18): the ordinary wait beyond it. */
+ * race to be over (format 18), or for everybody to answer: the ordinary wait
+ * beyond it. */
 export function objectiveWait(raceWaitMs: number): number {
   return OBJECTIVE_TIMEOUT_MS + Math.max(0, raceWaitMs);
 }
@@ -140,7 +142,7 @@ export const methods = {
     }
     // Format 18: an objective that runs a race's course completes when the
     // race is over, which the export bounds (`raceWaitTicks`).
-    const within = objectiveWait(this.stepRaceWaitMs);
+    const within = objectiveWait(this.stepRaceWaitMs + askedTicks(this.confirms, this.currentStep) * TICK_MS);
     const arrived = await this.waitFor(
       () => this.completedObjectives.has(objectiveId),
       within,

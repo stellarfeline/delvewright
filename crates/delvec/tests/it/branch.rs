@@ -3154,6 +3154,42 @@ fn an_entry_choice_is_resolved_against_its_own_speaker() {
     }
 }
 
+/// **A campaign's story worlds are kept beside the campaign they were made
+/// from, and no other's.** Every fixture is asked in turn, over and over, by a
+/// new flow each time and from several threads, past the count the process
+/// keeps: each answer is the one the search gives that campaign afresh.
+/// Perturbation: a kept story taken by its place in the list and not by its
+/// campaign → red.
+#[test]
+fn a_kept_story_is_the_one_its_own_campaign_gives() {
+    use delvec::compiler::flow::{Flow, MAX_WORLDS};
+    let fixtures = contradiction_fixtures();
+    let fresh: Vec<String> = fixtures
+        .iter()
+        .map(|(_, c)| format!("{:?}", Flow::new(c).story_within(MAX_WORLDS)))
+        .collect();
+    let distinct: std::collections::BTreeSet<&String> = fresh.iter().collect();
+    assert!(
+        fixtures.len() > 4 && distinct.len() > 1,
+        "{} fixture(s) of {} distinct stories: more than are kept, and not all alike",
+        fixtures.len(),
+        distinct.len()
+    );
+    std::thread::scope(|s| {
+        for t in 0..3 {
+            let (fixtures, fresh) = (&fixtures, &fresh);
+            s.spawn(move || {
+                for i in 0..fixtures.len() * 2 {
+                    let k = (i + t) % fixtures.len();
+                    let (name, c) = &fixtures[k];
+                    let kept = format!("{:?}", Flow::new(c).story());
+                    assert_eq!(kept, fresh[k], "{name}");
+                }
+            });
+        }
+    });
+}
+
 /// **A story world's dialogue choice that completes no objective is a dated
 /// line of its chronicle** (spec-0151 §13; ADR-0040 §6). The option a
 /// `talk-to` beat is completed by is one (`choice`, named by its node and

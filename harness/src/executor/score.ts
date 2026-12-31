@@ -1,5 +1,6 @@
 // MineflayerExecutor: the scoreboard: observing scores, tracking one, asking a gate term.
 
+import { askedTicks } from "../confirm.ts";
 import type { Bot } from "mineflayer";
 import { termClause, type GateTerm } from "../death-loop.ts";
 import type { TermHost } from "../terms.ts";
@@ -243,6 +244,7 @@ export const methods = {
       askTerm: (t) => this.askTerm(t),
       gameTick: async () => (await this.readGameTime(purpose)).tick,
       pause: delay,
+      beyond: askedTicks(this.confirms, this.currentStep),
     };
   },
 

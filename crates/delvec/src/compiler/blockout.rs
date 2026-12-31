@@ -3286,14 +3286,15 @@ pub(crate) fn crossing_flood(
 }
 
 /// **Whether a body standing at `from` reaches `to`**, as the pacing legs
-/// (`DW0822`) are routed: the reach graph's answer ([`reached_from`]). How far
-/// the route is is a second question, the walk router's.
+/// (`DW0822`) are routed: the reach graph's answer, asked of the one cell — a
+/// member of what [`reached_from`] lists. How far the route is is a second
+/// question, the walk router's.
 pub(crate) fn leg_routed(
     world: &crate::compiler::nav::World,
     from: [i32; 3],
     to: [i32; 3],
 ) -> bool {
-    reached_from(world, &[from]).contains(&to)
+    world.body_reach_snapped(&[from]).stands_at(to)
 }
 
 /// **Where a body stands in this place, as the BUILT world has it.**
@@ -3598,16 +3599,25 @@ fn crossings(
     // The water a body swims in, beside the ground it stands on: outside
     // every claim it is the commons as the ground there is.
     let mut wet: BTreeSet<[i32; 3]> = BTreeSet::new();
-    for cell in cells_of(rlo, rhi) {
-        let cell = narrow(cell);
-        if seam.contains(&cell) {
-            continue;
+    // Read a plane of the region at a time, side by side.
+    let planes: Vec<i64> = (rlo[0]..=rhi[0]).collect();
+    for (stood, swum) in crate::par::map(&planes, |&x| {
+        let (mut stood, mut swum) = (Vec::new(), Vec::new());
+        for cell in cells_of([x, rlo[1], rlo[2]], [x, rhi[1], rhi[2]]) {
+            let cell = narrow(cell);
+            if seam.contains(&cell) {
+                continue;
+            }
+            if world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing) {
+                stood.push(cell);
+            } else if world.holds_water(cell) {
+                swum.push(cell);
+            }
         }
-        if world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing) {
-            open.insert(cell);
-        } else if world.holds_water(cell) {
-            wet.insert(cell);
-        }
+        (stood, swum)
+    }) {
+        open.extend(stood);
+        wet.extend(swum);
     }
     binding.standable = open.len();
     // **The world with every allocated opening deleted**: each cut cell walled
@@ -4536,26 +4546,31 @@ fn pacing(
     let mut blocks = 0usize;
     let mut unrouted: Vec<String> = Vec::new();
     let mut unmeasured: Vec<String> = Vec::new();
-    for pair in graph.critical_path.windows(2) {
-        let (Some(from), Some(to)) = (
-            by_node.get(pair[0].0.as_str()).copied(),
-            by_node.get(pair[1].0.as_str()).copied(),
-        ) else {
-            continue;
-        };
-        binding.legs += 1;
+    // Each leg is its own question over the one world, asked side by side and
+    // told in the path's order: whether a body comes from the one place to
+    // the other, and how long the walk is.
+    let pairs: Vec<_> = graph.critical_path.windows(2).collect();
+    let legs = crate::par::map(&pairs, |pair| {
+        let (from, to) = (
+            by_node.get(pair[0].0.as_str()).copied()?,
+            by_node.get(pair[1].0.as_str()).copied()?,
+        );
         let (a, z) = (
             seat_in(from, b, world, &bound),
             seat_in(to, b, world, &bound),
         );
-        let leg = format!("`{}` → `{}`", pair[0], pair[1]);
-        if !leg_routed(world, a, z) {
-            unrouted.push(leg);
+        Some(leg_routed(world, a, z).then(|| world.find_path(a, z).map(|path| path.len())))
+    });
+    for (pair, routed) in pairs.iter().zip(legs) {
+        let Some(routed) = routed else {
             continue;
-        }
-        match world.find_path(a, z) {
-            Some(path) => blocks += path.len().saturating_sub(1),
-            None => unmeasured.push(leg),
+        };
+        binding.legs += 1;
+        let leg = format!("`{}` → `{}`", pair[0], pair[1]);
+        match routed {
+            None => unrouted.push(leg),
+            Some(Some(cells)) => blocks += cells.saturating_sub(1),
+            Some(None) => unmeasured.push(leg),
         }
     }
     if binding.legs == 0 {

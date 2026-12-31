@@ -249,7 +249,11 @@ fn a_wipe_is_a_world_and_never_the_critical_path() {
     };
     let t = built(&forked("world", |_| {}, two));
     let main = read(&t, "critical-path.json");
-    assert_eq!(main["format_version"], 25, "{main:#}");
+    assert_eq!(
+        main["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION,
+        "{main:#}"
+    );
     assert!(wipes(main["steps"].as_array().unwrap()).is_empty());
     let all = read(&t, "validation/world-path-0.json");
     assert!(wipes(all["steps"].as_array().unwrap()).is_empty());

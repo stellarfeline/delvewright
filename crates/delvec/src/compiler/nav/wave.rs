@@ -50,8 +50,22 @@ fn verify_optional_elites(
     elites: &[(String, [i32; 3], i32)],
     positions: &[VisitedPos],
 ) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    for (id, centre, radius) in elites {
+    // Each walked leg that routes in the clean world, read once for every
+    // elite. A leg that goes nowhere, or that never routed there, is not this
+    // lint's business (`DW0311` owns the latter).
+    let legs: Vec<&[VisitedPos]> = positions
+        .windows(2)
+        .filter(|pair| !pair[1].transport_before)
+        .collect();
+    let walked: Vec<([i32; 3], [i32; 3], &[VisitedPos])> = crate::par::map(&legs, |pair| {
+        let a = world.snap_endpoint(pair[0].pos, pair[0].talk_to)?;
+        let b = world.snap_endpoint(pair[1].pos, pair[1].talk_to)?;
+        (a != b && world.find_path(a, b).is_some()).then_some((a, b, *pair))
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    crate::par::map(elites, |(id, centre, radius)| {
         let r = *radius;
         let mut sphere: BTreeSet<[i32; 3]> = BTreeSet::new();
         for dx in -r..=r {
@@ -64,27 +78,13 @@ fn verify_optional_elites(
             }
         }
         let aggroed = world.with_sealed(&sphere);
-        let blocked = positions.windows(2).find(|pair| {
-            if pair[1].transport_before {
-                return false;
-            }
-            let (Some(a), Some(b)) = (
-                world.snap_endpoint(pair[0].pos, pair[0].talk_to),
-                world.snap_endpoint(pair[1].pos, pair[1].talk_to),
-            ) else {
-                return false;
-            };
-            // A leg that goes nowhere, or that never routed in the clean world,
-            // is not this lint's business (`DW0311` owns the latter).
-            if a == b || world.find_path(a, b).is_none() {
-                return false;
-            }
+        let (_, _, pair) = walked.iter().find(|(a, b, pair)| {
             // An endpoint INSIDE the aggro sphere is not a missing bypass — the
             // party is required to stand there, so the fight is contested ground
             // by design (a "live threat" wave seated on an objective anchor is a
             // legitimate, landed pattern). This lint is about the ROUTE being
             // swallowed, not the destination being dangerous.
-            if sphere.contains(&a) || sphere.contains(&b) {
+            if sphere.contains(a) || sphere.contains(b) {
                 return false;
             }
             let (Some(a2), Some(b2)) = (
@@ -94,26 +94,26 @@ fn verify_optional_elites(
                 return true;
             };
             aggroed.find_path(a2, b2).is_none()
-        });
-        if let Some(pair) = blocked {
-            out.push(Diagnostic::new(
-                DW_OPTIONAL_ELITE_UNAVOIDABLE,
-                "quests",
-                format!("/content/waves/{id}"),
-                format!(
-                    "optional enemy `{id}` at {centre:?} has no bypass: with its {r}-block aggro \
-                     radius blocked, the forced walk from {:?} to {:?} no longer routes — every \
-                     way forward runs through the fight, so \"optional\" is a lie (spec-0016 §7). \
-                     A powerful OPTIONAL enemy near the start is legitimate — the Tree Sentinel \
-                     pattern — and this is its one obligation: the walk-around has to exist. \
-                     Widen the room, move the wave off the corridor, or make the kill a real \
-                     objective.",
-                    pair[0].pos, pair[1].pos
-                ),
-            ));
-        }
-    }
-    out
+        })?;
+        Some(Diagnostic::new(
+            DW_OPTIONAL_ELITE_UNAVOIDABLE,
+            "quests",
+            format!("/content/waves/{id}"),
+            format!(
+                "optional enemy `{id}` at {centre:?} has no bypass: with its {r}-block aggro \
+                 radius blocked, the forced walk from {:?} to {:?} no longer routes — every \
+                 way forward runs through the fight, so \"optional\" is a lie (spec-0016 §7). \
+                 A powerful OPTIONAL enemy near the start is legitimate — the Tree Sentinel \
+                 pattern — and this is its one obligation: the walk-around has to exist. \
+                 Widen the room, move the wave off the corridor, or make the kill a real \
+                 objective.",
+                pair[0].pos, pair[1].pos
+            ),
+        ))
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[cfg(test)]

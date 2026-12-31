@@ -1039,7 +1039,11 @@ export interface DeathCase {
   /** Where the scene of the death gave the body back, when one held it. Reported: the
    * campaign's own scene puts the party there, and the walk back starts from it. */
   readonly givenBackAt?: Vec3Tuple;
-  /** Did it respawn at the governing checkpoint? Derived from {@link respawnPos}. */
+  /** Whether the respawn wait held it first: then {@link givenBackAt} is where the engine
+   * seated it, and the respawn that is judged. */
+  readonly waited?: boolean;
+  /** Did it respawn at the governing checkpoint? Derived from {@link respawnPos}, or, after a
+   * respawn wait, from {@link givenBackAt}. */
   readonly atCheckpoint: boolean;
   /** Did the kit survive the death? The delve seals `gamerule keep_inventory true`,
    * so a bot that comes back empty-handed found that seal absent — and a player who
@@ -1152,9 +1156,10 @@ export function caseVerdict(t: DeathCase): string | undefined {
     );
   }
   if (!t.atCheckpoint) {
+    const at = t.waited ? t.givenBackAt : t.respawnPos;
     return (
-      `${t.wave} death ${t.attempt} (${t.phase}): respawned at ` +
-      `${t.respawnPos ? t.respawnPos.join(",") : "an unknown position"}, which is not the ` +
+      `${t.wave} death ${t.attempt} (${t.phase}): ${t.waited ? "seated after the respawn wait" : "respawned"} at ` +
+      `${at ? at.join(",") : "an unknown position"}, which is not the ` +
       `checkpoint governing this encounter. Dying must always be safe — an unpredictable ` +
       `respawn point is the one thing a souls delve cannot ship.`
     );

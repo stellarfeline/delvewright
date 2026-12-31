@@ -110,7 +110,7 @@ pub fn act_of_owner(owner: &EffectRootOwner<'_>, path: &str) -> Option<String> {
         EffectRootOwner::ShopOffer(h) => {
             // `/content/shops/<h>/offers/<i>/effects`: segment 5 is the offer.
             let offer = path.split('/').nth(5).unwrap_or("0");
-            Some(format!("{}/offer-{offer}", h.id.as_str()))
+            Some(offer_act(h.id.as_str(), offer))
         }
         EffectRootOwner::OnKill(f) => Some(f.id().to_string()),
         EffectRootOwner::ObjectiveExpire { objective, .. } => Some(expiry_act(objective)),
@@ -121,6 +121,12 @@ pub fn act_of_owner(owner: &EffectRootOwner<'_>, path: &str) -> Option<String> {
         | EffectRootOwner::AssemblyLand(_)
         | EffectRootOwner::LoopCross(_) => None,
     }
+}
+
+/// The act taking a shop's offer is: `<shop>/offer-<its place in the shop>`.
+#[must_use]
+pub fn offer_act(shop: &str, offer: impl std::fmt::Display) -> String {
+    format!("{shop}/offer-{offer}")
 }
 
 /// The act an objective's expiry is (spec-0133 §5): `<objective>/expire`.

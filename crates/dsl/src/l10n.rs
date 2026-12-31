@@ -69,6 +69,7 @@
 //! | `shop.<shop>.title` | a stage-5 shop dialog's title (v0.10) |
 //! | `shop.<shop>.offer.<i>.label` | a shop button's caption (v0.10) |
 //! | `shop.<shop>.offer.<i>.tooltip` | a shop button's hover tooltip (v0.10) |
+//! | `confirm.<id>.question` / `.yes` / `.no` | a question asked before an act takes hold, and its two answers (spec-0156) |
 //! | `stake.<stake>.collected` | what collecting a recovery stake says (v0.10) |
 //!
 //! ## Nested effects (DSL v0.6)
@@ -647,6 +648,13 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
             }
         }
     }
+    // Stage 5 — a confirmation's question and its two answers (spec-0156).
+    for x in &mut c.quests.content.confirms {
+        let xl = local(x.id.as_str()).to_string();
+        f(&format!("confirm.{xl}.question"), &mut x.question);
+        f(&format!("confirm.{xl}.yes"), &mut x.yes);
+        f(&format!("confirm.{xl}.no"), &mut x.no);
+    }
     // Stage 5 — recovery stakes (v0.10, spec-0032): the line a collection says.
     for st in &mut c.quests.content.stakes {
         let sl = local(st.id.as_str()).to_string();
@@ -916,6 +924,12 @@ pub fn key_kind(key: &str) -> Option<TextKind> {
             Narration
         }
         "stake" if n == 3 && last == "collected" => Narration,
+        // spec-0156: the question asked before an act, and its two buttons.
+        "confirm" => match (n, last) {
+            (3, "question") => Prompt,
+            (3, "yes" | "no") => OptionLabel,
+            _ => return None,
+        },
         "shop" => match (n, last) {
             (3, "title") => Title,
             (5, "label") => OptionLabel,
@@ -1196,6 +1210,26 @@ pub fn key_situations(c: &Campaign) -> BTreeMap<String, Vec<String>> {
                 lines.push(format!("The thing pressed: {what}."));
                 lines.push(answer_situation(state).into());
             }
+            ["confirm", x, field] => {
+                if let Some(cf) = c
+                    .quests
+                    .content
+                    .confirms
+                    .iter()
+                    .find(|k| local(k.id.as_str()) == *x)
+                {
+                    lines.push(match *field {
+                        "question" => "Asked of everybody present before the act happens; the \
+                                       act happens when all have said yes."
+                            .into(),
+                        "yes" => "The answer that lets it happen; a button's caption.".into(),
+                        _ => String::from("The answer that stops it; a button's caption."),
+                    });
+                    if *field != "question" {
+                        lines.push(format!("The question: {}", cf.question));
+                    }
+                }
+            }
             ["stake", _, "collected"] => {
                 lines.push("Shown when a player picks up what they dropped at death.".into())
             }
@@ -1405,6 +1439,25 @@ pub fn dialogue_option_labels(c: &Campaign) -> Vec<OptionLabel> {
                     text: opt.label.clone(),
                 });
             }
+        }
+    }
+    out
+}
+
+/// The two answers of every confirmation (spec-0156), in declaration order:
+/// captions of the question's dialog, on the same button a dialogue option is
+/// drawn on, so they carry the same width budget (`DW0331`).
+pub fn confirm_labels(c: &Campaign) -> Vec<OptionLabel> {
+    let mut out = Vec::new();
+    for (i, x) in c.quests.content.confirms.iter().enumerate() {
+        let id = local(x.id.as_str());
+        for (field, text) in [("yes", &x.yes), ("no", &x.no)] {
+            out.push(OptionLabel {
+                stage: "quests",
+                path: format!("/content/confirms/{i}/{field}"),
+                key: format!("confirm.{id}.{field}"),
+                text: text.clone(),
+            });
         }
     }
     out

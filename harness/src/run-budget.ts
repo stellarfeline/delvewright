@@ -10,6 +10,7 @@
 
 import { CLIENT_WAIT_TIMEOUT_MS } from "./client-loaded.ts";
 import { DIE_RETRY_DEATHS } from "./combat.ts";
+import { TICK_MS, askedTicks, type ConfirmRow } from "./confirm.ts";
 import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { RESPAWN_TIMEOUT_MS } from "./executor/death.ts";
 import { RESPAWN_PROTECTION_TIMEOUT_MS, REENGAGE_SETTLE_MS } from "./executor/die-retry.ts";
@@ -30,7 +31,6 @@ export const BUDGET_MARGIN = 1.5;
 /** A walk with no waypoint artifact is charged this many times its straight line. */
 export const DETOUR_FACTOR = 3;
 
-const TICK_MS = 50;
 
 /** What one scripted death costs: the respawn, its protection, the re-engage
  * probe, and a walk back bounded like a step's completion wait. */
@@ -50,6 +50,8 @@ export interface BudgetInputs {
   readonly lethalVolumes: number;
   /** Crush gates the crush stage dies under; 0 when it is off. */
   readonly crushGates: number;
+  /** The acts of the path that ask everybody first. */
+  readonly confirms?: readonly ConfirmRow[];
 }
 
 /** One summed part of the budget. */
@@ -146,6 +148,10 @@ export function runBudget(i: BudgetInputs): RunBudget {
     {
       what: "declared waits, fights, loops and rides",
       ms: i.steps.reduce((n, s) => n + stepWaitsMs(s), 0),
+    },
+    {
+      what: "questions everybody answers",
+      ms: i.steps.reduce((n, _, k) => n + askedTicks(i.confirms ?? [], k) * TICK_MS, 0),
     },
     {
       what: `${i.dieRetryEncounters * DIE_RETRY_DEATHS} die-retry death(s)`,
