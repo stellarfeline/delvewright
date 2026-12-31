@@ -252,7 +252,7 @@ def test_population_is_derived_and_covers_both_halves() -> None:
     assert shell and workflows
     # Derivation, not a hand-list: name-based UNION shebang-based.
     assert "validation/packtest-all.sh" in shell
-    assert ".github/workflows/engine-release.yml" in workflows
+    assert ".github/workflows/release.yml" in workflows
     assert ".github/actions/checkout-content/action.yml" in workflows
     # docs/experiments/ is excluded BY PREFIX and the exclusion is counted, so an
     # exclusion that has stopped matching cannot quietly shrink the population.

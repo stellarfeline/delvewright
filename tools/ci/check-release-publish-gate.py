@@ -1,58 +1,43 @@
 #!/usr/bin/env python3
-"""One approval publishes both shelves, or neither: only a gated job may publish.
+"""Only a job that has proven its commit may publish anything.
 
 WHY THIS EXISTS
 
-`engine-release.yml` fills two shelves from one tag — the GitHub Release's
-assets and the crates.io versions — and it used to gate only one of them.
-`publish-assets` needed `[identity, binaries]`, declared no `environment:`, and
-created the release and uploaded the whole shelf with nobody asked; only
-`publish-crates` waited for a reviewer. One tag push therefore made the release
-public while the registry half sat at "waiting for review", and either half
-could land alone: at `v1.2.0` both Linux shelf jobs failed and nothing reached
-crates.io, and the mirror image — a public release beside a registry that never
-got the crates — is the same defect pointing the other way. The rule the
-workflow now implements is that **one approval authorises both publishes, and
-neither happens without it**: the shelf is assembled into a DRAFT release, which
-publishes nothing, and a single environment-gated job then uploads to crates.io
-and undrafts the release.
+`release.yml` fills two kinds of shelf: crates.io, where a version is permanent,
+and GitHub Releases, whose downloaders hold bytes that name a tag. Everything
+that makes something public belongs in a job whose first command is the release
+guard (`tools/ci/assert-proven-on-main.py`: the commit is on `main` and every
+check is green for its tree). That is a claim about which job holds which verb,
+and a comment in a workflow cannot hold a claim of that shape. This is the
+executable form: a second, unguarded job that undrafts a release, or a
+`gh release create` without `--draft` in one, is an ordinary red on the pull
+request that writes it.
 
-That rule is a claim about which job holds which verb, and a comment in a
-workflow file cannot hold a claim of that shape — the previous arrangement was
-described accurately by its own comments for as long as it existed. This is the
-executable form: a publishing act may appear only inside a job that declares
-`environment:`, so a second ungated job that undrafts a release, or an ungated
-`gh release create` without `--draft`, is an ordinary red on the pull request
-that writes it rather than a discovery made during a release.
-
-ONE CLASS NEEDS NO ENVIRONMENT: a workflow whose only trigger is
-`workflow_dispatch` and in which no job holds a registry act. A human starting
-it by hand is the approval, and what it publishes — a tag and a GitHub Release —
-is not the registry's one-way door. Its release verbs are counted apart and owe
-no draft readback. The class is decided by the whole file: one registry act
-anywhere in it puts every act in it back behind the gate, so the two shelves of
-`engine-release.yml` still publish on one approval or not at all.
+THE RULE. An act in a job the guard does not lead is a finding, whatever starts
+the workflow. A registry act also needs the job to declare `environment:`: the
+credential lives there and nowhere else. "Led by the guard" is
+`tools/lib/release_guard.py`'s reading, shared with `check-release-guard.py`.
 
 WHAT COUNTS AS A PUBLISHING ACT, and why each is one
 
   registry-token      `CARGO_REGISTRY_TOKEN`, in an env key or a `secrets.`
                       reference. Whoever can read it can publish, and the token
                       lives on the `crates-io` environment precisely so that
-                      only a gated job can.
+                      only a job declaring it can.
   cargo-publish       `cargo publish`, or `tools/ci/crates-io-publish.sh` invoked
                       with `--publish`. `--plan` is not an act: it reads the
-                      registry and uploads nothing, which is why the preflight
-                      job may run it with no credential in the run at all.
+                      registry and uploads nothing, so any job may run it.
   release-create      `gh release create` without `--draft` on the same command
                       (or a `gh api` POST to `/releases` without `draft=true`).
                       A release created without `--draft` is public the instant
                       it exists.
   release-undraft     `gh release edit … --draft=false`, or a `gh api` call
                       setting `draft=false` on a release. This is the act that
-                      makes a draft public, and it is the second half of the one
-                      approval.
+                      makes a draft public.
+  release-tag         `.github/actions/write-release-tag`: a release tag names one
+                      commit for good.
 
-  draft-readback      not an act but its counterpart: an ungated job that WRITES
+  draft-readback      not an act but its counterpart: an unguarded job that WRITES
                       to a release (`gh release upload|edit|delete`) must read
                       `isDraft` back in the same job. Uploading an asset to a
                       release that is already published is itself publishing, and
@@ -60,12 +45,11 @@ WHAT COUNTS AS A PUBLISHING ACT, and why each is one
                       so the workflow refuses at run time and this refuses the
                       deletion of that refusal. What is checked is that the
                       readback is PRESENT, never that it is right; the shape it
-                      has to have is in `engine-release.yml`'s `shelf` job.
+                      has to have is in `release.yml`'s `shelf` job.
 
 TWO POPULATIONS, because one of them is the way around the other
 
-  A. every job in every `.github/workflows/*.yml`. An act in a job that declares
-     no `environment:` is a finding.
+  A. every job in every `.github/workflows/*.yml`.
   B. every tracked shell script, plus every composite-action YAML under
      `.github/`. The release verbs (`release-create`, `release-undraft`) may not
      appear there AT ALL: a script is invoked by whichever job calls it, so a
@@ -84,7 +68,7 @@ header names `gh release edit <tag> --draft=false` while explaining it) from
 being read as an act. Population B is raw text, because a shell script has no
 structure a checker of this kind can use.
 
-VACUITY: this exits non-zero when it finds no workflow, no job, no gated job, or
+VACUITY: this exits non-zero when it finds no workflow, no job, no guarded job, or
 no publishing act at all. A repository whose release workflow contains no
 publishing act is one where the discovery rule broke — a renamed key, a glob
 that matched nothing, a verb spelled some new way — and reporting that as a
@@ -111,6 +95,7 @@ from typing import Any, Iterator
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 
+from release_guard import COMMAND, guarded  # noqa: E402
 from workflow_yaml import WorkflowYamlError, load  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -136,6 +121,7 @@ API_POST = re.compile(r"(?:-X|--method)\s+POST\b")
 
 REGISTRY_TOKEN = re.compile(r"\bCARGO_REGISTRY_TOKEN\b")
 CARGO_PUBLISH = re.compile(r"\bcargo\s+publish\b")
+TAG_ACTION = re.compile(r"\.github/actions/write-release-tag\b")
 PUBLISH_SCRIPT = re.compile(r"crates-io-publish\.sh\b[^\n]*?(?:^|\s)--publish\b")
 
 # The API's own field name for the answer, and the only spelling that reads the
@@ -145,19 +131,6 @@ PUBLISH_SCRIPT = re.compile(r"crates-io-publish\.sh\b[^\n]*?(?:^|\s)--publish\b"
 DRAFT_READBACK = re.compile(r"\bisDraft\b")
 
 REGISTRY_KINDS = frozenset({"registry-token", "cargo-publish"})
-
-
-def dispatch_only(doc: Any) -> bool:
-    """The workflow starts only when a human dispatches it: `workflow_dispatch`
-    is its one trigger, with no push, tag, schedule or call beside it."""
-    on = (doc or {}).get("on")
-    if isinstance(on, str):
-        return on == "workflow_dispatch"
-    if isinstance(on, list):
-        return on == ["workflow_dispatch"]
-    if isinstance(on, dict):
-        return list(on) == ["workflow_dispatch"]
-    return False
 
 
 def acts_on_line(line: str, *, release_verbs_only: bool = False) -> list[tuple[str, str]]:
@@ -179,6 +152,8 @@ def acts_on_line(line: str, *, release_verbs_only: bool = False) -> list[tuple[s
     if release_verbs_only:
         return found
 
+    if TAG_ACTION.search(line):
+        found.append(("release-tag", "`write-release-tag`: a release tag names one commit for good"))
     if REGISTRY_TOKEN.search(line):
         found.append(("registry-token", "`CARGO_REGISTRY_TOKEN`: whoever can read it can publish to crates.io"))
     if CARGO_PUBLISH.search(line):
@@ -235,7 +210,7 @@ def scalars(node: Any) -> Iterator[str]:
 # --------------------------------------------------------------------------
 def check_workflows(directory: pathlib.Path) -> tuple[list[str], dict[str, int]]:
     findings: list[str] = []
-    counts = {"files": 0, "jobs": 0, "gated": 0, "acts": 0, "acts_gated": 0, "acts_dispatched": 0, "readbacks": 0}
+    counts = {"files": 0, "jobs": 0, "guarded": 0, "acts": 0, "acts_guarded": 0, "readbacks": 0}
 
     files = sorted(p for p in directory.iterdir() if p.is_file() and p.suffix in (".yml", ".yaml"))
     counts["files"] = len(files)
@@ -262,25 +237,13 @@ def check_workflows(directory: pathlib.Path) -> tuple[list[str], dict[str, int]]
             )
             continue
 
-        # A workflow only a human dispatch starts, and that never touches the
-        # registry, is approved by that dispatch: its release verbs need no
-        # environment. A registry act anywhere in the file keeps every act in it
-        # behind the gate, so one approval still publishes both shelves or neither.
-        dispatched = dispatch_only(doc) and not any(
-            kind in REGISTRY_KINDS
-            for job in jobs.values()
-            if isinstance(job, dict)
-            for line in logical_lines("\n".join(scalars(job)))
-            for kind, _ in acts_on_line(line)
-        )
-
         for job_id, job in jobs.items():
             if not isinstance(job, dict):
                 continue
             counts["jobs"] += 1
-            gated = "environment" in job
-            if gated:
-                counts["gated"] += 1
+            proven = guarded(job)
+            if proven:
+                counts["guarded"] += 1
 
             text = "\n".join(scalars(job))
             job_acts: list[tuple[str, str]] = []
@@ -291,24 +254,28 @@ def check_workflows(directory: pathlib.Path) -> tuple[list[str], dict[str, int]]
                     writes_release = True
 
             counts["acts"] += len(job_acts)
-            if gated:
-                counts["acts_gated"] += len(job_acts)
-                continue
-            if dispatched:
-                counts["acts_dispatched"] += len(job_acts)
+            if "environment" not in job:
+                for kind, why in job_acts:
+                    if kind in REGISTRY_KINDS:
+                        findings.append(
+                            f"{rel}: job {job_id!r} performs a registry act ({kind}) and declares no "
+                            f"`environment:`.\n"
+                            f"    {why}.\n"
+                            f"    The credential lives on the `crates-io` environment alone; declare it."
+                        )
+            if proven:
+                counts["acts_guarded"] += len(job_acts)
                 continue
 
             for kind, why in job_acts:
                 findings.append(
-                    f"{rel}: job {job_id!r} performs a publishing act ({kind}) and declares no "
-                    f"`environment:`.\n"
+                    f"{rel}: job {job_id!r} performs a publishing act ({kind}) before proving its "
+                    f"commit.\n"
                     f"    {why}.\n"
-                    f"    One approval publishes both shelves or neither: every act that makes\n"
-                    f"    something public — the registry upload and the release undraft alike —\n"
-                    f"    belongs in the single job that declares `environment: crates-io`, so the\n"
-                    f"    run pauses for a reviewer before ANY of it happens. Assemble the shelf\n"
-                    f"    into a DRAFT release here (a draft publishes nothing and owes no\n"
-                    f"    approval) and move this act into the gated job."
+                    f"    Make `run: {COMMAND}` the job's first `run:` step, alone on its line and\n"
+                    f"    with no `if`; or, for a release still being filled, create it with\n"
+                    f"    `--draft` here (a DRAFT release publishes nothing) and undraft it in a\n"
+                    f"    job that is guarded."
                 )
 
             if writes_release:
@@ -316,11 +283,11 @@ def check_workflows(directory: pathlib.Path) -> tuple[list[str], dict[str, int]]
                     counts["readbacks"] += 1
                 else:
                     findings.append(
-                        f"{rel}: job {job_id!r} writes to a GitHub Release, declares no "
-                        f"`environment:`, and never reads the release's draft state back.\n"
+                        f"{rel}: job {job_id!r} writes to a GitHub Release, is not led by the "
+                        f"release guard, and never reads the release's draft state back.\n"
                         f"    Uploading an asset to a release that is already published IS "
                         f"publishing, and no rule outside the run can tell which kind of release a\n"
-                        f"    tag names. An ungated job may touch a release only after reading\n"
+                        f"    tag names. An unguarded job may touch a release only after reading\n"
                         f"    `isDraft` back from the API and refusing anything but a draft."
                     )
 
@@ -384,17 +351,17 @@ def check_scripts(repo: pathlib.Path) -> tuple[list[str], dict[str, int]]:
                 findings.append(
                     f"{rel}:{number}: {kind} — {why}.\n"
                     f"    A script is invoked by whichever job calls it, so a release verb here is\n"
-                    f"    invisible to the rule that every publishing act sits in the one\n"
-                    f"    environment-gated job. The release is created (as a draft) and undrafted\n"
-                    f"    by `.github/workflows/engine-release.yml` alone, where that rule can see\n"
-                    f"    it. Put the verb in the gated job, not behind a script."
+                    f"    invisible to the rule that every publishing act sits in a job that proved\n"
+                    f"    its commit. Releases are created and undrafted by\n"
+                    f"    `.github/workflows/release.yml` alone, where that rule can see it. Put the\n"
+                    f"    verb in the guarded job, not behind a script."
                 )
     return findings, counts
 
 
 # --------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="one approval publishes both shelves, or neither")
+    parser = argparse.ArgumentParser(description="only a job that has proven its commit may publish")
     parser.add_argument("--workflows", type=pathlib.Path, default=REPO / ".github" / "workflows")
     parser.add_argument("--repo", type=pathlib.Path, default=REPO)
     args = parser.parse_args(argv)
@@ -413,10 +380,9 @@ def main(argv: list[str] | None = None) -> int:
     findings += script_findings
 
     binding = (
-        f"{counts['files']} workflow(s), {counts['jobs']} job(s), {counts['gated']} "
-        f"environment-gated; {counts['acts']} publishing act(s), {counts['acts_gated']} of them "
-        f"inside a gated job, {counts['acts_dispatched']} release verb(s) in a dispatch-only "
-        f"workflow with no registry act; {counts['readbacks']} ungated release-writer(s) proving the release "
+        f"{counts['files']} workflow(s), {counts['jobs']} job(s), {counts['guarded']} "
+        f"led by the release guard; {counts['acts']} publishing act(s), {counts['acts_guarded']} of "
+        f"them inside a guarded job; {counts['readbacks']} unguarded release-writer(s) proving the release "
         f"is a draft; {script_counts['files']} script(s)/composite action(s) scanned, "
         f"{script_counts['acts']} release verb(s) found there"
     )
@@ -431,10 +397,9 @@ def main(argv: list[str] | None = None) -> int:
             "no job was read out of any workflow, so nothing was judged",
         ),
         (
-            counts["gated"] == 0,
-            "no job declares `environment:` — the publish gate this checker exists to bind "
-            "publishing acts to does not exist, and a tree with no gate is not a tree with "
-            "nothing to gate",
+            counts["guarded"] == 0,
+            "no job is led by the release guard — the proof this checker exists to bind "
+            "publishing acts to does not run, and that is not a tree with nothing to guard",
         ),
         (
             counts["acts"] == 0,
@@ -460,9 +425,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"check-release-publish-gate: OK — {binding}; every publishing act is inside a job that "
-        f"declares an environment, or in a workflow only a human dispatch starts that never "
-        f"touches the registry"
+        f"check-release-publish-gate: OK — {binding}; every publishing act is inside a job "
+        f"that proves its commit first"
     )
     return 0
 

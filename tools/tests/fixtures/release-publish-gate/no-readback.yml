@@ -1,4 +1,4 @@
-# An ungated job that writes to a release without ever asking whether that
+# An unguarded job that writes to a release without ever asking whether that
 # release is a draft: on a tag whose release is already published, every upload
 # here is public.
 name: fixture — a release writer that never looks

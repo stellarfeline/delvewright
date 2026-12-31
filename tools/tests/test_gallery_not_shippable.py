@@ -30,10 +30,8 @@ GALLERY_ID = "gallery"
 # asserted not to name the gallery: these are workflows and scripts in three
 # languages, and a parser per language is a parser per language to keep correct.
 SHIPPING_SURFACES = [
-    ".github/workflows/dsl-crate-publish.yml",
-    ".github/workflows/engine-release.yml",
     ".github/workflows/infra-images.yml",
-    ".github/workflows/plugin-release.yml",
+    ".github/workflows/release.yml",
     "tools/creator/staging-gate.py",
 ]
 

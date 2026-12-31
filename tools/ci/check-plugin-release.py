@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The identity of a plugin release: what `plugin-release.yml` refuses before it writes anything (ADR-0038 §4).
+"""The identity of a plugin release: what `release.yml` refuses before it writes anything (ADR-0038 §4).
 
 WHY THIS EXISTS
 
@@ -200,7 +200,7 @@ def judge(
         refusals.append(
             f"the page at {sha[:12]} pins {engine}, which this checkout has no tag for. "
             f"A plugin ships only at an engine release that exists: dispatch "
-            f"`engine-release.yml` first, or pin a released engine."
+            f"`release.yml` first, or pin a released engine."
         )
     elif online:
         state = github_releases.state(repository, engine)

@@ -669,7 +669,7 @@ def read_pin() -> tuple[str, str]:
 def this_tree_tag() -> str:
     """The `delvec` tag THIS tree's own release would create (ADR-0029 §3).
 
-    `engine-release.yml`'s `identity` derives the tag from `[engine].version` at
+    `release.yml` derives the tag from `[engine].version` at
     the commit it is dispatched on, so the tag a `main` commit will carry is a
     function of the commit's own tree and a file inside that commit can name it
     before the object exists. This is that derivation, through the same module
@@ -1107,7 +1107,7 @@ def check(
                 f"`[workspace.package] version = {version}`. The tag and the tree "
                 f"disagree about which engine this is, so a creator who downloads "
                 f"and a developer who builds get two different compilers. "
-                f"`engine-release.yml` derives the tag from the tree, so this pin "
+                f"`release.yml` derives the tag from the tree, so this pin "
                 f"names a tag no release of this tree could ever create."
             )
 

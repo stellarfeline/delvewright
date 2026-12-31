@@ -19,7 +19,7 @@ TOOL_DF="$ROOT/validation/Dockerfile.toolserver"
 COMPOSE="$ROOT/validation/compose.yaml"
 HARNESS_PKG="$ROOT/harness/package.json"
 CI_WF="$ROOT/.github/workflows/ci.yml"
-ENGINE_RELEASE_WF="$ROOT/.github/workflows/engine-release.yml"
+ENGINE_RELEASE_WF="$ROOT/.github/workflows/release.yml"
 ISSUE_KIND_WF="$ROOT/.github/workflows/issue-kind.yml"
 SKIN_REQ="$ROOT/tools/creator/skin/requirements.txt"
 SKIN_PYPROJECT="$ROOT/tools/creator/skin/pyproject.toml"
@@ -262,7 +262,7 @@ echo "== Engine release line ([engine], ADR-0016 / ADR-0017 / ADR-0023) =="
 # ADR-0016 requires four numbers to be ONE number: the version compiled into the
 # binary, the git tag, the crates.io version, and the window the `/new-delve`
 # skill declares — and ADR-0025 puts one crate, `delvec`, on that one number. Here
-# they are bound; `.github/workflows/engine-release.yml` binds the git tag at release time
+# they are bound; `.github/workflows/release.yml` binds the git tag at release time
 # (it cannot be checked from a working tree), and the skill's window is bound in
 # the campaigns repository, by `tools/check-skill-version.py` there — the page
 # lives with the creator who clones that repository (ADR-0014), and a gate over a
@@ -430,7 +430,7 @@ rv = dsl["package"].get("rust-version")
 # 7. The release matrix and the shelf must be the same set, both directions —
 #    a target in versions.toml with no matrix row is a promised binary nobody
 #    builds; a matrix row with no manifest line is a binary nobody declared.
-wf = (root / ".github/workflows/engine-release.yml").read_text(encoding="utf-8")
+wf = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
 declared = set(e["targets"])
 in_matrix = {t for t in declared if f"target: {t}," in wf}
 stray = set()
@@ -473,8 +473,8 @@ else:
     mismatch = [f"{t}: matrix names {pairs.get(t)!r} (manifest: {want!r})"
                 for t, want in linux_runners.items() if pairs.get(t) != want]
     (ok if not mismatch else bad)(
-        f"engine-release.yml matrix runner == [engine.linux_runners] for {len(linux_runners)} Linux target(s)"
-        if not mismatch else f"engine-release.yml linux runner mismatch: {mismatch}")
+        f"release.yml matrix runner == [engine.linux_runners] for {len(linux_runners)} Linux target(s)"
+        if not mismatch else f"release.yml linux runner mismatch: {mismatch}")
 
     # ci.yml's cross-build shelf job is ONE job, so it names one image — the
     # x86_64 entry, because `--check-only` never links and the host's CPU
@@ -543,16 +543,16 @@ else
   fail "python lines -> ci.yml: $py_total selection(s), of which $py_tools at '$PYTHON_TOOLS_VERSION' and $py_mecha at '$PYTHON_MECHA_VERSION' — versions.toml declares 4 and 1 and nothing else"
 fi
 
-# engine-release.yml's shelf job reads the same manifest through the same
+# release.yml's shelf job reads the same manifest through the same
 # stdlib tomllib floor, so it carries the same interpreter — one occurrence,
 # and no other python-version line in this workflow (a second one would be an
 # undeclared third selection, same defect class as the ci.yml check above).
 py_total_rel="$( { grep -oE 'python-version: *"[^"]*"' "$ENGINE_RELEASE_WF" || true; } | wc -l | tr -d ' ')"
 py_tools_rel="$( { grep -oF "python-version: \"$PYTHON_TOOLS_VERSION\"" "$ENGINE_RELEASE_WF" || true; } | wc -l | tr -d ' ')"
 if [ "$py_tools_rel" = "1" ] && [ "$py_total_rel" = "1" ]; then
-  pass "python lines -> engine-release.yml (1 x $PYTHON_TOOLS_VERSION, none other)"
+  pass "python lines -> release.yml (1 x $PYTHON_TOOLS_VERSION, none other)"
 else
-  fail "python lines -> engine-release.yml: $py_total_rel selection(s), of which $py_tools_rel at '$PYTHON_TOOLS_VERSION' — versions.toml declares exactly 1"
+  fail "python lines -> release.yml: $py_total_rel selection(s), of which $py_tools_rel at '$PYTHON_TOOLS_VERSION' — versions.toml declares exactly 1"
 fi
 
 # The mecha cross-check's interpreter and its beet are ENTAILED, not chosen:

@@ -216,12 +216,12 @@ flowchart TD
 
     CI -.->|"红灯"| PR
     CI -->|"绿灯"| MAIN["main"]
-    MAIN --> DISP{{"🖐 由人触发一个发布工作流"}}:::human
-    DISP --> ER["⚙ engine-release.yml<br/>五个目标的 delvec 归档 + SHA256SUMS，<br/>一个草稿 GitHub Release delvec--v‹version›"]:::ci
-    ER --> CR{{"🖐 crates-io 环境的审核人批准"}}:::human
-    CR --> CIO["⚙ crates.io 上的 delvec 与 Release 一同发布，<br/>要么都发布，要么都不发布"]:::ci
-    DISP --> DSL["⚙ dsl-crate-publish.yml<br/>格式 crate delvewright-dsl 发布到 crates.io<br/>同样经审核人批准之后"]:::ci
-    DISP --> PLG["⚙ plugin-release.yml<br/>delvewright 插件，标签 delvewright--v‹version›"]:::ci
+    MAIN --> DISP{{"🖐 为 main 上的一个提交触发发布"}}:::human
+    DISP --> GUARD["⚙ release.yml：这个提交在 main 上吗？<br/>它的代码树是否每项检查都是绿灯？"]:::ci
+    GUARD --> ER["⚙ 五个目标的 delvec 归档 + SHA256SUMS，<br/>一个草稿 GitHub Release delvec--v‹version›"]:::ci
+    ER --> DSL["⚙ 格式 crate delvewright-dsl 发布到 crates.io<br/>（版本号是新的才发布）"]:::ci
+    DSL --> CIO["⚙ delvec 发布到 crates.io，<br/>然后公开它的 Release"]:::ci
+    CIO --> PLG["⚙ delvewright 插件，标签<br/>delvewright--v‹version›（版本号是新的才发布）"]:::ci
     DISP --> INF["⚙ infra-images.yml<br/>GHCR 上的 delvewright-base 和 delvewright-toolserver"]:::ci
     CIO --> INIT(["Init 获取归档 · marketplace 从页面钉住的<br/>引擎版本提供这个页面"])
     PLG --> INIT
@@ -250,7 +250,7 @@ flowchart TD
 | Fabric 上的 PackTest | 在工具服务器上的机制测试；从不出现在发布的 delve 里 | 4、6 | 智能体和 CI |
 | `harness/` | mineflayer 机器人（TypeScript）：关键路径、die-retry、death-loop、分支运行 | 4、6 | 智能体和 CI |
 | Lumenwright（在 `delvec` 内） | 每一张必须看起来像 Minecraft 的图 | 3、5 | 智能体 |
-| GitHub Actions | 本仓库的 `ci.yml`、`engine-release.yml`、`dsl-crate-publish.yml`、`plugin-release.yml`、`infra-images.yml`、`gpu-probe.yml`、`issue-kind.yml`（给 issue 打标签）；内容仓库的 `release.yml` | 引擎流水线、6 | CI，由人触发 |
+| GitHub Actions | 本仓库的 `ci.yml`、`release.yml`、`infra-images.yml`、`gpu-probe.yml`、`issue-kind.yml`（给 issue 打标签）；内容仓库的 `release.yml` | 引擎流水线、6 | CI；发布需要触发 |
 | GHCR | 多架构 delve 镜像、镜像的服务器基础镜像和工具服务器 | 6、7 | CI |
 | crates.io 与 GitHub Releases | `delvec` 和 `delvewright-dsl`；各平台的归档 | 引擎流水线、1 | CI |
 | 生产主机 | 运行 delve 镜像的一台单板计算机 | 7 | 运营者 |

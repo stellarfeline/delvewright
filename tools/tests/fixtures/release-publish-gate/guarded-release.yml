@@ -1,0 +1,19 @@
+# A release that touches no registry: the guard leads the job, and no job
+# declares an environment because no credential is needed.
+name: fixture — a guarded release with no registry act
+on:
+  workflow_dispatch:
+jobs:
+  publish:
+    name: publish the release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: ./.github/actions/fixture-checkout
+      - name: the commit is proven
+        run: python3 tools/ci/assert-proven-on-main.py
+      - uses: ./.github/actions/write-release-tag
+      - name: the release
+        run: gh release create "$TAG" dist/plugin.zip --title "fixture $TAG"

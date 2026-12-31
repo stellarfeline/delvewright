@@ -33,7 +33,7 @@ comes back as `str` (an empty value comes back as `None`). YAML 1.1 resolves
 `on`, `no`, `off`, `y` and `false` to booleans and `0` to an integer, and a
 CI checker that needs `jobs` never needs those distinctions — while getting
 them subtly wrong would be exactly the silent misread above. `tools/tests/
-test_check_approval_guard.py` cross-checks this parser against a real
+test_check_release_guard.py` cross-checks this parser against a real
 implementation of the format (Ruby's Psych) over a committed corpus, comparing
 both sides after the same stringifying normalisation, so the structure is
 verified against something that is not us.

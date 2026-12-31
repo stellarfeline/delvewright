@@ -2,8 +2,8 @@
 
 ## Who reads it
 
-- the three release workflows (`engine-release.yml`, `dsl-crate-publish.yml`,
-  `plugin-release.yml`) and `.github/actions/write-release-tag`: whether the tag
+- `release.yml`, its planner `tools/ci/release-plan.py` and
+  `.github/actions/write-release-tag`: whether the tag
   or Release they are about to write already exists, and the read-back after
   writing it. Nothing on a pull request reads it: merging and releasing are
   unrelated (ADR-0028 §4).
