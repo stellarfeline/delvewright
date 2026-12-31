@@ -194,7 +194,10 @@ fn each_field_moves_an_emitted_byte() {
 fn the_exported_path_names_each_question_and_its_answer() {
     let t = built("path", |q, d, _| asks(q, d));
     let path: Value = serde_json::from_str(text(&t, "critical-path.json")).unwrap();
-    assert_eq!(path["format_version"], 26);
+    assert_eq!(
+        path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let rows = path["confirms"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
     for (i, r) in rows.iter().enumerate() {
