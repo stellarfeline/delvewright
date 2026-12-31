@@ -116,16 +116,15 @@ fn a_shipped_template_lists_no_structure_void() {
 fn the_placement_sentinel_is_a_block_the_world_holds() {
     let (nbt, _) = voided_box();
     let out = build(&nbt);
-    let verify = out
-        .iter()
-        .find(|(k, _)| k.ends_with("/function/place_verify.mcfunction"))
-        .map(|(_, v)| String::from_utf8_lossy(v).into_owned())
-        .expect("the build emits place_verify");
-    let sentinels: Vec<&str> = verify
+    let placement = common::placement_in(&out, "hello-world");
+    let sentinels: Vec<&str> = placement
         .lines()
         .filter(|l| l.starts_with("execute if block "))
         .collect();
-    assert!(!sentinels.is_empty(), "no template sentinel in:\n{verify}");
+    assert!(
+        !sentinels.is_empty(),
+        "no template sentinel in:\n{placement}"
+    );
     for l in sentinels {
         assert!(
             !l.contains("structure_void"),
