@@ -19,10 +19,21 @@ name: CI (tiers 1 + 2)
 # turns on the groups whose inputs the diff touches, and every other job reads
 # its group through its `if`. The table of what each job reads — every path,
 # with the reader that reads it — is `.github/ci-reach.toml`, interpreted only by
-# `tools/lib/ci_reach.py`. On `push` and `workflow_dispatch` every job runs, so
-# a run on `main` or by hand reports the whole set. `tools/ci/check-ci-reach.py` (a step of
-# `docs`) refuses a job with no group, a group no job reads, a glob that matches
-# no tracked file, and an `if` that does not run on every non-pull-request event.
+# `tools/lib/ci_reach.py`. On `workflow_dispatch` every job runs.
+#
+# ONE TREE IS PROVEN ONCE. On `push` a job runs unless a green run of this
+# workflow has already asked its question of this very TREE: merging an
+# up-to-date pull request leaves on `main` the tree that pull request's run
+# judged. `changes` records which questions a run asks of which tree, and
+# `tools/lib/tree_proof.py` reads the records and each run's own conclusion back
+# from the API. A group the pull request skipped was asked by nobody and runs
+# here; a missing, expired, cancelled, red or unreadable record runs everything;
+# a group whose answer depends on more than the tree (`outside` in the table)
+# runs on every push. A release (`release.yml`) reads the same records.
+#
+# `tools/ci/check-ci-reach.py` (a step of `docs`) refuses a job with no group, a
+# group no job reads, a glob that matches no tracked file, and an `if` that
+# decides by the event instead of by its groups.
 #
 # A skipped job reports `skipped`, which branch protection accepts as a required
 # check. So `changes` is itself required: if it fails, every job that needs it is
@@ -37,8 +48,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request's newer push replaces its older run. A push to `main` keeps
+  # its own run to the end: a commit whose run was cancelled cannot be released.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The one filter. It needs no other job and has no `if`, because every job
@@ -48,6 +61,10 @@ jobs:
   changes:
     name: changes (which jobs a pull request reaches)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Reads the records of earlier runs, and how those runs ended.
+      actions: read
     outputs:
       manifest: ${{ steps.reach.outputs.manifest }}
       dsl-crate-version: ${{ steps.reach.outputs.dsl-crate-version }}
@@ -70,6 +87,7 @@ jobs:
       tier2-validation: ${{ steps.reach.outputs.tier2-validation }}
       gallery-bot: ${{ steps.reach.outputs.gallery-bot }}
       gallery-trials: ${{ steps.reach.outputs.gallery-trials }}
+      caches: ${{ steps.reach.outputs.caches }}
     steps:
       - uses: actions/checkout@v4
       - name: fetch the pull request's base
@@ -77,28 +95,58 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
+      # The emission baseline compares this tree with its first parent's, so the
+      # parent is part of what that question is asked of.
+      - name: fetch the first parent
+        id: parent
+        run: |
+          set -euo pipefail
+          parent="$(python3 tools/lib/tree_proof.py first-parent)"
+          git fetch --no-tags --depth=1 origin "$parent"
+          echo "sha=$parent" >> "$GITHUB_OUTPUT"
+      - name: what green runs have already asked of this tree
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/lib/tree_proof.py ask --workflow .github/workflows/ci.yml --out proven.json
       - name: the groups this change reaches
         id: reach
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          PARENT: ${{ steps.parent.outputs.sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = "pull_request" ]; then
-            python3 tools/lib/ci_reach.py groups --event "$EVENT" \
-              --base "$BASE" --head HEAD --summary "$GITHUB_STEP_SUMMARY" > reach.out
-          else
-            python3 tools/lib/ci_reach.py groups --event "$EVENT" \
-              --summary "$GITHUB_STEP_SUMMARY" > reach.out
-          fi
+          args=(--event "$EVENT" --parent "$PARENT" --asked asked.txt --summary "$GITHUB_STEP_SUMMARY")
+          case "$EVENT" in
+            pull_request) args+=(--base "$BASE" --head HEAD) ;;
+            push) args+=(--proven proven.json) ;;
+          esac
+          python3 tools/lib/ci_reach.py groups "${args[@]}" > reach.out
           cat reach.out >> "$GITHUB_OUTPUT"
+      # Written before the jobs run: it says what this run ASKS, and the run's
+      # own conclusion says how that ended.
+      - name: the record of what this run asks of this tree
+        id: record
+        run: |
+          set -euo pipefail
+          python3 tools/lib/tree_proof.py record --workflow .github/workflows/ci.yml \
+            --asked-file asked.txt --out tree-proof.json
+          echo "name=$(python3 tools/lib/tree_proof.py name)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.record.outputs.name }}
+          path: tree-proof.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
 
   # spec-0005 tier 1: versions.toml is the single source of truth. Fails if any
   # Dockerfile/compose/workflow hardcodes a version/digest that disagrees with it.
   manifest:
     name: manifest consistency (versions.toml)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.manifest == 'true'
+    if: needs.changes.outputs.manifest == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -163,7 +211,7 @@ jobs:
             --strict .claude-plugin/marketplace.json
 
   # The DSL crate's version IS the `dsl_version`, and it reaches crates.io when a
-  # human dispatches its release (.github/workflows/dsl-crate-publish.yml). A
+  # human dispatches its release (.github/workflows/release.yml). A
   # crates.io version is permanent, so a change to `crates/dsl` under a number the
   # registry already serves is unpublishable forever; "the number moved when the
   # bytes moved" is therefore a property of every pull request, not of release
@@ -186,7 +234,7 @@ jobs:
   dsl-crate-version:
     name: dsl crate version (crates.io)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.dsl-crate-version == 'true'
+    if: needs.changes.outputs.dsl-crate-version == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -216,7 +264,7 @@ jobs:
     needs: changes
     # Every consumer's group, so it runs whenever any consumer does
     # (`check-ci-reach.py` refuses a consumer this would not reach).
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.mecha-crosscheck == 'true' || needs.changes.outputs.zone-audit == 'true' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.tier2-validation == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.mecha-crosscheck == 'true' || needs.changes.outputs.zone-audit == 'true' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.tier2-validation == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.hash.outputs.sha256 }}
@@ -310,7 +358,7 @@ jobs:
   rust-build:
     name: rust build (fmt, clippy, instrumented archive)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -403,7 +451,7 @@ jobs:
   rust-fixtures:
     name: rust fixtures (the gallery points, built once)
     needs: [changes, rust-build]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     # spec-0126 §5.4: the engine every test runs or spawns runs one thread
     # (`crates/delvec/src/par.rs`), so a test is one core of the runner and
@@ -483,29 +531,29 @@ jobs:
       total: ${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
       - uses: ./.github/actions/runner-disk
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
         with: { step: start }
       - uses: ./.github/actions/checkout-content
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
       - uses: ./.github/actions/suite-instruments
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
       # Every frame a test draws is drawn with Minecraft's own textures, read
       # out of the pinned client jar (spec-0112 §6.1). The jar is never
       # committed or cached in the repository: this is the job's one live
       # Mojang fetch, checked on its bytes against versions.toml, and a red
       # here is the network, never a frame.
       - name: the pinned client jar (one verified fetch)
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
         run: echo "DELVEWRIGHT_CLIENT_JAR=$(bash validation/client-jar-cache.sh --cache "$RUNNER_TEMP/client-jar" | tail -n 1)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
         with:
           name: rust-nextest-archive
           path: ${{ runner.temp }}/archive
       - uses: actions/download-artifact@v4
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
         with:
           name: rust-fixtures
           path: ${{ runner.temp }}/fixtures
@@ -522,7 +570,7 @@ jobs:
       # test runs to its end; the determinism double-build gate (`cli.rs`)
       # runs inside whichever partition its name hashes to.
       - name: cargo nextest, partition k of N, instrumented
-        if: ${{ needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.rust == 'true' }}
         env:
           PARTITION: ${{ matrix.k }}
           PARTITIONS: ${{ strategy.job-total }}
@@ -540,7 +588,7 @@ jobs:
       # count of raw profiles is printed: one per test process, plus one per
       # instrumented `delvec` a test spawned.
       - name: the partition's profile (one .profdata) and its JUnit report
-        if: ${{ !cancelled() && (needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request') }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
         run: |
           set -euo pipefail
           n="$(ls target/llvm-cov-target/*.profraw 2>/dev/null | wc -l | tr -d ' ')"
@@ -549,10 +597,10 @@ jobs:
           "$LLVM_PROFDATA" merge -sparse -o target/partition.profdata target/llvm-cov-target/*.profraw
           ls -l target/partition.profdata target/nextest/ci/junit.xml
       - uses: ./.github/actions/runner-disk
-        if: ${{ !cancelled() && (needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request') }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
         with: { step: report }
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && (needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request') }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
         with:
           name: rust-partition-${{ matrix.k }}
           path: |
@@ -567,7 +615,7 @@ jobs:
     # Runs whenever the family was reached, success or not — a required context
     # that is skipped because a partition failed would PASS branch protection —
     # and its first step turns any non-green job it gathers into its own red.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: every job this one gathers is green
@@ -632,10 +680,6 @@ jobs:
             target/nextest-list.json
             target/coverage.json
           if-no-files-found: warn
-      # Every test file of the audited tree has a row, and every removal its
-      # proof (spec-0126 §6): merges keep their assertions and DW codes.
-      - name: the suite audit table holds (rows, verdicts, proofs)
-        run: python3 tools/ci/check-suite-audit.py --merges
       # The coverage floor (spec-0126 §2.2), over the merged report: region
       # coverage of production source may not fall below the record's floor by
       # more than its measured run-to-run instability.
@@ -650,7 +694,7 @@ jobs:
   publishable:
     name: published crates (package + standalone build)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.publishable == 'true'
+    if: needs.changes.outputs.publishable == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -709,7 +753,7 @@ jobs:
     # every PR (see .github/required-status-checks.txt).
     name: cross-OS determinism (macOS vs Linux bytes)
     needs: [changes, delvec-binary, gallery-pieces]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -768,7 +812,7 @@ jobs:
   # (rather than a full link) so ONE runner covers all five targets: rustup ships
   # std for every one regardless of host, and build scripts still run, so a
   # dependency that drags in a C toolchain fails here too. The real per-target
-  # link happens in engine-release.yml on its own runners.
+  # link happens in release.yml on its own runners.
   #
   # The target list is NOT duplicated here — `tools/ci/build-release-binaries.sh`
   # reads it out of `versions.toml [engine].targets`, the same list the release
@@ -789,13 +833,13 @@ jobs:
     # PR (see .github/required-status-checks.txt).
     name: engine binaries (cross-build shelf)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.engine-shelf == 'true'
+    if: needs.changes.outputs.engine-shelf == 'true' || needs.changes.outputs.caches == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
         with: { key: cross-build-shelf }
-      # Same floor and same reasoning as engine-release.yml's shelf job: the
+      # Same floor and same reasoning as release.yml's shelf job: the
       # script this step runs reads versions.toml through stdlib `tomllib`
       # (>= 3.11), which `ubuntu-22.04` does not ship by default.
       - uses: actions/setup-python@v5
@@ -807,7 +851,7 @@ jobs:
   harness:
     name: harness (typecheck, test)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.harness == 'true'
+    if: needs.changes.outputs.harness == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -829,7 +873,7 @@ jobs:
     # this runner, whatever machine wrote it (ADR-0006), and that a cast entry
     # without `model` is rejected.
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.skin-tool == 'true'
+    if: needs.changes.outputs.skin-tool == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -854,7 +898,7 @@ jobs:
   tool-tests-tree:
     name: tool tests (pytest, whole-tree readers)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.tool-tests-tree == 'true'
+    if: needs.changes.outputs.tool-tests-tree == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -875,7 +919,7 @@ jobs:
   tool-tests:
     name: tool tests (pytest, tool + engine readers)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.tool-tests == 'true'
+    if: needs.changes.outputs.tool-tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -893,7 +937,7 @@ jobs:
     # against the 1.21.11 command tree. Disagreement with our vendored-tree
     # validator fails CI and is a bug in one of them.
     needs: [changes, delvec-binary]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.mecha-crosscheck == 'true'
+    if: needs.changes.outputs.mecha-crosscheck == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -929,7 +973,7 @@ jobs:
     # status context in branch protection; renaming it deadlocks every PR.
     name: docs (local link check)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.docs == 'true'
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       # Full history: `check-numbered-doc-uniqueness.py` diffs this checkout
@@ -939,6 +983,16 @@ jobs:
       # output there and resolves at depth 0.
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      # Every test file of the audited tree has a row, and every removal its
+      # proof (spec-0126 §6): merges keep their assertions and DW codes.
+      - name: the suite audit table holds (rows, verdicts, proofs)
+        run: python3 tools/ci/check-suite-audit.py --merges
+      # The coverage record's tree is an ancestor of this commit. Asked here on
+      # every push, because a squash merge keeps the tree and drops the branch
+      # commits: the `rust` job's answer over the pull request is about another
+      # history (spec-0126 §2.2).
+      - name: the coverage record was measured on this history
+        run: python3 tools/ci/coverage-floor.py --ancestor
       # docs/reference/compiler.md is the authoritative current-behavior record;
       # its DW diagnostics catalog must match crates/**/*.rs exactly, both ways
       # (CLAUDE.md Methodology). Deterministic, offline, stdlib-only python3
@@ -1062,12 +1116,8 @@ jobs:
       # branch carries its own in and no gate looked. `FLOOR` is compared by
       # EQUALITY in both directions, so a new citation reds AND a floor that has
       # fallen must be lowered in the same change; it cannot become an amnesty.
-      # This is the step that binds it to the event: every push to `main` and
-      # every pull request. The other entry point is the tagged tree a release
-      # publishes from, which this workflow never sees — `engine-release.yml`'s
-      # `crates-preflight` runs the same gate there. Those two are the whole set:
-      # the content repository's delve release ships a world and an image and
-      # carries no prose from this repository.
+      # Every push to `main` and every pull request; a release publishes only a tree
+      # this answered for (`tools/ci/assert-proven-on-main.py`).
       # Deterministic, offline, stdlib-only python3.
       - name: no artifact carries an identifier a reader cannot resolve
         run: python3 tools/ci/check-unsanctioned-identifiers.py
@@ -1268,7 +1318,7 @@ jobs:
       # member was run on /bin/bash 3.2.57 and on `bash:5` — two binaries on two
       # operating systems, sharing no calibration. Population derived, never listed:
       # `.sh`/`.bash` UNION every shell shebang, plus workflow `run:` blocks, since
-      # `engine-release.yml` builds two darwin targets on `macos-latest`.
+      # `release.yml` builds two darwin targets on `macos-latest`.
       # Deterministic, offline, stdlib-only python3.
       - name: no repo shell uses syntax the creator's bash 3.2 does not have
         run: python3 tools/ci/check-shell-bash32.py
@@ -1309,7 +1359,7 @@ jobs:
       # workflow and the filter, and a job that needs another job which would be
       # skipped on a pull request reaching the first. States its binding counts;
       # refuses a zero. Deterministic, offline, stdlib-only python3.
-      - name: every job reads the group of paths it reads, and runs on every push
+      - name: every job reads the group of paths it reads, and none decides by the event
         run: python3 tools/ci/check-ci-reach.py
       # One `delvec` per run: `delvec-binary` builds it, every job that only runs
       # it takes that build through `.github/actions/delvec-binary` (sha256
@@ -1319,46 +1369,23 @@ jobs:
       # Deterministic, offline, stdlib-only python3.
       - name: the engine is compiled once per run, and every job that runs it takes that build
         run: python3 tools/ci/check-delvec-built-once.py
-      # The same class one door further out, on the one path that can never be
-      # undone. `crates-io` holds CARGO_REGISTRY_TOKEN and is supposed to hold a
-      # run until a reviewer approves it; it carried `protection_rules: []`, so a
-      # tag push published two crates to crates.io through a job named "(owner
-      # approval)" with nobody reviewing anything, and a crates.io version can
-      # never be deleted. `tools/ci/assert-run-approved.sh` reads the run's own
-      # approval history and refuses when none names the environment — the
-      # CONSEQUENCE of the setting, which is the only half of it this repository
-      # can see. That assertion was then invoked by hand, and ADR-0017 records the
-      # convention along with its own trigger: a second environment-gated job
-      # inherits nothing. There are now two, so this binds the rule to the object
-      # class instead — every job declaring `environment:` calls the guard, with
-      # its own environment name, as its first `run:` step. It reads the workflow
-      # files through `tools/lib/workflow_yaml.py`, the one shared parse rule,
-      # which refuses constructs it does not implement rather than reading past
-      # them into a clean pass. States its binding count and REFUSES a zero: a
-      # scan that finds no environment-gated job is the discovery rule breaking,
-      # not a clean repository. Deterministic, offline, stdlib-only python3.
-      - name: every environment-gated job proves its own approval
-        run: python3 tools/ci/check-approval-guard.py
-      # The step above binds the guard to every job that CAN publish; this binds
-      # which jobs those are. `engine-release.yml` fills two shelves from one tag
-      # and used to gate one of them: `publish-assets` needed only `[identity,
-      # binaries]`, declared no environment, and created the GitHub Release and
-      # uploaded the whole shelf with nobody asked, while the crates.io half
-      # waited for a reviewer. One tag push made the release public with the
-      # registry still unpublished, and the mirror image — published crates
-      # beside a release that never appeared — was equally reachable. The shelf
-      # now goes into a DRAFT release, which publishes nothing and owes no
-      # approval, and ONE gated job does both publishes: crates.io first (a
-      # one-way door), then the undraft (one cheap, retryable call). That is a
-      # claim about which job holds which verb, and the arrangement it replaces
-      # was described correctly by its own comments for as long as it existed —
-      # so this refuses a release-publishing verb, or the registry credential, in
-      # any job that declares no `environment:`, and refuses the release verbs
-      # outright in the scripts a job could hide them behind. Reads workflows
-      # through `tools/lib/workflow_yaml.py`, the one shared parse rule. States
-      # its binding counts and refuses a zero. Deterministic, offline,
-      # stdlib-only python3.
-      - name: only the approval-gated job publishes anything
+      # A crates.io version can never be deleted, and `crates-io` holds the token
+      # that makes one. Every job that declares `environment:` runs
+      # `tools/ci/assert-proven-on-main.py` as its first command, alone, with
+      # nothing that could skip it or lose its refusal: the commit is on `main`,
+      # its push run is green, and every question of `.github/ci-reach.toml` has a
+      # green answer for its tree (ADR-0042). States its binding count and refuses
+      # a zero. Deterministic, offline, stdlib-only python3.
+      - name: every job holding an environment proves its commit first
+        run: python3 tools/ci/check-release-guard.py
+      # The step above binds the guard to every job that holds an environment; this
+      # binds it to every publishing ACT: a public GitHub Release, an undraft, a
+      # release tag, the registry upload or its credential is refused in a job the
+      # guard does not lead, and the release verbs are refused outright in the
+      # scripts a job could hide them behind. A job that only fills a DRAFT reads
+      # the draft state back instead. States its binding counts and refuses a
+      # zero. Deterministic, offline, stdlib-only python3.
+      - name: only a job that has proven its commit publishes anything
         run: python3 tools/ci/check-release-publish-gate.py
       # A Release's notes are a summary of what the release changes for its
       # consumer — Highlights, then grouped changes, written for the version
@@ -1435,7 +1462,7 @@ jobs:
   line-endings:
     name: line endings (Windows checkout)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.line-endings == 'true'
+    if: needs.changes.outputs.line-endings == 'true'
     runs-on: windows-latest
     steps:
       - name: git's Windows default for line-ending conversion, stated not inherited
@@ -1483,7 +1510,7 @@ jobs:
   rust-windows:
     name: rust (Windows, reach module)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -1522,7 +1549,7 @@ jobs:
   pin-drift:
     name: pin drift (content repo + plugin release)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.pin-drift == 'true'
+    if: needs.changes.outputs.pin-drift == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1593,7 +1620,7 @@ jobs:
   zone-audit:
     name: zone programs (expand + judge)
     needs: [changes, delvec-binary]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.zone-audit == 'true'
+    if: needs.changes.outputs.zone-audit == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1666,7 +1693,7 @@ jobs:
     needs: [changes, delvec-binary]
     # Every consumer's group, so it runs whenever any consumer does
     # (`check-ci-reach.py` refuses a consumer this would not reach).
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true' || needs.changes.outputs.caches == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
@@ -1776,17 +1803,17 @@ jobs:
         k: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
-        if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.gallery-coverage == 'true' }}
       - uses: ./.github/actions/delvec-binary
-        if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.gallery-coverage == 'true' }}
         with: { sha256: "${{ needs.delvec-binary.outputs.sha256 }}" }
       - uses: ./.github/actions/gallery-pieces
-        if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.gallery-coverage == 'true' }}
         with: { sha256: "${{ needs.gallery-pieces.outputs.sha256 }}" }
       # A shard that examines zero probes is a red; its verdict on each probe
       # is the whole run's (refused, with the code it names).
       - name: shard k of N of the probes is refused with the codes they name
-        if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.gallery-coverage == 'true' }}
         env:
           SHARD: ${{ matrix.k }}
           SHARDS: ${{ strategy.job-total }}
@@ -1797,7 +1824,7 @@ jobs:
             --shard "$SHARD/$SHARDS" \
             --shard-report "shard-$SHARD.json"
       - uses: actions/upload-artifact@v4
-        if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
+        if: ${{ needs.changes.outputs.gallery-coverage == 'true' }}
         with:
           name: gallery-coverage-shard-${{ matrix.k }}
           path: shard-${{ matrix.k }}.json
@@ -1810,7 +1837,7 @@ jobs:
     # Runs whenever the family was reached, success or not — a required context
     # skipped because a shard failed would PASS branch protection — and its
     # first step turns a non-green shard into its own red.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.gallery-coverage == 'true') }}
+    if: ${{ !cancelled() && needs.changes.outputs.gallery-coverage == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1893,7 +1920,7 @@ jobs:
   gallery-trials:
     name: gallery trials (plays tried, trial probes red)
     needs: [changes, delvec-binary, gallery-pieces]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-trials == 'true'
+    if: needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -1920,7 +1947,7 @@ jobs:
   gallery-views:
     name: gallery views (render plan, whole map, cameras)
     needs: [changes, delvec-binary, gallery-pieces]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-views == 'true'
+    if: needs.changes.outputs.gallery-views == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -2010,7 +2037,7 @@ jobs:
   gallery-baseline:
     name: gallery baseline (emission, warnings, served points)
     needs: [changes, delvec-binary, gallery-pieces]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true'
+    if: needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -2101,8 +2128,8 @@ jobs:
   # through `.github/actions/delvec-binary`.
   gallery-bot:
     name: gallery bot (critical path + die-retry + death loop)
-    needs: [changes, delvec-binary, gallery-baseline]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-bot == 'true'
+    needs: [changes, delvec-binary, gallery-pieces, gallery-baseline]
+    if: needs.changes.outputs.gallery-bot == 'true'
     runs-on: ubuntu-latest
     # The ladder's own budget is derived from the build (`harness/src/run-budget.ts`,
     # printed by the run: about 85 minutes for the gallery); this bound is the job's,
@@ -2115,18 +2142,10 @@ jobs:
       EULA: "TRUE"
     steps:
       - uses: actions/checkout@v4
-      # The cache serves `gallery/prefab-generator` (its own workspace), which `gallery-prefabs.py`
-      # compiles: a different workspace from the engine.
-      - uses: Swatinem/rust-cache@v2
-        with: { key: gallery-bot }
       - uses: ./.github/actions/delvec-binary
         with: { sha256: "${{ needs.delvec-binary.outputs.sha256 }}" }
-      # The two committed acts that make the gallery's prefab directory, the
-      # same ones the `gallery-pieces` job runs.
-      - name: generate the gallery's pieces and skins
-        run: |
-          python3 tools/ci/gallery-prefabs.py \
-            --delvec target/debug/delvec --out gallery-prefabs
+      - uses: ./.github/actions/gallery-pieces
+        with: { sha256: "${{ needs.gallery-pieces.outputs.sha256 }}" }
       # The manifests the `gallery baseline` job measured for this commit — the
       # second observer `gallery-build.py` proves its tree against.
       - uses: actions/download-artifact@v4
@@ -2306,8 +2325,8 @@ jobs:
   # death loop are skipped here and the report says so.
   gallery-party-bot:
     name: gallery party bot (late, idle and returning members)
-    needs: [changes, delvec-binary, gallery-baseline]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-bot == 'true'
+    needs: [changes, delvec-binary, gallery-pieces, gallery-baseline]
+    if: needs.changes.outputs.gallery-bot == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -2316,14 +2335,10 @@ jobs:
       EULA: "TRUE"
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-        with: { key: gallery-bot }
       - uses: ./.github/actions/delvec-binary
         with: { sha256: "${{ needs.delvec-binary.outputs.sha256 }}" }
-      - name: generate the gallery's pieces and skins
-        run: |
-          python3 tools/ci/gallery-prefabs.py \
-            --delvec target/debug/delvec --out gallery-prefabs
+      - uses: ./.github/actions/gallery-pieces
+        with: { sha256: "${{ needs.gallery-pieces.outputs.sha256 }}" }
       - uses: actions/download-artifact@v4
         with:
           name: gallery-baseline
@@ -2395,7 +2410,7 @@ jobs:
   tier2-validation:
     name: tier 2 (datapack load + PackTest)
     needs: [changes, delvec-binary]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.tier2-validation == 'true'
+    if: needs.changes.outputs.tier2-validation == 'true'
     runs-on: ubuntu-latest
     env:
       # Accepting Mojang's EULA (https://aka.ms/MinecraftEULA) is the standing

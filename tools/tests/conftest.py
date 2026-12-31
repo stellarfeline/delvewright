@@ -88,6 +88,7 @@ WHOLE_TREE = frozenset(
         "test_check_pins.py",
         "test_check_python_shell_newlines.py",
         "test_check_release_publish_gate.py",
+        "test_check_release_guard.py",
         "test_check_shell_bash32.py",
         "test_check_shell_redirect_dirs.py",
         "test_gallery_baseline_tracked.py",

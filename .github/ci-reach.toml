@@ -1,11 +1,17 @@
 # What each CI job reads — the table `ci.yml`'s `changes` job filters by.
 #
 # On `pull_request`, a job runs only when the change touches a path its group
-# lists here; on `push` and `workflow_dispatch` every job runs. The table is
-# interpreted by `tools/lib/ci_reach.py` alone, and `tools/ci/check-ci-reach.py`
-# holds it to `ci.yml`: every job but `changes` reads a group through its `if`,
-# every group is read by a job, every glob matches a tracked file, and every
-# `if` also runs on the non-pull-request events.
+# lists here; on `push`, unless a green run already asked the group's question of
+# this very tree; on `workflow_dispatch`, always. The table is interpreted by
+# `tools/lib/ci_reach.py` alone, and `tools/ci/check-ci-reach.py` holds it to
+# `ci.yml`: every job but `changes` reads a group through its `if`, every group
+# is read by a job, every glob matches a tracked file, and no `if` decides by
+# the event.
+#
+# A group may state one kind, with its reason: `outside` (its answer depends on
+# something that is not in the tree, so it runs on every push), `parent` (its
+# answer depends on the first parent's tree too) or `saves` (it asks no question
+# and keeps `main`'s build caches).
 #
 # A glob is an input when a step of a job reading the group reads a file it
 # matches — directly, through a script it runs, or through a script, test or
@@ -27,12 +33,14 @@ inputs = [
 
 [[group]]
 name = "manifest"
+outside = "`check-skill-page.py` reads the remote's release tags (`skill-page-objects`)"
 inputs = [
   { glob = "**", why = "`tools/ci/check-pins.py` scans every tracked file (`git ls-files`) for a fetch verb; `validation/check-versions.sh` reads Dockerfiles, compose, workflows, crate manifests, harness and skin manifests" },
 ]
 
 [[group]]
 name = "dsl-crate-version"
+outside = "it asks crates.io what it serves"
 inputs = [
   { glob = "**", why = "`tools/ci/crates-io-publish.sh --plan` runs `tools/lib/version_sites.py verify`, which sweeps every tracked file for a `dsl_version` carrier; it packages `crates/dsl`" },
 ]
@@ -50,7 +58,6 @@ inputs = [
   { glob = ".github/actions/suite-instruments/action.yml", why = "the build, every partition and the census install nextest and llvm-cov through it, at the versions it carries" },
   { glob = "tools/ci/check-partitions.py", why = "the partition census the `rust` job runs over the partitions' JUnit reports and the archive's listing" },
   { glob = ".github/coverage-baseline.json", why = "the coverage floor step (`tools/ci/coverage-floor.py`) judges the run's report against this record" },
-  { glob = "tools/ci/check-suite-audit.py", why = "the suite-audit step this job runs over `crates/delvec/tests/measured/suite-audit.json`" },
   { glob = "tools/ci/coverage-floor.py", why = "the coverage floor step this job runs, and `source_scan_agrees` asks its production rule" },
   { glob = "tools/lib/coverage_regions.py", why = "the production-region filter `coverage-floor.py` reads the report through" },
   { glob = "tools/ci/check-json-canonical.py", why = "the JSON sweep this job runs" },
@@ -116,6 +123,7 @@ inputs = [
 
 [[group]]
 name = "tool-tests-tree"
+outside = "`test_check_skill_page.py` reads the remote's release tags (`skill-page-objects`)"
 inputs = [
   { glob = "**", why = "the files `tools/tests/conftest.py` lists in `WHOLE_TREE` read the whole tracked tree: `git ls-files` sweeps (`test_check_ci_reach.py`, `test_check_eol_attributes.py`, `test_check_release_publish_gate.py`, `test_server_heap.py`, `test_version_sites.py`, `test_check_pins.py`, `test_check_shell_bash32.py`, the shell-newline and redirect sweeps, `test_gallery_baseline_tracked.py` — only `warnings.json` is tracked under `gallery/baseline/` —, and `test_check_generator_preservation.py` and `test_staging_gate.py`, whose tools discover every generator workspace over the tracked manifests), every tracked `*.md` (`test_mdtable.py`, `test_check_doc_dupes.py`), every tracked JSON (`test_check_json_canonical.py`), the plugin under `.claude/` and every engine path the page names (`test_check_skill_page.py`, `test_check_toolchain.py`, `test_fetch_delvec.py`, `test_handout.py`, `test_script_review.py`, `test_release_tags.py`, and `test_starter.py` and `test_town.py`, which import the plugin's `scripts/starter.py` and `scripts/town.py`), and documents outside the compiler reference (`test_check_stated_counts.py`, `test_check_demo_levels.py`, `test_check_numbered_doc_index.py`)" },
 ]
@@ -148,6 +156,7 @@ inputs = [
 
 [[group]]
 name = "docs"
+outside = "its checks read history: `origin/main`, the release tags, the coverage record's ancestry"
 inputs = [
   { glob = "**", why = "lychee over every `*.md`; `check-unsanctioned-identifiers.py`, `version_sites.py verify`, `check-doc-dupes.py` and `check-eol-attributes.py` sweep the tree; `check-dw-codes.py` and `check-diagnostic-messages.py` read `crates/**`" },
 ]
@@ -165,6 +174,7 @@ inputs = [
 # half reads.
 [[group]]
 name = "pin-drift"
+outside = "it asks the pinned repositories and the engine's Release"
 inputs = [
   { glob = ".claude/**", why = "`check-skill-page.py --online` reads the pin and asks the release binary about every name the plugin's shipped files give it (rule 18)" },
   { glob = ".claude-plugin/**", why = "the marketplace manifest, whose entry `check-skill-page.py --online` holds to the plugin's own release tag and asks the remote about" },
@@ -212,6 +222,7 @@ inputs = [
 
 [[group]]
 name = "gallery-baseline"
+parent = "the emission baseline compares this tree with its first parent's"
 inputs = [
   { glob = "crates/**", why = "`delvec-binary` (which also reads this group) builds `delvec`, which the baseline, the rebuild and the stageable gate run" },
   { glob = "Cargo.toml", why = "the workspace manifest `delvec-binary`'s build resolves" },
@@ -260,4 +271,15 @@ inputs = [
   { glob = "tools/**", why = "`gallery-prefabs.py`, `gallery-build.py`, `gallery_domain.py`, `tools/lib/*` (`delvec_bin.py`, `server-heap.sh`), `check-written-world.py` with `tools/lib/anvil.py` for the site-plan point's written-world cross-check (`DW0955`), and `check-gallery-performance.py`, which holds both bot runs to what the build exported" },
   { glob = "harness/**", why = "`validation/compose.yaml` builds its bot service from `../harness`" },
   { glob = "validation/**", why = "`bot-run.sh`, `world-save.sh`, `compose.yaml`, `Dockerfile.delve`, `fresh-volumes.sh`, `lib/delve-image.sh`, the world-settings entrypoint" },
+]
+
+# No question: the jobs reading it are the ones whose build cache pull requests
+# restore, and a pull request can restore only what a run on `main` saved.
+[[group]]
+name = "caches"
+saves = "a job on `main` is the only one whose cache a pull request can restore"
+inputs = [
+  { glob = "Cargo.lock", why = "the dependencies every engine build compiles; `rust-cache` keys on them" },
+  { glob = "gallery/prefab-generator/Cargo.lock", why = "the dependencies the gallery's generator compiles" },
+  { glob = "rust-toolchain.toml", why = "the compiler every cached artifact is keyed by" },
 ]

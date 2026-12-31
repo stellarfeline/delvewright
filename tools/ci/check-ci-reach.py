@@ -8,8 +8,7 @@ job reads (the `changes` job computes that through `tools/lib/ci_reach.py`). A
 job skipped on a pull request never ran on that tree, and branch protection
 accepts the skip as a passing required check. So a job whose `if` forgot its
 group, a group whose job was renamed away, a glob that no longer names anything,
-or an `if` that quietly stopped running on `push` or on the plugin release's
-`workflow_dispatch` each lets a change merge past a gate that never looked. This
+or an `if` that decides by the event instead of by its groups each lets a change merge past a gate that never looked. This
 refuses each of them.
 
 WHAT IT ASSERTS
@@ -19,9 +18,10 @@ WHAT IT ASSERTS
    group, each `${{ steps.<id>.outputs.<group> }}`.
 2. Every other job needs `changes` and has a job-level `if` that reads at least
    one table group as `needs.changes.outputs.<group>`.
-3. Evaluated the way Actions evaluates it, every such `if` is true on every event
-   in `on:` other than `pull_request` with every group off; on `pull_request` it
-   is false with every group off and true with any one of its groups on.
+3. Evaluated the way Actions evaluates it, every such `if` is, on every event in
+   `on:`, false with every group off and true with any one of its groups on:
+   what an event owes is decided once, by the filter, never a second time by an
+   `if`.
 4. Every table group is read by at least one job.
 5. Every glob in the table matches at least one tracked file, and the `[all]`
    set matches the workflow, the table and the filter itself.
@@ -31,6 +31,10 @@ WHAT IT ASSERTS
    only the consumer's group skips the job it needs, and Actions then skips the
    consumer too — a required check reporting `skipped` on a change it should
    have judged.
+7. A job with a step that asks a remote (the job's token in a step's `env`,
+   `--online`, the crates.io planner, the release-tag fetch) reads a group whose
+   answer the table declares to depend on more than the tree (`outside`): a push
+   may not take an earlier run's word for it.
 
 The `if` grammar understood is the subset the table needs: `github.event_name`,
 `needs.changes.outputs.<group>`, string literals, `true`/`false`, `==`, `!=`,
@@ -261,6 +265,27 @@ def needs_of(job: dict[str, Any]) -> list[str]:
     return [x for x in n if isinstance(x, str)]
 
 
+REMOTE_RUN = re.compile(r"(?<![\w-])--online\b|crates-io-publish\.sh\b")
+REMOTE_ACTION = "./.github/actions/skill-page-objects"
+
+
+def remote_step(job: dict[str, Any]) -> str | None:
+    """The first way a job's steps ask something outside the checkout, or None."""
+    for s in job.get("steps") or []:
+        if not isinstance(s, dict):
+            continue
+        if s.get("uses") == REMOTE_ACTION:
+            return REMOTE_ACTION
+        env = s.get("env")
+        if isinstance(env, dict) and any("github.token" in str(v) or "secrets." in str(v) for v in env.values()):
+            return "a step holding the job's token"
+        code = "\n".join(ln for ln in str(s.get("run") or "").splitlines() if not ln.lstrip().startswith("#"))
+        m = REMOTE_RUN.search(code)
+        if m:
+            return f"`{m.group(0)}`"
+    return None
+
+
 def check(workflow: dict[str, Any], table: ci_reach.Table, files: list[str]) -> tuple[list[str], dict[str, int]]:
     findings: list[str] = []
     groups = list(table.groups)
@@ -268,7 +293,6 @@ def check(workflow: dict[str, Any], table: ci_reach.Table, files: list[str]) -> 
     events = list(on) if isinstance(on, dict) else [on] if isinstance(on, str) else list(on or [])
     if "pull_request" not in events:
         findings.append("`on:` has no `pull_request`, so nothing here is filtered; the table and the `changes` job are dead weight")
-    other_events = [e for e in events if e != "pull_request"]
     jobs = workflow.get("jobs")
     if not isinstance(jobs, dict):
         raise SystemExit("check-ci-reach: the workflow has no `jobs` mapping")
@@ -341,21 +365,24 @@ def check(workflow: dict[str, Any], table: ci_reach.Table, files: list[str]) -> 
                 continue
             read_all.update(read)
             try:
-                for event in other_events:
-                    if not evaluate(expr, event, set(), groups):
-                        findings.append(f"job `{jid}` does not run on `{event}`: `if: {expr}`")
-                if "pull_request" in events:
-                    if evaluate(expr, "pull_request", set(), groups):
-                        findings.append(f"job `{jid}` runs on a pull request that reaches none of its groups: `if: {expr}`")
+                for event in events:
+                    if evaluate(expr, event, set(), groups):
+                        findings.append(f"job `{jid}` runs on `{event}` with none of its groups on: `if: {expr}`")
                     for g in read:
-                        if not evaluate(expr, "pull_request", {g}, groups):
-                            findings.append(f"job `{jid}` does not run on a pull request that reaches its group `{g}`: `if: {expr}`")
+                        if not evaluate(expr, event, {g}, groups):
+                            findings.append(f"job `{jid}` does not run on `{event}` with its group `{g}` on: `if: {expr}`")
             except ExprError as exc:
                 findings.append(f"job `{jid}`: `if: {expr}` — {exc}")
         if bad:
             continue
         for g in read_all:
             read_by[g].append(jid)
+        asks = remote_step(job)
+        if asks and not any(table.kinds.get(g) == "outside" for g in read_all):
+            findings.append(
+                f"job `{jid}` asks a remote ({asks}) and reads no group the table declares `outside`: "
+                f"a push would take an earlier run's word for an answer that can have changed"
+            )
 
     # 6. a job that needs another runs only where the other runs
     pairs = 0

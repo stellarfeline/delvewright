@@ -1,5 +1,5 @@
 # The shape the live workflows have: a planning job with no environment, and a
-# gated job whose FIRST `run:` step is the guard, behind a `uses:` checkout.
+# environment job whose FIRST `run:` step is the guard, behind a `uses:` checkout.
 # The `uses:` steps below are LOCAL action paths on purpose: an `owner/repo@ref`
 # anywhere in this tree is a pin the registry must hold (`tools/ci/check-pins.py`),
 # and a fixture is not a place this repository fetches anything from.
@@ -20,7 +20,7 @@ jobs:
           echo "publish=true" >> "$GITHUB_OUTPUT"
 
   publish:
-    name: publish (owner approval)
+    name: publish
     needs: plan
     runs-on: ubuntu-latest
     environment: crates-io
@@ -29,10 +29,10 @@ jobs:
       actions: read
     steps:
       - uses: ./.github/actions/fixture-checkout
-      - name: the gate actually bound
+      - name: the commit is proven
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/assert-run-approved.sh crates-io
+        run: python3 tools/ci/assert-proven-on-main.py
       - uses: ./.github/actions/fixture-cache
         with: { key: "fixture" }
       - name: the irreversible act

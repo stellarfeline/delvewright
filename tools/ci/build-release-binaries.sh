@@ -115,7 +115,7 @@ sha256_line() { # <file>
 #                     (docs/reference/distribution-size.md).
 #
 # No target needs a linker flag: every Linux target is built natively on a
-# runner of its own architecture (engine-release.yml), darwin links both slices
+# runner of its own architecture (release.yml), darwin links both slices
 # on the macOS runner, and msvc links on the Windows runner.
 target_rustflags() { # <triple>
   printf '%s' "-C strip=symbols"

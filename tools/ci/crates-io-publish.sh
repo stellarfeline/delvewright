@@ -113,8 +113,13 @@
 #
 # Every mode prints one machine-readable line, `crates-io-publish: TO_PUBLISH=…`,
 # holding the names it decided to upload (empty when the registry already has
-# them). `.github/workflows/dsl-crate-publish.yml` reads it to decide whether to
-# ask for the environment approval at all.
+# them).
+#
+# ONE VERIFY BUILD PER UPLOAD. `cargo package` builds the tarball standing alone
+# against the registry, so with `--only` the upload below passes `--no-verify`:
+# the same bytes are not built a second time. That they ARE the same bytes is the
+# post-condition: the index must serve the sha256 taken of the tarball that was
+# built.
 #
 # Usage:
 #   tools/ci/crates-io-publish.sh --plan      # what WOULD happen; touches nothing
@@ -180,7 +185,7 @@ POLL_INTERVAL=5    # seconds
 # THE INDEX LOOKUP IS NOT WRITTEN HERE. `tools/lib/crates_index.py` owns the
 # sparse-index path scheme, the fetch, the JSON-lines scan and the bind test,
 # because other callers ask the same registry the same question
-# (`dsl-crate-publish.yml` attaching the registry's own `.crate` to its Release)
+# (`release.yml` attaching the registry's own `.crate` to its Release)
 # and a private copy of a format reader is the shape
 # `tools/lib/versions.py` and `tools/lib/checksum.sh` were each extracted after.
 # Shell reaches it the way it reaches a pin — one subcommand, one line of output.
@@ -500,6 +505,7 @@ else
   : "${CARGO_REGISTRY_TOKEN:?crates-io-publish: CARGO_REGISTRY_TOKEN is not set — this job must declare the crates-io environment}"
   args=()
   for n in "${TO_PUBLISH[@]}"; do args+=(-p "$n"); done
+  [ -z "$ONLY" ] || args+=(--no-verify)  # built above, in this process
   echo "== cargo publish ${args[*]} =="
   # One invocation: cargo orders the packages by dependency and waits for a
   # just-published dependency to become available before uploading its

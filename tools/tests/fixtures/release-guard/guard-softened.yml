@@ -1,18 +1,16 @@
 # The `uses:` steps below are LOCAL action paths on purpose: an `owner/repo@ref`
 # anywhere in this tree is a pin the registry must hold (`tools/ci/check-pins.py`),
 # and a fixture is not a place this repository fetches anything from.
-name: fixture — the guard runs, but not first
+name: fixture — the guard's refusal is thrown away
 on: { push: { branches: [main] } }
 jobs:
   publish:
-    name: publish (owner approval)
+    name: publish
     runs-on: ubuntu-latest
     environment: crates-io
     steps:
       - uses: ./.github/actions/fixture-checkout
-      - name: package first, ask afterwards
-        run: bash tools/package.sh
-      - name: the gate actually bound
-        run: bash tools/ci/assert-run-approved.sh crates-io
+      - name: the commit is proven
+        run: python3 tools/ci/assert-proven-on-main.py || true
       - name: the irreversible act
         run: bash tools/does-the-thing.sh

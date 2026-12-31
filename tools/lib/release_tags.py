@@ -4,21 +4,19 @@
 
 This repository releases three things, each by its name and its version:
 
-    delvec--v1.6.0            the creator binary       (.github/workflows/engine-release.yml)
-    delvewright-dsl--v0.26.0  the format crate          (.github/workflows/dsl-crate-publish.yml)
-    delvewright--v1.15.1      the Claude Code plugin    (.github/workflows/plugin-release.yml)
+    delvec--v1.6.0            the creator binary
+    delvewright-dsl--v0.26.0  the format crate
+    delvewright--v1.15.1      the Claude Code plugin
 
 The version is a strict semver triple — no leading zero, no prerelease, no build
-metadata. A workflow's `on.push.tags` filter can only say "starts with the name
-and has three dotted digit runs"; the strict half is this module, which every
-release workflow's identity step runs before anything is built, so a tag the
-filter lets through and the grammar refuses (`delvec--v01.6.0`) stops there.
+metadata. `.github/workflows/release.yml` derives every tag through this module
+(`tools/ci/release-plan.py`) and receives none.
 
 ## Why one module
 
-Three workflows and two CI gates parse, build or compare these tags. A private
-regex per caller is five authorities for one grammar; this is the one, and the
-workflows reach it through the CLI below the way shell reaches
+The release workflow and several CI gates parse, build or compare these tags. A
+private regex per caller is as many authorities for one grammar; this is the one,
+and the workflow reaches it through the CLI below the way shell reaches
 `tools/lib/versions.py`.
 
 ## The six `v<semver>` tags

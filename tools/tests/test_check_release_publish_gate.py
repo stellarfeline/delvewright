@@ -1,15 +1,8 @@
 """The release-publish gate (`tools/ci/check-release-publish-gate.py`).
 
-The defect it pins: `engine-release.yml` had two publishes and one approval in
-front of one of them. The GitHub Release was created and filled by an ungated
-job while the crates.io half waited for a reviewer, so a tag push made the
-release public with nobody asked, and either half could land without the other.
-The rule now is that one approval publishes both shelves or neither — the shelf
-goes into a DRAFT release, which publishes nothing, and a single
-environment-gated job uploads to crates.io and then undrafts.
+Only a job whose first command is the release guard may publish anything, and a
+registry act also needs the environment that holds the credential.
 
-That rule is a claim about which job holds which verb, and the arrangement it
-replaces was described correctly by its own comments for as long as it existed.
 So the tests below drive the checker over SYNTHETIC workflow trees assembled
 from `tools/tests/fixtures/release-publish-gate/`, one per way of getting it
 wrong, and never over `.github/workflows/` — the live tree is judged by the CI
@@ -20,7 +13,7 @@ what is about to be true of it by definition: that the population is non-empty
 is the counterpart to.
 
 `tools/lib/workflow_yaml.py`, the shared parse rule this reads workflows
-through, is cross-checked against Ruby's Psych in `test_check_approval_guard.py`
+through, is cross-checked against Ruby's Psych in `test_check_release_guard.py`
 over both the fixtures and the real workflow files; nothing here re-does that.
 """
 
@@ -80,7 +73,7 @@ def run(gate, directory, repo=REPO) -> tuple[int, str]:
 # --------------------------------------------------------------------------
 # the shape that is right
 # --------------------------------------------------------------------------
-def test_one_gated_job_holding_both_publishes_is_clean(gate, tree):
+def test_one_guarded_job_holding_both_publishes_is_clean(gate, tree):
     code, output = run(gate, tree("clean.yml"))
     assert code == 0, output
     assert "check-release-publish-gate: OK" in output
@@ -90,101 +83,97 @@ def test_one_gated_job_holding_both_publishes_is_clean(gate, tree):
 
 
 # --------------------------------------------------------------------------
-# the shapes that are wrong — one per way of publishing without the approval
+# the shapes that are wrong — one per way of publishing without the proof
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("fixture", "kind", "job"),
     [
-        ("ungated-undraft.yml", "release-undraft", "announce"),
-        ("ungated-create.yml", "release-create", "publish-assets"),
-        ("ungated-token.yml", "registry-token", "upload"),
+        ("unguarded-undraft.yml", "release-undraft", "announce"),
+        ("unguarded-create.yml", "release-create", "publish-assets"),
+        ("unguarded-token.yml", "registry-token", "upload"),
     ],
 )
-def test_a_publishing_act_outside_the_gate_is_a_finding(gate, tree, fixture, kind, job):
+def test_a_publishing_act_outside_the_guard_is_a_finding(gate, tree, fixture, kind, job):
     code, output = run(gate, tree("clean.yml", fixture))
     assert code == 1, output
     assert kind in output
     assert repr(job) in output
-    assert "declares no `environment:`" in output
+    assert "before proving its commit" in output
 
 
-def test_the_ungated_create_finding_names_the_draft_remedy(gate, tree):
-    _, output = run(gate, tree("clean.yml", "ungated-create.yml"))
+def test_the_unguarded_create_finding_names_the_draft_remedy(gate, tree):
+    _, output = run(gate, tree("clean.yml", "unguarded-create.yml"))
     # A gate that names a remedy owes the remedy: the finding has to say what to
     # do, and what to do is a draft.
     assert "DRAFT release" in output
     assert "--draft" in output
 
 
-def test_an_ungated_release_writer_must_read_the_draft_state_back(gate, tree):
+def test_an_unguarded_release_writer_must_read_the_draft_state_back(gate, tree):
     code, output = run(gate, tree("clean.yml", "no-readback.yml"))
     assert code == 1, output
     assert "never reads the release's draft state back" in output
     assert "'fill'" in output
 
 
-def test_the_clean_fixtures_ungated_writer_is_counted_as_proving_it(gate, tree):
+def test_the_clean_fixtures_unguarded_writer_is_counted_as_proving_it(gate, tree):
     _, output = run(gate, tree("clean.yml"))
-    assert "1 ungated release-writer(s) proving the release is a draft" in output
+    assert "1 unguarded release-writer(s) proving the release is a draft" in output
 
 
 # --------------------------------------------------------------------------
-# the dispatch is the approval — only when nothing in the file touches the registry
+# the guard is what lets a job publish — never the way the workflow starts
 # --------------------------------------------------------------------------
+GUARD_STEP = "      - name: the commit is proven\n        run: python3 tools/ci/assert-proven-on-main.py\n"
+
+
 def _planted(tmp_path, old: str, new: str) -> pathlib.Path:
     directory = tmp_path / "workflows"
     directory.mkdir(exist_ok=True)
     shutil.copy(FIXTURES / "clean.yml", directory / "clean.yml")
-    text = (FIXTURES / "dispatched-release.yml").read_text(encoding="utf-8")
+    text = (FIXTURES / "guarded-release.yml").read_text(encoding="utf-8")
     assert text.count(old) == 1
-    (directory / "dispatched-release.yml").write_text(text.replace(old, new), encoding="utf-8")
+    (directory / "guarded-release.yml").write_text(text.replace(old, new), encoding="utf-8")
     return directory
 
 
-def test_a_dispatch_only_release_with_no_registry_act_needs_no_environment(gate, tree):
-    code, output = run(gate, tree("clean.yml", "dispatched-release.yml"))
+def test_a_guarded_release_with_no_registry_act_needs_no_environment(gate, tree):
+    code, output = run(gate, tree("clean.yml", "guarded-release.yml"))
     assert code == 0, output
-    assert "1 release verb(s) in a dispatch-only workflow with no registry act" in output
 
 
-def test_a_registry_act_puts_the_dispatched_release_back_behind_the_gate(gate, tmp_path):
+def test_a_dispatched_release_without_the_guard_is_a_finding(gate, tmp_path):
+    code, output = run(gate, _planted(tmp_path, GUARD_STEP, ""))
+    assert code == 1, output
+    assert "release-create" in output
+    assert "release-tag" in output
+
+
+def test_a_registry_act_without_the_environment_is_a_finding(gate, tmp_path):
     directory = _planted(
         tmp_path,
-        '--title "fixture $TAG"\n',
-        '--title "fixture $TAG"\n          cargo publish -p delvec\n',
+        "      - name: the release\n",
+        "      - run: cargo publish -p delvec\n      - name: the release\n",
     )
     code, output = run(gate, directory)
     assert code == 1, output
-    assert "release-create" in output
-    assert "cargo-publish" in output
-    assert "0 release verb(s) in a dispatch-only workflow" in output
-
-
-def test_a_second_trigger_puts_the_dispatched_release_back_behind_the_gate(gate, tmp_path):
-    directory = _planted(
-        tmp_path,
-        "on:\n  workflow_dispatch:\n",
-        'on:\n  push:\n    tags: ["x"]\n  workflow_dispatch:\n',
-    )
-    code, output = run(gate, directory)
-    assert code == 1, output
-    assert "release-create" in output
-    assert "declares no `environment:`" in output
+    assert "registry act (cargo-publish) and declares no `environment:`" in output
+    assert "before proving" not in output
 
 
 # --------------------------------------------------------------------------
 # vacuity: a scan that binds to nothing is not a pass
 # --------------------------------------------------------------------------
 def test_a_gate_with_no_publishing_act_is_refused(gate, tree):
-    code, output = run(gate, tree("gated-no-acts.yml"))
+    code, output = run(gate, tree("guarded-no-acts.yml"))
     assert code == 2, output
     assert "no publishing act was found" in output
 
 
-def test_no_environment_gated_job_at_all_is_refused(gate, tree):
+def test_no_guarded_job_at_all_is_refused(gate, tree):
     code, output = run(gate, tree("no-acts.yml"))
     assert code == 2, output
-    assert "no job declares `environment:`" in output
+    assert "no job is led by the release guard" in output
 
 
 def test_an_empty_workflow_directory_is_refused(gate, tmp_path):
@@ -277,9 +266,9 @@ def test_the_live_population_is_not_empty(gate):
     findings, counts = gate.check_workflows(WORKFLOWS)
     assert counts["files"] > 0
     assert counts["jobs"] > 0
-    assert counts["gated"] > 0
+    assert counts["guarded"] > 0
     assert counts["acts"] > 0
-    assert counts["acts"] == counts["acts_gated"] + counts["acts_dispatched"], findings
+    assert counts["acts"] == counts["acts_guarded"], findings
 
 
 def test_population_b_excludes_the_workflows_and_is_not_empty(gate):

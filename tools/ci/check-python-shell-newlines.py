@@ -3,7 +3,7 @@ r"""Every inline python a repo shell script runs must pin its stdout newline.
 
 WHY THIS EXISTS (v1.0.0 release run, 2026-08-06 — Actions run 31205291235)
 
-The first-ever run of `.github/workflows/engine-release.yml` failed on exactly one
+The first-ever run of `.github/workflows/release.yml` failed on exactly one
 of five shelf targets:
 
     build-release-binaries: 'x86_64-pc-windows-msvc' is not in versions.toml

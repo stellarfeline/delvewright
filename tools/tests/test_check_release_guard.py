@@ -1,36 +1,27 @@
-"""The approval-guard gate (`tools/ci/check-approval-guard.py`) and its parse rule.
+"""The release-guard gate (`tools/ci/check-release-guard.py`) and its parse rule.
 
-The defect class this pins is recorded in ADR-0017: the `crates-io` environment
-held `CARGO_REGISTRY_TOKEN`, its required-reviewer rule had never been saved, and
-a tag push published two crates to crates.io through a job called "publish to
-crates.io (owner approval)" with nobody reviewing anything. `tools/assert-run-
-approved.sh` closed that by reading the run's own approval history — and was then
-invoked by hand, as a first step, in one job. A second environment-gated job now
-exists, which is the trigger ADR-0017 names for building this checker.
-
-The tests drive the gate over SYNTHETIC workflow trees assembled from
-`tools/tests/fixtures/approval-guard/`, never over `.github/workflows/`: the live
-tree is judged by the CI step itself, and a test that reads it would go green or
-red for reasons that have nothing to do with this checker. One test does read the
-live tree, and it asserts only that the population is non-empty and parses — the
-vacuity question, which is about the live directory by definition.
+Every job that holds an environment proves its commit first. The tests drive the
+gate over SYNTHETIC workflow trees assembled from
+`tools/tests/fixtures/release-guard/`, never over `.github/workflows/`: the live
+tree is judged by the CI step itself. One test does read the live tree, and it
+asserts only that the population is non-empty and parses.
 
 `tools/lib/workflow_yaml.py`, the shared parse rule, is cross-checked against
 Ruby's Psych — a real implementation of the format that shares no line of code
 with ours. The comparison is committed twice over:
 
-* `fixtures/approval-guard/psych-parse.json` is Psych's own parse of every
+* `fixtures/release-guard/psych-parse.json` is Psych's own parse of every
   fixture, recorded, with the instrument named in the file. It is compared on
   every run, on any machine, with no Ruby present — so the cross-check is never
   the unrun vacuity mode.
 * when Ruby IS present (ubuntu-24.04 runners ship 3.2.3; a dev machine usually
   has one), two further tests run it live: one over the fixtures, which also
-  proves the recording above is not stale, and one over the six real workflow
+  proves the recording above is not stale, and one over the real workflow
   files, which drift and therefore cannot be frozen.
 
 Regenerate the recording after editing a fixture:
 
-    python3 tools/tests/test_check_approval_guard.py
+    python3 tools/tests/test_check_release_guard.py
 """
 
 from __future__ import annotations
@@ -48,8 +39,8 @@ import pytest
 
 TOOLS = pathlib.Path(__file__).resolve().parents[1]
 REPO = TOOLS.parent
-SCRIPT = TOOLS / "ci" / "check-approval-guard.py"
-FIXTURES = TOOLS / "tests" / "fixtures" / "approval-guard"
+SCRIPT = TOOLS / "ci" / "check-release-guard.py"
+FIXTURES = TOOLS / "tests" / "fixtures" / "release-guard"
 RECORDING = FIXTURES / "psych-parse.json"
 WORKFLOWS = REPO / ".github" / "workflows"
 
@@ -88,7 +79,7 @@ puts JSON.generate({"psych" => Psych::VERSION, "documents" => out})
 # helpers
 # --------------------------------------------------------------------------
 def load_gate():
-    spec = importlib.util.spec_from_file_location("check_approval_guard", SCRIPT)
+    spec = importlib.util.spec_from_file_location("check_release_guard", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -186,7 +177,7 @@ def test_a_missing_guard_step_is_a_red_naming_the_job_and_the_file(gate, tree):
     code, err = run(gate, tree("clean.yml", "missing-guard.yml"))
     assert code == 1
     assert "missing-guard.yml" in err and "'publish'" in err
-    assert "tools/ci/assert-run-approved.sh" in err
+    assert "tools/ci/assert-proven-on-main.py" in err
     # The clean file in the same directory must not be named.
     assert "clean.yml" not in err
 
@@ -195,15 +186,39 @@ def test_a_guard_below_another_run_step_is_a_red(gate, tree):
     code, err = run(gate, tree("guard-not-first.yml"))
     assert code == 1
     assert "guard-not-first.yml" in err
-    assert "does not call tools/ci/assert-run-approved.sh" in err
+    assert "is not tools/ci/assert-proven-on-main.py" in err
     # It names the step that got there first, so the repair is obvious.
     assert "package first, ask afterwards" in err
 
 
-def test_a_guard_asserting_a_different_environment_is_a_red(gate, tree):
-    code, err = run(gate, tree("wrong-environment.yml"))
+@pytest.mark.parametrize("softening", [" || true", " | cat", " --help"])
+def test_a_guard_whose_refusal_can_be_lost_is_a_red(gate, tree, tmp_path, softening):
+    directory = tree("guard-softened.yml")
+    path = directory / "guard-softened.yml"
+    text = path.read_text(encoding="utf-8")
+    assert text.count(" || true") == 1
+    path.write_text(text.replace(" || true", softening), encoding="utf-8")
+    code, err = run(gate, directory)
     assert code == 1
-    assert "'crates-io'" in err and "'staging'" in err
+    assert "is not tools/ci/assert-proven-on-main.py" in err
+
+
+def test_a_guard_that_may_be_skipped_is_a_red(gate, tree):
+    code, err = run(gate, tree("guard-skippable.yml"))
+    assert code == 1
+    assert "may pass over a refusal" in err
+
+
+def test_a_guard_whose_failure_is_ignored_is_a_red(gate, tree):
+    directory = tree("guard-skippable.yml")
+    path = directory / "guard-skippable.yml"
+    text = path.read_text(encoding="utf-8")
+    old = "        if: github.event_name == 'push'\n"
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, "        continue-on-error: true\n"), encoding="utf-8")
+    code, err = run(gate, directory)
+    assert code == 1
+    assert "may pass over a refusal" in err
 
 
 def test_a_gated_job_that_runs_no_command_is_a_red(gate, tree):
@@ -214,7 +229,7 @@ def test_a_gated_job_that_runs_no_command_is_a_red(gate, tree):
 
 def test_a_gated_reusable_workflow_call_is_a_red(gate, tree):
     # It holds the environment — and therefore the secret — while having no step
-    # of its own in which anything could assert the approval.
+    # of its own in which anything could prove the commit.
     code, err = run(gate, tree("no-steps.yml"))
     assert code == 1
     assert "no steps this checker can read" in err
@@ -228,7 +243,7 @@ def test_an_environment_with_no_readable_name_is_a_red(gate, tree):
 
 def test_every_finding_is_reported_not_just_the_first(gate, tree):
     code, err = run(
-        gate, tree("missing-guard.yml", "wrong-environment.yml", "guard-not-first.yml")
+        gate, tree("missing-guard.yml", "guard-softened.yml", "guard-not-first.yml")
     )
     assert code == 1
     assert "3 finding(s)" in err
@@ -240,7 +255,7 @@ def test_every_finding_is_reported_not_just_the_first(gate, tree):
 def test_a_directory_with_no_environment_gated_job_is_refused(gate, tree):
     code, err = run(gate, tree("ungated.yml"))
     assert code == 2
-    assert "0 environment-gated job(s)" in err
+    assert "0 job(s) holding an environment" in err
 
 
 def test_an_empty_directory_is_refused(gate, tmp_path):
@@ -261,7 +276,7 @@ def test_the_binding_count_is_stated_on_a_clean_run(gate, tree, capsys):
     code, _ = run(gate, tree("clean.yml", "ungated.yml"))
     assert code == 0
     out = capsys.readouterr().out
-    assert "2 workflow(s) scanned, 1 environment-gated job(s)" in out
+    assert "2 workflow(s) scanned, 1 job(s) holding an environment" in out
 
 
 def test_the_live_workflow_population_is_not_empty_and_parses():
@@ -286,7 +301,7 @@ def test_our_parser_reproduces_the_recorded_psych_parse_of_every_fixture():
     assert fixtures, "no fixture workflows to compare"
     assert sorted(documents) == fixtures, (
         "the recording and the fixture directory disagree about which files exist; "
-        "regenerate with `python3 tools/tests/test_check_approval_guard.py`"
+        "regenerate with `python3 tools/tests/test_check_release_guard.py`"
     )
     for name in fixtures:
         assert ours(FIXTURES / name) == undo_resolution(documents[name]), name
@@ -298,7 +313,7 @@ def test_the_recorded_psych_parse_is_current():
     version, documents = psych(sorted(FIXTURES.glob("*.yml")))
     assert documents == recording["documents"], (
         "Psych now reads the fixtures differently from what is recorded; "
-        f"regenerate with `python3 tools/tests/test_check_approval_guard.py` "
+        f"regenerate with `python3 tools/tests/test_check_release_guard.py` "
         f"(recorded psych {recording['instrument']['psych']}, this one {version})"
     )
 
@@ -400,7 +415,7 @@ def _regenerate() -> None:
         "what": (
             "Psych's parse of every fixture workflow in this directory, with every "
             "scalar stringified (tools/lib/workflow_yaml.normalize does the same to "
-            "ours). Regenerate: python3 tools/tests/test_check_approval_guard.py"
+            "ours). Regenerate: python3 tools/tests/test_check_release_guard.py"
         ),
     }
     RECORDING.write_text(

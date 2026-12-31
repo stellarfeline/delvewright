@@ -157,11 +157,10 @@ mineflayer = "4.37.1"
 # version compiled into the binary, the git tag, the crates.io version, and the
 # skill's `requires.delvec` window. Before this section they agreed only by
 # intention; `validation/check-versions.sh` now makes disagreement a red, and
-# `.github/workflows/engine-release.yml` refuses a `v*` tag whose name does not
-# match `version` below before it builds or publishes anything.
+# `.github/workflows/release.yml` derives the tag from `version` below.
 #
 # Consumed by: validation/check-versions.sh (every assertion below),
-# .github/workflows/engine-release.yml (tag gate + build matrix),
+# .github/workflows/release.yml (the tag + the build matrix),
 # .github/workflows/ci.yml (the cross-build shelf job),
 # tools/ci/build-release-binaries.sh + tools/ci/check-publishable.sh +
 # tools/ci/crates-io-publish.sh (which hold NO copy of any value here — they read
@@ -185,7 +184,7 @@ crate = "delvec"
 # `dsl_crate` and `crate` in publish order; validation/check-versions.sh holds
 # the three equal, and equal to the workspace's members, both ways.
 # Consumed by: validation/check-versions.sh, tools/ci/check-publishable.sh,
-# tools/ci/crates-io-publish.sh, .github/workflows/engine-release.yml.
+# tools/ci/crates-io-publish.sh, .github/workflows/release.yml.
 crates = [
     "delvewright-dsl",
     "delvec",
@@ -240,7 +239,7 @@ targets = [
 # while the release's `ubuntu-22.04` / `ubuntu-22.04-arm` jobs both failed —
 # `ubuntu-latest` ships a newer stdlib `tomllib` than either named image, so the
 # pair shared no runner and the divergence went unseen until the tag was
-# pushed). `validation/check-versions.sh` holds engine-release.yml's matrix
+# pushed). `validation/check-versions.sh` holds release.yml's matrix
 # `runner:` field for both targets equal to this table, and holds ci.yml's
 # `engine-shelf` job's `runs-on:` equal to the x86_64 entry — one host is
 # enough for the CI side because `--check-only` never links (rustup supplies
@@ -368,7 +367,7 @@ node_version = "24"
 # needs the same floor the tool suites do, for the same reason.
 # A MINOR line, resolved by actions/setup-python to its newest patch.
 # Consumed by: .github/workflows/ci.yml (skin toolchain, both tool-test jobs,
-# engine-shelf), .github/workflows/engine-release.yml (shelf build).
+# engine-shelf), .github/workflows/release.yml (shelf build).
 python_tools_version = "3.12"
 # The interpreter for the mecha cross-check, and it is a DIFFERENT line from the
 # one above on purpose rather than by drift: `mecha_version` below declares
