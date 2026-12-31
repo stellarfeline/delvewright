@@ -169,12 +169,9 @@ fn keep_crawl_critical_path_crosses_pieces_and_areas() {
         "talk carries the party to the keep entry spawn:\n{complete_talk}"
     );
 
-    // place_all places every pool piece; the world build clears mated sockets.
-    let place_all = text(
-        &out,
-        "datapack/data/keep-crawl/function/place_all.mcfunction",
-    );
-    let places = place_all
+    // The placement places every pool piece; the world build clears mated sockets.
+    let placement = common::placement_in(&out, "keep-crawl");
+    let places = placement
         .lines()
         .filter(|l| l.starts_with("place template keep-crawl:keep-"))
         .count();

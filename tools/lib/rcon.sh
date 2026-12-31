@@ -122,7 +122,7 @@ dw_rcon_probe() {
 # ---- "the world is placed": the datapack's own signal ------------------------
 #
 # A delve builds its world AFTER the server logs `Done (`: `setup` sets
-# `#placed dw.sys` 0, the tick re-places every template, the world build latches
+# `#placed dw.sys` 0, the tick places the templates step by step, the world build latches
 # it at 2 while its block writes run, and `setup_finish` sets it to 1 as its last
 # line, after it has summoned the NPCs. Until then the world a probe would judge
 # does not exist yet. These three values are the ones the harness reads

@@ -743,10 +743,10 @@ fn live_load_shakeout_fixes() {
     assert_eq!(entity["type"], "minecraft:interaction");
 
     // 3. Placement is verification-driven (2026-07-31): setup forceloads and
-    //    defers placement to the tick-retried `place_all`/`place_verify` pair
+    //    defers placement to the steps the tick runs through `place_all`
     //    (freshly-forceloaded far chunks are not reliably loaded in-tick, so a
-    //    same-function `place template` can silently no-op). `setup_finish` runs
-    //    once all sentinels verify and owns everything that needs real blocks,
+    //    same-function `place template` can silently no-op). A step moves on once
+    //    its own sentinels verify; `setup_finish` runs after the last and owns everything that needs real blocks,
     //    including setworldspawn.
     let setup = text(&out, "datapack/data/hello-world/function/setup.mcfunction");
     assert!(
@@ -761,14 +761,39 @@ fn live_load_shakeout_fixes() {
         &out,
         "datapack/data/hello-world/function/place_all.mcfunction",
     );
-    assert!(place_all.contains("place template"), "place_all places");
+    assert_eq!(
+        place_all
+            .lines()
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>(),
+        [
+            "execute if score #place dw.sys matches 1 run function hello-world:place_verify",
+            "execute if score #place dw.sys matches 0 run function hello-world:world_place",
+        ],
+        "one step a tick, the last first so a step that lands does not start the next"
+    );
+    let step = text(
+        &out,
+        "datapack/data/hello-world/function/world_place.mcfunction",
+    );
+    assert!(
+        step.contains("place template") && step.contains("execute if block"),
+        "a step places and reads its own templates back"
+    );
+    assert_eq!(
+        step.lines().last(),
+        Some(
+            "execute if score #placeok dw.sys matches 1 run scoreboard players set #place dw.sys 1"
+        ),
+        "a step moves on only once every template of it landed"
+    );
     let verify = text(
         &out,
         "datapack/data/hello-world/function/place_verify.mcfunction",
     );
     assert!(
-        verify.contains("execute if block") && verify.contains("setup_finish"),
-        "place_verify checks sentinels and gates setup_finish"
+        verify.contains("setup_finish"),
+        "place_verify gates setup_finish"
     );
     let finish = text(
         &out,
@@ -777,8 +802,8 @@ fn live_load_shakeout_fixes() {
     assert!(finish.contains("setworldspawn "), "setworldspawn in finish");
     let tick = text(&out, "datapack/data/hello-world/function/tick.mcfunction");
     assert!(
-        tick.contains("place_all") && tick.contains("place_verify"),
-        "tick retries placement until verified"
+        tick.contains("if score #placed dw.sys matches 0 run function hello-world:place_all"),
+        "tick runs the placement until it has landed"
     );
 
     // 4. campaign_complete broadcasts the machine-readable completion marker the

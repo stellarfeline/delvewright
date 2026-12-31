@@ -1019,7 +1019,7 @@ fn a_holders_own_cell_and_its_neighbours_are_no_stance() {
 
 /// The functions a line runs in the same tick, read the way the game runs them:
 /// a bare `function` call, and an `execute if score … run function` whose every
-/// condition is a `#placed` / `#init` score this walk tracks (evaluated) or a
+/// condition is a `#placed` / `#place` / `#init` score this walk tracks (evaluated) or a
 /// `#placeok` chunk count (taken as met: the batch server has the world
 /// loaded). A `schedule` runs on a later tick and is not followed; a call under
 /// any other condition is not followed.
@@ -1038,7 +1038,7 @@ fn run_inline(
         }
         if let Some(rest) = l.strip_prefix("scoreboard players set ") {
             let w: Vec<&str> = rest.split_whitespace().collect();
-            if let [holder @ ("#placed" | "#init"), "dw.sys", v] = w[..] {
+            if let [holder @ ("#placed" | "#place" | "#init"), "dw.sys", v] = w[..] {
                 st.insert(holder.to_string(), v.parse().unwrap());
             }
             continue;
@@ -1053,7 +1053,7 @@ fn run_inline(
                 match &words[i..] {
                     ["if", "score", h, "dw.sys", "matches", v, ..] => {
                         ok = match *h {
-                            "#placed" | "#init" => st.get(*h).copied() == v.parse().ok(),
+                            "#placed" | "#place" | "#init" => st.get(*h).copied() == v.parse().ok(),
                             "#placeok" => true,
                             _ => false,
                         };

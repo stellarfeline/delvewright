@@ -1,9 +1,9 @@
 // The delve has finished placing its world: the signal, the question, the verdict.
 //
 // A delve builds its world AFTER the server reports ready. The datapack's
-// `setup` marks `#placed dw.sys` 0; the tick re-places every template until each
-// sentinel verifies (`place_all` / `place_verify`); the world build latches it
-// at 2 while its block writes run, one step a tick; and `setup_finish` latches it
+// `setup` marks `#placed dw.sys` 0; the tick places the templates one step a
+// tick, each until its sentinels verify (`place_all`); the world build latches
+// it at 2 while its block writes run, one step a tick; and `setup_finish` latches it
 // at 1 as its last line (`crates/delvec/src/compiler/emit/functions.rs`). Only
 // then does the tick's first-join placement run: `execute if score #placed
 // dw.sys matches 1 as @a[tag=!dw_joined] run function <ns>:join_place`, which

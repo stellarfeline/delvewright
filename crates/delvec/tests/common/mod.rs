@@ -123,6 +123,31 @@ pub fn before_hand_back(template: &str) -> &str {
         .map_or(template, |at| &template[..at])
 }
 
+/// Every placement step's body in run order, one after another, through `read`
+/// (a function's name to its body): the `place template` lines the build ships.
+pub fn placement(read: impl Fn(&str) -> Option<String>) -> String {
+    (0..)
+        .map(delvec::compiler::chain::place_step_fn)
+        .map_while(|f| read(&f))
+        .collect()
+}
+
+/// [`placement`] of the build in memory.
+pub fn placement_in(out: &delvec::compiler::emit::BuildOutput, ns: &str) -> String {
+    placement(|f| {
+        out.get(&format!("datapack/data/{ns}/function/{f}.mcfunction"))
+            .map(|b| String::from_utf8(b.clone()).unwrap())
+    })
+}
+
+/// [`placement`] of the build on disk.
+pub fn placement_at(out: &Path, ns: &str) -> String {
+    placement(|f| {
+        std::fs::read_to_string(out.join(format!("datapack/data/{ns}/function/{f}.mcfunction")))
+            .ok()
+    })
+}
+
 /// Repo root (two levels up from `crates/delvec/src/compiler`).
 pub fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

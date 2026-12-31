@@ -5,7 +5,7 @@
 #   EULA=TRUE validation/world-save.sh <build-dir> --project dw-<id>
 #
 # `delvec build` emits a datapack, a server config and a render plan. It does not
-# emit a world: a delve's geometry is stamped by the datapack's own `place_all`
+# emit a world: a delve's geometry is stamped by the datapack's own steps
 # over the first ticks of a server boot (compiler.md §"placement"), which is the
 # right design — the shipped image carries bytes we authored, never a world save.
 # The engine writes its own model of each world a review frame stands in
@@ -42,8 +42,8 @@
 #
 # ## Readiness is the datapack's own signal, over rcon
 #
-# `setup` seals the world and forceloads every piece; the tick function then
-# retries `place_all`/`place_verify` until every sentinel reports and
+# `setup` starts holding every piece's chunks; the tick function then places
+# the templates one step a tick, each until its sentinels report, and
 # `setup_finish` sets `#placed dw.sys` to 1. That score is the only honest
 # "the geometry is in the world now" signal there is — a log line saying `Done (`
 # means the server accepted connections, which happens ticks earlier. So this
