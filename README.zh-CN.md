@@ -46,14 +46,14 @@ flowchart TD
 
 ## 为什么可以信任它
 
-下面每一级都在 **[《归潮节》（Hometide）v1.0.0](https://github.com/stellarfeline/delvewright-campaigns/releases/tag/release/hometide/v1.0.0)**——图中这座小镇——的 [release 运行](TODO-RUN(run-url))中跑过（`delvec` 1.21.1，引擎修订 `68df66c`，Minecraft 1.21.11）。每一级打印的内容原样引用。
+下面每一级都在 **[《归潮节》（Hometide）v1.0.0](https://github.com/stellarfeline/delvewright-campaigns/releases/tag/release/hometide/v1.0.0)**——图中这座小镇——的 [release 运行](https://github.com/stellarfeline/delvewright-campaigns/actions/runs/53025395401)中跑过（`delvec` 1.21.1，引擎修订 `68df66c`，Minecraft 1.21.11）。每一级打印的内容原样引用。
 
-- **静态分析。** 在 `delvec build` 内部、写出任何字节之前：每份文档都按其 schema 校验，每条任务与对话路径都被走一遍，失败即拒绝，并给出具名的 `DW` 代码。《归潮节》：构建以 0 退出，走过了 TODO-RUN(state-path-steps) 步故事状态，检查了 TODO-RUN(objectives) 个目标，给出 TODO-RUN(advisories) 条提示；提示只作报告，不会拒绝构建。
+- **静态分析。** 在 `delvec build` 内部、写出任何字节之前：每份文档都按其 schema 校验，每条任务与对话路径都被走一遍，失败即拒绝，并给出具名的 `DW` 代码。《归潮节》：构建以 0 退出，走过了 101 步故事状态，检查了 76 个目标，给出 702 条提示；提示只作报告，不会拒绝构建。
 - **每条命令都被检查。** 每一行生成的 `.mcfunction` 都在同一次构建中按固定版本 1.21.11 的命令树解析。它不打印计数。
-- **PackTest。** 在真实服务器上测试 datapack 的各项机制：`TODO-RUN(packtest-count) GAME TESTS COMPLETE IN TODO-RUN(packtest-minutes) min` —— `All TODO-RUN(packtest-count) required tests passed :)`。
-- **机器人通关。** 一个 mineflayer 机器人加入发布的服务器，把关键路径玩到结束：`critical path 'hometide' PASSED`，共 TODO-RUN(bot-steps) 步，有 TODO-RUN(bot-findings) 条提示。它只走故事里的一条路线，不会把每个选择都试一遍。
+- **PackTest。** 在真实服务器上测试 datapack 的各项机制：`952 GAME TESTS COMPLETE IN 21.44 min` —— `All 952 required tests passed :)`。
+- **机器人通关。** 一个 mineflayer 机器人加入发布的服务器，把关键路径玩到结束：`critical path 'hometide' PASSED`，共 39 步，有 5 条提示。它只走故事里的一条路线，不会把每个选择都试一遍。
 - **服务器日志。** `shipped server log is error-free.`
-- **确定性。** 同样的文档、同样的种子，输出逐字节相同。发布的镜像 `ghcr.io/stellarfeline/delve-hometide:v1.0.0` 带有其 datapack 摘要作为标签，`datapack-sha256=TODO-RUN(datapack-sha256)`，任何重新构建的人都可以比对。对本仓库每个改动引擎的 pull request，CI 都会在 Linux 和 macOS 上构建一个生成的 campaign，只要有一个字节不同就拒绝。
+- **确定性。** 同样的文档、同样的种子，输出逐字节相同。发布的镜像 `ghcr.io/stellarfeline/delve-hometide:v1.0.0` 带有其 datapack 摘要作为标签，`datapack-sha256=a5475f690e08c68f2c7c3bc787084ef708445a7e00c2d6d9d2a393b3ed48e917`，任何重新构建的人都可以比对。对本仓库每个改动引擎的 pull request，CI 都会在 Linux 和 macOS 上构建一个生成的 campaign，只要有一个字节不同就拒绝。
 
 每一级证明了什么、没有证明什么：[每道关卡实际证明了什么](docs/reference/skill-workflow.md#4-what-each-gate-actually-proves)。
 

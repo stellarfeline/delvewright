@@ -46,14 +46,14 @@ The agent writes the campaign: its documents, and files in the game's own form f
 
 ## Why you can trust it
 
-Every rung below ran on **[Hometide v1.0.0](https://github.com/stellarfeline/delvewright-campaigns/releases/tag/release/hometide/v1.0.0)**, the town in the picture, in its [release run](TODO-RUN(run-url)) (`delvec` 1.21.1, engine revision `68df66c`, Minecraft 1.21.11). What each printed is quoted.
+Every rung below ran on **[Hometide v1.0.0](https://github.com/stellarfeline/delvewright-campaigns/releases/tag/release/hometide/v1.0.0)**, the town in the picture, in its [release run](https://github.com/stellarfeline/delvewright-campaigns/actions/runs/53025395401) (`delvec` 1.21.1, engine revision `68df66c`, Minecraft 1.21.11). What each printed is quoted.
 
-- **Static analysis.** Inside `delvec build`, before a byte is written: every document validates against its schema, every quest and dialogue path is walked, and a failure is a refusal with a named `DW` code. Hometide: the build exited 0, having walked TODO-RUN(state-path-steps) steps of story state and examined TODO-RUN(objectives) objectives, with TODO-RUN(advisories) advisories, which report and refuse nothing.
+- **Static analysis.** Inside `delvec build`, before a byte is written: every document validates against its schema, every quest and dialogue path is walked, and a failure is a refusal with a named `DW` code. Hometide: the build exited 0, having walked 101 steps of story state and examined 76 objectives, with 702 advisories, which report and refuse nothing.
 - **Every command checked.** Every emitted `.mcfunction` line is parsed against the pinned 1.21.11 command tree inside the same build. It prints no count.
-- **PackTest.** The datapack's mechanisms, tested on a real server: `TODO-RUN(packtest-count) GAME TESTS COMPLETE IN TODO-RUN(packtest-minutes) min` — `All TODO-RUN(packtest-count) required tests passed :)`.
-- **A bot plays it.** A mineflayer bot joins the shipped server and plays the critical path to the end: `critical path 'hometide' PASSED`, over TODO-RUN(bot-steps) steps, with TODO-RUN(bot-findings) advisory findings. It takes one route through the story and does not try every choice.
+- **PackTest.** The datapack's mechanisms, tested on a real server: `952 GAME TESTS COMPLETE IN 21.44 min` — `All 952 required tests passed :)`.
+- **A bot plays it.** A mineflayer bot joins the shipped server and plays the critical path to the end: `critical path 'hometide' PASSED`, over 39 steps, with 5 advisory findings. It takes one route through the story and does not try every choice.
 - **The server log.** `shipped server log is error-free.`
-- **Determinism.** Same documents and same seed, byte-identical output. The published image, `ghcr.io/stellarfeline/delve-hometide:v1.0.0`, carries its datapack's digest as a label, `datapack-sha256=TODO-RUN(datapack-sha256)`, so anyone who rebuilds can compare. On every pull request that changes the engine, CI builds a generated campaign on Linux and on macOS and refuses if one byte differs.
+- **Determinism.** Same documents and same seed, byte-identical output. The published image, `ghcr.io/stellarfeline/delve-hometide:v1.0.0`, carries its datapack's digest as a label, `datapack-sha256=a5475f690e08c68f2c7c3bc787084ef708445a7e00c2d6d9d2a393b3ed48e917`, so anyone who rebuilds can compare. On every pull request that changes the engine, CI builds a generated campaign on Linux and on macOS and refuses if one byte differs.
 
 What each rung proves, and what it does not: [what each gate actually proves](docs/reference/skill-workflow.md#4-what-each-gate-actually-proves).
 
