@@ -1265,9 +1265,9 @@ fn out_of_bbox_edit_chunks_converge_then_release() {
         ],
         "one load sentinel per out-of-bbox edit chunk, deterministic order"
     );
-    // The gate counts them: 4 chunks + 1 piece sentinel.
+    // The gate counts them: the four chunks.
     assert!(
-        verify.contains("execute if score #placeok dw.sys matches 5 run function"),
+        verify.contains("execute if score #placeok dw.sys matches 4 run function"),
         "edit chunks are part of the convergence gate:\n{verify}"
     );
 

@@ -182,6 +182,142 @@ fn marks(line: &str) -> Vec<(i32, i32)> {
         .collect()
 }
 
+/// The function bodies that hold the world's chunks, in run order.
+fn held_by(out: &Path) -> Vec<String> {
+    let body = |f: &str| {
+        std::fs::read_to_string(
+            out.join(format!("datapack/data/hello-world/function/{f}.mcfunction")),
+        )
+        .ok()
+    };
+    std::iter::once(body("setup").expect("setup emitted"))
+        .chain((1..).map_while(|k| body(&delvec::compiler::chain::hold_step_fn(k))))
+        .collect()
+}
+
+/// The blocks a function writes: each `fill`'s box and each template's volume,
+/// the size read off the `.nbt` that ships — counted here from the shipped
+/// bytes, never from what the emitter packed by.
+fn blocks_written(out: &Path, body: &str) -> u64 {
+    let int = |s: &str| -> i64 { s.parse().expect("an emitted coordinate is an integer") };
+    body.lines()
+        .map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            match w[..] {
+                ["fill", x0, y0, z0, x1, y1, z1, ..] => {
+                    (int(x0).abs_diff(int(x1)) + 1)
+                        * (int(y0).abs_diff(int(y1)) + 1)
+                        * (int(z0).abs_diff(int(z1)) + 1)
+                }
+                ["setblock", ..] => 1,
+                ["place", "template", id, ..] => {
+                    let id = id.split_once(':').expect("a namespaced template").1;
+                    let nbt = out.join(format!("datapack/data/hello-world/structure/{id}.nbt"));
+                    delvec::admit::structure::Structure::read(&std::fs::read(nbt).unwrap())
+                        .unwrap()
+                        .size
+                        .iter()
+                        .map(|n| *n as u64)
+                        .product()
+                }
+                _ => 0,
+            }
+        })
+        .sum()
+}
+
+/// **No tick of a world's first placement grows with the map.** Every function
+/// of the build that writes blocks writes at most `SETUP_STEP_BLOCKS` of them, or
+/// is one write,
+/// and every one that holds chunks marks at most `HOLD_STEP_CHUNKS` new ones, on
+/// a world whose templates and chunks are each over their bound in all; the
+/// steps run one a tick, in order, and each moves on only once its own templates
+/// landed. An emitter that puts the whole placement in one function reds here.
+fn no_step_is_over_its_bound(out: &Path) {
+    use delvec::compiler::chain::{
+        HOLD_STEP_CHUNKS, SETUP_STEP_BLOCKS, hold_step_fn, place_step_fn,
+    };
+    // Stated here too, so a bound moved up in the compiler is seen.
+    assert_eq!((SETUP_STEP_BLOCKS, HOLD_STEP_CHUNKS), (10_240, 16));
+    let fdir = out.join("datapack/data/hello-world/function");
+    let (mut all, mut functions) = (0u64, 0usize);
+    for e in std::fs::read_dir(&fdir).unwrap() {
+        let p = e.unwrap().path();
+        if !p.is_file() {
+            continue;
+        }
+        let body = std::fs::read_to_string(&p).unwrap();
+        let n = blocks_written(out, &body);
+        // One command is not cut, and is a step alone when it is over.
+        let one = body.matches("place template ").count() + body.matches("fill ").count() == 1;
+        functions += usize::from(n > 0);
+        all += n;
+        assert!(
+            n <= 10_240 || one,
+            "{} writes {n} blocks in one tick",
+            p.display()
+        );
+    }
+    assert!(
+        all > 10_240 && functions > 1,
+        "the fixture binds: {all} block(s) over {functions} function(s)"
+    );
+
+    let mut marked: std::collections::BTreeSet<(i32, i32)> = Default::default();
+    let held = held_by(out);
+    for (k, body) in held.iter().enumerate() {
+        let new = body
+            .lines()
+            .filter(|l| l.starts_with("forceload add "))
+            .flat_map(marks)
+            .filter(|c| marked.insert(*c))
+            .count();
+        assert!(new <= 16, "hold step {k} marks {new} new chunks");
+        let next = format!("schedule function hello-world:{} 1t", hold_step_fn(k + 1));
+        assert_eq!(
+            body.lines().any(|l| l == next),
+            k + 1 < held.len(),
+            "hold step {k} schedules the next, and the last none"
+        );
+    }
+    assert!(
+        marked.len() > 64 && held.len() > 1,
+        "{} chunks",
+        marked.len()
+    );
+
+    let body = |f: &str| std::fs::read_to_string(fdir.join(format!("{f}.mcfunction"))).ok();
+    let steps: Vec<String> = (0..).map_while(|k| body(&place_step_fn(k))).collect();
+    assert!(steps.len() > 1, "the templates take more than one step");
+    let mut want = vec![format!(
+        "execute if score #place dw.sys matches {} run function hello-world:place_verify",
+        steps.len()
+    )];
+    want.extend((0..steps.len()).rev().map(|k| {
+        format!(
+            "execute if score #place dw.sys matches {k} run function hello-world:{}",
+            place_step_fn(k)
+        )
+    }));
+    assert_eq!(body("place_all").unwrap().lines().collect::<Vec<_>>(), want);
+    for (k, s) in steps.iter().enumerate() {
+        let templates = s
+            .lines()
+            .filter(|l| l.starts_with("place template "))
+            .count();
+        let reads = s.lines().filter(|l| l.contains("add #placeok")).count();
+        assert!(reads >= templates && templates > 0, "step {k}: {s}");
+        assert_eq!(
+            s.lines().last().unwrap(),
+            format!(
+                "execute if score #placeok dw.sys matches {reads} run scoreboard players set \
+                 #place dw.sys {}",
+                k + 1
+            )
+        );
+    }
+}
+
 /// **A world whose derived span is bigger than one command may name still
 /// forceloads every chunk of it.**
 ///
@@ -221,9 +357,8 @@ fn a_span_past_the_ceiling_forceloads_every_chunk_of_itself() {
         log(&r)
     );
 
-    let setup =
-        std::fs::read_to_string(out.join("datapack/data/hello-world/function/setup.mcfunction"))
-            .expect("setup emitted");
+    // `setup`'s own lines, then every later step's (`world_hold_<k>`).
+    let setup = held_by(&out).concat();
     let lines: Vec<&str> = setup
         .lines()
         .filter(|l| l.starts_with("forceload add "))
@@ -272,4 +407,46 @@ fn a_span_past_the_ceiling_forceloads_every_chunk_of_itself() {
         want.difference(&union).count(),
         want.len()
     );
+
+    no_step_is_over_its_bound(&out);
+    every_template_holds_the_world_before_setup(&out);
+}
+
+/// **A PackTest template that runs `setup` stands on a held world**: `setup`
+/// holds the first of the chunks and leaves the rest to later ticks, so each of
+/// its calls comes right after the suite's `pt_hold`, which holds every chunk
+/// the later steps do.
+fn every_template_holds_the_world_before_setup(out: &Path) {
+    let adds = |body: &str| -> std::collections::BTreeSet<(i32, i32)> {
+        body.lines()
+            .filter(|l| l.starts_with("forceload add "))
+            .flat_map(marks)
+            .collect()
+    };
+    let later = adds(&held_by(out)[1..].concat());
+    assert!(!later.is_empty(), "the world is held in more than one step");
+    let suite = out.join("packtest-datapack/data/hello-world");
+    let hold = std::fs::read_to_string(suite.join("function/pt_hold.mcfunction"))
+        .expect("the suite's hold is emitted");
+    assert_eq!(adds(&hold), later, "it holds what the later steps hold");
+
+    let mut calls = 0usize;
+    for t in std::fs::read_dir(suite.join("test")).unwrap() {
+        let path = t.unwrap().path();
+        let body = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = body.lines().collect();
+        for (i, _) in lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| **l == "function hello-world:setup")
+        {
+            assert!(
+                i > 0 && lines[i - 1] == "function hello-world:pt_hold",
+                "{} runs `setup` on a world held in part",
+                path.display()
+            );
+            calls += 1;
+        }
+    }
+    assert!(calls > 0, "no template runs `setup`: nothing was judged");
 }

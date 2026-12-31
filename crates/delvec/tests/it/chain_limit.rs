@@ -209,11 +209,15 @@ fn a_world_build_over_the_chain_limit_runs_in_steps_and_finishes() {
         "the tick stops re-placing templates once the build has begun:\n{tick}"
     );
 
-    // The engine's own ledger agrees, and says how many steps it counted.
+    // The engine's own ledger agrees, and says how many steps it counted: the
+    // build's, and the placement's before them.
+    let placed = (0..)
+        .take_while(|k| function(&out, &delvec::compiler::chain::place_step_fn(*k)).is_some())
+        .count();
     let ledger: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out.join("validation/chain-length.json")).unwrap())
             .unwrap();
-    assert_eq!(ledger["steps"], serde_json::json!(steps));
+    assert_eq!(ledger["steps"], serde_json::json!(steps + placed));
     assert_eq!(ledger["refused"], serde_json::json!([]));
     // Every source within the quota its context holds: the declared one when
     // the build declares one (the creator overlay's forks may need it), the

@@ -58,9 +58,13 @@ fi
 #
 #     `max-players` is the party cap the build's proofs hold for; underived, the
 #     base image admits twenty.
+#
+#     `pause-when-empty-seconds` outlasts the first placement; underived, an
+#     empty server stops ticking after 60 s with the world half placed.
 for key in difficulty:DIFFICULTY level-seed:SEED level-type:LEVEL_TYPE \
            generator-settings:GENERATOR_SETTINGS view-distance:VIEW_DISTANCE \
            simulation-distance:SIMULATION_DISTANCE max-players:MAX_PLAYERS \
+           pause-when-empty-seconds:PAUSE_WHEN_EMPTY_SECONDS \
            require-resource-pack:RESOURCE_PACK_ENFORCE; do
   prop="${key%%:*}"; env_var="${key##*:}"
   if grep -q "prop $prop" "$SCRIPT" && grep -q "export $env_var=" "$SCRIPT"; then

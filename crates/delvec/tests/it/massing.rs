@@ -133,9 +133,9 @@ fn net_identity_massing_tour_restores_the_unmassaged_layout() {
     let r = build(&plain_dir, &plain);
     assert!(r.status.success(), "plain build failed:\n{}", combined(&r));
 
-    let rel = "datapack/data/keep-crawl/function/place_all.mcfunction";
-    let a = std::fs::read_to_string(massed.join(rel)).expect("massed place_all");
-    let b = std::fs::read_to_string(plain.join(rel)).expect("plain place_all");
+    let a = common::placement_at(&massed, "keep-crawl");
+    let b = common::placement_at(&plain, "keep-crawl");
+    assert!(a.contains("place template"), "the massed build places: {a}");
     assert_eq!(
         a, b,
         "net-identity massing must restore the exact placement"

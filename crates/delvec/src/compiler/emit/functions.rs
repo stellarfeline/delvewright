@@ -6,7 +6,9 @@ use super::*;
 pub(super) fn emit_functions(
     plan: &Plan,
     chrome: &delvewright_dsl::Chrome,
+    building: &str,
     sentinels: &Sentinels,
+    placement: &[usize],
     moves: &[crate::compiler::nav::MovePlan],
     actor_moves: &[crate::compiler::nav::ActorMovePlan],
     relight: &[crate::compiler::light::Placement],
@@ -369,18 +371,21 @@ pub(super) fn emit_functions(
     // straddling chunk z=-1) are not reliably loaded within the same tick, so
     // `place template` can silently no-op with zero log output. Placement is
     // therefore NOT done here: setup only seals + forceloads, and the tick
-    // function retries `place_all` + `place_verify` (sentinel-block checks)
-    // until every piece is confirmed, then runs `setup_finish` exactly once.
+    // function runs the placement one step a tick, each until its own templates
+    // are confirmed (sentinel-block checks), then the world build and
+    // `setup_finish` exactly once.
     //
-    // The span goes out through `forceload_add_lines`, never a `format!` here: a
+    // The span goes out through `forceload_add_within`, never a `format!` here: a
     // piece's bbox is derived, not typed, and a horizon rings it with a surround
     // wider still, so a legal piece reaches a span one command may not name. That
     // helper splits it and the command validator refuses anything that skipped it.
+    //
+    // The spans are gathered here and leave as steps below (`world_hold_<k>`):
+    // each new chunk is loaded inside the command that names it.
+    let mut hold: Vec<(i32, i32, i32, i32)> = Vec::new();
     for piece in plan.placed_pieces() {
         let (min, max) = piece.bbox();
-        setup.extend(crate::compiler::commands::forceload_add_lines(
-            min[0], min[2], max[0], max[2],
-        ));
+        hold.push((min[0], min[2], max[0], max[2]));
     }
     // An area's claim (spec-0080 §3.2, `horizon::area_claim`): the columns its
     // sky is painted over, its 4-cells grown by the blend reach. Held for the
@@ -389,9 +394,7 @@ pub(super) fn emit_functions(
     // reaches → setup byte-identical.
     let claims = crate::compiler::horizon::claimed_areas(plan);
     for (min, max) in &claims {
-        setup.extend(crate::compiler::commands::forceload_add_lines(
-            min[0], min[2], max[0], max[2],
-        ));
+        hold.push((min[0], min[2], max[0], max[2]));
     }
     // Stage-7 edit writes may land outside the piece bboxes (a leaning canopy,
     // a fragment stamped beside a piece) — forceload each batch's write AABB
@@ -399,9 +402,7 @@ pub(super) fn emit_functions(
     // chunks (the same pitfall the piece forceloads exist for). Empty for a
     // campaign without an edit script → setup byte-identical.
     for (min, max) in edit_bounds {
-        setup.extend(crate::compiler::commands::forceload_add_lines(
-            min[0], min[2], max[0], max[2],
-        ));
+        hold.push((min[0], min[2], max[0], max[2]));
     }
     // spec-0092: the chunk each lightning strike lands in, held for the session
     // like an area's claim. A `summon` into a chunk nothing loads is refused by
@@ -409,18 +410,14 @@ pub(super) fn emit_functions(
     // silent no-op `DW0929` refuses for a repaint. Empty for a campaign that
     // declares no strike → setup byte-identical.
     for cell in crate::compiler::lightning::strike_cells(plan) {
-        setup.extend(crate::compiler::commands::forceload_add_lines(
-            cell[0], cell[2], cell[0], cell[2],
-        ));
+        hold.push((cell[0], cell[2], cell[0], cell[2]));
     }
     // spec-0148 §4.1: the columns every block a campaign's own line writes,
     // held for the session like a strike's chunk — a `setblock` or a `fill`
     // into a chunk nothing loads writes nothing. Empty for a campaign whose
     // content writes no block → setup byte-identical.
     for (min, max) in plan.authored.bounds() {
-        setup.extend(crate::compiler::commands::forceload_add_lines(
-            min[0], min[2], max[0], max[2],
-        ));
+        hold.push((min[0], min[2], max[0], max[2]));
     }
     // **The ground goes down before any template** — each area's own mass (a
     // derived blockout's region writes, spec-0049 §5), in the order the
@@ -465,8 +462,52 @@ pub(super) fn emit_functions(
             .collect();
         for ((cx, cz), cell) in &ground_chunks {
             if !held.contains(&(*cx, *cz)) {
-                setup.push(format!("forceload add {} {}", cell[0], cell[2]));
+                hold.push((cell[0], cell[2], cell[0], cell[2]));
             }
+        }
+    }
+    // The chunks held, at most `HOLD_STEP_CHUNKS` new ones a tick: the first
+    // step is `setup`'s own lines, and each later one is a function of its own,
+    // scheduled by the one before it. The steps write no `#placed`: whatever
+    // waits on a chunk counts it loaded for itself, and `place_verify` waits for
+    // the last step (`#held`), so the world is not finished, nor a chunk
+    // released, while one is still to be held.
+    let mut held: BTreeSet<(i32, i32)> = BTreeSet::new();
+    let mut work: Vec<crate::compiler::chain::Work> = Vec::new();
+    for (x1, z1, x2, z2) in hold {
+        for (line, chunks) in crate::compiler::commands::forceload_add_within(
+            x1,
+            z1,
+            x2,
+            z2,
+            crate::compiler::chain::HOLD_STEP_CHUNKS,
+        ) {
+            let units = chunks.into_iter().filter(|c| held.insert(*c)).count() as u64;
+            work.push(crate::compiler::chain::Work { line, units });
+        }
+    }
+    let hold_steps = crate::compiler::chain::steps(
+        work,
+        crate::compiler::chain::SETUP_STEP_BUDGET,
+        crate::compiler::chain::HOLD_STEP_CHUNKS,
+    );
+    for (k, step) in hold_steps.iter().enumerate() {
+        let mut body = step.clone();
+        if k + 1 < hold_steps.len() {
+            body.push(format!(
+                "schedule function {ns}:{} 1t",
+                crate::compiler::chain::hold_step_fn(k + 1)
+            ));
+        } else if k > 0 {
+            body.push("scoreboard players set #held dw.sys 1".to_string());
+        }
+        if k == 0 {
+            if hold_steps.len() > 1 {
+                setup.push("scoreboard players set #held dw.sys 0".to_string());
+            }
+            setup.extend(body);
+        } else {
+            fns.push((crate::compiler::chain::hold_step_fn(k), lines(&body)));
         }
     }
     // `#placed` 3: the ground is waiting on its chunks; the last ground step
@@ -475,6 +516,8 @@ pub(super) fn emit_functions(
         "scoreboard players set #placed dw.sys {}",
         if ground.is_empty() { 0 } else { 3 }
     ));
+    // The placement step the tick runs next.
+    setup.push("scoreboard players set #place dw.sys 0".to_string());
 
     // The edit-script chunk ledger (map-editor audit, findings 2 + 6): which
     // chunks the edit writes need loaded, and which of those the piece
@@ -521,28 +564,99 @@ pub(super) fn emit_functions(
         }
     }
 
-    // --- place_all: idempotent template placement, retried from tick ---
-    let mut place_all: Vec<String> = Vec::new();
-    for piece in plan.placed_pieces() {
-        {
-            let rot = match piece.rotation.token() {
-                Some(t) => format!(" {t}"),
-                None => String::new(),
-            };
-            // One command per TEMPLATE, not per piece: a zone past the vanilla
-            // 48-per-axis cap ships as several of them and is placed as several
-            // of them, at the world positions the plan already resolved. A
-            // single-template piece has exactly one, at the piece's own
-            // position, so its line is byte-identical to before.
-            for template in &piece.templates {
-                place_all.push(format!(
-                    "place template {ns}:{} {} {} {}{rot}",
-                    template.structure_id, template.pos[0], template.pos[1], template.pos[2]
-                ));
-            }
-        }
+    // --- the placement: one step of templates a tick ---
+    // Every template, in the order `placement::order` gives (a later one writes
+    // over an earlier one where they meet, and none is laid before what its
+    // falling blocks lie on), in steps of at most `chain::SETUP_STEP_BLOCKS`
+    // blocks. `#place` is the step the tick runs: a step places its templates,
+    // reads each one back, and moves `#place` on only when every one landed, so
+    // a chunk that is not loaded yet holds the placement at its own step, and a
+    // step is never run again once a later one has written. The scoreboard is
+    // saved with the world, so a restart resumes at the step it stopped at.
+    //
+    // One command per TEMPLATE, not per piece: a zone past the vanilla
+    // 48-per-axis cap ships as several of them and is placed as several
+    // of them, at the world positions the plan already resolved.
+    let step_fn = crate::compiler::chain::place_step_fn;
+    // What reads each template back, by its line. A `place template` can fail
+    // for one tile of a zone and land for the rest — a chunk that has not
+    // loaded yet is exactly how that happens — so each template has its own.
+    let mut landed: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut templates: Vec<crate::compiler::chain::Work> = Vec::new();
+    let placed: Vec<_> = plan
+        .placed_pieces()
+        .flat_map(|p| p.templates.iter().map(move |t| (p, t)))
+        .collect();
+    for (piece, template) in placement.iter().map(|k| placed[*k]) {
+        let rot = match piece.rotation.token() {
+            Some(t) => format!(" {t}"),
+            None => String::new(),
+        };
+        let line = format!(
+            "place template {ns}:{} {} {} {}{rot}",
+            template.structure_id, template.pos[0], template.pos[1], template.pos[2]
+        );
+        let reads = if let Some((local, block)) = sentinels.get(&template.structure_file) {
+            let w = piece.rotation.transform(*local);
+            vec![format!(
+                "execute if block {} {} {} {block} run scoreboard players add #placeok dw.sys 1",
+                template.pos[0] + w[0],
+                template.pos[1] + w[1],
+                template.pos[2] + w[2],
+            )]
+        } else {
+            // A template that lays only air leaves no block to read: it landed
+            // if every chunk it reaches is loaded, which is all the command asks.
+            let (min, max) = piece.rotation.bbox(template.pos, template.size);
+            chunk_span(min, max)
+                .into_iter()
+                .map(|(cx, cz)| {
+                    format!(
+                        "execute if loaded {} {} {} run scoreboard players add #placeok dw.sys 1",
+                        (cx * 16).max(min[0]),
+                        min[1],
+                        (cz * 16).max(min[2])
+                    )
+                })
+                .collect()
+        };
+        landed.insert(line.clone(), reads);
+        templates.push(crate::compiler::chain::Work::template(line, template.size));
     }
-    fns.push(("place_all".to_string(), lines(&place_all)));
+    let place_steps = crate::compiler::chain::steps(
+        templates,
+        crate::compiler::chain::SETUP_STEP_BUDGET,
+        crate::compiler::chain::SETUP_STEP_BLOCKS,
+    );
+    // The last step first: a step that lands moves `#place` on, and the next
+    // one is the next tick's.
+    let mut place_all: Vec<String> = vec![format!(
+        "execute if score #place dw.sys matches {} run function {ns}:{}",
+        place_steps.len(),
+        crate::compiler::chain::PLACE_VERIFY_FN
+    )];
+    for k in (0..place_steps.len()).rev() {
+        place_all.push(format!(
+            "execute if score #place dw.sys matches {k} run function {ns}:{}",
+            step_fn(k)
+        ));
+    }
+    fns.push((
+        crate::compiler::chain::PLACE_ALL_FN.to_string(),
+        lines(&place_all),
+    ));
+    for (k, step) in place_steps.iter().enumerate() {
+        let mut body = step.clone();
+        body.push("scoreboard players set #placeok dw.sys 0".to_string());
+        let reads: Vec<&String> = step.iter().flat_map(|l| &landed[l]).collect();
+        body.extend(reads.iter().map(|l| (*l).clone()));
+        body.push(format!(
+            "execute if score #placeok dw.sys matches {} run scoreboard players set #place dw.sys {}",
+            reads.len(),
+            k + 1
+        ));
+        fns.push((step_fn(k), lines(&body)));
+    }
 
     // --- world_build: the world's own block writes, split across ticks ---
     // Every block write the world is built from after its templates, in the
@@ -552,7 +666,8 @@ pub(super) fn emit_functions(
     // were measured over the edited world. The sequence grows with the
     // campaign (a sculpted stamp is tens of thousands of lines), and one tick
     // stops a chain at `max_command_sequence_length`, so it ships as steps of
-    // at most `chain::SETUP_STEP_BUDGET` each, one per tick: `world_build`
+    // at most `chain::SETUP_STEP_BUDGET` of quota and `chain::SETUP_STEP_BLOCKS`
+    // blocks each, one per tick: `world_build`
     // runs the first from `place_verify` and latches `#placed` at 2, so the
     // tick stops re-placing templates over the writes; each step schedules
     // the next, and the last schedules `setup_finish`, which latches 1. Empty
@@ -581,8 +696,17 @@ pub(super) fn emit_functions(
         }
     }
     build.extend(world_edits.iter().cloned());
-    let build_steps =
-        crate::compiler::chain::steps(&build, crate::compiler::chain::SETUP_STEP_BUDGET);
+    let block_steps = |lines: &[String]| {
+        crate::compiler::chain::steps(
+            lines
+                .iter()
+                .map(|l| crate::compiler::chain::Work::write(l))
+                .collect(),
+            crate::compiler::chain::SETUP_STEP_BUDGET,
+            crate::compiler::chain::SETUP_STEP_BLOCKS,
+        )
+    };
+    let build_steps = block_steps(&build);
     let step_name = crate::compiler::chain::build_step_fn;
     for (k, step) in build_steps.iter().enumerate() {
         let mut body: Vec<String> = Vec::new();
@@ -600,8 +724,7 @@ pub(super) fn emit_functions(
     }
     // --- the ground steps and their chunk gate ---
     if !ground.is_empty() {
-        let ground_steps =
-            crate::compiler::chain::steps(&ground, crate::compiler::chain::SETUP_STEP_BUDGET);
+        let ground_steps = block_steps(&ground);
         let step = crate::compiler::chain::ground_step_fn;
         for (k, lines_k) in ground_steps.iter().enumerate() {
             let mut body: Vec<String> = Vec::new();
@@ -639,21 +762,24 @@ pub(super) fn emit_functions(
         step_name(0)
     };
 
-    // --- place_verify: sentinel check per piece + per edit chunk; all present
-    // → the world build (or `setup_finish`, when there is none) ---
-    let mut place_verify: Vec<String> = Vec::new();
-    place_verify.push("scoreboard players set #placeok dw.sys 0".to_string());
-    let mut sentinel_count = 0u32;
-    // Edit-script chunks that no piece bbox covers get their OWN convergence
-    // sentinel (map-editor audit finding 2). Without it the world build could
-    // start the moment the pieces verify, run the edits into a still-loading
-    // chunk, and lose those writes permanently — vanilla `setblock` into an
-    // unloaded chunk fails with no output, and the world build runs exactly once.
-    // Folding them into `#placeok` reuses the placement retry loop verbatim:
-    // the tick function re-runs `place_verify` until every sentinel AND every
-    // edit chunk reports in. Empty for a campaign whose edits stay inside the
-    // pieces → `place_verify` byte-identical. The claim chunks join them on the
-    // same terms.
+    // --- place_verify: every template has landed; the chunks the edits and
+    // the claims reach past them, all loaded → the world build (or
+    // `setup_finish`, when there is none) ---
+    // Without it the world build could start the moment the pieces stand, run
+    // the edits into a still-loading chunk, and lose those writes permanently —
+    // vanilla `setblock` into an unloaded chunk fails with no output, and the
+    // world build runs exactly once. The tick re-runs it until every chunk
+    // reports in.
+    let mut place_verify: Vec<String> =
+        vec!["scoreboard players set #placeok dw.sys 0".to_string()];
+    let mut awaited = 0u32;
+    if hold_steps.len() > 1 {
+        place_verify.push(
+            "execute if score #held dw.sys matches 1 run scoreboard players add #placeok dw.sys 1"
+                .to_string(),
+        );
+        awaited += 1;
+    }
     for (_, cell) in claim_chunks.iter().chain(
         edit_chunks
             .iter()
@@ -663,37 +789,15 @@ pub(super) fn emit_functions(
             "execute if loaded {} {} {} run scoreboard players add #placeok dw.sys 1",
             cell[0], cell[1], cell[2]
         ));
-        sentinel_count += 1;
-    }
-    // One sentinel per TEMPLATE. A `place template` can fail for one tile of a
-    // zone and land for the rest — a chunk that has not loaded yet is exactly
-    // how that happens — so a per-piece sentinel would report a zone placed
-    // when eight ninths of it was there. The surround is the extreme case: it
-    // is one piece of hundreds of templates, spread over more chunks than
-    // anything else in the build.
-    for (piece, template) in plan
-        .placed_pieces()
-        .flat_map(|p| p.templates.iter().map(move |t| (p, t)))
-    {
-        {
-            if let Some((local, block)) = sentinels.get(&template.structure_file) {
-                let w = piece.rotation.transform(*local);
-                let (sx, sy, sz) = (
-                    template.pos[0] + w[0],
-                    template.pos[1] + w[1],
-                    template.pos[2] + w[2],
-                );
-                place_verify.push(format!(
-                    "execute if block {sx} {sy} {sz} {block} run scoreboard players add #placeok dw.sys 1"
-                ));
-                sentinel_count += 1;
-            }
-        }
+        awaited += 1;
     }
     place_verify.push(format!(
-        "execute if score #placeok dw.sys matches {sentinel_count} run function {ns}:{after_verify}"
+        "execute if score #placeok dw.sys matches {awaited} run function {ns}:{after_verify}"
     ));
-    fns.push(("place_verify".to_string(), lines(&place_verify)));
+    fns.push((
+        crate::compiler::chain::PLACE_VERIFY_FN.to_string(),
+        lines(&place_verify),
+    ));
 
     // --- setup_finish: everything that must run on real placed structures ---
     // spec-0077 §5: every answer channel the delve declares, read off the
@@ -913,9 +1017,8 @@ pub(super) fn emit_functions(
     // runs. Empty for a campaign that declares none.
     tick.extend(caught_tick(plan));
     // The ground's chunk gate first, while `#placed` is 3 (only a campaign with
-    // mass sets it). Then the placement retry loop: until every sentinel
-    // verifies, re-place and re-check each tick (idempotent). Gated on
-    // `#placed` 0: the world build latches it
+    // mass sets it). Then the placement, one step a tick, each run until its
+    // templates landed. Gated on `#placed` 0: the world build latches it
     // at 2 while its steps run, so no template is placed back over a write, and
     // `setup_finish` latches 1. Converges as soon as the forceloaded chunks
     // finish loading.
@@ -926,10 +1029,8 @@ pub(super) fn emit_functions(
         ));
     }
     tick.push(format!(
-        "execute if score #init dw.sys matches 1 if score #placed dw.sys matches 0 run function {ns}:place_all"
-    ));
-    tick.push(format!(
-        "execute if score #init dw.sys matches 1 if score #placed dw.sys matches 0 run function {ns}:place_verify"
+        "execute if score #init dw.sys matches 1 if score #placed dw.sys matches 0 run function {ns}:{}",
+        crate::compiler::chain::PLACE_ALL_FN
     ));
     // Datapack-owned FIRST-JOIN placement (singleplayer parity). A joining player
     // is placed by the datapack, never by the server's interpretation of the
@@ -943,7 +1044,14 @@ pub(super) fn emit_functions(
     // per player — a relog keeps the tag and therefore the player's position, and
     // RESPAWN is untouched (that is `spawnpoint @a` + the checkpoint machinery).
     // Empty for a campaign with no `spawn` anchor → byte-identical.
+    //
+    // Until then the world is being written where the player may stand: whoever
+    // joins meanwhile waits as a spectator, whom no block harms, over the entry
+    // point, and `join_place` gives the mode back.
     if campaign_spawn(plan).is_some() {
+        tick.push(format!(
+            "execute unless score #placed dw.sys matches 1 as @a[tag=!dw_joined,gamemode=!spectator] run function {ns}:join_wait"
+        ));
         tick.push(format!(
             "execute if score #placed dw.sys matches 1 as @a[tag=!dw_joined] run function {ns}:join_place"
         ));
@@ -1011,6 +1119,8 @@ pub(super) fn emit_functions(
     // dialog stays shut and the waiting players get a live party-count actionbar.
     // Emitted only for `min_players >= 2`, so every 1-player campaign — i.e. every
     // pre-0.6 one — stays byte-identical here.
+    // The class is chosen once the world stands: its dialog would cover the line
+    // a waiting player reads, and the story begins with it.
     let min_players = plan::min_players(c);
     let lobby_open = if min_players >= 2 {
         tick.push(format!(
@@ -1021,10 +1131,17 @@ pub(super) fn emit_functions(
             min_players - 1,
             lobby_actionbar(min_players, chrome)
         ));
-        format!("if score {LOBBY_COUNT} dw.sys matches {min_players}.. ")
+        format!(
+            "if score #placed dw.sys matches 1 if score {LOBBY_COUNT} dw.sys matches {min_players}.. "
+        )
     } else {
-        String::new()
+        "if score #placed dw.sys matches 1 ".to_string()
     };
+    // After the lobby's line, so this is the one on the action bar.
+    tick.push(format!(
+        "execute unless score #placed dw.sys matches 1 as @a[tag=!dw_joined] run title @s actionbar {}",
+        tr(building)
+    ));
     tick.push(with_execute_prefix(
         &lobby_open,
         format!(
@@ -1529,8 +1646,16 @@ pub(super) fn emit_functions(
         fns.push((
             "join_place".to_string(),
             lines(&[
+                "gamemode adventure @s[gamemode=spectator]".to_string(),
                 format!("teleport @s {} {} {}", pos[0], pos[1], pos[2]),
                 "tag @s add dw_joined".to_string(),
+            ]),
+        ));
+        fns.push((
+            "join_wait".to_string(),
+            lines(&[
+                "gamemode spectator @s".to_string(),
+                format!("teleport @s {} {} {}", pos[0], pos[1], pos[2]),
             ]),
         ));
     }

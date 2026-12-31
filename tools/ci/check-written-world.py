@@ -60,7 +60,7 @@ does not red. Every count is printed with its denominator.
 anywhere in the save. A block the load writes and the server does not keep — a
 falling block a later write lands on, a torch whose wall a later write takes —
 lies there as one, and leaves no differing cell behind. The load's own
-functions (`setup`, the ground and world-build steps, `place_all`,
+functions (`setup`, the ground, placement and world-build steps,
 `setup_finish`) are the only declarations that can put one there, as a `summon
 minecraft:item`; an item entity beyond what they summon reds as `DW0955`,
 with its position and item.
@@ -236,8 +236,8 @@ def clocked_regions(build: Path):
     return out
 
 
-LOAD_FUNCTIONS = ("setup", "place_all", "setup_finish")
-LOAD_STEPS = ("world_build", "world_ground")
+LOAD_FUNCTIONS = ("setup", "setup_finish")
+LOAD_STEPS = ("world_build", "world_ground", "world_place")
 
 
 def declared_items(build: Path) -> int:

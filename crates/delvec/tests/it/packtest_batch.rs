@@ -232,6 +232,8 @@ fn templates(out: &BuildOutput) -> Vec<(String, String)> {
 fn is_runtime_holder(h: &str) -> bool {
     h == "#stealth"
         || h == "#placed"
+        || h == "#place"
+        || h == "#held"
         || h.starts_with("#trig_")
         || h.starts_with("#mt_")
         || h.starts_with("#at_")

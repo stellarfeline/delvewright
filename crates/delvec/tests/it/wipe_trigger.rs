@@ -199,7 +199,7 @@ fn datapack_hash(t: &BTreeMap<String, Vec<u8>>) -> (usize, String) {
 /// trigger. A change to what the fixture's own surfaces emit re-measures it,
 /// against a build of the revision before the change.
 const CHECKPOINTS_WITHOUT_A_WIPE: &str =
-    "d30ef5f1d1e1ba889ea0ad9a20f2e4558a9e8b26029f4602fa27b47c363951da";
+    "c49790742b69018b2447997c41f6ca03b919250c52447ab159fa3a8306738c74";
 
 /// **Absence costs nothing** (acceptance 2): the checkpoint fixture, whose
 /// campaign runs the very death edge a wipe trigger reads, builds the datapack

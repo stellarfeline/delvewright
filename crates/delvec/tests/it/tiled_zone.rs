@@ -138,10 +138,11 @@ fn a_tiled_zone_is_bound_like_any_prefab_and_placed_whole() {
     assert_eq!(max[2], piece.pos[2] + common::TILED_ZONE_SIZE[2] - 1);
 
     // Both tiles reach the datapack, and both are placed.
-    let place_all =
-        String::from_utf8(out["datapack/data/hello-world/function/place_all.mcfunction"].clone())
-            .unwrap();
-    let lines: Vec<&str> = place_all.lines().filter(|l| !l.is_empty()).collect();
+    let place_all = common::placement_in(&out, "hello-world");
+    let lines: Vec<&str> = place_all
+        .lines()
+        .filter(|l| l.starts_with("place template "))
+        .collect();
     assert_eq!(lines.len(), 2, "{place_all}");
     assert!(
         lines[0].starts_with("place template hello-world:tiled-corridor.x0y0z0 0 "),

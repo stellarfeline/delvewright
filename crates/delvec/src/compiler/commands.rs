@@ -996,8 +996,8 @@ pub fn forceload_add_lines(x1: i32, z1: i32, x2: i32, z2: i32) -> Vec<String> {
         return vec![format!("forceload add {x1} {z1} {x2} {z2}")];
     }
     let mut out = Vec::new();
-    for (ax0, ax1) in chunk_runs(cx0, cx1) {
-        for (az0, az1) in chunk_runs(cz0, cz1) {
+    for (ax0, ax1) in chunk_runs(cx0, cx1, FORCELOAD_TILE_CHUNKS) {
+        for (az0, az1) in chunk_runs(cz0, cz1, FORCELOAD_TILE_CHUNKS) {
             out.push(format!(
                 "forceload add {} {} {} {}",
                 ax0 * 16,
@@ -1010,6 +1010,45 @@ pub fn forceload_add_lines(x1: i32, z1: i32, x2: i32, z2: i32) -> Vec<String> {
     out
 }
 
+/// [`forceload_add_lines`], cut finer: each line names at most `chunks` chunks
+/// (a square of whole chunks on a side), and is returned with the chunks it
+/// names, so a caller that spreads them over ticks can count them.
+pub fn forceload_add_within(
+    x1: i32,
+    z1: i32,
+    x2: i32,
+    z2: i32,
+    chunks: u64,
+) -> Vec<(String, Vec<(i32, i32)>)> {
+    let side = (1i64..=FORCELOAD_TILE_CHUNKS)
+        .rev()
+        .find(|s| (s * s) as u64 <= chunks)
+        .unwrap_or(1);
+    let (cx0, cx1) = chunk_bounds(x1, x2);
+    let (cz0, cz1) = chunk_bounds(z1, z2);
+    let named = |ax0: i32, az0: i32, ax1: i32, az1: i32| -> Vec<(i32, i32)> {
+        (ax0..=ax1)
+            .flat_map(|x| (az0..=az1).map(move |z| (x, z)))
+            .collect()
+    };
+    let all = (i64::from(cx1 - cx0) + 1) * (i64::from(cz1 - cz0) + 1);
+    if all as u64 <= chunks {
+        return forceload_add_lines(x1, z1, x2, z2)
+            .into_iter()
+            .map(|l| (l, named(cx0, cz0, cx1, cz1)))
+            .collect();
+    }
+    let mut out = Vec::new();
+    for (ax0, ax1) in chunk_runs(cx0, cx1, side) {
+        for (az0, az1) in chunk_runs(cz0, cz1, side) {
+            for l in forceload_add_lines(ax0 * 16, az0 * 16, ax1 * 16 + 15, az1 * 16 + 15) {
+                out.push((l, named(ax0, az0, ax1, az1)));
+            }
+        }
+    }
+    out
+}
+
 /// The inclusive chunk range two world-block coordinates cover, either order.
 fn chunk_bounds(a: i32, b: i32) -> (i32, i32) {
     let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
@@ -1017,14 +1056,14 @@ fn chunk_bounds(a: i32, b: i32) -> (i32, i32) {
 }
 
 /// Cut the inclusive chunk range `lo..=hi` into the fewest runs of at most
-/// [`FORCELOAD_TILE_CHUNKS`] chunks, as near equal in length as they divide. The
+/// `most` chunks, as near equal in length as they divide. The
 /// remainder is spread over the leading runs, so the longest and the shortest run
 /// differ by at most one chunk and the result is a pure function of the range.
-fn chunk_runs(lo: i32, hi: i32) -> Vec<(i32, i32)> {
+fn chunk_runs(lo: i32, hi: i32, most: i64) -> Vec<(i32, i32)> {
     let len = i64::from(hi - lo) + 1;
     // `len` is a chunk count and therefore >= 1, so this is a plain ceiling
     // divide (signed `div_ceil` is not stable on the pinned toolchain).
-    let n = (len + FORCELOAD_TILE_CHUNKS - 1) / FORCELOAD_TILE_CHUNKS;
+    let n = (len + most - 1) / most;
     let base = len / n;
     let extra = len % n;
     let mut runs = Vec::with_capacity(n as usize);

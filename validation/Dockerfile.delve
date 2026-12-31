@@ -173,6 +173,9 @@ sd=$(prop simulation-distance); if [ -n "$sd" ]; then export SIMULATION_DISTANCE
 # The party cap: the build states the largest party every bound it proves holds
 # for, and the server admits no more (itzg maps MAX_PLAYERS -> max-players).
 mp=$(prop max-players);         if [ -n "$mp" ]; then export MAX_PLAYERS="$mp";         fi
+# How long an empty server keeps ticking: long enough to finish the first
+# placement with nobody on it. A value the operator names is obeyed.
+pw=$(prop pause-when-empty-seconds); if [ -n "$pw" ]; then export PAUSE_WHEN_EMPTY_SECONDS="${PAUSE_WHEN_EMPTY_SECONDS:-$pw}"; fi
 # The delve's resource pack (spec-0084 §11, as spec-0009 and spec-0024 decided
 # it). Served, never installed into a player's own folder: every server that
 # boots this build points `resource-pack` at a URL the client can reach and

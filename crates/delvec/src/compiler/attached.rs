@@ -476,8 +476,8 @@ fn tally(dropped: &[SequenceDrop]) -> String {
 
 /// The functions the load runs, in order, read off the shipped datapack: `setup`,
 /// the ground steps (`ground_verify`'s target and every step it schedules), the
-/// placement (`place_all`), then the world build `place_verify` starts and every
-/// step it schedules, ending in `setup_finish`.
+/// placement steps (`chain::place_step_fn`, one a tick), then the world build
+/// `place_verify` starts and every step it schedules, ending in `setup_finish`.
 fn load_order(ns: &str, bodies: &BTreeMap<&str, &str>) -> Vec<String> {
     let call_target = |line: &str, verb: &str| -> Option<String> {
         let rest = line.split(verb).nth(1)?;
@@ -510,8 +510,15 @@ fn load_order(ns: &str, bodies: &BTreeMap<&str, &str>) -> Vec<String> {
         last_call(crate::compiler::chain::GROUND_VERIFY_FN),
         &mut order,
     );
-    order.push("place_all".to_string());
-    chain(last_call("place_verify"), &mut order);
+    order.extend(
+        (0..)
+            .map(crate::compiler::chain::place_step_fn)
+            .take_while(|n| bodies.contains_key(n.as_str())),
+    );
+    chain(
+        last_call(crate::compiler::chain::PLACE_VERIFY_FN),
+        &mut order,
+    );
     order.retain(|n| bodies.contains_key(n.as_str()));
     order
 }
@@ -2153,7 +2160,7 @@ mod tests {
                 "setup".to_string(),
                 "scoreboard players set #placed dw.sys 0\n".to_string(),
             ),
-            ("place_all".to_string(), place.join("\n")),
+            ("world_place".to_string(), place.join("\n")),
             (
                 "place_verify".to_string(),
                 "execute if score #placeok dw.sys matches 0 run function t:world_build\n"
@@ -2207,9 +2214,9 @@ mod tests {
         assert_eq!(w.sequence.dropped.len(), 1, "{}", w.sequence.line());
         let why = w.sequence.refusal().expect("refused");
         assert!(why.contains("`minecraft:gravel` at [0, 65, 0]"), "{why}");
-        assert!(why.contains("(place_all:1)"), "{why}");
+        assert!(why.contains("(world_place:1)"), "{why}");
         assert!(
-            why.contains("still holds `minecraft:air` when `place_all` has run"),
+            why.contains("still holds `minecraft:air` when `world_place` has run"),
             "{why}"
         );
         assert!(why.contains("By block: minecraft:gravel x1."), "{why}");
@@ -2529,7 +2536,7 @@ mod tests {
     }
 
     /// The ground phase is read as the load runs it: `ground_verify`'s target
-    /// and the steps it schedules, before `place_all`. Gravel the placement
+    /// and the steps it schedules, before the placement. Gravel the placement
     /// writes over the ground is held.
     /// A template's gzipped bytes: each block at its local position (plain
     /// ids).
@@ -2723,7 +2730,7 @@ mod tests {
         let mut f = load_with(&[], &[], &[]);
         for (name, body) in &mut f {
             match name.as_str() {
-                "place_all" => *body = refs(&place),
+                "world_place" => *body = refs(&place),
                 "world_build" => {
                     *body = format!("{}\nschedule function t:setup_finish 1t\n", refs(&build));
                 }
@@ -2859,7 +2866,7 @@ mod tests {
                 "setup",
                 "world_ground",
                 "world_ground_2",
-                "place_all",
+                "world_place",
                 "world_build",
                 "setup_finish"
             ]

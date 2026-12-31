@@ -188,7 +188,7 @@ fn ac2_english_lang_file_is_the_live_inventory_plus_chrome() {
     let langs = lang_files(tree.get("resourcepack.zip").expect("resource pack"));
     let en = &langs["assets/delvewright/lang/en_us.json"];
     let inv = fresh_inventory(&dir);
-    let chrome = delvewright_dsl::chrome::english_entries();
+    let chrome = delvec::compiler::chrome::english_entries();
     assert!(!inv.is_empty(), "AC2 binding: the inventory is empty");
     assert!(!chrome.is_empty(), "AC2 binding: no chrome string binds");
     println!(
@@ -958,11 +958,11 @@ fn chrome_rides_the_language_files_the_delve_ships() {
     };
     let en = chrome_of("assets/delvewright/lang/en_us.json");
     let zh = chrome_of("assets/delvewright/lang/zh_cn.json");
-    assert_eq!(en, delvewright_dsl::chrome::english_entries());
-    assert_eq!(zh, delvewright_dsl::chrome::lang_entries("zh_cn"));
+    assert_eq!(en, delvec::compiler::chrome::english_entries());
+    assert_eq!(zh, delvec::compiler::chrome::lang_entries("zh_cn"));
     assert_eq!(
         zh.len(),
-        delvewright_dsl::chrome::ALL.len(),
+        delvewright_dsl::chrome::ALL.len() + 1,
         "chrome binding: zh_cn must carry every chrome string, got {}",
         zh.len()
     );

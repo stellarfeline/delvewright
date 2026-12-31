@@ -45,8 +45,10 @@
 //!
 //! The one-shot work that grows with the campaign — the world's block writes —
 //! is the case this exists for. [`steps`] packs such a sequence into functions
-//! each at most [`SETUP_STEP_BUDGET`], chained across ticks with `schedule
-//! function`, so no tick runs more than one of them.
+//! each at most [`SETUP_STEP_BUDGET`] of quota and [`SETUP_STEP_BLOCKS`] blocks,
+//! one a tick, so no tick runs more than one of them and none grows with the
+//! map: the quota is what the server counts, the blocks are what its tick
+//! waits for.
 //!
 //! The work every tick repeats cannot move to a later tick, and it grows with
 //! the campaign too (its waves, actors, triggers, objectives). The quota is
@@ -93,6 +95,30 @@ pub const MAX_COMMAND_SEQUENCE_LENGTH: u64 = 65_536;
 /// sum on every build.
 pub const SETUP_STEP_BUDGET: u64 = MAX_COMMAND_SEQUENCE_LENGTH / 4;
 
+/// The most blocks one step of the world's one-shot build writes. One command
+/// that writes more — a `fill` writes up to 32,768, a `place template` up to 48 a
+/// side, 110,592 cells — is not cut, and is a step alone.
+///
+/// A step's commands say nothing of how long it holds the tick, because one
+/// `fill` is one command; its blocks do. And the server judges ticks together,
+/// not one by one: it halts itself when it is a minute behind its schedule, and
+/// forgives what it is behind only once every 300 ticks [cited —
+/// `ServerWatchdog.run` compares now with `getNextTickTime`, and
+/// `MinecraftServer.runServer` moves that forward past one tick only when 10 s
+/// and 100 ticks of schedule have gone by since it last did; read from the
+/// pinned 1.21.11 server jar's bytes]. So what has to be small is a step's
+/// share of a run of steps: 300 of them have 75 s, a quarter of a second each.
+/// The tick pays for more than the write: the light of the written blocks is
+/// the server's to work out beside it. Measured on a server held to one core
+/// with a player on it, 300 steps of 16,384 blocks took 52 s, which leaves it
+/// 30 s behind.
+pub const SETUP_STEP_BLOCKS: u64 = 10_240;
+
+/// The most chunks one step of the world's `forceload`s marks: each new one is
+/// loaded, and on a first start generated, inside the command. Held to the same
+/// quarter of a second as [`SETUP_STEP_BLOCKS`].
+pub const HOLD_STEP_CHUNKS: u64 = 16;
+
 /// The gamerule that sets one execution context's command quota.
 pub const SEQUENCE_RULE: &str = "max_command_sequence_length";
 
@@ -115,11 +141,7 @@ pub const BUILD_STEP_FN: &str = "world_build";
 
 /// The function name of world-build step `k`, counted from 0.
 pub fn build_step_fn(k: usize) -> String {
-    if k == 0 {
-        BUILD_STEP_FN.to_string()
-    } else {
-        format!("{BUILD_STEP_FN}_{}", k + 1)
-    }
+    numbered(BUILD_STEP_FN, k)
 }
 
 /// The first ground step's function name: the areas' own mass, written before
@@ -133,23 +155,66 @@ pub const GROUND_VERIFY_FN: &str = "ground_verify";
 
 /// The function name of ground step `k`, counted from 0.
 pub fn ground_step_fn(k: usize) -> String {
+    numbered(GROUND_STEP_FN, k)
+}
+
+/// The function the tick runs while `#placed` is 0: it runs the one placement
+/// step `#place` stands at, and [`PLACE_VERIFY_FN`] once every step has landed.
+pub const PLACE_ALL_FN: &str = "place_all";
+
+/// The gate after the placement: counts the chunks the world build reaches past
+/// the templates, and starts it once every one is loaded.
+pub const PLACE_VERIFY_FN: &str = "place_verify";
+
+/// The first placement step's function name; step `k` (from 2) is
+/// `world_place_<k>` ([`place_step_fn`]).
+pub const PLACE_STEP_FN: &str = "world_place";
+
+/// The function name of placement step `k`, counted from 0.
+pub fn place_step_fn(k: usize) -> String {
+    numbered(PLACE_STEP_FN, k)
+}
+
+/// The stem of the steps that hold the world's chunks after the ones `setup`
+/// holds itself, which are the first; step `k` (from 2) is `world_hold_<k>`
+/// ([`hold_step_fn`]).
+pub const HOLD_STEP_FN: &str = "world_hold";
+
+/// The function name of chunk-holding step `k`, counted from 0 — step 0 is
+/// `setup`'s own lines, so the first function is `world_hold_2`.
+pub fn hold_step_fn(k: usize) -> String {
+    numbered(HOLD_STEP_FN, k)
+}
+
+fn numbered(stem: &str, k: usize) -> String {
     if k == 0 {
-        GROUND_STEP_FN.to_string()
+        stem.to_string()
     } else {
-        format!("{GROUND_STEP_FN}_{}", k + 1)
+        format!("{stem}_{}", k + 1)
     }
 }
 
 /// Is `name` (a function path) a step of the world's one-shot build — a
-/// ground step or a world-build step?
+/// chunk-holding, ground, placement or world-build step?
 fn is_build_step(name: &str) -> bool {
-    [BUILD_STEP_FN, GROUND_STEP_FN].iter().any(|stem| {
-        name == *stem
-            || name
-                .strip_prefix(stem)
-                .and_then(|r| r.strip_prefix('_'))
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    })
+    [BUILD_STEP_FN, GROUND_STEP_FN, PLACE_STEP_FN, HOLD_STEP_FN]
+        .iter()
+        .any(|stem| {
+            name == *stem
+                || name
+                    .strip_prefix(stem)
+                    .and_then(|r| r.strip_prefix('_'))
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+/// How many steps the emitted world's one-shot build takes, a tick each.
+pub fn build_steps(out: &BuildOutput) -> usize {
+    out.keys()
+        .filter(|k| k.starts_with("datapack/"))
+        .filter_map(|k| k.split_once("/function/")?.1.strip_suffix(".mcfunction"))
+        .filter(|name| is_build_step(name))
+        .count()
 }
 
 /// The party every chain is measured at: the most players a delve is made
@@ -688,23 +753,71 @@ fn plain_cost() -> LineCost {
     }
 }
 
-/// Pack a one-shot sequence of lines that call no function into steps, each
-/// costing at most `budget`, in order. An empty sequence is no steps.
-pub fn steps(lines: &[String], budget: u64) -> Vec<Vec<String>> {
+/// The blocks one line writes at most: a `fill`'s or a `clone`'s box, one for
+/// any other line. A `place template` states no box; [`Work::template`] does.
+pub fn blocks_of(line: &str) -> u64 {
+    let t: Vec<&str> = line.split_whitespace().collect();
+    let Some(at) = t.iter().position(|w| matches!(*w, "fill" | "clone")) else {
+        return 1;
+    };
+    let c: Vec<i64> = t[at + 1..]
+        .iter()
+        .map_while(|w| w.parse().ok())
+        .take(6)
+        .collect();
+    let [x0, y0, z0, x1, y1, z1] = c[..] else {
+        return 1;
+    };
+    (x0.abs_diff(x1) + 1) * (y0.abs_diff(y1) + 1) * (z0.abs_diff(z1) + 1)
+}
+
+/// One line of a one-shot sequence, with the work it gives the tick it runs in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Work {
+    /// The command.
+    pub line: String,
+    /// What it holds the tick for: the blocks it writes, or the chunks it loads.
+    pub units: u64,
+}
+
+impl Work {
+    /// A block write, its blocks read off the line ([`blocks_of`]).
+    pub fn write(line: &str) -> Work {
+        Work {
+            line: line.to_string(),
+            units: blocks_of(line),
+        }
+    }
+
+    /// A `place template` of a template of `size`.
+    pub fn template(line: String, size: [i32; 3]) -> Work {
+        Work {
+            line,
+            units: size.iter().map(|n| u64::from(n.unsigned_abs())).product(),
+        }
+    }
+}
+
+/// Pack a one-shot sequence of lines that call no function into steps, in
+/// order, each costing at most `budget` of quota and at most `units` of work. A
+/// line that is over `units` alone is a step alone. An empty sequence is no
+/// steps.
+pub fn steps(work: Vec<Work>, budget: u64, units: u64) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = Vec::new();
     let mut cur: Vec<String> = Vec::new();
-    let mut spent = 0u64;
-    for line in lines {
-        let cost = line_cost(line).map_or(0, |c| {
-            debug_assert!(c.calls.is_none(), "a packed line calls nothing: {line}");
+    let (mut spent, mut done) = (0u64, 0u64);
+    for w in work {
+        let cost = line_cost(&w.line).map_or(0, |c| {
+            debug_assert!(c.calls.is_none(), "a packed line calls nothing: {}", w.line);
             c.own(PARTY)
         });
-        if !cur.is_empty() && spent + cost > budget {
+        if !cur.is_empty() && (spent + cost > budget || done + w.units > units) {
             out.push(std::mem::take(&mut cur));
-            spent = 0;
+            (spent, done) = (0, 0);
         }
-        cur.push(line.clone());
+        cur.push(w.line);
         spent += cost;
+        done += w.units;
     }
     if !cur.is_empty() {
         out.push(cur);
@@ -738,7 +851,8 @@ pub struct ChainLedger {
     pub functions: usize,
     /// Of those, the counted loops: self-calls the bytes bound.
     pub counted_loops: usize,
-    /// Of those, the world-build steps the delve's own datapack ships.
+    /// Of those, the steps of the world's one-shot build the delve's own
+    /// datapack ships ([`is_build_step`]).
     pub build_steps: usize,
     /// The party every chain is measured at ([`PARTY`]).
     pub party: u64,
@@ -844,6 +958,7 @@ impl ChainLedger {
             "declared_limit": self.declared,
             "load_rooted": self.load_rooted.len(),
             "step_budget": SETUP_STEP_BUDGET,
+            "step_blocks": SETUP_STEP_BLOCKS,
             "examined": self.functions,
             "counted_loops": self.counted_loops,
             "steps": self.build_steps,
@@ -1070,8 +1185,8 @@ pub struct PackRead {
     /// Every token an argument of a function of the pack names an objective
     /// by: the second token of a pair a line's [`ParseRead::pairs`] keeps.
     pub objectives: BTreeSet<String>,
-    /// The world-build steps among the pack's paths under the delve's
-    /// datapack (a `world_build` or `ground_step`, numbered or not): each
+    /// The steps of the world's one-shot build among the pack's paths under
+    /// the delve's datapack ([`is_build_step`]): each
     /// runs on a tick of its own on a fresh server, so their count bounds the
     /// ticks the placement chain takes (spec-0149 §3, a trial's load
     /// allowance).
@@ -2953,10 +3068,44 @@ mod tests {
     #[test]
     fn steps_stay_under_their_budget_in_order() {
         let lines: Vec<String> = (0..10).map(|i| format!("setblock {i} 0 0 stone")).collect();
-        let s = steps(&lines, 4);
+        let work = |l: &[String]| -> Vec<Work> { l.iter().map(|l| Work::write(l)).collect() };
+        let s = steps(work(&lines), 4, u64::MAX);
         assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![4, 4, 2]);
         assert_eq!(s.concat(), lines);
-        assert!(steps(&[], 4).is_empty());
+        assert!(steps(Vec::new(), 4, 4).is_empty());
+        // The blocks bound a step where the commands do not: one `fill` is one
+        // command and writes its whole box.
+        let fills: Vec<String> = (0..4)
+            .map(|i| format!("fill {i} 0 0 {i} 9 9 minecraft:stone"))
+            .collect();
+        assert_eq!(blocks_of(&fills[0]), 100);
+        let s = steps(work(&fills), SETUP_STEP_BUDGET, 200);
+        assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![2, 2]);
+        assert_eq!(s.concat(), fills);
+        // A write over the bound alone is a step alone, never dropped.
+        let s = steps(work(&fills), SETUP_STEP_BUDGET, 99);
+        assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![1; 4]);
+    }
+
+    /// The largest write the pinned game makes in one command, a structure of 48
+    /// a side, is a step alone, and a `fill` at its cap is too.
+    #[test]
+    fn a_write_over_a_steps_blocks_is_a_step_alone() {
+        let largest = Work::template("place template t:a 0 0 0".to_string(), [48, 48, 48]);
+        assert_eq!(largest.units, 110_592);
+        let small = Work::write("setblock 0 0 0 minecraft:stone");
+        let s = steps(
+            vec![small.clone(), largest, small],
+            SETUP_STEP_BUDGET,
+            SETUP_STEP_BLOCKS,
+        );
+        assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![1; 3]);
+        assert_eq!(blocks_of("fill 0 0 0 31 31 31 minecraft:stone"), 32_768);
+        assert_eq!(
+            blocks_of("execute if block 0 0 0 minecraft:air run fill 0 0 0 1 1 1 minecraft:stone"),
+            8
+        );
+        assert_eq!(blocks_of("setblock 0 0 0 minecraft:stone"), 1);
     }
 
     /// **A refused function a campaign shipped is the author's** (spec-0144

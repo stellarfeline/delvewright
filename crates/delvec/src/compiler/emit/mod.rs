@@ -87,6 +87,7 @@ mod packtest;
 mod race;
 pub use packtest::{AbsentBinding, PartyBinding, absent_binding, party_binding};
 mod piece;
+mod placement;
 mod press;
 pub use press::gate_blocks;
 mod proofs;

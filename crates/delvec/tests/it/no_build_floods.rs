@@ -91,8 +91,8 @@ fn build(tag: &str, camp: &Path, prefabs: &Path) -> (i32, String, PathBuf) {
 
 /// Every `place template` line's y — where each piece was actually seated.
 fn placed_ys(out: &Path) -> Vec<i32> {
-    let f = out.join("datapack/data/hello-world/function/place_all.mcfunction");
-    let text = std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+    let text = common::placement_at(out, "hello-world");
+    assert!(!text.is_empty(), "{} places nothing", out.display());
     text.lines()
         .filter_map(|l| l.split_once("place template ")?.1.split_whitespace().nth(2))
         .filter_map(|y| y.parse().ok())

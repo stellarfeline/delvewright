@@ -71,7 +71,7 @@ pub(super) fn lang_assets(
     put(
         "en_us",
         &styled_rows(&english, &english, "en_us")?,
-        delvewright_dsl::chrome::english_entries(),
+        crate::compiler::chrome::english_entries(),
     );
 
     for (lang, mc) in declared {
@@ -121,7 +121,7 @@ pub(super) fn lang_assets(
         put(
             mc,
             &styled_rows(&english, &doc.content, &path)?,
-            delvewright_dsl::chrome::lang_entries(mc),
+            crate::compiler::chrome::lang_entries(mc),
         );
     }
     Ok(out)
@@ -336,6 +336,19 @@ pub(super) fn pack_note(
 /// backdrop nobody can see.
 pub const DELVE_SIMULATION_DISTANCE: u32 = 10;
 
+/// Shipped `pause-when-empty-seconds`: vanilla's own 60, or, for a world whose
+/// first placement takes longer, twice that placement. A server nobody has
+/// joined counts its empty ticks and stops ticking at the end of them, and a
+/// placement it stops is not finished before a player comes. Twice, because a
+/// step waits for the chunks it writes; the count is of ticks, so a slow host
+/// takes longer over both alike.
+fn pause_when_empty_seconds(steps: usize) -> usize {
+    const TICKS_PER_SECOND: usize = 20;
+    (2 * steps).div_ceil(TICKS_PER_SECOND).max(60)
+}
+
+/// Writes `server/`, after the datapack: what it states of the first placement
+/// is counted in the functions `out` already holds.
 pub(super) fn emit_server(plan: &Plan, out: &mut BuildOutput) {
     // Difficulty: the declared `world.difficulty`, else the engine's derivation
     // (`delvewright_dsl::derived_difficulty`) — `easy` once the campaign fields a
@@ -410,6 +423,10 @@ pub(super) fn emit_server(plan: &Plan, out: &mut BuildOutput) {
         ("level-type", "minecraft:flat".to_string()),
         ("max-players", delvewright_dsl::wave::MAX_PARTY.to_string()),
         ("online-mode", "false".to_string()),
+        (
+            "pause-when-empty-seconds",
+            pause_when_empty_seconds(crate::compiler::chain::build_steps(out)).to_string(),
+        ),
         ("simulation-distance", DELVE_SIMULATION_DISTANCE.to_string()),
         ("spawn-protection", "0".to_string()),
         ("view-distance", view_distance.to_string()),
@@ -500,4 +517,19 @@ bytes, so byte-identity (ADR-0006) covers the whole `<out>/` tree.\n",
         )
         .into_bytes(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pause_when_empty_seconds;
+
+    #[test]
+    fn an_empty_server_outlasts_its_first_placement() {
+        assert_eq!(pause_when_empty_seconds(0), 60, "vanilla's own");
+        assert_eq!(pause_when_empty_seconds(600), 60);
+        assert_eq!(pause_when_empty_seconds(3_399), 340);
+        for steps in [601, 1_200, 3_399, 50_000] {
+            assert!(pause_when_empty_seconds(steps) * 20 >= 2 * steps);
+        }
+    }
 }

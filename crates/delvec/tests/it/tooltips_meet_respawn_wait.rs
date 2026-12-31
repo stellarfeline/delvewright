@@ -306,7 +306,9 @@ fn classify_tick_line(line: &str) -> Root {
             .is_some_and(|(s, _)| s.starts_with("dw."));
     if answer {
         Root::DialogAnswer(l.to_string())
-    } else if l.starts_with("execute as @a unless score @s dw.classed matches 1 ") {
+    } else if l.starts_with(
+        "execute if score #placed dw.sys matches 1 as @a unless score @s dw.classed matches 1 ",
+    ) {
         Root::Unclassed(l.to_string())
     } else {
         Root::Other(l.to_string())

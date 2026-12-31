@@ -1817,8 +1817,7 @@ fn ocean_areas_sit_on_the_sea_level_datum_void_unchanged() {
             pf.to_str().unwrap(),
         ]);
         assert_eq!(code(&r), 0, "build: {}", String::from_utf8_lossy(&r.stderr));
-        std::fs::read_to_string(out.join("datapack/data/hello-world/function/place_all.mcfunction"))
-            .unwrap()
+        common::placement_at(&out, "hello-world")
     };
 
     let ocean = place_line(Some("ocean"), "datum-ocean");
