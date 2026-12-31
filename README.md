@@ -12,7 +12,7 @@ The picture is a frame of the built world, the figures posed and the colours gra
 
 Delvewright automates the tedium and the verification, not the design: it stops and waits for you to approve the design, hands you the finished delve to play, and when it refuses something it names what to change instead of changing it.
 
-**Play it now:** join `dw-premiere.stellarfeline.ca:25665` from a Minecraft Java 1.21.11 client, and accept the resource-pack prompt when you join. The server runs Hometide, the town in the picture: the festival is short of hands, and supper is at the long table. Another server, `minecraft.stellarfeline.ca`, runs Vesperhold, a souls-like castle. Each server throws its world away and builds it again once everybody has been gone for a while, 30 minutes for Hometide and 15 for Vesperhold.
+**Play it now:** join `minecraft.stellarfeline.ca` from a Minecraft Java 1.21.11 client, and accept the resource-pack prompt when you join. The server runs Hometide, the town in the picture: the festival is short of hands, and supper is at the long table. Once the last player has been gone for 30 minutes, the world is thrown away and built again for the next guests.
 
 ## Get started
 
