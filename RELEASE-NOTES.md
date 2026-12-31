@@ -14,14 +14,14 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 
 ### Fixed
 
-- The server no longer halts itself while a large map is being built for the first time. A step of the build writes at most 16,384 blocks, or places one piece, and holds at most 16 new chunks, whatever the size of the map. A fast host therefore takes longer over the first build of a large map — about two minutes for the largest town — and answers its players throughout.
+- The server no longer halts itself while a large map is being built for the first time. A step of the build writes at most 10,240 blocks, or places one piece, and holds at most 16 new chunks, whatever the size of the map. A fast host therefore takes longer over the first build of a large map — about three minutes for the largest town — and answers its players throughout.
 - A player who joins while the world is still being built stays connected and unharmed, and is taken to the entry when it stands.
 - A server stopped in the middle of the first build goes on from the step it had reached.
 
 ### Changed
 
 - A piece that holds up another piece's sand or gravel is placed before it, unless one of the two writes over the other.
-- A player who joins before the world stands waits as a spectator over the entry.
+- A player who joins before the world stands waits as a spectator over the entry and is told that it is still being built; the class is chosen once it stands.
 
 The world a campaign builds is the same, block for block. Build the campaign again to have it; a delve already built keeps the load it was built with.
 

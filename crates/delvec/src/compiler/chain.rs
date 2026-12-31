@@ -108,9 +108,11 @@ pub const SETUP_STEP_BUDGET: u64 = MAX_COMMAND_SEQUENCE_LENGTH / 4;
 /// and 100 ticks of schedule have gone by since it last did; read from the
 /// pinned 1.21.11 server jar's bytes]. So what has to be small is a step's
 /// share of a run of steps: 300 of them have 75 s, a quarter of a second each.
-/// Measured on a server held to 0.4 of a core with a player on it, a step of
-/// 32,768 blocks takes 0.29 s, which is over it; this is half that.
-pub const SETUP_STEP_BLOCKS: u64 = 16_384;
+/// The tick pays for more than the write: the light of the written blocks is
+/// the server's to work out beside it. Measured on a server held to one core
+/// with a player on it, 300 steps of 16,384 blocks took 52 s, which leaves it
+/// 30 s behind.
+pub const SETUP_STEP_BLOCKS: u64 = 10_240;
 
 /// The most chunks one step of the world's `forceload`s marks: each new one is
 /// loaded, and on a first start generated, inside the command. Held to the same

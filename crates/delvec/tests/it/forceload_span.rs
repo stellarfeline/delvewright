@@ -238,7 +238,7 @@ fn no_step_is_over_its_bound(out: &Path) {
         HOLD_STEP_CHUNKS, SETUP_STEP_BLOCKS, hold_step_fn, place_step_fn,
     };
     // Stated here too, so a bound moved up in the compiler is seen.
-    assert_eq!((SETUP_STEP_BLOCKS, HOLD_STEP_CHUNKS), (16_384, 16));
+    assert_eq!((SETUP_STEP_BLOCKS, HOLD_STEP_CHUNKS), (10_240, 16));
     let fdir = out.join("datapack/data/hello-world/function");
     let (mut all, mut functions) = (0u64, 0usize);
     for e in std::fs::read_dir(&fdir).unwrap() {
@@ -253,13 +253,13 @@ fn no_step_is_over_its_bound(out: &Path) {
         functions += usize::from(n > 0);
         all += n;
         assert!(
-            n <= 16_384 || one,
+            n <= 10_240 || one,
             "{} writes {n} blocks in one tick",
             p.display()
         );
     }
     assert!(
-        all > 16_384 && functions > 1,
+        all > 10_240 && functions > 1,
         "the fixture binds: {all} block(s) over {functions} function(s)"
     );
 

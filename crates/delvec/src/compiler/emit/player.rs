@@ -253,6 +253,10 @@ pub(super) fn emit_player(
     let mut functions = emit_functions(
         plan,
         &chrome,
+        &crate::compiler::chrome::world_building(
+            plan.campaign.world.campaign_id.as_str(),
+            d.language,
+        ),
         d.sentinels,
         &placement::order(plan, d.shipped),
         d.moves,

@@ -45,10 +45,13 @@ export const PLACEMENT_STORAGE = "dw_harness:placement";
 /**
  * The default budget (ms) from the bot's spawn to a placed world.
  *
+ * The placement is spread over ticks, one step each — three minutes at full
+ * speed on the largest map built — so this leaves a slow host its own.
+ *
  * Overridable with `DELVEWRIGHT_PLACEMENT_TIMEOUT_MS`. Running out of it fails
  * the run; it is never a reason to proceed.
  */
-export const PLACEMENT_TIMEOUT_MS = 300_000;
+export const PLACEMENT_TIMEOUT_MS = 900_000;
 
 /** How long (ms) the loop pauses between one answered reading and the next. */
 export const PLACEMENT_POLL_MS = 500;

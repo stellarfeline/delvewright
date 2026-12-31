@@ -71,7 +71,7 @@ pub(super) fn lang_assets(
     put(
         "en_us",
         &styled_rows(&english, &english, "en_us")?,
-        delvewright_dsl::chrome::english_entries(),
+        crate::compiler::chrome::english_entries(),
     );
 
     for (lang, mc) in declared {
@@ -121,7 +121,7 @@ pub(super) fn lang_assets(
         put(
             mc,
             &styled_rows(&english, &doc.content, &path)?,
-            delvewright_dsl::chrome::lang_entries(mc),
+            crate::compiler::chrome::lang_entries(mc),
         );
     }
     Ok(out)

@@ -6,6 +6,7 @@ use super::*;
 pub(super) fn emit_functions(
     plan: &Plan,
     chrome: &delvewright_dsl::Chrome,
+    building: &str,
     sentinels: &Sentinels,
     placement: &[usize],
     moves: &[crate::compiler::nav::MovePlan],
@@ -1118,6 +1119,8 @@ pub(super) fn emit_functions(
     // dialog stays shut and the waiting players get a live party-count actionbar.
     // Emitted only for `min_players >= 2`, so every 1-player campaign — i.e. every
     // pre-0.6 one — stays byte-identical here.
+    // The class is chosen once the world stands: its dialog would cover the line
+    // a waiting player reads, and the story begins with it.
     let min_players = plan::min_players(c);
     let lobby_open = if min_players >= 2 {
         tick.push(format!(
@@ -1128,10 +1131,17 @@ pub(super) fn emit_functions(
             min_players - 1,
             lobby_actionbar(min_players, chrome)
         ));
-        format!("if score {LOBBY_COUNT} dw.sys matches {min_players}.. ")
+        format!(
+            "if score #placed dw.sys matches 1 if score {LOBBY_COUNT} dw.sys matches {min_players}.. "
+        )
     } else {
-        String::new()
+        "if score #placed dw.sys matches 1 ".to_string()
     };
+    // After the lobby's line, so this is the one on the action bar.
+    tick.push(format!(
+        "execute unless score #placed dw.sys matches 1 as @a[tag=!dw_joined] run title @s actionbar {}",
+        tr(building)
+    ));
     tick.push(with_execute_prefix(
         &lobby_open,
         format!(
