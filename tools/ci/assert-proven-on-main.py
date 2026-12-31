@@ -90,7 +90,7 @@ def judge(api: tree_proof.Api, repository: str, repo: pathlib.Path = REPO, main:
     if missing:
         refusals.append(
             f"no green run asked these of tree {tree}: {', '.join(missing)}. "
-            f"Run `ci.yml` by hand on main (it asks everything), then dispatch again."
+            f"Run `ci.yml` by hand on a branch at this commit (it asks everything), then dispatch again."
         )
     return refusals, said
 
