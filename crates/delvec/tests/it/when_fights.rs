@@ -74,7 +74,10 @@ fn waiting(
 fn exported(dir: &Path) -> (Value, String) {
     let t = built(dir);
     let path: Value = serde_json::from_slice(&t["critical-path.json"]).unwrap();
-    assert_eq!(path["format_version"], 25);
+    assert_eq!(
+        path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let step = path["steps"]
         .as_array()
         .unwrap()
