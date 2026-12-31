@@ -372,6 +372,7 @@ pub(super) fn emit_packtest(
     // Last, over every template the emitters above wrote: a template that
     // re-runs `setup` and then the load takes the settled setup.
     settle_loads(ns, out);
+    hold_the_world(ns, out);
     skips
 }
 
@@ -580,6 +581,57 @@ fn settle_loads(ns: &str, out: &mut BuildOutput) {
             body.insert(at + 1, latch.as_str());
         }
         out.insert(path, body.join("\n").into_bytes());
+    }
+}
+
+/// The suite's function that holds every chunk of the world the delve's own
+/// chunk-holding steps hold, in one tick.
+pub(super) const HOLD_FN: &str = "pt_hold";
+
+/// **A template that runs `setup` stands on a held world.** `setup` holds the
+/// first of the world's chunks and leaves the rest to steps of later ticks
+/// (`chain::HOLD_STEP_CHUNKS`); a template reads its bodies in the tick it runs
+/// `setup` in, and a body summoned into a chunk not yet loaded answers no
+/// selector. So every `setup` a template runs comes after [`HOLD_FN`]: the
+/// `forceload` lines of every later step, at once, which a player's server
+/// never runs. A world `setup` holds whole needs none.
+fn hold_the_world(ns: &str, out: &mut BuildOutput) {
+    let held: Vec<String> = (1..)
+        .map_while(|k| {
+            let step = crate::compiler::chain::hold_step_fn(k);
+            out.get(&format!("datapack/data/{ns}/function/{step}.mcfunction"))
+        })
+        .flat_map(|b| {
+            String::from_utf8_lossy(b)
+                .lines()
+                .filter(|l| l.starts_with("forceload add "))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if held.is_empty() {
+        return;
+    }
+    out.insert(
+        format!("packtest-datapack/data/{ns}/function/{HOLD_FN}.mcfunction"),
+        lines(&held).into_bytes(),
+    );
+    let setup = format!("function {ns}:setup");
+    let hold = format!("function {ns}:{HOLD_FN}");
+    let test_prefix = format!("packtest-datapack/data/{ns}/test/");
+    for (path, bytes) in out.iter_mut() {
+        if !path.starts_with(&test_prefix) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        if !text.lines().any(|l| l == setup) {
+            continue;
+        }
+        let body: Vec<&str> = text
+            .split('\n')
+            .flat_map(|l| (l == setup).then_some(hold.as_str()).into_iter().chain([l]))
+            .collect();
+        *bytes = body.join("\n").into_bytes();
     }
 }
 

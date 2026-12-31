@@ -10,12 +10,12 @@ An entry is a summary, and `tools/ci/check-release-notes.py` holds it to that: a
 
 ### Highlights
 
-- A large map opens on a slow host. The world is built in small steps, so the server answers its players the whole time: one town whose longest step held an idle 32-core server for 6 seconds now holds it for under one, and it no longer stops on a host with less than half a core.
+- A large map opens on a slow host. The world is built in small steps, so the server answers its players the whole time: one town whose longest step held an idle 32-core server for 6 seconds now holds it for under one, and one core is enough to build it.
 
 ### Fixed
 
 - The server no longer halts itself while a large map is being built for the first time. A step of the build writes at most 10,240 blocks, or places one piece, and holds at most 16 new chunks, whatever the size of the map. A fast host therefore takes longer over the first build of a large map — about three minutes for the largest town — and answers its players throughout.
-- A player who joins while the world is still being built stays connected and unharmed, and is taken to the entry when it stands.
+- A player who joins while the world is still being built stays connected and unharmed, and is taken to the entry when it stands. A server nobody has joined builds the whole world before it pauses.
 - A server stopped in the middle of the first build goes on from the step it had reached.
 
 ### Changed

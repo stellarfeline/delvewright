@@ -208,6 +208,15 @@ fn is_build_step(name: &str) -> bool {
         })
 }
 
+/// How many steps the emitted world's one-shot build takes, a tick each.
+pub fn build_steps(out: &BuildOutput) -> usize {
+    out.keys()
+        .filter(|k| k.starts_with("datapack/"))
+        .filter_map(|k| k.split_once("/function/")?.1.strip_suffix(".mcfunction"))
+        .filter(|name| is_build_step(name))
+        .count()
+}
+
 /// The party every chain is measured at: the most players a delve is made
 /// for ([`MAX_PARTY`]), so a quota measured here holds for every party.
 pub const PARTY: u64 = MAX_PARTY as u64;

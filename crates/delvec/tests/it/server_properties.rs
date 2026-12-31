@@ -40,7 +40,7 @@ use delvewright_dsl::viewdistance::FLOOR as VIEW_DISTANCE_FLOOR;
 /// Exactly the keys a delve pins. Everything else on the pinned server version
 /// is left to the host **on purpose**, with a per-key verdict recorded in
 /// `docs/reference/compiler.md` (§World / build output).
-const PINNED_KEYS: [&str; 13] = [
+const PINNED_KEYS: [&str; 14] = [
     "difficulty",
     "force-gamemode",
     "gamemode",
@@ -51,6 +51,7 @@ const PINNED_KEYS: [&str; 13] = [
     "level-type",
     "max-players",
     "online-mode",
+    "pause-when-empty-seconds",
     "simulation-distance",
     "spawn-protection",
     "view-distance",
@@ -187,6 +188,23 @@ fn the_server_admits_the_party_the_proofs_hold_for() {
         u64::from(delvewright_dsl::wave::MAX_PARTY),
         "the chain quota is measured for the same party"
     );
+}
+
+/// A server nobody has joined finishes its first placement before it stops
+/// ticking: the empty time it is given covers every step the build emits.
+#[test]
+fn an_empty_server_is_not_paused_mid_placement() {
+    for dir in [common::hello_world_dir(), common::keep_trial_dir()] {
+        let out = build_dir(&dir);
+        let steps = delvec::compiler::chain::build_steps(&out);
+        assert!(steps > 0, "{}: no step was counted", dir.display());
+        let seconds: usize = value(&out, "pause-when-empty-seconds").parse().unwrap();
+        assert!(
+            seconds >= 60 && seconds * 20 >= 2 * steps,
+            "{}: {seconds} s empty for {steps} step(s)",
+            dir.display()
+        );
+    }
 }
 
 /// Keys are written in sorted order. The table is a `BTreeMap` precisely so the

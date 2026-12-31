@@ -409,4 +409,44 @@ fn a_span_past_the_ceiling_forceloads_every_chunk_of_itself() {
     );
 
     no_step_is_over_its_bound(&out);
+    every_template_holds_the_world_before_setup(&out);
+}
+
+/// **A PackTest template that runs `setup` stands on a held world**: `setup`
+/// holds the first of the chunks and leaves the rest to later ticks, so each of
+/// its calls comes right after the suite's `pt_hold`, which holds every chunk
+/// the later steps do.
+fn every_template_holds_the_world_before_setup(out: &Path) {
+    let adds = |body: &str| -> std::collections::BTreeSet<(i32, i32)> {
+        body.lines()
+            .filter(|l| l.starts_with("forceload add "))
+            .flat_map(marks)
+            .collect()
+    };
+    let later = adds(&held_by(out)[1..].concat());
+    assert!(!later.is_empty(), "the world is held in more than one step");
+    let suite = out.join("packtest-datapack/data/hello-world");
+    let hold = std::fs::read_to_string(suite.join("function/pt_hold.mcfunction"))
+        .expect("the suite's hold is emitted");
+    assert_eq!(adds(&hold), later, "it holds what the later steps hold");
+
+    let mut calls = 0usize;
+    for t in std::fs::read_dir(suite.join("test")).unwrap() {
+        let path = t.unwrap().path();
+        let body = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = body.lines().collect();
+        for (i, _) in lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| **l == "function hello-world:setup")
+        {
+            assert!(
+                i > 0 && lines[i - 1] == "function hello-world:pt_hold",
+                "{} runs `setup` on a world held in part",
+                path.display()
+            );
+            calls += 1;
+        }
+    }
+    assert!(calls > 0, "no template runs `setup`: nothing was judged");
 }

@@ -2673,6 +2673,12 @@ CI-enforced over every fixture family by `tests/it/packtest_batch.rs`):
   test environment and dismiss every other body at entry` and writes `validation/packtest-solo.json` (`templates`,
   `solo_count`, and per solo template the function and line that took the
   bodies).
+- **The whole world, held (`emit::packtest::hold_the_world`).** `setup` holds the
+  first of the world's chunks and leaves the rest to the steps of later ticks
+  (*The bound of a tick*); a template reads its bodies in the tick it runs
+  `setup` in. So each `setup` a template runs comes after `pt_hold`, the
+  suite's function with the `forceload` lines of every later step. A world
+  `setup` holds whole emits none.
 - **Own name, fresh (`compiler::freshbody`).** A score belongs to a player's
   name, and PackTest names its dummies from a small pool, so a dummy is born
   holding whatever an earlier dummy of the same name left: a dummy that died
@@ -2924,7 +2930,11 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `max-players` is the party cap every bound is proven for
   (`delvewright_dsl::wave::MAX_PARTY`, 4: the chain quota, the census, every
   per-player count); the shared entrypoint exports it as `MAX_PLAYERS`.
-  The file writes 13 keys (14 when the campaign declares `require_resource_pack`) and the key set is asserted exactly
+  `pause-when-empty-seconds` is 60, or twice the ticks of the first placement
+  (`chain::build_steps`) where that is longer: an empty server counts its empty
+  ticks and then stops ticking, so without it a large world is not finished
+  before somebody joins. An operator's `PAUSE_WHEN_EMPTY_SECONDS` is obeyed.
+  The file writes 14 keys (15 when the campaign declares `require_resource_pack`) and the key set is asserted exactly
   (`crates/delvec/tests/it/server_properties.rs`): what a delve pins and what it
   leaves to the host is a reviewed decision, not a residue.
 - **Chunk distances.** `view-distance=<n>` — the campaign's `world.view_distance`
@@ -2966,7 +2976,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   are the rule `command_blocks_work`, default `true`; the engine states nothing
   about them. The prefab gallery's world states the same rules in its own `load`.
 - **Unpinned keys.** The pinned server version writes 70 properties; the build
-  pins 13. Every other key is left at the host default *on purpose*, and the
+  pins 14. Every other key is left at the host default *on purpose*, and the
   distinction that matters is that a delve has two boot paths with two different
   default sources: the shipped image starts from the itzg base's own
   `/image/server.properties` template — and so does the owner's playtest server
@@ -2998,9 +3008,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
     `allow-flight=false`. Safe at their defaults today and the first place to
     look if a host ever renders or ticks a delve differently.
   - **Agree, product-shaped**: `motd`,
-    `white-list=false`, `player-idle-timeout=0`, `pause-when-empty-seconds=60`
-    (an empty server stops ticking, including force-loaded chunks, and resumes on
-    join — desirable for a delve).
+    `white-list=false`, `player-idle-timeout=0`.
   - **Agree, irrelevant to a delve**: `max-world-size` and
     `max-chained-neighbor-updates` (the boundary region and command-driven traps
     make both moot), `region-file-compression` (changes generated region bytes,
