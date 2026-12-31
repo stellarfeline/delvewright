@@ -2,7 +2,17 @@
 
 # 用 Delvewright 做出来的战役
 
-这里的每一座 delve 都由 Delvewright 做成，在任何玩家进去之前，机器人已经把它从头玩到了结局。点开标题，按游戏内顺序走一遍（含剧透）。想自己开服，就运行它下面那行命令：`EULA=TRUE` 表示你同意 [Minecraft 最终用户许可协议](https://aka.ms/MinecraftEULA)，玩家用 Minecraft Java 1.21.11 连你这台机器的地址就能进。[回到首页](../../README.zh-CN.md)。
+这里的每一座 delve 都由 Delvewright 做成，发布之前，机器人已经把它从头玩到了结局。点开标题，按游戏内顺序走一遍（含剧透，《归潮节》除外）。想自己开服，就运行它下面那行命令：`EULA=TRUE` 表示你同意 [Minecraft 最终用户许可协议](https://aka.ms/MinecraftEULA)，玩家用 Minecraft Java 1.21.11 连你这台机器的地址就能进。[回到首页](../../README.zh-CN.md)。
+
+## [归潮节（Hometide）](hometide/README.zh-CN.md)
+
+[![归潮节：从海上看窖湾，山上是古堡，海角上是灯塔](hometide/banner.zh-cn.jpg)](hometide/README.zh-CN.md)
+
+一到四位客人，两到三小时，什么都不用带。海港小镇窖湾一年一度的归潮节，今年正缺人手，你们来得正好。挂灯，运酒，磨兵器，忙完了上长桌，全镇就等你们开席。菜很多，主菜最后上。
+
+```sh
+docker run -e EULA=TRUE -p 25565:25565 ghcr.io/stellarfeline/delve-hometide:latest
+```
 
 ## [维斯珀堡（Vesperhold）](vesperhold/README.md)
 

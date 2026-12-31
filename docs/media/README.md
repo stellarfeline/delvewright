@@ -2,7 +2,17 @@ English · [简体中文](README.zh-CN.md)
 
 # Campaigns built with Delvewright
 
-Every delve here was built with Delvewright, and a bot played each one to the end before any player did. Click a title to walk through it in the order you play it (spoilers). To host one, run the command under it: `EULA=TRUE` says you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), and players join your machine's address from Minecraft Java 1.21.11. [Back to the front page](../../README.md).
+Every delve here was built with Delvewright, and a bot played each one to the end before it was released. Click a title to walk through it in the order you play it (spoilers, except for Hometide). To host one, run the command under it: `EULA=TRUE` says you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), and players join your machine's address from Minecraft Java 1.21.11. [Back to the front page](../../README.md).
+
+## [Hometide](hometide/README.md)
+
+[![Hometide: Kelderby from the water, its castle on the mountain and its lighthouse on the point](hometide/banner.jpg)](hometide/README.md)
+
+Two to three hours for one to four guests, with nothing to bring. The harbour town of Kelderby keeps Hometide once a year, and this year it's short of hands. Hang the lamps, haul the wine, put an edge on the old weapons, and when you're done, come up to the long table. The whole town is waiting for you to start. There are a lot of dishes. The main course comes last.
+
+```sh
+docker run -e EULA=TRUE -p 25565:25565 ghcr.io/stellarfeline/delve-hometide:latest
+```
 
 ## [Vesperhold](vesperhold/README.md)
 
