@@ -1020,6 +1020,20 @@ fn first_join_placement_emitted() {
         "tick must drive first-join placement: `{driver}`\ntick:\n{tick}"
     );
 
+    // Whoever joins while the world is still being written waits out of its way.
+    let waits = "execute unless score #placed dw.sys matches 1 \
+                 as @a[tag=!dw_joined,gamemode=!spectator] run function hello-world:join_wait";
+    assert!(tick.lines().any(|l| l.trim() == waits), "{waits}\n{tick}");
+    let wait = text(
+        &out,
+        "datapack/data/hello-world/function/join_wait.mcfunction",
+    );
+    assert!(wait.starts_with("gamemode spectator @s\n"), "{wait}");
+    assert!(
+        join.starts_with("gamemode adventure @s[gamemode=spectator]\n"),
+        "the mode is given back: {join}"
+    );
+
     // The teleport target is the campaign entry point — identical to the cell the
     // class-apply handler teleports to.
     let tp = join

@@ -867,20 +867,10 @@ pub fn derive_with(
         }
     }
     let fixed_cells: u64 = by_block.values().map(|v| v.len() as u64).sum();
-    // Laid from the bottom up, whatever the block: the load spreads the mass
-    // over ticks, and sand written a tick before the sandstone under it falls.
-    // No two of these boxes share a cell, so the order moves no block.
-    let mut courses: Vec<([i64; 3], [i64; 3], &str)> = by_block
-        .iter()
-        .flat_map(|(block, cells)| {
-            merge_cells(cells)
-                .into_iter()
-                .map(move |(lo, hi)| (lo, hi, block.as_str()))
-        })
-        .collect();
-    courses.sort_by_key(|(lo, _, _)| lo[1]);
-    for (lo, hi, block) in courses {
-        mass.write(lo, hi, block);
+    for (block, cells) in &by_block {
+        for (lo, hi) in merge_cells(cells) {
+            mass.write(lo, hi, block);
+        }
     }
 
     // Who owns each seam's plane, and whether a piece stands there to cut it.

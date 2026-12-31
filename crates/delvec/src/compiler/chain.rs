@@ -95,17 +95,27 @@ pub const MAX_COMMAND_SEQUENCE_LENGTH: u64 = 65_536;
 /// sum on every build.
 pub const SETUP_STEP_BUDGET: u64 = MAX_COMMAND_SEQUENCE_LENGTH / 4;
 
-/// The most blocks one step of the world's one-shot build writes: the smallest
-/// power of two that holds the largest template vanilla saves (48 × 48 × 48,
-/// 110,592 cells), so no single write is over it — a `fill` is capped at 32,768.
-/// A server's tick is held for as long as a step's writes take, and a client
-/// that hears nothing for the length of a keep-alive is dropped; the count of a
-/// step's commands says nothing of that, because one `fill` is one command.
-pub const SETUP_STEP_BLOCKS: u64 = 131_072;
+/// The most blocks one step of the world's one-shot build writes. One command
+/// that writes more — a `fill` writes up to 32,768, a `place template` up to 48 a
+/// side, 110,592 cells — is not cut, and is a step alone.
+///
+/// A step's commands say nothing of how long it holds the tick, because one
+/// `fill` is one command; its blocks do. And the server judges ticks together,
+/// not one by one: it halts itself when it is a minute behind its schedule, and
+/// forgives what it is behind only once every 300 ticks [cited —
+/// `ServerWatchdog.run` compares now with `getNextTickTime`, and
+/// `MinecraftServer.runServer` moves that forward past one tick only when 10 s
+/// and 100 ticks of schedule have gone by since it last did; read from the
+/// pinned 1.21.11 server jar's bytes]. So what has to be small is a step's
+/// share of a run of steps: 300 of them have 75 s, a quarter of a second each.
+/// Measured on a server held to 0.4 of a core with a player on it, a step of
+/// 32,768 blocks takes 0.29 s, which is over it; this is half that.
+pub const SETUP_STEP_BLOCKS: u64 = 16_384;
 
 /// The most chunks one step of the world's `forceload`s marks: each new one is
-/// loaded, and on a first start generated, inside the command.
-pub const HOLD_STEP_CHUNKS: u64 = 64;
+/// loaded, and on a first start generated, inside the command. Held to the same
+/// quarter of a second as [`SETUP_STEP_BLOCKS`].
+pub const HOLD_STEP_CHUNKS: u64 = 16;
 
 /// The gamerule that sets one execution context's command quota.
 pub const SEQUENCE_RULE: &str = "max_command_sequence_length";
@@ -3066,14 +3076,20 @@ mod tests {
         assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![1; 4]);
     }
 
-    /// The bound holds the largest write the pinned game makes in one command:
-    /// a structure of 48 a side, and a `fill` at its cap.
+    /// The largest write the pinned game makes in one command, a structure of 48
+    /// a side, is a step alone, and a `fill` at its cap is too.
     #[test]
-    fn no_single_write_is_over_a_steps_blocks() {
+    fn a_write_over_a_steps_blocks_is_a_step_alone() {
         let largest = Work::template("place template t:a 0 0 0".to_string(), [48, 48, 48]);
         assert_eq!(largest.units, 110_592);
-        assert!(largest.units <= SETUP_STEP_BLOCKS);
-        assert!(blocks_of("fill 0 0 0 31 31 31 minecraft:stone") <= SETUP_STEP_BLOCKS);
+        let small = Work::write("setblock 0 0 0 minecraft:stone");
+        let s = steps(
+            vec![small.clone(), largest, small],
+            SETUP_STEP_BUDGET,
+            SETUP_STEP_BLOCKS,
+        );
+        assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![1; 3]);
+        assert_eq!(blocks_of("fill 0 0 0 31 31 31 minecraft:stone"), 32_768);
         assert_eq!(
             blocks_of("execute if block 0 0 0 minecraft:air run fill 0 0 0 1 1 1 minecraft:stone"),
             8

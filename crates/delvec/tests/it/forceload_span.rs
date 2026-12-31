@@ -227,7 +227,8 @@ fn blocks_written(out: &Path, body: &str) -> u64 {
 }
 
 /// **No tick of a world's first placement grows with the map.** Every function
-/// of the build that writes blocks writes at most `SETUP_STEP_BLOCKS` of them,
+/// of the build that writes blocks writes at most `SETUP_STEP_BLOCKS` of them, or
+/// is one write,
 /// and every one that holds chunks marks at most `HOLD_STEP_CHUNKS` new ones, on
 /// a world whose templates and chunks are each over their bound in all; the
 /// steps run one a tick, in order, and each moves on only once its own templates
@@ -237,7 +238,7 @@ fn no_step_is_over_its_bound(out: &Path) {
         HOLD_STEP_CHUNKS, SETUP_STEP_BLOCKS, hold_step_fn, place_step_fn,
     };
     // Stated here too, so a bound moved up in the compiler is seen.
-    assert_eq!((SETUP_STEP_BLOCKS, HOLD_STEP_CHUNKS), (131_072, 64));
+    assert_eq!((SETUP_STEP_BLOCKS, HOLD_STEP_CHUNKS), (16_384, 16));
     let fdir = out.join("datapack/data/hello-world/function");
     let (mut all, mut functions) = (0u64, 0usize);
     for e in std::fs::read_dir(&fdir).unwrap() {
@@ -245,17 +246,20 @@ fn no_step_is_over_its_bound(out: &Path) {
         if !p.is_file() {
             continue;
         }
-        let n = blocks_written(out, &std::fs::read_to_string(&p).unwrap());
+        let body = std::fs::read_to_string(&p).unwrap();
+        let n = blocks_written(out, &body);
+        // One command is not cut, and is a step alone when it is over.
+        let one = body.matches("place template ").count() + body.matches("fill ").count() == 1;
         functions += usize::from(n > 0);
         all += n;
         assert!(
-            n <= 131_072,
+            n <= 16_384 || one,
             "{} writes {n} blocks in one tick",
             p.display()
         );
     }
     assert!(
-        all > 131_072 && functions > 1,
+        all > 16_384 && functions > 1,
         "the fixture binds: {all} block(s) over {functions} function(s)"
     );
 
@@ -268,7 +272,7 @@ fn no_step_is_over_its_bound(out: &Path) {
             .flat_map(marks)
             .filter(|c| marked.insert(*c))
             .count();
-        assert!(new <= 64, "hold step {k} marks {new} new chunks");
+        assert!(new <= 16, "hold step {k} marks {new} new chunks");
         let next = format!("schedule function hello-world:{} 1t", hold_step_fn(k + 1));
         assert_eq!(
             body.lines().any(|l| l == next),

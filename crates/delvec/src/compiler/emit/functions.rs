@@ -1043,7 +1043,14 @@ pub(super) fn emit_functions(
     // per player — a relog keeps the tag and therefore the player's position, and
     // RESPAWN is untouched (that is `spawnpoint @a` + the checkpoint machinery).
     // Empty for a campaign with no `spawn` anchor → byte-identical.
+    //
+    // Until then the world is being written where the player may stand: whoever
+    // joins meanwhile waits as a spectator, whom no block harms, over the entry
+    // point, and `join_place` gives the mode back.
     if campaign_spawn(plan).is_some() {
+        tick.push(format!(
+            "execute unless score #placed dw.sys matches 1 as @a[tag=!dw_joined,gamemode=!spectator] run function {ns}:join_wait"
+        ));
         tick.push(format!(
             "execute if score #placed dw.sys matches 1 as @a[tag=!dw_joined] run function {ns}:join_place"
         ));
@@ -1629,8 +1636,16 @@ pub(super) fn emit_functions(
         fns.push((
             "join_place".to_string(),
             lines(&[
+                "gamemode adventure @s[gamemode=spectator]".to_string(),
                 format!("teleport @s {} {} {}", pos[0], pos[1], pos[2]),
                 "tag @s add dw_joined".to_string(),
+            ]),
+        ));
+        fns.push((
+            "join_wait".to_string(),
+            lines(&[
+                "gamemode spectator @s".to_string(),
+                format!("teleport @s {} {} {}", pos[0], pos[1], pos[2]),
             ]),
         ));
     }

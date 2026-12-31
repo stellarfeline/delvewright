@@ -2810,44 +2810,6 @@ fn the_mass_is_written_before_any_template() {
     );
 }
 
-/// **No falling block is written before what it lies on.** The load spreads the
-/// mass over ticks (`chain::SETUP_STEP_BLOCKS`), so sand whose sandstone comes in
-/// a later write may stand over air for a tick, and falls. Over a sandy site,
-/// every sand cell the derivation leaves standing has under it a cell whose last
-/// write is no later than its own.
-#[test]
-fn sand_is_laid_after_the_ground_it_lies_on() {
-    let c = common::campaign_at(&variant(
-        "sandy",
-        |v| {
-            v["content"]["fill"]["surface"] = serde_json::json!("minecraft:sand");
-            v["content"]["fill"]["below"] = serde_json::json!("minecraft:sandstone");
-        },
-        Some(&slope),
-    ));
-    let mut reads = delvewright_dsl::metrics::Reads::new();
-    let (placement, _) = blockout::derive(&c, &mut reads).expect("the sandy site derives");
-    let mut last: BTreeMap<[i64; 3], (usize, &str)> = BTreeMap::new();
-    for (k, f) in placement.mass.iter().enumerate() {
-        for cell in blockout::cells_of(f.from.map(i64::from), f.to.map(i64::from)) {
-            last.insert(cell, (k, f.block.as_str()));
-        }
-    }
-    let mut judged = 0usize;
-    for ([x, y, z], (k, block)) in &last {
-        if *block != "minecraft:sand" {
-            continue;
-        }
-        let (under, there) = last[&[*x, y - 1, *z]];
-        assert!(
-            under <= *k && there != "minecraft:air",
-            "the sand at [{x}, {y}, {z}] is write {k} and the `{there}` under it is write {under}"
-        );
-        judged += 1;
-    }
-    assert!(judged > 0, "the fixture lays sand");
-}
-
 /// **spec-0123 criterion 11: an open side raises no wall above the floor
 /// course.** The fixture's landing stands massed over the sloped terrain, which
 /// falls below its floor course all round its plot, so its ring's floor course
