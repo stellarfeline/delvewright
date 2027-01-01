@@ -44,6 +44,7 @@ edit. Template at the bottom.
 | [0040](0040-a-check-only-reads.md) | A check only reads: emission never takes a check's result, one entry point answers where a body can be, and a look build runs no check | Accepted |
 | [0041](0041-authored-functions-checks-that-report-and-building-what-changed.md) | A creator makes anything the pinned game supports, the proofs read one model of it, and every fact in that model is read, bounded or stated — the engine's knowledge limits what it proves unaided, never what may be made | Draft |
 | [0042](0042-one-tree-is-proven-once.md) | One tree is proven once: a check is recorded against the tree it judged, a release stands on those records instead of an approval, and one workflow publishes the three lines | Accepted |
+| [0043](0043-a-fight-is-data.md) | A fight is data: one model of fighters, actions, gauges and hits, compiled to the pinned game, from which a heavy stamina-bound fighter and a fast cancelling one both come as configuration | Proposed |
 
 ## Template
 
