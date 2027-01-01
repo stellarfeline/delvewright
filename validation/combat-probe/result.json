@@ -1,0 +1,139 @@
+{
+ "trials": {
+  "T1_one_click": "probe has 1 [clicks]",
+  "T1_twenty_clicks_one_a_tick_after_first": "probe has 5 [clicks]",
+  "T1b_back_held": [
+   "probe has 6 [clicks]",
+   "probe has 1 [backs]"
+  ],
+  "T1b_back_released": [
+   "probe has 7 [clicks]",
+   "probe has 1 [backs]"
+  ],
+  "T1c_no_piercing_component": "probe has 7 [clicks]",
+  "T2": {
+   "velocity_packets": [
+    {
+     "tick": 27,
+     "v": {
+      "x": 1,
+      "y": 0.9942013062320698,
+      "z": 0.8588170664713421
+     },
+     "y": -63
+    },
+    {
+     "tick": 236,
+     "v": {
+      "x": 1,
+      "y": 0.9981077946652017,
+      "z": -0.7670145882927425
+     },
+     "y": -60
+    },
+    {
+     "tick": 249,
+     "v": {
+      "x": 1,
+      "y": 0.9981077946652017,
+      "z": -0.7670145882927425
+     },
+     "y": -60
+    },
+    {
+     "tick": 420,
+     "v": {
+      "x": 1,
+      "y": 0.9981077946652017,
+      "z": -0.7670145882927425
+     },
+     "y": -60
+    }
+   ],
+   "server_motion_4t_after_first": "probe has the following entity data: [0.0d, 0.45642293390258515d, 0.0d]",
+   "after_second": "probe has the following entity data: [0.0d, 0.45642293390258515d, 0.0d]",
+   "sixty_ticks_later": "probe has the following entity data: [0.0d, -0.0784000015258789d, 0.0d]",
+   "hundred_more": "probe has the following entity data: [0.0d, -0.0784000015258789d, 0.0d]",
+   "peak_after_two": -60,
+   "peak_after_third_alone": -60,
+   "floor": -60
+  },
+  "T6": {
+   "before": "Zombie has the following entity data: 100.0f",
+   "after_two_plain_5": "Zombie has the following entity data: 95.08f",
+   "after_two_bypassing_5": "Zombie has the following entity data: 85.240005f"
+  },
+  "T7_launch_then_relaunch_at_12t": "Modified entity data of Zombie | Storage cs:log has the following contents: [-60.0d, -60.0d, -59.1d, -58.296399984359745d, -57.58727195523072d, -56.970726474684604d, -56.444911893515616d, -56.00801359546677d, -55.65825325657161d, -55.39388811930908d, -55.21321028127532d, -55.11454599808196d, -55.096255000196464d, -55.15672982344569d, -54.556729823445686d, -54.04712981352747d, -53.62612179561365d, -53.29193393155389d, -53.042829819927086d, -52.87710778730741d, -52.79310019370511d, -52.78917275189841d, -52.86372386037882d, -53.015183949637446d, -53.24201484152565d, -53.54270912142843d, -53.915789522994324d, -54.35980832517072d, -54.87334676129845d, -55.45501444002448d, -56.10344877779629d, -56.81731444270645d, -57.59530280946019d, -58.436131425243694d, -59.338543486274936d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d]",
+  "T7_gravity_zero_30t_then_restored": "The base value for attribute Gravity for entity Zombie set to 0.08 | Storage cs:log has the following contents: [-60.0d, -60.0d, -60.0d, -59.5d, -59.00999999046326d, -58.52979997177124d, -58.05920394429398d, -57.59801982839035d, -57.1460593860084d, -56.703138143853636d, -56.26907531809391d, -55.843693740570295d, -55.42681978648364d, -55.018283303527475d, -54.61791754243822d, -54.22555908893438d, -53.84104779701698d, -53.46422672360394d, -53.09494206447188d, -52.73304309147891d, -52.37838209104313d, -52.03081430385144d, -51.69019786577426d, -51.356393749961875d, -51.02926571009893d, -50.708680224793774d, -50.39450644308004d, -50.08661613100819d, -49.78488361930523d, -49.48918575208125d, -49.19940183656175d, -48.91541359382545d, -48.63710511052723d, -48.364362791586665d, -48.17547531534864d, -48.06876558655852d, -48.04259005183475d, -48.095338028832074d, -48.22543104882142d, -48.43132221241819d, -48.711495558195956d, -49.064465443927936d, -49.48877594020352d, -49.98300023617255d, -50.54574005717466d, -51.17562509401602d, -51.87131244366053d, -52.63148606110721d, -53.45485622223d, -54.34015899736075d, -55.28615573540058d, -56.29163255824894d, -57.35539986534417d, -58.47629184811312d, -59.65316601413189d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d, -60.0d]"
+ },
+ "setup": [
+  [
+   "gamerule spawn_mobs false",
+   [
+    "probe[/127.0.0.1:57030] logged in with entity id 1 at (0.5, -63.0, 0.5)",
+    "probe joined the game",
+    "Gamerule spawn_mobs is now set to: false"
+   ]
+  ],
+  [
+   "gamerule advance_time false",
+   [
+    "Gamerule advance_time is now set to: false"
+   ]
+  ],
+  [
+   "time set 18000",
+   [
+    "Set the time to 18000"
+   ]
+  ],
+  [
+   "scoreboard objectives add clicks dummy",
+   [
+    "Created new objective [clicks]"
+   ]
+  ],
+  [
+   "scoreboard objectives add backs dummy",
+   [
+    "Created new objective [backs]"
+   ]
+  ],
+  [
+   "scoreboard objectives add t dummy",
+   [
+    "Created new objective [t]"
+   ]
+  ],
+  [
+   "scoreboard players set probe clicks 0",
+   [
+    "Set [clicks] for probe to 0"
+   ]
+  ],
+  [
+   "scoreboard players set probe backs 0",
+   [
+    "Set [backs] for probe to 0"
+   ]
+  ],
+  [
+   "tp probe 0.5 -60 0.5 0 0",
+   [
+    "Teleported probe to 0.500000, -60.000000, 0.500000"
+   ]
+  ],
+  [
+   "effect give probe minecraft:resistance infinite 4 true",
+   [
+    "Applied effect Resistance to probe"
+   ]
+  ],
+  [
+   "item replace entity probe weapon.mainhand with minecraft:stick[minecraft:piercing_weapon={deals_knockback:false},minecraft:attack_range={max_reach:0},minecraft:minimum_attack_charge=1.0,minecraft:attribute_modifiers=[{type:\"minecraft:attack_speed\",id:\"cs:slow\",amount:-2,operation:\"add_value\",slot:\"mainhand\"}],minecraft:enchantments={\"cs:click\":1}]",
+   [
+    "Replaced a slot on probe with [Stick]"
+   ]
+  ]
+ ]
+}
